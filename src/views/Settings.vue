@@ -1,0 +1,54 @@
+<template>
+  <BasePage>
+    <template #title> Настройки </template>
+
+    <template #default>
+      <div class="settings-block" data-testid="SettingsPage">
+        <router-link
+          data-testid="SettingsPage-Link-Emploee"
+          :to="{ name: 'employee' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
+            <template #default>{{ $tt('settings.staff') }}</template>
+          </Card>
+        </router-link>
+      </div>
+    </template>
+  </BasePage>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive } from 'vue';
+import { Card } from '@pksep/yui';
+import BasePage from '@/components/BasePage/BasePage.vue';
+
+const state = reactive({
+  blackTheme: false,
+  loader: true,
+});
+
+onMounted(() => {
+  state.loader = false;
+});
+</script>
+
+<style scoped>
+.settings-block {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px 20px;
+  padding-right: 70px;
+}
+.settings-block > * {
+  flex: 1 1 19%;
+  max-width: calc(20% - (20px * 4 / 5));
+  min-width: 250px;
+}
+.setting-card {
+  --font-size: 16px;
+  width: 100%;
+  margin: 0;
+  min-height: 110px;
+  text-align: center;
+}
+</style>

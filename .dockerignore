@@ -1,0 +1,49 @@
+# Node modules
+node_modules
+**/node_modules
+
+# Logs
+npm-debug.log
+yarn-debug.log
+yarn-error.log
+pnpm-debug.log
+*.log
+
+# Dist artifacts
+dist
+build
+
+# Vite cache
+.vite
+.vite-inspect
+
+# Env files — если хочешь передавать их через ARG / CI
+.env
+!.env.example
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Editor files
+.vscode
+.idea
+*.swp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Tests
+__tests__
+coverage
+cypress
+cypress/videos
+cypress/screenshots
+
+# Docker
+docker-compose.yml
+
+# Misc
+*.local

@@ -1,0 +1,134 @@
+import { RouteRecordRaw } from 'vue-router';
+
+const settingsChildren: RouteRecordRaw[] = [
+  {
+    path: '',
+    name: 'settings',
+    component: () => import('@/views/Settings')
+  },
+  {
+    path: 'materials/:instance',
+    name: 'materials',
+    component: () => import('@/views/Settings/MaterialsPage'),
+    beforeEnter: (to, from, next) => {
+      const instance = to.params.instance;
+      switch (instance) {
+        case '1':
+          to.meta.title = `Базы материалов; материалы для заготовок`;
+          break;
+        case '2':
+          to.meta.title = `Базы материалов; покупные детали`;
+          break;
+        case '3':
+          to.meta.title = `Базы материалов; расходные материалы`;
+          break;
+
+        default:
+          to.meta.title = `Базы материалов`;
+          break;
+      }
+      next();
+    }
+  },
+  {
+    path: 'employee',
+    name: 'employee',
+    component: () => import('@/views/Settings/UsersPage'),
+    meta: {
+      title: 'Сотрудники'
+    }
+  },
+  {
+    path: 'edizm',
+    name: 'edizm',
+    component: () => import('@/views/Settings/EdizmPage.vue'),
+    meta: {
+      title: 'Единицы измерений'
+    }
+  },
+  {
+    path: 'basetech',
+    name: 'basetech',
+    component: () => import('@/views/Settings/BaseTechInvPage'),
+    meta: {
+      title: 'База непроизводственной техники и инвентаря'
+    }
+  },
+  {
+    path: 'baseoborud',
+    name: 'baseoborud',
+    component: () => import('@/views/Settings/BaseOborud'),
+    meta: {
+      title: 'База оборудования'
+    }
+  },
+  {
+    path: 'diffsklad',
+    name: 'diffsklad',
+    component: () => import('@/views/Settings/DiffSklad'),
+    meta: {
+      title: 'Дефицит на складе'
+    }
+  },
+  {
+    path: 'instrosn',
+    name: 'instrosn',
+    component: () => import('@/views/Settings/InstrOsnastPage'),
+    meta: {
+      title: 'База инструмента и оснастки'
+    }
+  },
+
+  {
+    path: 'opertechproc',
+    name: 'opertechproc',
+    component: () => import('@/views/Settings/OperationTehPage'),
+    meta: {
+      title: 'Типы операций'
+    }
+  },
+
+  {
+    path: 'uthetwtime',
+    name: 'uthetwtime',
+    component: () => import('@/views/Settings/UthetWorkTimePage'),
+    meta: {
+      title: 'Учет времени'
+    }
+  },
+
+  {
+    path: 'dolznuser',
+    name: 'dolznuser',
+    component: () => import('@/views/Settings/DolznUser'),
+    meta: { title: 'Должности сотрудников' }
+  },
+
+  {
+    path: 'pricehors',
+    name: 'pricehors',
+    component: () => import('@/views/Settings/PriceHorsPage'),
+    meta: {
+      title: 'Стоимость норма-часа'
+    }
+  },
+
+  {
+    path: 'savebasedata',
+    name: 'savebasedata',
+    component: () => import('@/views/Settings/SaveBaseData'),
+    meta: {
+      title: 'Сохранение баз данных'
+    }
+  }
+];
+
+const settingsRoute: RouteRecordRaw = {
+  path: '/settings',
+  children: settingsChildren,
+  meta: {
+    title: 'Настройки'
+  }
+};
+
+export default settingsRoute;
