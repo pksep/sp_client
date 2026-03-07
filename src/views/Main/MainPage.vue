@@ -7,11 +7,11 @@
     <template #default>
       <div class="main-page__content-wrapper">
         <div class="main-page__content">
-          <YCard class="main-page__card" @click="goToMode('work-table')">
+          <YCard class="main-page__card" @click="goToMode('/production/manual')">
             <span class="main-page__card-text">Ручной режим</span>
           </YCard>
           
-          <YCard class="main-page__card" @click="goToMode('work-table')">
+          <YCard class="main-page__card" @click="goToMode('production/manual')">
             <span class="main-page__card-text">Автоматический<br/>режим</span>
           </YCard>
         </div>
@@ -31,7 +31,7 @@ defineOptions({
 const router = useRouter();
 
 const goToMode = (routeName: string) => {
-  router.push({ name: routeName });
+  router.push({ path: routeName });
 };
 </script>
 

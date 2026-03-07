@@ -59,7 +59,7 @@ const state = reactive({
 const context = computed(() => ({
   user: {
     name: authStore.getAuth.login,
-    role: authStore.getAuth.role === 'admin' ? 'Администратор' : (authStore.getAuth.role || ''),
+    role: authStore.getAuth.role === 'admin' ? 'Администратор' : ('Пользователь'),
     avatar: state.avatarUrl
   },
   categories: [

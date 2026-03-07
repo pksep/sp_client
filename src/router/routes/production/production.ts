@@ -14,6 +14,13 @@ const productionChildren: RouteRecordRaw[] = [
     component: () => import('@/views/Production/Production.vue')
   },
 
+  {
+    path: 'manual',
+    name: 'manual-mode',
+    component: () => import('@/views/Production/ManualMode/ManualMode.vue'),
+    meta: { title: 'Ручной режим' }
+  },
+
   productionTaskRoute,
   metalloworkingProductionRoute,
   assembleProductionRoute,
