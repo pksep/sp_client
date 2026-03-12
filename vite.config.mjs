@@ -7,7 +7,8 @@ export default defineConfig({
     outDir: 'build'
   },
   server: {
-    port: 8080
+    port: 8080,
+    host: true
   },
   plugins: [
     vue({
