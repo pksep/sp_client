@@ -43,8 +43,7 @@
                   :key="cycle.id"
                   class="cycles-page__row"
                   :class="{
-                    'cycles-page__row_active':
-                      selectedCycleId === cycle.id
+                    'cycles-page__row_active': selectedCycleId === cycle.id
                   }"
                   :data-testid="`CyclesPage-Row-${cycle.id}`"
                   @click="selectCycle(cycle.id)"
@@ -93,11 +92,7 @@
               @click="goToEdit"
             >
               <template #left-icon>
-                <YIcon
-                  name="editing"
-                  :height="16"
-                  :width="16"
-                />
+                <YIcon name="editing" :height="16" :width="16" />
               </template>
 
               <template #default> Редактировать</template>
@@ -127,9 +122,7 @@ const selectedCycleId = ref<number | null>(null);
 const filteredCycles = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
   if (!q) return cycleStore.allCycles;
-  return cycleStore.allCycles.filter(c =>
-    c.name.toLowerCase().includes(q)
-  );
+  return cycleStore.allCycles.filter(c => c.name.toLowerCase().includes(q));
 });
 
 const onSearch = (value: string) => {

@@ -8,8 +8,8 @@
         <YBaseFilter
           class="auto-mode__filter"
           data-testid="AutoMode-CycleFilter"
-          title="Цикл:"
           default-option="Не выбрано"
+          title="Цикл:"
           is-posible-to-clear
           :options="cycleStore.cycleOptions"
           @change="handleCycleChange"

@@ -99,8 +99,7 @@ const CUSTOM_ICONS: Record<string, string> = {
   Users: usersIcon
 };
 
-const getCustomIconSrc = (name: string): string =>
-  CUSTOM_ICONS[name] || '';
+const getCustomIconSrc = (name: string): string => CUSTOM_ICONS[name] || '';
 
 const menuItems = useMenuItems;
 const globalStore = useGlobalStore();

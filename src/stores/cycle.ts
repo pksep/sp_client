@@ -71,7 +71,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 3',
     description: 'Тестовый цикл калибровки',
     actions: [
-      { id: 1, title: 'Калибровка', description: 'Автокалибровка', duration: 20 }
+      {
+        id: 1,
+        title: 'Калибровка',
+        description: 'Автокалибровка',
+        duration: 20
+      }
     ]
   },
   {
@@ -79,8 +84,18 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 4',
     description: 'Ускоренный цикл прессования',
     actions: [
-      { id: 1, title: 'Быстрый ход', description: 'Ускоренный режим', duration: 8 },
-      { id: 2, title: 'Прессование', description: 'Основная операция', duration: 12 }
+      {
+        id: 1,
+        title: 'Быстрый ход',
+        description: 'Ускоренный режим',
+        duration: 8
+      },
+      {
+        id: 2,
+        title: 'Прессование',
+        description: 'Основная операция',
+        duration: 12
+      }
     ]
   },
   {
@@ -88,7 +103,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 5',
     description: 'Цикл формовки',
     actions: [
-      { id: 1, title: 'Формовка', description: 'Формирование заготовки', duration: 30 }
+      {
+        id: 1,
+        title: 'Формовка',
+        description: 'Формирование заготовки',
+        duration: 30
+      }
     ]
   },
   {
@@ -96,7 +116,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 6',
     description: 'Цикл штамповки листов',
     actions: [
-      { id: 1, title: 'Штамповка', description: 'Листовая штамповка', duration: 25 }
+      {
+        id: 1,
+        title: 'Штамповка',
+        description: 'Листовая штамповка',
+        duration: 25
+      }
     ]
   },
   {
@@ -104,8 +129,18 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 7',
     description: 'Цикл горячего прессования',
     actions: [
-      { id: 1, title: 'Нагрев', description: 'Нагрев пресс-формы', duration: 40 },
-      { id: 2, title: 'Прессование', description: 'Горячее прессование', duration: 30 }
+      {
+        id: 1,
+        title: 'Нагрев',
+        description: 'Нагрев пресс-формы',
+        duration: 40
+      },
+      {
+        id: 2,
+        title: 'Прессование',
+        description: 'Горячее прессование',
+        duration: 30
+      }
     ]
   },
   {
@@ -113,7 +148,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 8',
     description: 'Цикл холодного прессования',
     actions: [
-      { id: 1, title: 'Прессование', description: 'Холодное прессование', duration: 20 }
+      {
+        id: 1,
+        title: 'Прессование',
+        description: 'Холодное прессование',
+        duration: 20
+      }
     ]
   },
   {
@@ -121,9 +161,24 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 9',
     description: 'Многоступенчатый цикл давления',
     actions: [
-      { id: 1, title: 'Ступень 1', description: 'Низкое давление', duration: 10 },
-      { id: 2, title: 'Ступень 2', description: 'Среднее давление', duration: 15 },
-      { id: 3, title: 'Ступень 3', description: 'Высокое давление', duration: 20 }
+      {
+        id: 1,
+        title: 'Ступень 1',
+        description: 'Низкое давление',
+        duration: 10
+      },
+      {
+        id: 2,
+        title: 'Ступень 2',
+        description: 'Среднее давление',
+        duration: 15
+      },
+      {
+        id: 3,
+        title: 'Ступень 3',
+        description: 'Высокое давление',
+        duration: 20
+      }
     ]
   },
   {
@@ -131,7 +186,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 10',
     description: 'Цикл диагностики системы',
     actions: [
-      { id: 1, title: 'Диагностика', description: 'Проверка узлов', duration: 60 }
+      {
+        id: 1,
+        title: 'Диагностика',
+        description: 'Проверка узлов',
+        duration: 60
+      }
     ]
   },
   {
@@ -147,8 +207,18 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 12',
     description: 'Цикл с предварительным нагревом',
     actions: [
-      { id: 1, title: 'Нагрев', description: 'Предварительный прогрев', duration: 30 },
-      { id: 2, title: 'Основной цикл', description: 'Прессование', duration: 20 }
+      {
+        id: 1,
+        title: 'Нагрев',
+        description: 'Предварительный прогрев',
+        duration: 30
+      },
+      {
+        id: 2,
+        title: 'Основной цикл',
+        description: 'Прессование',
+        duration: 20
+      }
     ]
   },
   {
@@ -156,7 +226,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 13',
     description: 'Цикл контроля качества',
     actions: [
-      { id: 1, title: 'Контроль', description: 'Проверка параметров', duration: 15 }
+      {
+        id: 1,
+        title: 'Контроль',
+        description: 'Проверка параметров',
+        duration: 15
+      }
     ]
   },
   {
@@ -164,7 +239,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 14',
     description: 'Автоматический цикл серийного производства',
     actions: [
-      { id: 1, title: 'Серия', description: 'Серийное прессование', duration: 35 }
+      {
+        id: 1,
+        title: 'Серия',
+        description: 'Серийное прессование',
+        duration: 35
+      }
     ]
   },
   {
@@ -172,7 +252,12 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 15',
     description: 'Экспериментальный цикл',
     actions: [
-      { id: 1, title: 'Эксперимент', description: 'Тестовые параметры', duration: 50 }
+      {
+        id: 1,
+        title: 'Эксперимент',
+        description: 'Тестовые параметры',
+        duration: 50
+      }
     ]
   }
 ];

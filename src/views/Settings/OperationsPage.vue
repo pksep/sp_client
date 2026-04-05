@@ -47,8 +47,7 @@
                   :key="op.id"
                   class="operations-page__row"
                   :class="{
-                    'operations-page__row_active':
-                      selectedOperationId === op.id
+                    'operations-page__row_active': selectedOperationId === op.id
                   }"
                   :data-testid="`OperationsPage-Row-${op.id}`"
                   @click="selectOperation(op.id)"
@@ -68,9 +67,9 @@
                   <YTableTd class="operations-page__td operations-page__cell">
                     <div class="operations-page__badge-wrapper">
                       <YTooltip
-                        :hint="getSensorFullName(op.sensorTypeCode)"
                         position="top-center"
                         type="white"
+                        :hint="getSensorFullName(op.sensorTypeCode)"
                       >
                         <YBadges
                           class="operations-page__badge"
@@ -114,11 +113,7 @@
               @click="handleEdit"
             >
               <template #left-icon>
-                <YIcon
-                  name="editing"
-                  :height="16"
-                  :width="16"
-                />
+                <YIcon name="editing" :height="16" :width="16" />
               </template>
 
               <template #default> Редактировать</template>
@@ -132,11 +127,7 @@
               @click="handleDelete"
             >
               <template #left-icon>
-                <YIcon
-                  name="archive"
-                  :height="16"
-                  :width="16"
-                />
+                <YIcon name="archive" :height="16" :width="16" />
               </template>
 
               <template #default> Удалить</template>
@@ -153,7 +144,11 @@
         @unmount-close="closeModal"
       >
         <template #title>
-          {{ modalState.mode === 'create' ? 'Создание действия' : 'Редактирование действия' }}
+          {{
+            modalState.mode === 'create'
+              ? 'Создание действия'
+              : 'Редактирование действия'
+          }}
         </template>
 
         <template #default>
@@ -204,10 +199,7 @@
               Отменить
             </YButton>
 
-            <YButton
-              data-testid="OperationsModal-Save"
-              @click="saveOperation"
-            >
+            <YButton data-testid="OperationsModal-Save" @click="saveOperation">
               Сохранить
             </YButton>
           </div>
@@ -245,8 +237,7 @@ const SENSOR_TYPES: Record<string, string> = {
   ДР: 'Датчик расхода'
 };
 
-const getSensorFullName = (code: string): string =>
-  SENSOR_TYPES[code] || code;
+const getSensorFullName = (code: string): string => SENSOR_TYPES[code] || code;
 
 const sensorOptions = computed(() =>
   Object.entries(SENSOR_TYPES).map(([key, value]) => ({
@@ -266,21 +257,111 @@ interface IOperation {
 
 /** Осознанные моковые данные — позже будут с сервера */
 const mockOperations: IOperation[] = [
-  { id: 1, name: 'Поднятие штока', description: 'Выдвижение основного штока пресса', sensorTypeCode: 'ДП', sensorName: 'Датчик положения штока' },
-  { id: 2, name: 'Опускание штока', description: 'Возврат штока в исходное положение', sensorTypeCode: 'ДП', sensorName: 'Датчик положения штока' },
-  { id: 3, name: 'Нагнетание давления', description: 'Повышение давления в гидросистеме', sensorTypeCode: 'ДД', sensorName: 'Датчик давления гидравлики' },
-  { id: 4, name: 'Сброс давления', description: 'Плавное снижение давления до нуля', sensorTypeCode: 'ДД', sensorName: 'Датчик давления в сети' },
-  { id: 5, name: 'Подогрев пресс-формы', description: 'Нагрев пресс-формы до рабочей температуры', sensorTypeCode: 'ДТ', sensorName: 'Термопара пресс-формы' },
-  { id: 6, name: 'Охлаждение заготовки', description: 'Контроль охлаждения детали после формовки', sensorTypeCode: 'ДТ', sensorName: 'Термопара охлаждения' },
-  { id: 7, name: 'Подача масла', description: 'Включение подачи гидравлического масла', sensorTypeCode: 'ДР', sensorName: 'Расходомер масла' },
-  { id: 8, name: 'Контроль уровня масла', description: 'Проверка уровня масла в баке', sensorTypeCode: 'ДУ', sensorName: 'Датчик уровня бака' },
-  { id: 9, name: 'Быстрый ход вниз', description: 'Ускоренное перемещение траверсы вниз', sensorTypeCode: 'ДС', sensorName: 'Энкодер скорости траверсы' },
-  { id: 10, name: 'Рабочий ход', description: 'Прессование заготовки с контролем усилия', sensorTypeCode: 'ДД', sensorName: 'Датчик давления поршневой полости' },
-  { id: 11, name: 'Поднятие ванны', description: 'Подъём ванны закалки к рабочей зоне', sensorTypeCode: 'ДП', sensorName: 'Датчик положения ванны' },
-  { id: 12, name: 'Опускание ванны', description: 'Возврат ванны закалки в нижнее положение', sensorTypeCode: 'ДП', sensorName: 'Датчик положения ванны' },
-  { id: 13, name: 'Выдержка под давлением', description: 'Удержание давления в течение заданного времени', sensorTypeCode: 'ДД', sensorName: 'Датчик давления штоковой полости' },
-  { id: 14, name: 'Контроль температуры масла', description: 'Мониторинг температуры рабочей жидкости', sensorTypeCode: 'ДТ', sensorName: 'Термодатчик маслобака' },
-  { id: 15, name: 'Регулировка клапана воздуха', description: 'Установка давления воздуха регулирующим клапаном', sensorTypeCode: 'ДД', sensorName: 'Датчик воздуха рег. клапан' }
+  {
+    id: 1,
+    name: 'Поднятие штока',
+    description: 'Выдвижение основного штока пресса',
+    sensorTypeCode: 'ДП',
+    sensorName: 'Датчик положения штока'
+  },
+  {
+    id: 2,
+    name: 'Опускание штока',
+    description: 'Возврат штока в исходное положение',
+    sensorTypeCode: 'ДП',
+    sensorName: 'Датчик положения штока'
+  },
+  {
+    id: 3,
+    name: 'Нагнетание давления',
+    description: 'Повышение давления в гидросистеме',
+    sensorTypeCode: 'ДД',
+    sensorName: 'Датчик давления гидравлики'
+  },
+  {
+    id: 4,
+    name: 'Сброс давления',
+    description: 'Плавное снижение давления до нуля',
+    sensorTypeCode: 'ДД',
+    sensorName: 'Датчик давления в сети'
+  },
+  {
+    id: 5,
+    name: 'Подогрев пресс-формы',
+    description: 'Нагрев пресс-формы до рабочей температуры',
+    sensorTypeCode: 'ДТ',
+    sensorName: 'Термопара пресс-формы'
+  },
+  {
+    id: 6,
+    name: 'Охлаждение заготовки',
+    description: 'Контроль охлаждения детали после формовки',
+    sensorTypeCode: 'ДТ',
+    sensorName: 'Термопара охлаждения'
+  },
+  {
+    id: 7,
+    name: 'Подача масла',
+    description: 'Включение подачи гидравлического масла',
+    sensorTypeCode: 'ДР',
+    sensorName: 'Расходомер масла'
+  },
+  {
+    id: 8,
+    name: 'Контроль уровня масла',
+    description: 'Проверка уровня масла в баке',
+    sensorTypeCode: 'ДУ',
+    sensorName: 'Датчик уровня бака'
+  },
+  {
+    id: 9,
+    name: 'Быстрый ход вниз',
+    description: 'Ускоренное перемещение траверсы вниз',
+    sensorTypeCode: 'ДС',
+    sensorName: 'Энкодер скорости траверсы'
+  },
+  {
+    id: 10,
+    name: 'Рабочий ход',
+    description: 'Прессование заготовки с контролем усилия',
+    sensorTypeCode: 'ДД',
+    sensorName: 'Датчик давления поршневой полости'
+  },
+  {
+    id: 11,
+    name: 'Поднятие ванны',
+    description: 'Подъём ванны закалки к рабочей зоне',
+    sensorTypeCode: 'ДП',
+    sensorName: 'Датчик положения ванны'
+  },
+  {
+    id: 12,
+    name: 'Опускание ванны',
+    description: 'Возврат ванны закалки в нижнее положение',
+    sensorTypeCode: 'ДП',
+    sensorName: 'Датчик положения ванны'
+  },
+  {
+    id: 13,
+    name: 'Выдержка под давлением',
+    description: 'Удержание давления в течение заданного времени',
+    sensorTypeCode: 'ДД',
+    sensorName: 'Датчик давления штоковой полости'
+  },
+  {
+    id: 14,
+    name: 'Контроль температуры масла',
+    description: 'Мониторинг температуры рабочей жидкости',
+    sensorTypeCode: 'ДТ',
+    sensorName: 'Термодатчик маслобака'
+  },
+  {
+    id: 15,
+    name: 'Регулировка клапана воздуха',
+    description: 'Установка давления воздуха регулирующим клапаном',
+    sensorTypeCode: 'ДД',
+    sensorName: 'Датчик воздуха рег. клапан'
+  }
 ];
 
 const operations = ref<IOperation[]>([...mockOperations]);
@@ -291,9 +372,7 @@ const selectedOperationId = ref<number | null>(null);
 const filteredOperations = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
   if (!q) return operations.value;
-  return operations.value.filter(op =>
-    op.name.toLowerCase().includes(q)
-  );
+  return operations.value.filter(op => op.name.toLowerCase().includes(q));
 });
 
 const onSearch = (value: string) => {
@@ -539,4 +618,3 @@ const confirmDelete = () => {
   gap: 20px;
 }
 </style>
-
