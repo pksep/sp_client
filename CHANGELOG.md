@@ -1,3 +1,12 @@
+# [1.3.0](https://github.com/pksep/sp_client/compare/v1.2.0...v1.3.0) (2026-04-05)
+
+
+### Features
+
+* Добавил страницу конфигурации циклов ([9c2f2ef](https://github.com/pksep/sp_client/commit/9c2f2ef679a89321d5cac44d458bb531572475b3))
+* Добавил страницу конфигурации циклов ([f79b387](https://github.com/pksep/sp_client/commit/f79b3870db59f0ee613412d5c34be37eba61888e))
+* Добавил страницу конфигурации циклов ([d184b82](https://github.com/pksep/sp_client/commit/d184b8276721e9a48cacb13a68896ca695fe0e67))
+
 # [1.2.0](https://github.com/pksep/sp_client/compare/v1.1.0...v1.2.0) (2026-04-05)
 
 
