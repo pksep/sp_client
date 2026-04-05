@@ -1,3 +1,11 @@
+# [1.2.0](https://github.com/pksep/sp_client/compare/v1.1.0...v1.2.0) (2026-04-05)
+
+
+### Features
+
+* Добавил действия и страницу списка циклов ([fe03430](https://github.com/pksep/sp_client/commit/fe034301977fe2fcd62a9a2b5b90da3ebc1a89ac))
+* Добавил действия и страницу списка циклов ([33d7608](https://github.com/pksep/sp_client/commit/33d76081453b1a8ab0e8ccc5bc9e1b352524559d))
+
 # [1.1.0](https://github.com/pksep/sp_client/compare/v1.0.0...v1.1.0) (2026-04-05)
 
 
