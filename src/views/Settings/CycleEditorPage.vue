@@ -30,16 +30,16 @@
       <!-- ═══════════ Канвас vue-flow ═══════════ -->
       <section class="cycle-editor-page__canvas">
         <VueFlow
-          :nodes="nodes"
-          :edges="edges"
-          :node-types="nodeTypes"
           :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
-          :min-zoom="0.3"
-          :max-zoom="2"
           class="cycle-editor-page__flow"
+          :edges="edges"
+          :max-zoom="2"
+          :min-zoom="0.3"
+          :node-types="nodeTypes"
+          :nodes="nodes"
           @nodes-change="onNodesChange"
         >
-          <Background :gap="20" :size="1" pattern-color="#ddd" />
+          <Background pattern-color="#ddd" :gap="20" :size="1" />
           <Controls position="bottom-left" />
         </VueFlow>
       </section>
@@ -90,10 +90,18 @@
             >
               <template #head>
                 <YHeadTableRowNew class="cycle-add-modal__head-row">
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">№</YTableTh>
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Название</YTableTh>
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Описание</YTableTh>
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Датчик</YTableTh>
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
+                    >№</YTableTh
+                  >
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
+                    >Название</YTableTh
+                  >
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
+                    >Описание</YTableTh
+                  >
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
+                    >Датчик</YTableTh
+                  >
                 </YHeadTableRowNew>
               </template>
 
@@ -112,7 +120,9 @@
                   v-for="(op, index) in filteredOperations"
                   :key="op.id"
                   class="cycle-add-modal__row"
-                  :class="{ 'cycle-add-modal__row_active': addPopup.selectedId === op.id }"
+                  :class="{
+                    'cycle-add-modal__row_active': addPopup.selectedId === op.id
+                  }"
                   :data-testid="`CycleEditor-AddRow-${op.id}`"
                   @click="addPopup.selectedId = op.id"
                 >
@@ -127,9 +137,9 @@
                   </YTableTd>
                   <YTableTd class="cycle-add-modal__cell">
                     <YBadges
-                      :text="op.sensorTypeCode"
                       type="contrast-blue"
                       disabled
+                      :text="op.sensorTypeCode"
                     />
                   </YTableTd>
                 </YTableRowNew>
@@ -180,9 +190,7 @@ const router = useRouter();
 const route = useRoute();
 const cycleStore = useCycleStore();
 
-const isEditMode = computed(
-  () => !!route.params.id && route.params.id !== '0'
-);
+const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
 // ─── Типы нод ──────────────────────────────────────────────────────────────
 const nodeTypes = {
@@ -204,16 +212,66 @@ const generateNodeId = () => `node_${++nodeIdCounter}`;
 
 // ─── Список операций (для popup) ───────────────────────────────────────────
 const AVAILABLE_OPERATIONS = [
-  { id: 1, name: 'Поднятие штока', description: 'Выдвижение основного штока', sensorTypeCode: 'ДП' },
-  { id: 2, name: 'Опускание штока', description: 'Возврат штока', sensorTypeCode: 'ДП' },
-  { id: 3, name: 'Нагнетание давления', description: 'Повышение давления', sensorTypeCode: 'ДД' },
-  { id: 4, name: 'Сброс давления', description: 'Снижение давления', sensorTypeCode: 'ДД' },
-  { id: 5, name: 'Подогрев пресс-формы', description: 'Нагрев до рабочей температуры', sensorTypeCode: 'ДТ' },
-  { id: 6, name: 'Охлаждение заготовки', description: 'Контроль охлаждения', sensorTypeCode: 'ДТ' },
-  { id: 7, name: 'Подача масла', description: 'Включение подачи масла', sensorTypeCode: 'ДУ' },
-  { id: 8, name: 'Контроль уровня масла', description: 'Проверка уровня', sensorTypeCode: 'ДУ' },
-  { id: 9, name: 'Быстрый ход вниз', description: 'Ускоренное перемещение', sensorTypeCode: 'ДС' },
-  { id: 10, name: 'Выдержка по времени', description: 'Выдержка под давлением', sensorTypeCode: 'ДД' }
+  {
+    id: 1,
+    name: 'Поднятие штока',
+    description: 'Выдвижение основного штока',
+    sensorTypeCode: 'ДП'
+  },
+  {
+    id: 2,
+    name: 'Опускание штока',
+    description: 'Возврат штока',
+    sensorTypeCode: 'ДП'
+  },
+  {
+    id: 3,
+    name: 'Нагнетание давления',
+    description: 'Повышение давления',
+    sensorTypeCode: 'ДД'
+  },
+  {
+    id: 4,
+    name: 'Сброс давления',
+    description: 'Снижение давления',
+    sensorTypeCode: 'ДД'
+  },
+  {
+    id: 5,
+    name: 'Подогрев пресс-формы',
+    description: 'Нагрев до рабочей температуры',
+    sensorTypeCode: 'ДТ'
+  },
+  {
+    id: 6,
+    name: 'Охлаждение заготовки',
+    description: 'Контроль охлаждения',
+    sensorTypeCode: 'ДТ'
+  },
+  {
+    id: 7,
+    name: 'Подача масла',
+    description: 'Включение подачи масла',
+    sensorTypeCode: 'ДУ'
+  },
+  {
+    id: 8,
+    name: 'Контроль уровня масла',
+    description: 'Проверка уровня',
+    sensorTypeCode: 'ДУ'
+  },
+  {
+    id: 9,
+    name: 'Быстрый ход вниз',
+    description: 'Ускоренное перемещение',
+    sensorTypeCode: 'ДС'
+  },
+  {
+    id: 10,
+    name: 'Выдержка по времени',
+    description: 'Выдержка под давлением',
+    sensorTypeCode: 'ДД'
+  }
 ];
 
 // ─── Модалка добавления ────────────────────────────────────────────────────────────────
@@ -229,7 +287,9 @@ const filteredOperations = computed(() => {
   const q = addPopup.search.toLowerCase().trim();
   if (!q) return AVAILABLE_OPERATIONS;
   return AVAILABLE_OPERATIONS.filter(
-    op => op.name.toLowerCase().includes(q) || op.sensorTypeCode.toLowerCase().includes(q)
+    op =>
+      op.name.toLowerCase().includes(q) ||
+      op.sensorTypeCode.toLowerCase().includes(q)
   );
 });
 
@@ -356,7 +416,9 @@ const handleAddNode = (afterNodeId: string) => {
   addPopup.selectedId = null;
   addPopup.show = true;
   // nextTick — сначала v-if отрисовывает DOM, потом open запускает анимацию
-  setTimeout(() => { addPopup.open = true; }, 10);
+  setTimeout(() => {
+    addPopup.open = true;
+  }, 10);
 };
 
 const closeAddPopup = () => {
@@ -364,10 +426,12 @@ const closeAddPopup = () => {
   addPopup.search = '';
   addPopup.selectedId = null;
   // Даём анимации завершиться
-  setTimeout(() => { addPopup.show = false; }, 300);
+  setTimeout(() => {
+    addPopup.show = false;
+  }, 300);
 };
 
-const insertAction = (op: typeof AVAILABLE_OPERATIONS[0]) => {
+const insertAction = (op: (typeof AVAILABLE_OPERATIONS)[0]) => {
   const afterNodeId = addPopup.afterNodeId;
   const afterNode = nodes.value.find(n => n.id === afterNodeId);
   if (!afterNode) return;
@@ -451,7 +515,9 @@ const handleDeleteNode = (nodeId: string) => {
   const outEdge = edges.value.find(e => e.source === nodeId);
 
   nodes.value = nodes.value.filter(n => n.id !== nodeId);
-  edges.value = edges.value.filter(e => e.source !== nodeId && e.target !== nodeId);
+  edges.value = edges.value.filter(
+    e => e.source !== nodeId && e.target !== nodeId
+  );
 
   if (inEdge && outEdge) {
     edges.value.push({

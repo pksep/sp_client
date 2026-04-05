@@ -230,7 +230,12 @@ const MOCK_CYCLES: ICycle[] = [
     description: 'Цикл обкатки оборудования',
     actions: [
       { id: 1, title: 'Обкатка', description: 'Тестовый прогон', duration: 45 },
-      { id: 2, title: 'Остановка', description: 'Плавная остановка', duration: 10 }
+      {
+        id: 2,
+        title: 'Остановка',
+        description: 'Плавная остановка',
+        duration: 10
+      }
     ]
   },
   {

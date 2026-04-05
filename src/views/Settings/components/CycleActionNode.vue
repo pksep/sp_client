@@ -1,5 +1,8 @@
 <template>
-  <div class="cycle-action-node" :class="{ 'cycle-action-node--fixed': data.isFixed }">
+  <div
+    class="cycle-action-node"
+    :class="{ 'cycle-action-node--fixed': data.isFixed }"
+  >
     <Handle type="target" :position="Position.Left" />
 
     <!-- Хедер ноды -->
@@ -7,10 +10,10 @@
       <YBadges
         v-if="data.sensorTypeCode"
         class="cycle-action-node__badge"
-        :text="data.sensorTypeCode"
         type="contrast-blue"
         disabled
         readonly
+        :text="data.sensorTypeCode"
       />
       <div class="cycle-action-node__title">{{ data.title }}</div>
 
@@ -39,12 +42,12 @@
     <div class="cycle-action-node__value-row">
       <input
         class="cycle-action-node__input"
+        min="0"
         type="number"
         :value="data.value ?? 100"
-        min="0"
+        @click.stop
         @input="emitValueUpdate($event)"
         @mousedown.stop
-        @click.stop
       />
     </div>
 
