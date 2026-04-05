@@ -30,8 +30,8 @@
       <!-- ═══════════ Канвас vue-flow ═══════════ -->
       <section class="cycle-editor-page__canvas">
         <VueFlow
-          :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
           class="cycle-editor-page__flow"
+          :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
           :edges="edges"
           :max-zoom="2"
           :min-zoom="0.3"
@@ -571,12 +571,14 @@ const onNodeEvent = (event: CustomEvent) => {
   }
 };
 
+const handleNodeEvent = (e: Event) => onNodeEvent(e as CustomEvent);
+
 onMounted(() => {
-  window.addEventListener('cycle-node-event', onNodeEvent as EventListener);
+  window.addEventListener('cycle-node-event', handleNodeEvent);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('cycle-node-event', onNodeEvent as EventListener);
+  window.removeEventListener('cycle-node-event', handleNodeEvent);
 });
 </script>
 
