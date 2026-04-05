@@ -7,7 +7,7 @@ const settingsChildren: RouteRecordRaw[] = [
     component: () => import('@/views/Settings')
   },
   {
-    path: '/operation',
+    path: 'operations',
     name: 'operations',
     component: () => import('@/views/Settings/OperationsPage.vue'),
     meta: {
@@ -20,6 +20,14 @@ const settingsChildren: RouteRecordRaw[] = [
     component: () => import('@/views/Settings/CyclesPage.vue'),
     meta: {
       title: 'Циклы'
+    }
+  },
+  {
+    path: 'cycles/editor/:id?',
+    name: 'cycles-editor',
+    component: () => import('@/views/Settings/CycleEditorPage.vue'),
+    meta: {
+      title: 'Редактор цикла'
     }
   },
   {

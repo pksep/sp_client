@@ -5,20 +5,29 @@
     <template #default>
       <div class="settings-block" data-testid="SettingsPage">
         <router-link
-          data-testid="SettingsPage-Link-Emploee"
-          :to="{ name: 'employee' }"
-        >
-          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
-            <template #default>{{ $tt('settings.staff') }}</template>
-          </Card>
-        </router-link>
-
-        <router-link
           data-testid="SettingsPage-Link-Cycles"
           :to="{ name: 'cycles' }"
         >
           <Card class="setting-card" data-testid="SettingsPage-Card-Cycles">
             <template #default>Циклы</template>
+          </Card>
+        </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Operations"
+          :to="{ name: 'operations' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Operations">
+            <template #default>Действия</template>
+          </Card>
+        </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Emploee"
+          :to="{ name: 'employee' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
+            <template #default>{{ $tt('settings.staff') }}</template>
           </Card>
         </router-link>
       </div>

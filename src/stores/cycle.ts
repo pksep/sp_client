@@ -76,6 +76,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Калибровка',
         description: 'Автокалибровка',
         duration: 20
+      },
+      {
+        id: 2,
+        title: 'Проверка результатов',
+        description: 'Анализ данных',
+        duration: 10
       }
     ]
   },
@@ -108,6 +114,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Формовка',
         description: 'Формирование заготовки',
         duration: 30
+      },
+      {
+        id: 2,
+        title: 'Охлаждение',
+        description: 'Контроль температуры',
+        duration: 15
       }
     ]
   },
@@ -121,6 +133,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Штамповка',
         description: 'Листовая штамповка',
         duration: 25
+      },
+      {
+        id: 2,
+        title: 'Извлечение',
+        description: 'Извлечение заготовки',
+        duration: 10
       }
     ]
   },
@@ -153,6 +171,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Прессование',
         description: 'Холодное прессование',
         duration: 20
+      },
+      {
+        id: 2,
+        title: 'Сброс давления',
+        description: 'Плавный сброс',
+        duration: 8
       }
     ]
   },
@@ -191,6 +215,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Диагностика',
         description: 'Проверка узлов',
         duration: 60
+      },
+      {
+        id: 2,
+        title: 'Отчёт',
+        description: 'Формирование отчёта',
+        duration: 5
       }
     ]
   },
@@ -199,7 +229,8 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 11',
     description: 'Цикл обкатки оборудования',
     actions: [
-      { id: 1, title: 'Обкатка', description: 'Тестовый прогон', duration: 45 }
+      { id: 1, title: 'Обкатка', description: 'Тестовый прогон', duration: 45 },
+      { id: 2, title: 'Остановка', description: 'Плавная остановка', duration: 10 }
     ]
   },
   {
@@ -231,6 +262,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Контроль',
         description: 'Проверка параметров',
         duration: 15
+      },
+      {
+        id: 2,
+        title: 'Запись результатов',
+        description: 'Сохранение данных',
+        duration: 5
       }
     ]
   },
@@ -244,6 +281,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Серия',
         description: 'Серийное прессование',
         duration: 35
+      },
+      {
+        id: 2,
+        title: 'Контроль качества',
+        description: 'Проверка изделий',
+        duration: 10
       }
     ]
   },
@@ -257,6 +300,12 @@ const MOCK_CYCLES: ICycle[] = [
         title: 'Эксперимент',
         description: 'Тестовые параметры',
         duration: 50
+      },
+      {
+        id: 2,
+        title: 'Анализ',
+        description: 'Анализ результатов',
+        duration: 15
       }
     ]
   }

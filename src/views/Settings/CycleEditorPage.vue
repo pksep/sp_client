@@ -1,0 +1,664 @@
+<template>
+  <BasePage class="cycle-editor-page" data-testid="CycleEditorPage">
+    <template #title>
+      {{ isEditMode ? 'Редактирование цикла' : 'Создание цикла' }}
+    </template>
+
+    <template #default>
+      <!-- ═══════════ Верхняя секция: Белый блок с полями ═══════════ -->
+      <section class="cycle-editor-page__info">
+        <div class="cycle-editor-page__field">
+          <div class="cycle-editor-page__label">Название</div>
+          <YInput
+            v-model="form.name"
+            class="minor"
+            data-testid="CycleEditor-Name"
+            placeholder="Введите название"
+          />
+        </div>
+        <div class="cycle-editor-page__field cycle-editor-page__field--wide">
+          <div class="cycle-editor-page__label">Описание</div>
+          <YTextarea
+            v-model="form.description"
+            data-testid="CycleEditor-Description"
+            placeholder="Введите описание"
+            type="minor"
+          />
+        </div>
+      </section>
+
+      <!-- ═══════════ Канвас vue-flow ═══════════ -->
+      <section class="cycle-editor-page__canvas">
+        <VueFlow
+          :nodes="nodes"
+          :edges="edges"
+          :node-types="nodeTypes"
+          :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
+          :min-zoom="0.3"
+          :max-zoom="2"
+          class="cycle-editor-page__flow"
+          @nodes-change="onNodesChange"
+        >
+          <Background :gap="20" :size="1" pattern-color="#ddd" />
+          <Controls position="bottom-left" />
+        </VueFlow>
+      </section>
+
+      <!-- ═══════════ Footer: ButtonSaveAndCancel ═══════════ -->
+      <ButtonSaveAndCancel
+        data-testid="CycleEditor-ButtonSaveAndCancel"
+        exit-path="cycles"
+        route-name="cycles-editor"
+        @save="saveCycle"
+      >
+        <div class="cycle-editor-page__footer-center">
+          <YButton
+            data-testid="CycleEditor-Back"
+            size="medium"
+            type="outline"
+            @click="goBack"
+          >
+            Вернуться
+          </YButton>
+          <YButton
+            data-testid="CycleEditor-Save"
+            size="medium"
+            :disabled="!form.name.trim()"
+            @click="saveCycle"
+          >
+            Сохранить
+          </YButton>
+        </div>
+      </ButtonSaveAndCancel>
+
+      <!-- ═══════════ Модальное окно выбора действия ═══════════ -->
+      <YModal
+        v-if="addPopup.show"
+        class="cycle-add-modal"
+        data-testid="CycleEditor-AddModal"
+        :open="addPopup.open"
+        @close="closeAddPopup"
+      >
+        <div class="cycle-add-modal__content">
+          <div class="cycle-add-modal__main">
+            <h3 data-testid="CycleEditor-AddModal-Title">Добавить действие</h3>
+
+            <YTableNew
+              class="cycle-add-modal__table"
+              is-show-vertical-scroll
+              @unmount-scroll="() => {}"
+            >
+              <template #head>
+                <YHeadTableRowNew class="cycle-add-modal__head-row">
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">№</YTableTh>
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Название</YTableTh>
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Описание</YTableTh>
+                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell">Датчик</YTableTh>
+                </YHeadTableRowNew>
+              </template>
+
+              <template #search>
+                <YSearch
+                  v-model="addPopup.search"
+                  data-testid="CycleEditor-AddSearch"
+                  placeholder="Поиск по названию"
+                  show-history
+                  @enter="(v: string) => (addPopup.search = v)"
+                />
+              </template>
+
+              <template #body>
+                <YTableRowNew
+                  v-for="(op, index) in filteredOperations"
+                  :key="op.id"
+                  class="cycle-add-modal__row"
+                  :class="{ 'cycle-add-modal__row_active': addPopup.selectedId === op.id }"
+                  :data-testid="`CycleEditor-AddRow-${op.id}`"
+                  @click="addPopup.selectedId = op.id"
+                >
+                  <YTableTd class="cycle-add-modal__cell">
+                    {{ index + 1 }}
+                  </YTableTd>
+                  <YTableTd class="cycle-add-modal__cell">
+                    {{ op.name }}
+                  </YTableTd>
+                  <YTableTd class="cycle-add-modal__cell">
+                    {{ op.description }}
+                  </YTableTd>
+                  <YTableTd class="cycle-add-modal__cell">
+                    <YBadges
+                      :text="op.sensorTypeCode"
+                      type="contrast-blue"
+                      disabled
+                    />
+                  </YTableTd>
+                </YTableRowNew>
+              </template>
+            </YTableNew>
+          </div>
+
+          <div class="cycle-add-modal__footer">
+            <div class="cycle-add-modal__buttons">
+              <YButton
+                data-testid="CycleEditor-AddCancel"
+                type="outline"
+                @click="closeAddPopup"
+              >
+                Отменить
+              </YButton>
+              <YButton
+                data-testid="CycleEditor-AddConfirm"
+                :disabled="!addPopup.selectedId"
+                @click="confirmAddAction"
+              >
+                Добавить
+              </YButton>
+            </div>
+          </div>
+        </div>
+      </YModal>
+    </template>
+  </BasePage>
+</template>
+
+<script setup lang="ts">
+import { ref, reactive, computed, markRaw, onMounted, onUnmounted } from 'vue';
+import { useRouter, useRoute } from 'vue-router';
+import { VueFlow } from '@vue-flow/core';
+import { Background } from '@vue-flow/background';
+import { Controls } from '@vue-flow/controls';
+import type { Node, Edge, NodeChange } from '@vue-flow/core';
+
+import BasePage from '@/components/BasePage/BasePage.vue';
+import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
+import CycleActionNode from './components/CycleActionNode.vue';
+import { useCycleStore } from '@/stores/cycle';
+
+defineOptions({ name: 'CycleEditorPage' });
+
+const router = useRouter();
+const route = useRoute();
+const cycleStore = useCycleStore();
+
+const isEditMode = computed(
+  () => !!route.params.id && route.params.id !== '0'
+);
+
+// ─── Типы нод ──────────────────────────────────────────────────────────────
+const nodeTypes = {
+  cycleAction: markRaw(CycleActionNode)
+};
+
+// ─── Форма ─────────────────────────────────────────────────────────────────
+const form = reactive({
+  name: '',
+  description: ''
+});
+
+// ─── Ноды и рёбра ──────────────────────────────────────────────────────────
+const nodes = ref<Node[]>([]);
+const edges = ref<Edge[]>([]);
+let nodeIdCounter = 0;
+
+const generateNodeId = () => `node_${++nodeIdCounter}`;
+
+// ─── Список операций (для popup) ───────────────────────────────────────────
+const AVAILABLE_OPERATIONS = [
+  { id: 1, name: 'Поднятие штока', description: 'Выдвижение основного штока', sensorTypeCode: 'ДП' },
+  { id: 2, name: 'Опускание штока', description: 'Возврат штока', sensorTypeCode: 'ДП' },
+  { id: 3, name: 'Нагнетание давления', description: 'Повышение давления', sensorTypeCode: 'ДД' },
+  { id: 4, name: 'Сброс давления', description: 'Снижение давления', sensorTypeCode: 'ДД' },
+  { id: 5, name: 'Подогрев пресс-формы', description: 'Нагрев до рабочей температуры', sensorTypeCode: 'ДТ' },
+  { id: 6, name: 'Охлаждение заготовки', description: 'Контроль охлаждения', sensorTypeCode: 'ДТ' },
+  { id: 7, name: 'Подача масла', description: 'Включение подачи масла', sensorTypeCode: 'ДУ' },
+  { id: 8, name: 'Контроль уровня масла', description: 'Проверка уровня', sensorTypeCode: 'ДУ' },
+  { id: 9, name: 'Быстрый ход вниз', description: 'Ускоренное перемещение', sensorTypeCode: 'ДС' },
+  { id: 10, name: 'Выдержка по времени', description: 'Выдержка под давлением', sensorTypeCode: 'ДД' }
+];
+
+// ─── Модалка добавления ────────────────────────────────────────────────────────────────
+const addPopup = reactive({
+  show: false,
+  open: false,
+  afterNodeId: '',
+  search: '',
+  selectedId: null as number | null
+});
+
+const filteredOperations = computed(() => {
+  const q = addPopup.search.toLowerCase().trim();
+  if (!q) return AVAILABLE_OPERATIONS;
+  return AVAILABLE_OPERATIONS.filter(
+    op => op.name.toLowerCase().includes(q) || op.sensorTypeCode.toLowerCase().includes(q)
+  );
+});
+
+const confirmAddAction = () => {
+  if (!addPopup.selectedId) return;
+  const op = AVAILABLE_OPERATIONS.find(o => o.id === addPopup.selectedId);
+  if (!op) return;
+  insertAction(op);
+  closeAddPopup();
+};
+
+// ─── Инициализация ─────────────────────────────────────────────────────────
+const createDefaultNodes = () => {
+  const startId = generateNodeId();
+  const endId = generateNodeId();
+
+  nodes.value = [
+    {
+      id: startId,
+      type: 'cycleAction',
+      position: { x: 50, y: 120 },
+      data: {
+        nodeId: startId,
+        title: 'Запуск станции',
+        description: 'Включение',
+        sensorTypeCode: 'ДД',
+        value: 100,
+        isFixed: true,
+        isLast: false
+      }
+    },
+    {
+      id: endId,
+      type: 'cycleAction',
+      position: { x: 350, y: 120 },
+      data: {
+        nodeId: endId,
+        title: 'Выключение',
+        description: 'Выключение',
+        sensorTypeCode: 'ДТ',
+        value: 100,
+        isFixed: true,
+        isLast: true
+      }
+    }
+  ];
+
+  edges.value = [
+    {
+      id: `edge_${startId}_${endId}`,
+      source: startId,
+      target: endId,
+      animated: true
+    }
+  ];
+};
+
+const loadCycleForEdit = (cycleId: number) => {
+  const cycle = cycleStore.allCycles.find(c => c.id === cycleId);
+  if (!cycle) return createDefaultNodes();
+
+  form.name = cycle.name;
+  form.description = cycle.description;
+
+  nodes.value = [];
+  edges.value = [];
+
+  cycle.actions.forEach((action, index) => {
+    const id = generateNodeId();
+    const isFirst = index === 0;
+    const isLast = index === cycle.actions.length - 1;
+
+    nodes.value.push({
+      id,
+      type: 'cycleAction',
+      position: { x: 50 + index * 280, y: 120 },
+      data: {
+        nodeId: id,
+        title: action.title,
+        description: action.description,
+        sensorTypeCode: action.sensorTypeCode || 'ДД',
+        value: action.value ?? 100,
+        isFixed: isFirst || isLast,
+        isLast
+      }
+    });
+
+    if (index > 0) {
+      const prevNode = nodes.value[index - 1];
+      edges.value.push({
+        id: `edge_${prevNode.id}_${id}`,
+        source: prevNode.id,
+        target: id,
+        animated: true
+      });
+    }
+  });
+};
+
+onMounted(() => {
+  const editId = route.params.id ? Number(route.params.id) : null;
+  if (editId) {
+    loadCycleForEdit(editId);
+  } else {
+    createDefaultNodes();
+  }
+});
+
+// ─── Обработчики нод ───────────────────────────────────────────────────────
+const onNodesChange = (changes: NodeChange[]) => {
+  for (const change of changes) {
+    if (change.type === 'position' && change.position) {
+      const node = nodes.value.find(n => n.id === change.id);
+      if (node) {
+        node.position = change.position;
+      }
+    }
+  }
+};
+
+const handleAddNode = (afterNodeId: string) => {
+  addPopup.afterNodeId = afterNodeId;
+  addPopup.search = '';
+  addPopup.selectedId = null;
+  addPopup.show = true;
+  // nextTick — сначала v-if отрисовывает DOM, потом open запускает анимацию
+  setTimeout(() => { addPopup.open = true; }, 10);
+};
+
+const closeAddPopup = () => {
+  addPopup.open = false;
+  addPopup.search = '';
+  addPopup.selectedId = null;
+  // Даём анимации завершиться
+  setTimeout(() => { addPopup.show = false; }, 300);
+};
+
+const insertAction = (op: typeof AVAILABLE_OPERATIONS[0]) => {
+  const afterNodeId = addPopup.afterNodeId;
+  const afterNode = nodes.value.find(n => n.id === afterNodeId);
+  if (!afterNode) return;
+
+  const edgeIndex = edges.value.findIndex(e => e.source === afterNodeId);
+  const nextNodeId = edgeIndex >= 0 ? edges.value[edgeIndex].target : null;
+
+  const newId = generateNodeId();
+  const newNode: Node = {
+    id: newId,
+    type: 'cycleAction',
+    position: {
+      x: afterNode.position.x + 280,
+      y: afterNode.position.y
+    },
+    data: {
+      nodeId: newId,
+      title: op.name,
+      description: op.description,
+      sensorTypeCode: op.sensorTypeCode,
+      value: 100,
+      isFixed: false,
+      isLast: false
+    }
+  };
+
+  nodes.value.push(newNode);
+
+  if (edgeIndex >= 0) {
+    edges.value.splice(edgeIndex, 1);
+  }
+
+  edges.value.push({
+    id: `edge_${afterNodeId}_${newId}`,
+    source: afterNodeId,
+    target: newId,
+    animated: true
+  });
+
+  if (nextNodeId) {
+    edges.value.push({
+      id: `edge_${newId}_${nextNodeId}`,
+      source: newId,
+      target: nextNodeId,
+      animated: true
+    });
+    shiftNodesRight(nextNodeId, 280);
+  }
+
+  closeAddPopup();
+  updateLastFlags();
+};
+
+const shiftNodesRight = (startId: string, dx: number) => {
+  const visited = new Set<string>();
+  const queue = [startId];
+
+  while (queue.length > 0) {
+    const id = queue.shift()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+
+    const node = nodes.value.find(n => n.id === id);
+    if (node) {
+      node.position = { x: node.position.x + dx, y: node.position.y };
+    }
+
+    for (const edge of edges.value) {
+      if (edge.source === id && !visited.has(edge.target)) {
+        queue.push(edge.target);
+      }
+    }
+  }
+};
+
+const handleDeleteNode = (nodeId: string) => {
+  const node = nodes.value.find(n => n.id === nodeId);
+  if (!node || node.data.isFixed) return;
+
+  const inEdge = edges.value.find(e => e.target === nodeId);
+  const outEdge = edges.value.find(e => e.source === nodeId);
+
+  nodes.value = nodes.value.filter(n => n.id !== nodeId);
+  edges.value = edges.value.filter(e => e.source !== nodeId && e.target !== nodeId);
+
+  if (inEdge && outEdge) {
+    edges.value.push({
+      id: `edge_${inEdge.source}_${outEdge.target}`,
+      source: inEdge.source,
+      target: outEdge.target,
+      animated: true
+    });
+  }
+
+  updateLastFlags();
+};
+
+const updateLastFlags = () => {
+  for (const node of nodes.value) {
+    const hasOutgoing = edges.value.some(e => e.source === node.id);
+    node.data = { ...node.data, isLast: !hasOutgoing };
+  }
+};
+
+const handleUpdateValue = (nodeId: string, value: number) => {
+  const node = nodes.value.find(n => n.id === nodeId);
+  if (node) {
+    node.data = { ...node.data, value };
+  }
+};
+
+// ─── Сохранение / Навигация ────────────────────────────────────────────────
+const goBack = () => {
+  router.push({ name: 'cycles' });
+};
+
+const saveCycle = () => {
+  // TODO: интеграция с бэкендом
+  goBack();
+};
+
+// ─── Обработка событий от нод ──────────────────────────────────────────────
+const onNodeEvent = (event: CustomEvent) => {
+  const { type, nodeId, value } = event.detail;
+  switch (type) {
+    case 'add-node':
+      handleAddNode(nodeId);
+      break;
+    case 'delete-node':
+      handleDeleteNode(nodeId);
+      break;
+    case 'update-value':
+      handleUpdateValue(nodeId, value);
+      break;
+  }
+};
+
+onMounted(() => {
+  window.addEventListener('cycle-node-event', onNodeEvent as EventListener);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('cycle-node-event', onNodeEvent as EventListener);
+});
+</script>
+
+<style>
+@import '@vue-flow/core/dist/style.css';
+@import '@vue-flow/core/dist/theme-default.css';
+@import '@vue-flow/controls/dist/style.css';
+</style>
+
+<style scoped>
+/* ═══════ Белый блок информации (как Creator) ═══════ */
+.cycle-editor-page__info {
+  display: flex;
+  gap: 20px;
+  padding: 20px;
+  background: var(--white, #fff);
+  border-radius: 5px;
+  margin-bottom: 16px;
+}
+
+.cycle-editor-page__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 300px;
+  flex: none;
+}
+
+.cycle-editor-page__field--wide :deep(textarea) {
+  resize: vertical;
+  width: 300px;
+  max-width: 300px;
+}
+
+.cycle-editor-page__label {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-color, #181818);
+}
+
+/* ═══════ Канвас ═══════ */
+.cycle-editor-page__canvas {
+  height: calc(100vh - 340px);
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-color, #e0e0e0);
+  background: #f5f7fa;
+  margin-bottom: 100px;
+}
+
+.cycle-editor-page__flow {
+  width: 100%;
+  height: 100%;
+  background-color: #f5f7fa;
+}
+
+/* ═══════ Footer center (внутри ButtonSaveAndCancel) ═══════ */
+.cycle-editor-page__footer-center {
+  display: flex;
+  gap: 20px;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+/* ═══════ Модалка добавления действия ═══════ */
+.cycle-add-modal {
+  overflow-y: auto;
+  width: 700px;
+  height: 100%;
+}
+
+.cycle-add-modal__content {
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  height: 100%;
+}
+
+.cycle-add-modal__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-add-modal__main h3 {
+  margin: 0 0 15px;
+  font-weight: bold;
+  font-size: 20px;
+}
+
+.cycle-add-modal__table {
+  flex: 1;
+}
+
+.cycle-add-modal__row {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.cycle-add-modal__row:hover {
+  background-color: var(--primary-hover-light-color, #f0f4ff);
+}
+
+.cycle-add-modal__row_active {
+  background-color: var(--primary-hover-light-color, #e8eeff) !important;
+}
+
+.cycle-add-modal__th {
+  line-height: 100%;
+  word-wrap: break-word;
+  hyphens: auto;
+  --th-vertical-padding: 26px;
+  --th-horizontal-padding: 2px;
+}
+
+.cycle-add-modal__cell:first-child {
+  width: 56px;
+}
+
+.cycle-add-modal__cell:nth-child(2) {
+  width: 25%;
+}
+
+.cycle-add-modal__cell:nth-child(3) {
+  width: auto;
+}
+
+.cycle-add-modal__cell:nth-child(4) {
+  width: 14%;
+}
+
+.cycle-add-modal__footer {
+  position: sticky;
+  bottom: 30px;
+  background-color: var(--white);
+}
+
+.cycle-add-modal__buttons {
+  display: grid;
+  place-content: center;
+  grid-auto-flow: column;
+  background: var(--white);
+  box-shadow: 0 0 22px 0 #00000012;
+  padding: 15px;
+  gap: 20px;
+  border-radius: 5px;
+}
+</style>

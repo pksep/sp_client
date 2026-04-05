@@ -134,20 +134,12 @@ const selectCycle = (id: number) => {
 };
 
 const goToCreate = () => {
-  // TODO: переход на страницу редактора цикла (создание)
-  router.push({ name: 'cycle-editor' }).catch(() => {
-    // Роут ещё не создан
-  });
+  router.push({ name: 'cycles-editor' });
 };
 
 const goToEdit = () => {
   if (!selectedCycleId.value) return;
-  // TODO: переход на страницу редактора цикла (редактирование)
-  router
-    .push({ name: 'cycle-editor', params: { id: selectedCycleId.value } })
-    .catch(() => {
-      // Роут ещё не создан
-    });
+  router.push({ name: 'cycles-editor', params: { id: selectedCycleId.value } });
 };
 </script>
 
