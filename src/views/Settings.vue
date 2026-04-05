@@ -12,6 +12,15 @@
             <template #default>{{ $tt('settings.staff') }}</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Cycles"
+          :to="{ name: 'cycles' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Cycles">
+            <template #default>Циклы</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

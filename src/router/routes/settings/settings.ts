@@ -7,6 +7,30 @@ const settingsChildren: RouteRecordRaw[] = [
     component: () => import('@/views/Settings')
   },
   {
+    path: '/operation',
+    name: 'operations',
+    component: () => import('@/views/Settings/OperationsPage.vue'),
+    meta: {
+      title: 'Действия'
+    }
+  },
+  {
+    path: 'cycles',
+    name: 'cycles',
+    component: () => import('@/views/Settings/CyclesPage.vue'),
+    meta: {
+      title: 'Циклы'
+    }
+  },
+  {
+    path: 'sensors',
+    name: 'sensors',
+    component: () => import('@/views/Settings/SensorsPage.vue'),
+    meta: {
+      title: 'Датчики'
+    }
+  },
+  {
     path: 'materials/:instance',
     name: 'materials',
     component: () => import('@/views/Settings/MaterialsPage'),

@@ -249,7 +249,11 @@ export default {
     companies: 'База компаний',
     basics: 'Основное',
     bases: 'Базы',
-    other: 'Остальное'
+    other: 'Остальное',
+    settings: 'Настройки',
+    cycles: 'Циклы',
+    sensors: 'Датчики',
+    employees: 'Сотрудники'
   },
   production: {
     metalworking: 'Металлообработка',

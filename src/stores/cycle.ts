@@ -65,6 +65,115 @@ const MOCK_CYCLES: ICycle[] = [
         duration: 15
       }
     ]
+  },
+  {
+    id: 3,
+    name: 'Цикл 3',
+    description: 'Тестовый цикл калибровки',
+    actions: [
+      { id: 1, title: 'Калибровка', description: 'Автокалибровка', duration: 20 }
+    ]
+  },
+  {
+    id: 4,
+    name: 'Цикл 4',
+    description: 'Ускоренный цикл прессования',
+    actions: [
+      { id: 1, title: 'Быстрый ход', description: 'Ускоренный режим', duration: 8 },
+      { id: 2, title: 'Прессование', description: 'Основная операция', duration: 12 }
+    ]
+  },
+  {
+    id: 5,
+    name: 'Цикл 5',
+    description: 'Цикл формовки',
+    actions: [
+      { id: 1, title: 'Формовка', description: 'Формирование заготовки', duration: 30 }
+    ]
+  },
+  {
+    id: 6,
+    name: 'Цикл 6',
+    description: 'Цикл штамповки листов',
+    actions: [
+      { id: 1, title: 'Штамповка', description: 'Листовая штамповка', duration: 25 }
+    ]
+  },
+  {
+    id: 7,
+    name: 'Цикл 7',
+    description: 'Цикл горячего прессования',
+    actions: [
+      { id: 1, title: 'Нагрев', description: 'Нагрев пресс-формы', duration: 40 },
+      { id: 2, title: 'Прессование', description: 'Горячее прессование', duration: 30 }
+    ]
+  },
+  {
+    id: 8,
+    name: 'Цикл 8',
+    description: 'Цикл холодного прессования',
+    actions: [
+      { id: 1, title: 'Прессование', description: 'Холодное прессование', duration: 20 }
+    ]
+  },
+  {
+    id: 9,
+    name: 'Цикл 9',
+    description: 'Многоступенчатый цикл давления',
+    actions: [
+      { id: 1, title: 'Ступень 1', description: 'Низкое давление', duration: 10 },
+      { id: 2, title: 'Ступень 2', description: 'Среднее давление', duration: 15 },
+      { id: 3, title: 'Ступень 3', description: 'Высокое давление', duration: 20 }
+    ]
+  },
+  {
+    id: 10,
+    name: 'Цикл 10',
+    description: 'Цикл диагностики системы',
+    actions: [
+      { id: 1, title: 'Диагностика', description: 'Проверка узлов', duration: 60 }
+    ]
+  },
+  {
+    id: 11,
+    name: 'Цикл 11',
+    description: 'Цикл обкатки оборудования',
+    actions: [
+      { id: 1, title: 'Обкатка', description: 'Тестовый прогон', duration: 45 }
+    ]
+  },
+  {
+    id: 12,
+    name: 'Цикл 12',
+    description: 'Цикл с предварительным нагревом',
+    actions: [
+      { id: 1, title: 'Нагрев', description: 'Предварительный прогрев', duration: 30 },
+      { id: 2, title: 'Основной цикл', description: 'Прессование', duration: 20 }
+    ]
+  },
+  {
+    id: 13,
+    name: 'Цикл 13',
+    description: 'Цикл контроля качества',
+    actions: [
+      { id: 1, title: 'Контроль', description: 'Проверка параметров', duration: 15 }
+    ]
+  },
+  {
+    id: 14,
+    name: 'Цикл 14',
+    description: 'Автоматический цикл серийного производства',
+    actions: [
+      { id: 1, title: 'Серия', description: 'Серийное прессование', duration: 35 }
+    ]
+  },
+  {
+    id: 15,
+    name: 'Цикл 15',
+    description: 'Экспериментальный цикл',
+    actions: [
+      { id: 1, title: 'Эксперимент', description: 'Тестовые параметры', duration: 50 }
+    ]
   }
 ];
 
@@ -131,7 +240,12 @@ export const useCycleStore = defineStore('cycle', {
 
   actions: {
     selectCycle(cycleId: number | null): void {
-      this.stopCycle();
+      // Останавливаем таймер без установки статуса «Авария»
+      if (this._timerInterval) {
+        clearInterval(this._timerInterval);
+        this._timerInterval = null;
+      }
+      this._cycleStatus = 'idle';
       this._selectedCycleId = cycleId;
       this._resetActionState();
     },
@@ -140,7 +254,7 @@ export const useCycleStore = defineStore('cycle', {
       const cycle = this.selectedCycle;
       if (!cycle) return;
 
-      if (this._cycleStatus === 'completed') {
+      if (this._cycleStatus === 'completed' || this._cycleStatus === 'error') {
         this._resetActionState();
       }
 
@@ -182,8 +296,15 @@ export const useCycleStore = defineStore('cycle', {
         clearInterval(this._timerInterval);
         this._timerInterval = null;
       }
-      this._cycleStatus = 'idle';
-      this._resetActionState();
+      this._cycleStatus = 'error';
+      // Только текущее действие (на котором нажали «Стоп») получает статус «Авария»
+      const cycle = this.selectedCycle;
+      if (cycle) {
+        const currentAction = cycle.actions[this._currentActionIndex];
+        if (currentAction) {
+          this._actionStatuses[currentAction.id] = 'error';
+        }
+      }
     },
 
     _tick(): void {

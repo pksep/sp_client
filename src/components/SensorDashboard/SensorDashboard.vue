@@ -1,0 +1,449 @@
+<template>
+  <div class="sensor-dashboard" data-testid="SensorDashboard">
+    <!-- Dashboard Toolbar -->
+    <div class="sensor-dashboard__tool">
+      <YDropdown
+        :key="dropdownKey"
+        class="sensor-dashboard__dropdown"
+        :default-option="dropdownOptions[0]"
+        :options="dropdownOptions"
+        @change="onDropdownChange"
+      />
+    </div>
+
+    <div v-if="layout.length === 0" class="sensor-dashboard__empty">
+      Нет активных датчиков. Добавьте их через выпадающий список.
+    </div>
+
+    <!-- Customizable Drag, Drop & Resize Gauge grid using grid-layout-plus -->
+    <GridLayout
+      v-if="layout.length > 0"
+      v-model:layout="localLayout"
+      class="sensor-dashboard__grid"
+      :col-num="12"
+      :is-draggable="true"
+      :is-resizable="true"
+      :row-height="65"
+      :use-css-transforms="true"
+      :vertical-compact="true"
+    >
+      <GridItem
+        v-for="g in localLayout"
+        :key="g.i"
+        drag-allow-from=".sensor-dashboard__header"
+        drag-ignore-from=".sensor-dashboard__remove"
+        :h="g.h"
+        :i="g.i"
+        :min-h="3"
+        :min-w="3"
+        :w="g.w"
+        :x="g.x"
+        :y="g.y"
+      >
+        <div
+          class="sensor-dashboard__wrapper"
+          :class="{
+            'sensor-dashboard__wrapper--chart': getGaugeIsChart(g.i)
+          }"
+        >
+          <!-- Permanent Visible Header: Drag handle, Title & Remove btn -->
+          <div class="sensor-dashboard__header sensor-dashboard__drag">
+            <div class="sensor-dashboard__drag-icon">
+              <YIcon height="16" name="apps" width="16" />
+            </div>
+            <div class="sensor-dashboard__title" :title="getGaugeLabel(g.i)">
+              {{ getGaugeLabel(g.i) }}
+            </div>
+            <div
+              class="sensor-dashboard__remove"
+              @click.stop="removeGauge(g.i)"
+            >
+              <YIcon height="16" name="times" width="16" />
+            </div>
+          </div>
+
+          <div
+            class="sensor-dashboard__gauge"
+            :class="{
+              'sensor-dashboard__gauge--chart': getGaugeIsChart(g.i)
+            }"
+          >
+            <!-- Standard Gauge -->
+            <div
+              v-if="!getGaugeIsChart(g.i)"
+              class="sensor-dashboard__gauge-inner"
+            >
+              <VueUiGauge
+                style="width: 100%; height: 100%"
+                :config="makeGaugeCfg()"
+                :dataset="makeGaugeDs(getGaugeVal(g.i), getGaugeRange(g.i))"
+              />
+            </div>
+            <!-- Stackline Chart -->
+            <div v-else class="sensor-dashboard__chart-inner">
+              <div class="sensor-dashboard__chart-body">
+                <VueUiStackline :config="stackCfg" :dataset="stackDs" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </GridItem>
+    </GridLayout>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed } from 'vue';
+import { VueUiGauge, VueUiStackline } from 'vue-data-ui';
+import { GridLayout, GridItem } from 'grid-layout-plus';
+
+export interface LayoutItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  i: string;
+}
+
+const props = defineProps<{
+  layout: LayoutItem[];
+}>();
+
+const emit = defineEmits<{
+  (e: 'update:layout', value: LayoutItem[]): void;
+}>();
+
+const localLayout = computed({
+  get: () => props.layout,
+  set: val => emit('update:layout', val)
+});
+
+const dropdownKey = ref(0);
+
+// ─── All gauges unified ──────────────────────────────────────────────────────
+const allGauges = [
+  { id: 'g1', label: 'Максимальное давление', value: 42, range: 100 },
+  { id: 'g2', label: 'Давл. гидравлики', value: 40, range: 100 },
+  { id: 'g3', label: 'Воздух рег. клапан', value: 70, range: 100 },
+  { id: 'g4', label: 'Давл. воздуха', value: 40, range: 100 },
+  { id: 'g5', label: 'Давл. в сети', value: 70, range: 100 },
+  { id: 'g6', label: 'Поршневая полость', value: 40, range: 100 },
+  { id: 'g7', label: 'Штоковая полость', value: 40, range: 100 },
+  {
+    id: 'chart1',
+    label: 'Скорость изменения давления',
+    value: 0,
+    range: 0,
+    isChart: true
+  }
+];
+
+const availableGauges = computed(() => {
+  const used = localLayout.value.map(l => l.i);
+  return allGauges.filter(g => !used.includes(g.id));
+});
+
+const dropdownOptions = computed(() => {
+  return ['Добавить датчик', ...availableGauges.value.map(g => g.label)];
+});
+
+const onDropdownChange = (selectedLabel: string) => {
+  if (selectedLabel === 'Добавить датчик') return;
+  const gauge = allGauges.find(g => g.label === selectedLabel);
+  if (gauge) {
+    const w = gauge.isChart ? 12 : 4;
+    const h = gauge.isChart ? 5 : 4;
+
+    // Find the first available top-left slot that fits (w, h)
+    let foundX = 0;
+    let foundY = 0;
+    let found = false;
+
+    while (!found) {
+      foundX = 0;
+      while (foundX <= 12 - w) {
+        const candidate = { x: foundX, y: foundY, w, h };
+        // Check intersection with all existing grid items
+        const hasCollision = localLayout.value.some(
+          item =>
+            !(
+              item.x + item.w <= candidate.x ||
+              candidate.x + candidate.w <= item.x ||
+              item.y + item.h <= candidate.y ||
+              candidate.y + candidate.h <= item.y
+            )
+        );
+
+        if (!hasCollision) {
+          found = true;
+          break;
+        }
+        foundX++;
+      }
+      if (!found) foundY++;
+    }
+
+    const modified = [
+      ...localLayout.value,
+      { x: foundX, y: foundY, w, h, i: gauge.id }
+    ];
+    emit('update:layout', modified);
+    dropdownKey.value++; // Force re-render of YDropdown to reset to "Добавить датчик"
+  }
+};
+
+const removeGauge = (id: string) => {
+  const modified = localLayout.value.filter(l => l.i !== id);
+  emit('update:layout', modified);
+};
+
+const getGaugeLabel = (id: string) =>
+  allGauges.find(g => g.id === id)?.label || '';
+const getGaugeVal = (id: string) =>
+  allGauges.find(g => g.id === id)?.value || 0;
+const getGaugeRange = (id: string) =>
+  allGauges.find(g => g.id === id)?.range || 100;
+const getGaugeIsChart = (id: string) =>
+  allGauges.find(g => g.id === id)?.isChart || false;
+
+const makeGaugeDs = (value: number, range: number) => ({
+  value,
+  series: [
+    { from: -range, to: 0, color: '#f87171' },
+    { from: 0, to: range, color: '#4ade80' }
+  ]
+});
+
+const makeGaugeCfg = () => ({
+  userOptions: { show: false },
+  style: {
+    chart: {
+      color: '#CCCCCC',
+      animation: { use: true, speed: 1, acceleration: 1 },
+      layout: {
+        markers: { color: '#CCCCCC' },
+        pointer: {
+          stroke: '#2A2A2A',
+          circle: { color: '#6A6A6A' }
+        }
+      },
+      title: {
+        text: '',
+        color: '#CCCCCC',
+        fontSize: 12,
+        bold: true,
+        textAlign: 'center' as const
+      }
+    }
+  }
+});
+
+// ─── Stackline chart ──────────────────────────────────────────────────────────
+const stackDs = [
+  {
+    name: 'Давление',
+    series: [
+      0, 0, 200, 400, 600, 750, 900, 1000, 1500, 1900, 1800, 1750, 1400, 800,
+      200, 0
+    ],
+    color: '#6366f1'
+  }
+];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const stackCfg: any = {
+  userOptions: { show: false },
+  style: { chart: { zoom: { show: false } } },
+  customPalette: ['#6366f1'],
+  useCssAnimation: true,
+  table: { show: false },
+  legend: { show: false }
+};
+</script>
+
+<style scoped>
+/* ══════════════════════════ ROOT ════════════════════════════════════════════ */
+.sensor-dashboard {
+  flex: 1;
+  min-width: 0;
+  width: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+@media (max-width: 1050px) {
+  .sensor-dashboard {
+    width: 100%;
+    flex-basis: 100%;
+  }
+}
+
+/* ══════════════════════════ GAUGE GRID DRAGGABLE ════════════════════════════ */
+.sensor-dashboard__tool {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.sensor-dashboard__dropdown {
+  --width: 250px;
+  width: 250px;
+}
+
+.sensor-dashboard__dropdown :deep(.select-list-yui-kit__list) {
+  max-height: 250px;
+  overflow-y: auto;
+}
+
+.sensor-dashboard__empty {
+  padding: 24px;
+  text-align: center;
+  color: #94a3b8;
+  font-size: 13px;
+  background: #f8fafc;
+  border-radius: 8px;
+  border: 1px dashed #cbd5e1;
+  margin-bottom: 12px;
+}
+
+.sensor-dashboard__grid {
+  min-height: 100px;
+}
+
+.sensor-dashboard__wrapper {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  transition: box-shadow 0.2s;
+  user-select: none;
+}
+
+.sensor-dashboard__wrapper--chart {
+  background: var(--white, #fff);
+}
+
+.sensor-dashboard__wrapper:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.sensor-dashboard__gauge {
+  display: flex;
+  flex-direction: column;
+  flex: 1; /* take remaining height under header */
+}
+
+.sensor-dashboard__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: grab;
+  background: white;
+}
+
+.sensor-dashboard__header:active {
+  cursor: grabbing;
+}
+
+.sensor-dashboard__wrapper--chart .sensor-dashboard__header {
+  color: #1e293b;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.sensor-dashboard__title {
+  flex: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 8px;
+}
+
+.sensor-dashboard__drag-icon,
+.sensor-dashboard__remove {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.15s;
+  color: #94a3b8;
+}
+
+.sensor-dashboard__drag-icon:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.sensor-dashboard__remove {
+  cursor: pointer;
+}
+
+.sensor-dashboard__remove:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.sensor-dashboard__gauge-inner {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* ══════════════════════════ CHART ═══════════════════════════════════════════ */
+.sensor-dashboard__chart-inner {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.sensor-dashboard__chart-body {
+  padding: 6px 8px 4px;
+}
+
+/* Hide the VueUiStackline data table, legend, and zoom below the chart */
+.sensor-dashboard__chart-body :deep(details),
+.sensor-dashboard__chart-body :deep(.vue-data-ui-table-data),
+.sensor-dashboard__chart-body :deep([class*='vue-ui-accordion']),
+.sensor-dashboard__chart-body :deep([class*='vue-data-ui-legend']),
+.sensor-dashboard__chart-body :deep([class*='legend']) {
+  display: none !important;
+}
+
+/* Hide zoom slider */
+.sensor-dashboard__chart-body :deep([class*='vue-ui-zoom']),
+.sensor-dashboard__chart-body :deep([class*='zoom-bar']) {
+  display: none !important;
+}
+
+/* ══════════════════════════ RESPONSIVE ══════════════════════════════════════ */
+@media (max-width: 1300px) {
+  .sensor-dashboard__gauge {
+    flex-basis: calc(50% - 3px);
+  }
+}
+
+@media (max-width: 1050px) {
+  .sensor-dashboard__gauge {
+    flex-basis: calc(33.33% - 4px);
+  }
+}
+
+@media (max-width: 640px) {
+  .sensor-dashboard__gauge {
+    flex-basis: calc(50% - 3px);
+  }
+}
+</style>

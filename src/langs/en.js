@@ -177,7 +177,11 @@ export default {
     companies: 'Companies base',
     basics: 'Basics',
     bases: 'Bases',
-    other: 'Other'
+    other: 'Other',
+    settings: 'Settings',
+    cycles: 'Cycles',
+    sensors: 'Sensors',
+    employees: 'Employees'
   },
   production: {
     metalworking: 'Metalworking',

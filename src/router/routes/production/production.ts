@@ -41,10 +41,7 @@ const productionChildren: RouteRecordRaw[] = [
 
 const productionRoute: RouteRecordRaw = {
   path: '/production',
-  children: productionChildren,
-  meta: {
-    title: 'Производство'
-  }
+  children: productionChildren
 };
 
 export default productionRoute;

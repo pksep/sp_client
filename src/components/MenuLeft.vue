@@ -50,7 +50,15 @@
               :hint="$tt(item.label)"
               :is-can-show="state.isCollapsed"
             >
+              <img
+                v-if="item.customIcon"
+                class="menu__list-icon menu__list-icon--custom"
+                data-testid="LeftMenu-List-ItemIcon"
+                :alt="$tt(item.label)"
+                :src="getCustomIconSrc(item.customIcon)"
+              />
               <YIcon
+                v-else
                 data-testid="LeftMenu-List-ItemIcon"
                 :class="['menu__list-icon']"
                 :name="item.icon"
@@ -80,6 +88,19 @@ import { computed, reactive } from 'vue';
 import { useMenuItems } from '@/extensions/items/use-menu-items';
 import { useGlobalStore } from '@/stores/global';
 import SantaHat from '@/UI/Holidays/SantaHat.vue';
+
+import operationIcon from '@/assets/icons/operation.svg';
+import cyclesIcon from '@/assets/icons/cycles.svg';
+import usersIcon from '@/assets/icons/Users.svg';
+
+const CUSTOM_ICONS: Record<string, string> = {
+  operation: operationIcon,
+  cycles: cyclesIcon,
+  Users: usersIcon
+};
+
+const getCustomIconSrc = (name: string): string =>
+  CUSTOM_ICONS[name] || '';
 
 const menuItems = useMenuItems;
 const globalStore = useGlobalStore();
@@ -134,6 +155,12 @@ ul.menu__list {
   font-size: 14px;
   color: var(--text-black);
   flex-shrink: 0;
+}
+
+.menu__list-icon--custom {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
 }
 
 .menu__list-item_active {

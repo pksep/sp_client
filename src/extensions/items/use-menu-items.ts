@@ -3,7 +3,9 @@ export const useMenuItems: {
   icon: string;
   label: string;
   accessKey?: string;
+  customIcon?: string;
 }[] = [
+  // ─── Подменю «Основное» ───────────────────────────────────
   {
     name: '',
     icon: '',
@@ -15,21 +17,29 @@ export const useMenuItems: {
     label: 'leftMenu.generalPage',
     accessKey: 'baseProduct'
   },
-  {
-    name: 'resultwork',
-    icon: 'chartLine',
-    label: 'leftMenu.results',
-    accessKey: 'workResult'
-  },
+
+  // ─── Подменю «Настройки» ──────────────────────────────────
   {
     name: '',
     icon: '',
-    label: 'leftMenu.bases'
+    label: 'leftMenu.settings'
   },
   {
-    name: 'baseproduct',
-    icon: 'baseProduct',
-    label: 'leftMenu.partsDatabase',
-    accessKey: 'baseProduct'
+    name: 'operations',
+    icon: '',
+    label: 'leftMenu.actions',
+    customIcon: 'operation'
+  },
+  {
+    name: 'cycles',
+    icon: '',
+    label: 'leftMenu.cycles',
+    customIcon: 'cycles'
+  },
+  {
+    name: 'employee',
+    icon: '',
+    label: 'leftMenu.employees',
+    customIcon: 'Users'
   }
 ];
