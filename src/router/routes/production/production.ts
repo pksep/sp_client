@@ -21,6 +21,13 @@ const productionChildren: RouteRecordRaw[] = [
     meta: { title: 'Ручной режим' }
   },
 
+  {
+    path: 'auto',
+    name: 'auto-mode',
+    component: () => import('@/views/Production/AutoMode/AutoMode.vue'),
+    meta: { title: 'Автоматический режим' }
+  },
+
   productionTaskRoute,
   metalloworkingProductionRoute,
   assembleProductionRoute,

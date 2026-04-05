@@ -5,7 +5,6 @@
     <template #default>
       <div class="users-page__content">
         <div class="users-page__column">
-
           <div class="users-page__list-wrapper">
             <div class="users-page__list-title">{{ $t('settings.staff') }}</div>
             <UserTableListNew
@@ -130,10 +129,8 @@ import {
   IUsersBlockFiles,
   TUsersBlockType
 } from '@/components/Users/interfaces/interfaces';
-import getFormData from '@/utils/formData/get-form-data';
 import { useFilesStore } from '@/stores/documents';
 import changeStyleProperties from '@/utils/changeStyleProperties';
-import { ModelDocuments } from '@pksep/zod-shared';
 import { v4 } from 'uuid';
 
 const usersStore = useUsersStore();
@@ -225,7 +222,6 @@ const unmountsSaveUser = async (
   form: IUserForm,
   files?: IUsersBlockFiles
 ): Promise<void> => {
-
   state.loader = true;
   const payload: Record<string, any> = {
     note: form.note,
@@ -318,7 +314,9 @@ const showConfirm = (): void => {
   state.isShowConfirm = true;
 };
 
-const saveAvatar = async (formData: FormData): Promise<{ id: string } | null> => {
+const saveAvatar = async (
+  formData: FormData
+): Promise<{ id: string } | null> => {
   const res = await filesStore.pushAvatar(formData);
   return res;
 };
@@ -345,8 +343,6 @@ const banUser = async (): Promise<void> => {
 
   hideConfirm();
 };
-
-
 
 onMounted(async () => {
   state.loader = true;
@@ -437,6 +433,4 @@ onUnmounted(() => {
 .profile-leave-from {
   opacity: 1;
 }
-
-
 </style>

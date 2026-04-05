@@ -24,7 +24,6 @@ import { onMounted, reactive } from 'vue';
 
 const props = withDefaults(defineProps<ITooltipProps>(), {});
 
-
 const state = reactive({
   loader: false,
   entity: null
@@ -34,7 +33,7 @@ const getRoleInfo = async (roleId: number): Promise<void | boolean> => {
   if (!roleId) return false;
   try {
     state.loader = true;
-    state.entity = null
+    state.entity = null;
 
     state.loader = false;
   } catch (e) {

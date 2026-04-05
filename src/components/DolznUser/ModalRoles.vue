@@ -71,7 +71,6 @@ import ModalRight from '@/UI/ModalRight.vue';
 import { checkNameExistingHandleUtilit, showMessage } from '@/utils';
 import { computed, reactive, watch } from 'vue';
 
-
 const props = defineProps<IModalAddRolesProps>();
 const emit = defineEmits<IModalAddRolesEmit>();
 
@@ -120,10 +119,7 @@ const checkNameExistingHandle = async (): Promise<boolean> => {
   const result = await checkNameExistingHandleUtilit(
     state.form.name,
     state.hashObjet,
-    () =>
-      {
-        
-      },
+    () => {},
     props.parametrs?.role?.id
   );
 

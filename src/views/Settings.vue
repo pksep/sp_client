@@ -24,7 +24,7 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 
 const state = reactive({
   blackTheme: false,
-  loader: true,
+  loader: true
 });
 
 onMounted(() => {

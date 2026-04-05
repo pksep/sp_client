@@ -6,7 +6,7 @@ import {
   GetUsersDto,
   IGetArchiveEntities,
   CheckTabelUniqueDto,
-  IPaginationReturnData,
+  IPaginationReturnData
 } from '@pksep/zod-shared';
 import { IUser, IUserData } from '@/stores/interfaces/users';
 import GetAllUsersDto from '@/stores/dto/users/get-all-users.dto';
@@ -18,7 +18,7 @@ export type ModelUser = {
   serviceNumber: string;
   login: string;
   password: string;
-}
+};
 
 export const useUsersStore = defineStore('users', {
   state: () => ({
@@ -73,7 +73,7 @@ export const useUsersStore = defineStore('users', {
             const updatedSession = {
               id: res.id,
               serviceNumber: res.serviceNumber,
-              login: res.login,
+              login: res.login
             };
             cookies.set(sessionKey, updatedSession, { maxAge: 86400 });
             // also update in-memory sessionHistory if currently loaded
@@ -95,7 +95,7 @@ export const useUsersStore = defineStore('users', {
               const updatedSession = {
                 id: res.id,
                 serviceNumber: res.serviceNumber,
-                login: res.login,
+                login: res.login
               };
               authStore._sessionHistory = updatedSession;
               cookies.set(sessionKey, updatedSession, { maxAge: 86400 });
@@ -176,11 +176,15 @@ export const useUsersStore = defineStore('users', {
 
     async banUserById(id: number) {
       try {
-        const res = await serverApi.post(`/users/ban`, {
-          userId: id
-        }, {
-          parsed: true
-        });
+        const res = await serverApi.post(
+          `/users/ban`,
+          {
+            userId: id
+          },
+          {
+            parsed: true
+          }
+        );
 
         if (!res)
           return {
@@ -192,7 +196,11 @@ export const useUsersStore = defineStore('users', {
       } catch (error: any) {
         return {
           type: 'e',
-          message: error?.response?.data?.message || error?.data?.message || error?.message || 'Не удалось заблокировать пользователя'
+          message:
+            error?.response?.data?.message ||
+            error?.data?.message ||
+            error?.message ||
+            'Не удалось заблокировать пользователя'
         };
       }
     },

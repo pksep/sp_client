@@ -2,7 +2,7 @@
   <UserContactInfo
     class="requisits-contact-info"
     data-testid="UsersBlock-Block-2-ContactInfo-2"
-    :can-create="(isEdit || isCreated)"
+    :can-create="isEdit || isCreated"
     @unmount-create="unmountsCreateAdditionalInfo"
   >
     <UserRowInfo
@@ -136,7 +136,7 @@
       @unmount-delete="unmountsDeleteAdditionalInfo(info)"
     >
       <template #title>
-        <template v-if="isShow ">
+        <template v-if="isShow">
           {{ $tt('staff.requisites', info.title.type) }}
         </template>
 
@@ -152,7 +152,7 @@
       </template>
 
       <template #default>
-        <template v-if="isShow ">
+        <template v-if="isShow">
           {{ info.value }}
         </template>
 

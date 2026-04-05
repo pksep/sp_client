@@ -1,18 +1,19 @@
 <template>
   <BasePage data-testid="MainPage">
-    <template #title>
-      Выбор режима пресса
-    </template>
-    
+    <template #title> Выбор режима пресса </template>
+
     <template #default>
       <div class="main-page__content-wrapper">
         <div class="main-page__content">
-          <YCard class="main-page__card" @click="goToMode('/production/manual')">
+          <YCard
+            class="main-page__card"
+            @click="goToMode('/production/manual')"
+          >
             <span class="main-page__card-text">Ручной режим</span>
           </YCard>
-          
-          <YCard class="main-page__card" @click="goToMode('production/manual')">
-            <span class="main-page__card-text">Автоматический<br/>режим</span>
+
+          <YCard class="main-page__card" @click="goToMode('/production/auto')">
+            <span class="main-page__card-text">Автоматический<br />режим</span>
           </YCard>
         </div>
       </div>
@@ -49,7 +50,7 @@ const goToMode = (routeName: string) => {
   justify-content: center;
   align-items: center;
   gap: 20px;
-  background-color: var(--background-primary-color, #E8EEF8);
+  background-color: var(--background-primary-color, #e8eef8);
   border-radius: 12px;
   width: 540px;
   height: 260px;
@@ -61,17 +62,23 @@ const goToMode = (routeName: string) => {
   display: flex;
   justify-content: center;
   align-items: center;
-  background-color: #FFFFFF;
+  background-color: #ffffff;
   border-radius: 8px;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow:
+    0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
   cursor: pointer;
-  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
   margin: 0;
 }
 
 .main-page__card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  box-shadow:
+    0 10px 15px -3px rgba(0, 0, 0, 0.1),
+    0 4px 6px -2px rgba(0, 0, 0, 0.05);
 }
 
 .main-page__card-text {

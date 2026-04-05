@@ -28,8 +28,6 @@ import { useFilesStore } from '@/stores/documents';
 import { IUserData } from '@/stores/interfaces/users';
 import { useUsersStore } from '@/stores/users';
 import { showMessage } from '@/utils';
-import getFormData from '@/utils/formData/get-form-data';
-import { ModelDocuments } from '@pksep/zod-shared';
 import { onMounted, reactive } from 'vue';
 import { useRoute } from 'vue-router';
 import { v4 } from 'uuid';
@@ -117,7 +115,9 @@ const unmountsSaveUser = async (
     state.loader = false;
   }
 };
-const saveAvatar = async (formData: FormData): Promise<{ id: string } | null> => {
+const saveAvatar = async (
+  formData: FormData
+): Promise<{ id: string } | null> => {
   const res = await filesStore.pushAvatar(formData);
   return res;
 };

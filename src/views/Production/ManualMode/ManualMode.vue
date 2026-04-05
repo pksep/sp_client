@@ -5,26 +5,23 @@
     <template #default>
       <!-- ─── MAIN BODY: 40 / 60 ────────────────────────────────────── -->
       <div class="mm-body">
-        
         <!-- LEFT 40%: input panels -->
         <ManualModeLeftPanel v-model:state="state" />
 
         <!-- RIGHT 60%: gauges + chart grid -->
         <ManualModeGaugeDashboard v-model:layout="layout" />
-
       </div>
 
       <!-- ─── BOTTOM CONTROL BAR: STICKY & UNIFIED ────────────────────── -->
-      <ManualModeControlBar 
-        v-model:isOnline="state.isOnline"
-        v-model:timer="state.timer"
+      <ManualModeControlBar
         v-model:alarm="state.alarm"
         v-model:isHydraulic="state.isHydraulic"
-        @up="handleUp"
+        v-model:isOnline="state.isOnline"
+        v-model:timer="state.timer"
         @down="handleDown"
         @stop="handleStop"
+        @up="handleUp"
       />
-
     </template>
   </BasePage>
 </template>
@@ -38,18 +35,28 @@ import ManualModeGaugeDashboard from './components/ManualModeGaugeDashboard.vue'
 import ManualModeControlBar from './components/ManualModeControlBar.vue';
 
 const STORAGE_KEY = 'mm-dashboard-layout-v4';
-const layout = ref<{ x: number, y: number, w: number, h: number, i: string }[]>([]);
+const layout = ref<{ x: number; y: number; w: number; h: number; i: string }[]>(
+  []
+);
 
 onMounted(() => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
-    try { layout.value = JSON.parse(saved); } catch { layout.value = []; }
+    try {
+      layout.value = JSON.parse(saved);
+    } catch {
+      layout.value = [];
+    }
   }
 });
 
-watch(layout, (newVal) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(newVal));
-}, { deep: true });
+watch(
+  layout,
+  newVal => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(newVal));
+  },
+  { deep: true }
+);
 
 const state = reactive({
   isOnline: true,
@@ -68,9 +75,15 @@ const state = reactive({
 });
 
 // ─── Handlers ─────────────────────────────────────────────────────────────────
-const handleUp = () => { console.log('Up clicked'); };
-const handleDown = () => { console.log('Down clicked'); };
-const handleStop = () => { console.log('EMERGENCY STOP'); };
+const handleUp = () => {
+  console.log('Up clicked');
+};
+const handleDown = () => {
+  console.log('Down clicked');
+};
+const handleStop = () => {
+  console.log('EMERGENCY STOP');
+};
 </script>
 
 <style scoped>
@@ -82,15 +95,17 @@ const handleStop = () => { console.log('EMERGENCY STOP'); };
 }
 
 /* ══════════════════════════ BODY ════════════════════════════════════════════ */
-.mm-body { 
-  display: flex; 
-  gap: 24px; 
-  align-items: flex-start; 
-  flex: 1; 
+.mm-body {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+  flex: 1;
 }
 
 /* ══════════════════════════ RESPONSIVE ══════════════════════════════════════ */
 @media (max-width: 1050px) {
-  .mm-body { flex-direction: column; }
+  .mm-body {
+    flex-direction: column;
+  }
 }
 </style>

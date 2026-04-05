@@ -2,7 +2,6 @@ import { nextTick } from 'vue';
 import {
   createRouter,
   createWebHistory,
-  NavigationGuardNext,
   RouteLocationNormalized,
   RouteRecordRaw
 } from 'vue-router';

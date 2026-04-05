@@ -18,9 +18,6 @@ console.log('PATH_TO_SERVER: ', PATH_TO_SERVER);
 console.log('PATH_TO_FILE_CDN: ', PATH_TO_FILE_CDN);
 console.log('import.meta.env.VITE_IS_SERVER', import.meta.env.VITE_IS_SERVER);
 
-export {
-  PATH_TO_FILE_CDN,
-  DEFAULT_AVATAR
-};
+export { PATH_TO_FILE_CDN, DEFAULT_AVATAR };
 
 export default PATH_TO_SERVER;

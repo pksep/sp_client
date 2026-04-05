@@ -46,7 +46,7 @@
         </YTableTd>
 
         <YTableTd class="user-table-list-new__td user-table-list-new__cell">
-          {{ user.role === 'admin' ? 'Администратор' : (user.role || '') }}
+          {{ user.role === 'admin' ? 'Администратор' : user.role || '' }}
         </YTableTd>
 
         <YTableTd class="user-table-list-new__td user-table-list-new__cell">

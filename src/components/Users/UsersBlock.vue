@@ -22,7 +22,7 @@
           </div>
 
           <YInput
-            v-if="(isCreated || isEdit)"
+            v-if="isCreated || isEdit"
             v-model="user.initial"
             class="users-block__input minor"
             data-testid="UsersBlock-Block-1-Header-Head-input"
@@ -38,9 +38,9 @@
 
     <div class="users-block__block" data-testid="UsersBlock-Block-2">
       <StableContactInfo
-        :has-access="true"
         :current-role="currentRole"
         :error-class
+        :has-access="true"
         :is-created
         :is-edit
         :is-show
@@ -139,27 +139,21 @@ import useCalendar from '@/extensions/use-calendar';
 import useUsersForm from '@/components/Users/extensions/use-users-form';
 import Loader from '@/UI/Loader';
 import { showMessage } from '@/utils';
-import getDateFromNormal from '@/utils/date/get-date-from-normal';
-import { getUTCDate } from '@/utils/date/get-utc-date';
 import {
   ActionEntityTypes,
   EnumRequisitesUserType,
   ModelDocuments,
-  ModelRole,
   RequisiteUserZodType
 } from '@pksep/zod-shared';
-import { debounce, isEqual } from 'lodash';
 import { IRangeForDatePicker, OptionsObject } from '@pksep/yui';
 import { reactive } from 'vue';
 import { computed, onMounted, toRaw, watch } from 'vue';
 import StableContactInfo from '@/components/Users/StableContactInfo.vue';
 import RequisitsContactInfo from '@/components/Users/RequisitsContactInfo.vue';
-import { useAuthStore } from '@/stores/auth';
 
 defineOptions({
   name: 'UsersBlock'
 });
-const authStore = useAuthStore();
 const {
   user,
   errorClass,
@@ -175,22 +169,18 @@ const defaultDate: IRangeForDatePicker = {
   end: new Date()
 };
 
-const { range: rangeDateJobs, handleChange: handleChangeRange } = useCalendar({
+const { range: rangeDateJobs } = useCalendar({
   defaultRange: defaultDate
 });
 
-const { date: birthday, handleChange: handleChangeBirthday } = useCalendar();
+const { handleChange: handleChangeBirthday } = useCalendar();
 
-const { date: dateWorkUp, handleChange: handleChangedateWorkUp } =
-  useCalendar();
+const { handleChange: handleChangedateWorkUp } = useCalendar();
 
 const props = withDefaults(defineProps<IUsersBlockProps>(), {
   type: 'show'
 });
 const emit = defineEmits<IUsersBlockEmit>();
-
-const authUser = authStore.getAuth;
-
 
 const currentRole = computed<OptionsObject | null>(() => {
   const role = optionsRole.value.find(
@@ -263,15 +253,10 @@ const unmountsModal = (): void => {
   state.isShowHistoryModal = false;
 };
 
-const unmountsShowHistoryModal = (): void => {
-  state.isShowHistoryModal = true;
-};
-
 const unmountsEditAvatar = (file: File): void => {
   state.imageFile = file;
   state.isShowCroppedAvatarModal = true;
 };
-
 
 const unmountsInputName = (value: string): void => {
   checkName();
@@ -324,8 +309,7 @@ const unmountsCroppedImage = (file: File): void => {
   state.imageSrc = url;
 };
 
-watch(rangeDateJobs, async () => {
-});
+watch(rangeDateJobs, async () => {});
 
 watch([() => props.type, () => props.user], async () => {
   if (props.user) {
@@ -356,7 +340,6 @@ watch([() => props.type, () => props.user], async () => {
 
   resetUnstageFile();
 });
-
 
 const setStageData = (): void => {
   if (props.user) {

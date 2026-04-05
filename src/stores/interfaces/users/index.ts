@@ -1,4 +1,3 @@
-import { IRole } from '@/stores/interfaces/roles/interface';
 import { RequisiteUserZodType } from '@pksep/zod-shared';
 
 export interface IUser {
@@ -11,11 +10,14 @@ export interface IUser {
   image?: string;
   ban: boolean;
 }
-export type TCroppedUser = Pick<IUser, 'id' | 'serviceNumber' | 'login' | 'initial'>;
+export type TCroppedUser = Pick<
+  IUser,
+  'id' | 'serviceNumber' | 'login' | 'initial'
+>;
 
 export interface IFullUser extends IUser {
   requisites: RequisiteUserZodType[];
   createdAt: string;
   updatedAt: string;
 }
-export interface IUserData extends IFullUser { }
+export interface IUserData extends IFullUser {}

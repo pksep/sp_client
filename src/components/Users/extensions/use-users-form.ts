@@ -155,7 +155,10 @@ const useUsersForm = () => {
       return false;
     }
 
-    if (user.value.newPassword && user.value.newPassword !== user.value.passwordConfirm) {
+    if (
+      user.value.newPassword &&
+      user.value.newPassword !== user.value.passwordConfirm
+    ) {
       userErrors.value.passwordConfirm = 'Пароли не совпадают';
       return false;
     }

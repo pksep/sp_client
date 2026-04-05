@@ -1,6 +1,6 @@
 import { useAuthStore } from '@/stores/auth';
 import { showMessage } from '@/utils';
-import { NavigationGuardNext, RouteLocationNormalized } from 'vue-router';
+import { RouteLocationNormalized } from 'vue-router';
 
 export async function isAuth(
   to: RouteLocationNormalized,

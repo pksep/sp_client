@@ -35,10 +35,7 @@
     </div>
 
     <ul class="menu__list" data-testid="LeftMenu-List">
-      <template
-        v-for="(item, inx) in menuItems"
-        :key="inx"
-      >
+      <template v-for="(item, inx) in menuItems" :key="inx">
         <router-link
           v-if="!!item.name"
           active-class="menu__list-item_active"

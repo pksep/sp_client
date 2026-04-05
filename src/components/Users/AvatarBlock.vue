@@ -59,7 +59,11 @@ const state = reactive<{
 });
 
 const getAvailableImg = async (): Promise<void> => {
-  if (state.formatedUrl.startsWith('blob:') || state.formatedUrl.startsWith('http')) return;
+  if (
+    state.formatedUrl.startsWith('blob:') ||
+    state.formatedUrl.startsWith('http')
+  )
+    return;
 
   const response = await getLoadFile(state.formatedUrl);
 

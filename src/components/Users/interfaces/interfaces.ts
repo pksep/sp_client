@@ -10,7 +10,7 @@ import {
   ModelDocuments,
   RequisiteUserZodType
 } from '@pksep/zod-shared';
-import { IRangeForDatePicker, OptionsObject } from '@pksep/yui';
+import { OptionsObject } from '@pksep/yui';
 
 export interface IModalListUserProps extends IDataTestidProp {
   usersList?: number[];
@@ -164,7 +164,7 @@ export interface IStableContactInfoEmit {
   (e: 'unmount-change-role', id: string): void;
 }
 
-export interface IRequisitsContactInfoProps extends IUserContactInfoEntity { }
+export interface IRequisitsContactInfoProps extends IUserContactInfoEntity {}
 
 export interface IRequisitsContactInfoEmit {
   (

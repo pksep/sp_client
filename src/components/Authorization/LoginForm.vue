@@ -168,7 +168,7 @@ const findData = (): void => {
   const arrTabelsFilter = loginState.data.serviceNumber
     ? arrTabels.includes(loginState.data.serviceNumber)
     : false;
-    
+
   if (!(arrLoginsFilter || arrTabelsFilter)) {
     showMessage(
       '',
@@ -182,15 +182,16 @@ const findData = (): void => {
 const getLogin = (login: string): void => {
   loginState.data.login = login;
   loginState.data.serviceNumber =
-    loginState.data.profiles.find(profile => profile.login === login)?.serviceNumber ||
-    '';
+    loginState.data.profiles.find(profile => profile.login === login)
+      ?.serviceNumber || '';
 };
 
 const getTabel = (serviceNumber: string): void => {
   loginState.data.serviceNumber = serviceNumber;
   loginState.data.login =
-    loginState.data.profiles.find(profile => profile.serviceNumber === serviceNumber)?.login ||
-    '';
+    loginState.data.profiles.find(
+      profile => profile.serviceNumber === serviceNumber
+    )?.login || '';
 };
 
 watch(
