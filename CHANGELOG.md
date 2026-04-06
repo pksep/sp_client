@@ -1,3 +1,12 @@
+## [1.3.1](https://github.com/pksep/sp_client/compare/v1.3.0...v1.3.1) (2026-04-06)
+
+
+### Bug Fixes
+
+* build ([4d3a66a](https://github.com/pksep/sp_client/commit/4d3a66a60596fe994a4f3a26494543733ac8573f))
+* build ([8a3db36](https://github.com/pksep/sp_client/commit/8a3db36ada283d6d2cff400801f54f8694b630e3))
+* build ([e83fdf6](https://github.com/pksep/sp_client/commit/e83fdf62222306315e915269ad4862474248cfc0))
+
 # [1.3.0](https://github.com/pksep/sp_client/compare/v1.2.0...v1.3.0) (2026-04-05)
 
 
