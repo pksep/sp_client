@@ -10,11 +10,11 @@ const useDolznUser = () => {
     // Empty implementation
   };
 
-  const createRole = async (data: { name: string; description: string }): Promise<IRole | null> => {
+  const createRole = async (): Promise<IRole | null> => {
     return null;
   };
 
-  const updateRole = async (name: string, description: string): Promise<IRole | null> => {
+  const updateRole = async (): Promise<IRole | null> => {
     return null;
   };
 
