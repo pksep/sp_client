@@ -1,87 +1,172 @@
-## License
+# Smart Press — ERP Client
 
-This project is licensed under the terms of the [SEP_ERP_CLIENT License](./LICENSE_EN.txt).
+Клиентское приложение системы **Smart Press ERP**, построенное на Vue 3 + Vite.
 
-## Project setup
+## Требования
 
-```
+- [Bun](https://bun.sh/) >= 1.2.4
+
+## Установка
+
+```bash
 bun install
 ```
 
-### Compiles and hot-reloads for development
+## Настройка окружения
 
-```
-bun run serve
+Скопируйте файл `.example.env` в `.env` и укажите нужные значения:
+
+```bash
+cp .example.env .env
 ```
 
-### Compiles and minifies for production
+| Переменная | Описание | Пример |
+|---|---|---|
+| `VITE_IS_SERVER` | Флаг серверного режима | `false` |
+| `VITE_PATH_TO_SERVER` | URL API-сервера | `http://localhost:5000` |
+| `VITE_PATH_TO_FILE_CDN` | URL файлового хранилища (Minio) | `http://localhost:9000/sep-local/` |
+| `VITE_MINIO_PACKET_NAME` | Имя бакета Minio (для динамического хоста) | `sep-local` |
+| `VITE_LINK_DOCS` | Ссылка на документацию | `https://pksep.github.io/erp_docs` |
 
+> **Важно:** Переменные `VITE_*` подставляются в код на этапе сборки (`vite build`).
+> При изменении переменных необходимо пересобрать приложение.
+
+## Разработка
+
+```bash
+bun run start:dev
 ```
+
+Откроется на `http://localhost:8080`.
+
+## Сборка
+
+### Стандартная сборка (только статика)
+
+```bash
 bun run build
 ```
 
-### Lints and fixes files
+Результат — папка `build/` со статическими файлами для деплоя через nginx / любой HTTP-сервер.
+
+### Standalone-сборка (бинарник + статика)
+
+Standalone-сборка создаёт исполняемый бинарник со встроенным HTTP-сервером.
+Не требует установки Node.js, Bun или каких-либо зависимостей на целевой машине.
+
+#### Только бинарник
+
+```bash
+# Для текущей платформы (macOS)
+bun run build:server
+
+# Для Windows x64
+bun run build:server:win
+
+# Для Raspberry Pi (Linux ARM64)
+bun run build:server:rpi
+```
+
+#### Готовый ZIP-архив для раздачи
+
+```bash
+# Windows x64
+bun run package:win       # → dist/smart-press-windows-x64.zip
+
+# Raspberry Pi (Linux ARM64)
+bun run package:rpi        # → dist/smart-press-linux-arm64.zip
+
+# Linux x64
+bun run package:linux      # → dist/smart-press-linux-x64.zip
+
+# macOS ARM64
+bun run package:mac        # → dist/smart-press-macos-arm64.zip
+```
+
+## Деплой standalone-сборки
+
+### 1. Распаковать архив
+
+```bash
+unzip smart-press-windows-x64.zip -d smart-press
+cd smart-press
+```
+
+Содержимое после распаковки:
 
 ```
+smart-press/
+├── smart-press-server(.exe)   # Исполняемый файл
+└── build/                      # Статика приложения
+    ├── index.html
+    ├── assets/
+    ├── favicon.ico
+    └── ...
+```
+
+> **Важно:** Папка `build/` должна находиться **рядом** с бинарником.
+
+### 2. Запустить
+
+```bash
+# Linux / macOS
+chmod +x ./smart-press-server
+./smart-press-server
+
+# Windows
+smart-press-server.exe
+```
+
+### 3. Открыть
+
+```
+http://localhost:3000
+```
+
+### Изменение порта
+
+Порт можно задать через переменную окружения `PORT`:
+
+```bash
+# Linux / macOS
+PORT=8080 ./smart-press-server
+
+# Windows (PowerShell)
+$env:PORT=8080; .\smart-press-server.exe
+
+# Windows (CMD)
+set PORT=8080 && smart-press-server.exe
+```
+
+### Автозапуск на Linux / Raspberry Pi (systemd)
+
+```ini
+# /etc/systemd/system/smart-press.service
+[Unit]
+Description=Smart Press ERP Client
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/opt/smart-press/smart-press-server
+WorkingDirectory=/opt/smart-press
+Environment=PORT=3000
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable smart-press
+sudo systemctl start smart-press
+```
+
+## Линтинг
+
+```bash
 bun run lint
+bun run prettier
 ```
-
-# Code Styles
-
-- Табы = 2 пробела
-- css стили пишутся без отступов от ктрая
-- Основные страницы в папке **views**
-- Компоненты(и страницы которые относятся к странице в **views**) в одноименных папках в папке **components**
-- Папка **components** содержит другие компоненты которые часто используются в приложении, например модальные окна, они находятся в корне папки **components**.
-- Поочередность наименование методов vue в компонентах
-  - props
-  - data()
-  - watch
-  - computed | components - между ними любая очередность
-  - любые другие
-  - methods
-  - mounted
-- структура файла в компонентах ВСЕГДА:
-  export default () => ({
-  port: process.env.PORT || 4527,
-  node_env: process.env.NODE_ENV || 'development',
-  http: {
-  log: {
-  host: process.env.HTTP_LOG_HOST || undefined,
-  port: process.env.HTTP_LOG_HOST || 4527,
-  path: process.env.HTTP_LOG_PATH || undefined
-  },
-  timeout: process.env.HTTP_TIMEOUT || 60000
-  }
-  });
-  _ html
-  _ script \* css
-  > Docker используется для запуска в тестовом режиме на проде
-  > Проект билдится с помощью make файла и загружается в директорию `/var/www/html` автоматически
-
-## Code Style Git
-
-Правило работы с задачами:
-Новая задача в youtrack = новая ветка в репрозитории
-ветка должна называться по номеру задачи.
-
-Правило написания коммита: #НазваниеПроекта-НомерЗадачи здесь описываем что мы делали в коде, понятным языком
-Например:
-
-```
-#SEP-1124 Добавил модальное окно в раздел пользователей
-```
-
-Коммит должен относиться к конкретной задаче и выполнять конкретное действие необходимое для выполнения задачи.
-Язык написания коммита желательно использовать Английский, но можно Русский
-
-## Docker 
-
-Для запуска проекта в docker необходимо выполнить команду:
-
-```
-docker build --progress=plain -t erp_client .
-docker run -p 8080:80 erp_client
-```
-
-# sp_client
