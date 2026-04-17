@@ -48,8 +48,8 @@
                         v-model="state.form.nominalForce"
                         class="calibration-page__input"
                         data-testid="CalibrationPage-NominalForce"
-                        min="0"
                         size="small"
+                        :min="0"
                       />
                     </YTableTd>
 
@@ -60,8 +60,8 @@
                         v-model="state.form.actualForce"
                         class="calibration-page__input"
                         data-testid="CalibrationPage-ActualForce"
-                        min="0"
                         size="small"
+                        :min="0"
                       />
                     </YTableTd>
 
@@ -125,9 +125,9 @@
                       <template v-if="row.type === 'input'">
                         <YInputNumber
                           class="calibration-page__input calibration-page__input_value"
-                          min="0"
                           size="small"
                           :data-testid="`CalibrationPage-${row.key}`"
+                          :min="0"
                           :model-value="state.form[row.key]"
                           @update:model-value="
                             value =>
@@ -141,10 +141,10 @@
                       <template v-else>
                         <YInputNumber
                           class="calibration-page__input calibration-page__input_value"
-                          min="0"
                           size="small"
                           disabled
                           :data-testid="`CalibrationPage-${row.label}`"
+                          :min="0"
                           :model-value="row.value"
                         />
                       </template>

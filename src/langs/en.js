@@ -182,7 +182,8 @@ export default {
     cycles: 'Cycles',
     sensors: 'Sensors',
     employees: 'Employees',
-    controlValve: 'Control Valve'
+    controlValve: 'Control Valve',
+    variables: 'Variables'
   },
   production: {
     metalworking: 'Metalworking',

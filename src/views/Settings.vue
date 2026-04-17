@@ -54,6 +54,15 @@
             <template #default>Регулировочный клапан</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Variables"
+          :to="{ name: 'variables' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Variables">
+            <template #default>Переменные</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

@@ -7,14 +7,6 @@
 
     <!-- Хедер ноды -->
     <div class="cycle-action-node__header">
-      <YBadges
-        v-if="data.sensorTypeCode"
-        class="cycle-action-node__badge"
-        type="contrast-blue"
-        disabled
-        readonly
-        :text="data.sensorTypeCode"
-      />
       <div class="cycle-action-node__title">{{ data.title }}</div>
 
       <!-- Контекстное меню (только для промежуточных нод) -->
@@ -42,8 +34,8 @@
     <div class="cycle-action-node__value-row">
       <input
         class="cycle-action-node__input"
-        min="0"
         type="number"
+        :min="0"
         :value="data.value ?? 100"
         @click.stop
         @input="emitValueUpdate($event)"
@@ -129,10 +121,6 @@ const emitValueUpdate = (event: Event) => {
   align-items: center;
   gap: 6px;
   margin-bottom: 4px;
-}
-
-.cycle-action-node__badge {
-  flex-shrink: 0;
 }
 
 .cycle-action-node__title {

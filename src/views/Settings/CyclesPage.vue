@@ -48,7 +48,9 @@
                   :data-testid="`CyclesPage-Row-${cycle.id}`"
                   @click="selectCycle(cycle.id)"
                 >
-                  <YTableTd class="cycles-page__td cycles-page__cell">
+                  <YTableTd
+                    class="cycles-page__td cycles-page__cell cycles-page__td_center"
+                  >
                     {{ cycle.id }}
                   </YTableTd>
 
@@ -182,6 +184,7 @@ const goToEdit = () => {
 
 .cycles-page__cell:first-child {
   width: 64px;
+  text-align: center;
 }
 
 .cycles-page__cell:nth-child(2) {
@@ -210,6 +213,10 @@ const goToEdit = () => {
 
 .cycles-page__td {
   hyphens: auto;
+}
+
+.cycles-page__td_center {
+  text-align: center;
 }
 
 /* ══════════════════════════ BUTTONS ════════════════════════════════════════ */

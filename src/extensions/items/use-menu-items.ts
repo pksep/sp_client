@@ -53,5 +53,11 @@ export const useMenuItems: {
     icon: '',
     label: 'leftMenu.controlValve',
     customIcon: 'controlValve'
+  },
+  {
+    name: 'variables',
+    icon: '',
+    label: 'leftMenu.variables',
+    customIcon: 'variables'
   }
 ];

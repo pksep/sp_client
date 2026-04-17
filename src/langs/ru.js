@@ -254,6 +254,7 @@ export default {
     cycles: 'Циклы',
     calibration: 'Калибровка',
     controlValve: 'Регулировочный клапан',
+    variables: 'Переменные',
     sensors: 'Датчики',
     employees: 'Сотрудники'
   },

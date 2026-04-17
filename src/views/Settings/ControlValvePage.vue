@@ -49,9 +49,9 @@
                   >
                     <YInputNumber
                       class="control-valve-page__input"
-                      min="0"
                       size="small"
                       :data-testid="`ControlValvePage-${row.key}`"
+                      :min="0"
                       :model-value="state.form[row.key]"
                       @update:model-value="
                         (val: number) => (state.form[row.key] = val)
@@ -62,13 +62,15 @@
                   <YTableTd
                     class="control-valve-page__td control-valve-page__unit-cell"
                   >
-                    <YDropdown
-                      class="control-valve-page__dropdown"
-                      :data-testid="`ControlValvePage-Unit-${row.key}`"
-                      :default-option="state.units[row.key]"
-                      :options="row.unitOptions"
-                      @change="(val: string) => onUnitChange(row.key, val)"
-                    />
+                    <div class="control-valve-page__unit-wrapper">
+                      <YDropdown
+                        class="control-valve-page__dropdown"
+                        :data-testid="`ControlValvePage-Unit-${row.key}`"
+                        :default-option="state.units[row.key]"
+                        :options="row.unitOptions"
+                        @change="(val: string) => onUnitChange(row.key, val)"
+                      />
+                    </div>
                   </YTableTd>
                 </YTableRowNew>
               </template>
@@ -297,6 +299,12 @@ const save = (): void => {
 
 .control-valve-page__unit-cell {
   text-align: center;
+}
+
+.control-valve-page__unit-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .control-valve-page__input {

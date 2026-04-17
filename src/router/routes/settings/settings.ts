@@ -168,6 +168,14 @@ const settingsChildren: RouteRecordRaw[] = [
     meta: {
       title: 'Регулировочный клапан'
     }
+  },
+  {
+    path: 'variables',
+    name: 'variables',
+    component: () => import('@/views/Settings/VariablesPage.vue'),
+    meta: {
+      title: 'Переменные'
+    }
   }
 ];
 

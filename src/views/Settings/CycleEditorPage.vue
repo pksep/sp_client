@@ -99,9 +99,6 @@
                   <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
                     >Описание</YTableTh
                   >
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
-                    >Датчик</YTableTh
-                  >
                 </YHeadTableRowNew>
               </template>
 
@@ -126,7 +123,9 @@
                   :data-testid="`CycleEditor-AddRow-${op.id}`"
                   @click="addPopup.selectedId = op.id"
                 >
-                  <YTableTd class="cycle-add-modal__cell">
+                  <YTableTd
+                    class="cycle-add-modal__cell cycle-add-modal__cell-center"
+                  >
                     {{ index + 1 }}
                   </YTableTd>
                   <YTableTd class="cycle-add-modal__cell">
@@ -134,13 +133,6 @@
                   </YTableTd>
                   <YTableTd class="cycle-add-modal__cell">
                     {{ op.description }}
-                  </YTableTd>
-                  <YTableTd class="cycle-add-modal__cell">
-                    <YBadges
-                      type="contrast-blue"
-                      disabled
-                      :text="op.sensorTypeCode"
-                    />
                   </YTableTd>
                 </YTableRowNew>
               </template>
@@ -699,6 +691,7 @@ onUnmounted(() => {
 
 .cycle-add-modal__cell:first-child {
   width: 56px;
+  text-align: center;
 }
 
 .cycle-add-modal__cell:nth-child(2) {
@@ -709,8 +702,8 @@ onUnmounted(() => {
   width: auto;
 }
 
-.cycle-add-modal__cell:nth-child(4) {
-  width: 14%;
+.cycle-add-modal__cell-center {
+  text-align: center;
 }
 
 .cycle-add-modal__footer {
