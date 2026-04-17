@@ -6,10 +6,8 @@ export interface ICycleAction {
   description: string;
   /** Длительность действия в секундах (пока хардкод, потом с сервера) */
   duration: number;
-  /** Код типа датчика (ДД, ДТ, ДП и т.д.) */
-  sensorTypeCode?: string;
-  /** Числовое значение параметра (для отображения в ноде) */
-  value?: number;
+  /** Привязка к операции из opVarStore */
+  operationId?: number;
 }
 
 export interface ICycle {

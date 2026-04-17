@@ -31,6 +31,11 @@
       <section class="cycle-editor-page__canvas">
         <VueFlow
           class="cycle-editor-page__flow"
+          :default-edge-options="{
+            type: 'smoothstep',
+            animated: true,
+            style: { stroke: '#4d7cfe', strokeWidth: 2 }
+          }"
           :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
           :edges="edges"
           :max-zoom="2"
@@ -159,6 +164,18 @@
           </div>
         </div>
       </YModal>
+
+      <!-- ═══════════ Модальное окно редактирования действия ═══════════ -->
+      <OperationEditModal
+        v-if="editPopup.show"
+        data-testid-prefix="CycleEditorEditModal"
+        title="Редактирование действия"
+        wide
+        :form="editPopup.form"
+        :show="editPopup.show"
+        @close="closeEditPopup"
+        @save="confirmEditAction"
+      />
     </template>
   </BasePage>
 </template>
@@ -171,16 +188,32 @@ import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import type { Node, Edge, NodeChange } from '@vue-flow/core';
 
+import {
+  Button as YButton,
+  TableNew as YTableNew,
+  HeadTableRowNew as YHeadTableRowNew,
+  TableRowNew as YTableRowNew,
+  TableTh as YTableTh,
+  TableTd as YTableTd,
+  Search as YSearch,
+  Modal as YModal
+} from '@pksep/yui';
+
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
+import OperationEditModal from './components/OperationEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
+import { useOperationVariableStore } from '@/stores/operation-variable';
+import type { IOperation } from '@/stores/interfaces/operation';
+import type { IOperationVariable } from '@/stores/interfaces/operation';
 
 defineOptions({ name: 'CycleEditorPage' });
 
 const router = useRouter();
 const route = useRoute();
 const cycleStore = useCycleStore();
+const opVarStore = useOperationVariableStore();
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
@@ -202,97 +235,6 @@ let nodeIdCounter = 0;
 
 const generateNodeId = () => `node_${++nodeIdCounter}`;
 
-// ─── Список операций (для popup) ───────────────────────────────────────────
-const AVAILABLE_OPERATIONS = [
-  {
-    id: 1,
-    name: 'Поднятие штока',
-    description: 'Выдвижение основного штока',
-    sensorTypeCode: 'ДП'
-  },
-  {
-    id: 2,
-    name: 'Опускание штока',
-    description: 'Возврат штока',
-    sensorTypeCode: 'ДП'
-  },
-  {
-    id: 3,
-    name: 'Нагнетание давления',
-    description: 'Повышение давления',
-    sensorTypeCode: 'ДД'
-  },
-  {
-    id: 4,
-    name: 'Сброс давления',
-    description: 'Снижение давления',
-    sensorTypeCode: 'ДД'
-  },
-  {
-    id: 5,
-    name: 'Подогрев пресс-формы',
-    description: 'Нагрев до рабочей температуры',
-    sensorTypeCode: 'ДТ'
-  },
-  {
-    id: 6,
-    name: 'Охлаждение заготовки',
-    description: 'Контроль охлаждения',
-    sensorTypeCode: 'ДТ'
-  },
-  {
-    id: 7,
-    name: 'Подача масла',
-    description: 'Включение подачи масла',
-    sensorTypeCode: 'ДУ'
-  },
-  {
-    id: 8,
-    name: 'Контроль уровня масла',
-    description: 'Проверка уровня',
-    sensorTypeCode: 'ДУ'
-  },
-  {
-    id: 9,
-    name: 'Быстрый ход вниз',
-    description: 'Ускоренное перемещение',
-    sensorTypeCode: 'ДС'
-  },
-  {
-    id: 10,
-    name: 'Выдержка по времени',
-    description: 'Выдержка под давлением',
-    sensorTypeCode: 'ДД'
-  }
-];
-
-// ─── Модалка добавления ────────────────────────────────────────────────────────────────
-const addPopup = reactive({
-  show: false,
-  open: false,
-  afterNodeId: '',
-  search: '',
-  selectedId: null as number | null
-});
-
-const filteredOperations = computed(() => {
-  const q = addPopup.search.toLowerCase().trim();
-  if (!q) return AVAILABLE_OPERATIONS;
-  return AVAILABLE_OPERATIONS.filter(
-    op =>
-      op.name.toLowerCase().includes(q) ||
-      op.sensorTypeCode.toLowerCase().includes(q)
-  );
-});
-
-const confirmAddAction = () => {
-  if (!addPopup.selectedId) return;
-  const op = AVAILABLE_OPERATIONS.find(o => o.id === addPopup.selectedId);
-  if (!op) return;
-  insertAction(op);
-  closeAddPopup();
-};
-
 // ─── Инициализация ─────────────────────────────────────────────────────────
 const createDefaultNodes = () => {
   const startId = generateNodeId();
@@ -307,8 +249,6 @@ const createDefaultNodes = () => {
         nodeId: startId,
         title: 'Запуск станции',
         description: 'Включение',
-        sensorTypeCode: 'ДД',
-        value: 100,
         isFixed: true,
         isLast: false
       }
@@ -321,8 +261,6 @@ const createDefaultNodes = () => {
         nodeId: endId,
         title: 'Выключение',
         description: 'Выключение',
-        sensorTypeCode: 'ДТ',
-        value: 100,
         isFixed: true,
         isLast: true
       }
@@ -334,7 +272,9 @@ const createDefaultNodes = () => {
       id: `edge_${startId}_${endId}`,
       source: startId,
       target: endId,
-      animated: true
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#4d7cfe', strokeWidth: 2 }
     }
   ];
 };
@@ -357,13 +297,12 @@ const loadCycleForEdit = (cycleId: number) => {
     nodes.value.push({
       id,
       type: 'cycleAction',
-      position: { x: 50 + index * 280, y: 120 },
+      position: { x: 50 + index * 360, y: 120 },
       data: {
         nodeId: id,
         title: action.title,
         description: action.description,
-        sensorTypeCode: action.sensorTypeCode || 'ДД',
-        value: action.value ?? 100,
+        operationId: action.operationId,
         isFixed: isFirst || isLast,
         isLast
       }
@@ -375,20 +314,106 @@ const loadCycleForEdit = (cycleId: number) => {
         id: `edge_${prevNode.id}_${id}`,
         source: prevNode.id,
         target: id,
-        animated: true
+        type: 'smoothstep',
+        animated: true,
+        style: { stroke: '#4d7cfe', strokeWidth: 2 }
       });
     }
   });
 };
 
-onMounted(() => {
-  const editId = route.params.id ? Number(route.params.id) : null;
-  if (editId) {
-    loadCycleForEdit(editId);
-  } else {
-    createDefaultNodes();
+const editId = route.params.id ? Number(route.params.id) : null;
+if (editId) {
+  loadCycleForEdit(editId);
+} else {
+  createDefaultNodes();
+}
+
+// ─── Список операций (для popup) ───────────────────────────────────────────
+const filteredOperations = computed(() => {
+  const q = addPopup.search.toLowerCase().trim();
+  const ops = opVarStore.allOperations;
+  if (!q) return ops;
+  return ops.filter(
+    op =>
+      op.name.toLowerCase().includes(q) ||
+      op.description.toLowerCase().includes(q)
+  );
+});
+
+// ─── Модалка добавления ────────────────────────────────────────────────────
+const addPopup = reactive({
+  show: false,
+  open: false,
+  afterNodeId: '',
+  search: '',
+  selectedId: null as number | null
+});
+
+const confirmAddAction = () => {
+  if (!addPopup.selectedId) return;
+  const op = opVarStore.getOperationById(addPopup.selectedId);
+  if (!op) return;
+  insertAction(op);
+  closeAddPopup();
+};
+
+// ─── Модалка редактирования ────────────────────────────────────────────────
+const editPopup = reactive({
+  show: false,
+  nodeId: '' as string,
+  form: {
+    name: '',
+    description: '',
+    variables: [] as IOperationVariable[]
   }
 });
+
+const handleEditNode = (nodeId: string) => {
+  const node = nodes.value.find(n => n.id === nodeId);
+  if (!node) return;
+
+  editPopup.nodeId = nodeId;
+  editPopup.form.name = node.data.title as string;
+  editPopup.form.description = node.data.description as string;
+
+  if (node.data.operationId) {
+    const op = opVarStore.getOperationById(node.data.operationId as number);
+    editPopup.form.variables = op ? op.variables.map(v => ({ ...v })) : [];
+  } else {
+    editPopup.form.variables = [];
+  }
+
+  editPopup.show = true;
+};
+
+const closeEditPopup = () => {
+  editPopup.show = false;
+};
+
+const confirmEditAction = (data: {
+  name: string;
+  description: string;
+  variables: IOperationVariable[];
+}) => {
+  const node = nodes.value.find(n => n.id === editPopup.nodeId);
+  if (!node) return;
+
+  node.data = {
+    ...node.data,
+    title: data.name,
+    description: data.description
+  };
+
+  if (node.data.operationId) {
+    const op = opVarStore.getOperationById(node.data.operationId as number);
+    if (op) {
+      op.variables = data.variables.map(v => ({ ...v }));
+    }
+  }
+
+  closeEditPopup();
+};
 
 // ─── Обработчики нод ───────────────────────────────────────────────────────
 const onNodesChange = (changes: NodeChange[]) => {
@@ -423,7 +448,7 @@ const closeAddPopup = () => {
   }, 300);
 };
 
-const insertAction = (op: (typeof AVAILABLE_OPERATIONS)[0]) => {
+const insertAction = (op: IOperation) => {
   const afterNodeId = addPopup.afterNodeId;
   const afterNode = nodes.value.find(n => n.id === afterNodeId);
   if (!afterNode) return;
@@ -436,15 +461,14 @@ const insertAction = (op: (typeof AVAILABLE_OPERATIONS)[0]) => {
     id: newId,
     type: 'cycleAction',
     position: {
-      x: afterNode.position.x + 280,
+      x: afterNode.position.x + 360,
       y: afterNode.position.y
     },
     data: {
       nodeId: newId,
       title: op.name,
       description: op.description,
-      sensorTypeCode: op.sensorTypeCode,
-      value: 100,
+      operationId: op.id,
       isFixed: false,
       isLast: false
     }
@@ -460,7 +484,9 @@ const insertAction = (op: (typeof AVAILABLE_OPERATIONS)[0]) => {
     id: `edge_${afterNodeId}_${newId}`,
     source: afterNodeId,
     target: newId,
-    animated: true
+    type: 'smoothstep',
+    animated: true,
+    style: { stroke: '#4d7cfe', strokeWidth: 2 }
   });
 
   if (nextNodeId) {
@@ -468,9 +494,11 @@ const insertAction = (op: (typeof AVAILABLE_OPERATIONS)[0]) => {
       id: `edge_${newId}_${nextNodeId}`,
       source: newId,
       target: nextNodeId,
-      animated: true
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#4d7cfe', strokeWidth: 2 }
     });
-    shiftNodesRight(nextNodeId, 280);
+    shiftNodesRight(nextNodeId, 360);
   }
 
   closeAddPopup();
@@ -516,7 +544,9 @@ const handleDeleteNode = (nodeId: string) => {
       id: `edge_${inEdge.source}_${outEdge.target}`,
       source: inEdge.source,
       target: outEdge.target,
-      animated: true
+      type: 'smoothstep',
+      animated: true,
+      style: { stroke: '#4d7cfe', strokeWidth: 2 }
     });
   }
 
@@ -527,13 +557,6 @@ const updateLastFlags = () => {
   for (const node of nodes.value) {
     const hasOutgoing = edges.value.some(e => e.source === node.id);
     node.data = { ...node.data, isLast: !hasOutgoing };
-  }
-};
-
-const handleUpdateValue = (nodeId: string, value: number) => {
-  const node = nodes.value.find(n => n.id === nodeId);
-  if (node) {
-    node.data = { ...node.data, value };
   }
 };
 
@@ -549,7 +572,7 @@ const saveCycle = () => {
 
 // ─── Обработка событий от нод ──────────────────────────────────────────────
 const onNodeEvent = (event: CustomEvent) => {
-  const { type, nodeId, value } = event.detail;
+  const { type, nodeId } = event.detail;
   switch (type) {
     case 'add-node':
       handleAddNode(nodeId);
@@ -557,8 +580,8 @@ const onNodeEvent = (event: CustomEvent) => {
     case 'delete-node':
       handleDeleteNode(nodeId);
       break;
-    case 'update-value':
-      handleUpdateValue(nodeId, value);
+    case 'edit-node':
+      handleEditNode(nodeId);
       break;
   }
 };
@@ -578,6 +601,22 @@ onUnmounted(() => {
 @import '@vue-flow/core/dist/style.css';
 @import '@vue-flow/core/dist/theme-default.css';
 @import '@vue-flow/controls/dist/style.css';
+
+.vue-flow__edge-path {
+  stroke: #4d7cfe;
+  stroke-width: 2;
+}
+
+.vue-flow__edge.animated path {
+  stroke-dasharray: 5;
+  animation: dashdraw 0.5s linear infinite;
+}
+
+@keyframes dashdraw {
+  to {
+    stroke-dashoffset: -10;
+  }
+}
 </style>
 
 <style scoped>

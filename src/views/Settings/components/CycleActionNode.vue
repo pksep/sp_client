@@ -1,22 +1,30 @@
 <template>
   <div
     class="cycle-action-node"
-    :class="{ 'cycle-action-node--fixed': data.isFixed }"
+    :class="{
+      'cycle-action-node--fixed': data.isFixed,
+      'cycle-action-node--action': !data.isFixed && operation
+    }"
   >
     <Handle type="target" :position="Position.Left" />
 
-    <!-- Хедер ноды -->
     <div class="cycle-action-node__header">
       <div class="cycle-action-node__title">{{ data.title }}</div>
 
-      <!-- Контекстное меню (только для промежуточных нод) -->
       <div
         v-if="!data.isFixed"
+        ref="menuRef"
         class="cycle-action-node__menu"
         @click.stop="toggleMenu"
       >
         ⋮
         <div v-if="menuOpen" class="cycle-action-node__dropdown">
+          <div
+            class="cycle-action-node__dropdown-item"
+            @click.stop="emitNodeEvent('edit-node')"
+          >
+            Редактировать
+          </div>
           <div
             class="cycle-action-node__dropdown-item cycle-action-node__dropdown-item--danger"
             @click.stop="emitNodeEvent('delete-node')"
@@ -27,25 +35,42 @@
       </div>
     </div>
 
-    <!-- Описание -->
     <div class="cycle-action-node__description">{{ data.description }}</div>
 
-    <!-- Значение параметра -->
-    <div class="cycle-action-node__value-row">
-      <input
-        class="cycle-action-node__input"
-        type="number"
-        :min="0"
-        :value="data.value ?? 100"
-        @click.stop
-        @input="emitValueUpdate($event)"
-        @mousedown.stop
-      />
-    </div>
+    <template
+      v-if="!data.isFixed && operation && operation.variables.length > 0"
+    >
+      <div class="cycle-action-node__separator" />
+      <div class="cycle-action-node__vars">
+        <div
+          v-for="variable in operation.variables"
+          :key="variable.registerAddress"
+          class="cycle-action-node__var"
+        >
+          <div class="cycle-action-node__var-info">
+            <div class="cycle-action-node__var-name">{{ variable.name }}</div>
+            <div class="cycle-action-node__var-desc">
+              {{ variable.description }}
+            </div>
+          </div>
+          <div class="cycle-action-node__var-value">
+            <YInputNumber
+              v-if="variable.editable"
+              v-model="variable.value"
+              class="cycle-action-node__var-input"
+              size="small"
+              :min="0"
+            />
+            <span v-else class="cycle-action-node__var-readonly">
+              {{ variable.value }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </template>
 
     <Handle type="source" :position="Position.Right" />
 
-    <!-- Кнопка + (для добавления следующего действия) -->
     <button
       v-if="!data.isLast"
       class="cycle-action-node__add-btn"
@@ -58,25 +83,40 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
+import { InputNumber as YInputNumber } from '@pksep/yui';
+import { useOperationVariableStore } from '@/stores/operation-variable';
+import type { IOperation } from '@/stores/interfaces/operation';
 
 const props = defineProps<{
   data: {
     nodeId: string;
     title: string;
     description: string;
-    sensorTypeCode?: string;
-    value?: number;
+    operationId?: number;
     isFixed?: boolean;
     isLast?: boolean;
   };
 }>();
 
+const opVarStore = useOperationVariableStore();
 const menuOpen = ref(false);
+const menuRef = ref<HTMLElement | null>(null);
+
+const operation = computed<IOperation | null>(() => {
+  if (!props.data.operationId) return null;
+  return opVarStore.getOperationById(props.data.operationId);
+});
 
 const toggleMenu = () => {
   menuOpen.value = !menuOpen.value;
+};
+
+const handleOutsideClick = (event: MouseEvent) => {
+  if (!menuOpen.value) return;
+  if (menuRef.value?.contains(event.target as Node)) return;
+  menuOpen.value = false;
 };
 
 const emitNodeEvent = (type: string) => {
@@ -88,24 +128,23 @@ const emitNodeEvent = (type: string) => {
   );
 };
 
-const emitValueUpdate = (event: Event) => {
-  const val = Number((event.target as HTMLInputElement).value);
-  window.dispatchEvent(
-    new CustomEvent('cycle-node-event', {
-      detail: { type: 'update-value', nodeId: props.data.nodeId, value: val }
-    })
-  );
-};
+onMounted(() => {
+  window.addEventListener('click', handleOutsideClick);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('click', handleOutsideClick);
+});
 </script>
 
 <style scoped>
 .cycle-action-node {
   position: relative;
-  min-width: 180px;
-  max-width: 220px;
-  padding: 12px;
+  min-width: 220px;
+  max-width: 280px;
+  padding: 0;
   background: var(--white, #fff);
-  border: 1px solid var(--border-color, #e0e0e0);
+  border: 2px solid var(--border-color, #e0e0e0);
   border-radius: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   font-size: 13px;
@@ -114,19 +153,37 @@ const emitValueUpdate = (event: Event) => {
 
 .cycle-action-node--fixed {
   border-color: var(--primary-color, #4d7cfe);
+  padding: 12px;
+}
+
+.cycle-action-node--action {
+  border-color: #d0d7de;
+}
+
+.cycle-action-node--action:hover {
+  border-color: #b0c4de;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 .cycle-action-node__header {
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 10px 12px;
+  background: linear-gradient(to right, #f0f5ff 0%, #e8eef8 100%);
+  border-radius: 8px 8px 0 0;
+}
+
+.cycle-action-node--fixed .cycle-action-node__header {
+  background: none;
+  padding: 0;
   margin-bottom: 4px;
 }
 
 .cycle-action-node__title {
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
-  color: var(--text-color, #181818);
+  color: #1d2433;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -141,6 +198,7 @@ const emitValueUpdate = (event: Event) => {
   color: #999;
   padding: 0 4px;
   user-select: none;
+  flex-shrink: 0;
 }
 
 .cycle-action-node__dropdown {
@@ -179,47 +237,92 @@ const emitValueUpdate = (event: Event) => {
 
 .cycle-action-node__description {
   font-size: 12px;
-  color: #888;
-  margin-bottom: 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.4;
+  color: #6b7280;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
-.cycle-action-node__value-row {
+.cycle-action-node--action .cycle-action-node__description {
+  padding: 4px 12px 10px;
+}
+
+.cycle-action-node--fixed .cycle-action-node__description {
+  margin-bottom: 0;
+}
+
+.cycle-action-node__separator {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 0 12px;
+}
+
+.cycle-action-node__vars {
+  padding: 8px 12px 12px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.cycle-action-node__input {
-  width: 70px;
-  padding: 4px 8px;
-  border: 1px solid var(--border-color, #e0e0e0);
+.cycle-action-node__var {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 10px;
   border-radius: 6px;
-  font-size: 13px;
-  text-align: center;
-  background: var(--background-light-color, #f5f7fa);
-  outline: none;
-  color: var(--text-color, #181818);
+  background: #f8f9fc;
 }
 
-.cycle-action-node__input:focus {
-  border-color: var(--primary-color, #4d7cfe);
+.cycle-action-node__var-info {
+  flex: 1;
+  min-width: 0;
 }
 
-/* Кнопка + */
+.cycle-action-node__var-name {
+  font-weight: 600;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #1d2433;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.cycle-action-node__var-desc {
+  font-size: 11px;
+  line-height: 1.3;
+  color: #6b7280;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.cycle-action-node__var-value {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.cycle-action-node__var-input {
+  --background: #eef4ff;
+  width: 80px;
+}
+
+.cycle-action-node__var-readonly {
+  font-weight: 600;
+  font-size: 12px;
+  color: #6b7280;
+}
+
 .cycle-action-node__add-btn {
   position: absolute;
   top: 50%;
-  right: -28px;
+  right: -34px;
   transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
-  border: 1.5px solid var(--primary-color, #4d7cfe);
+  border: 2px solid var(--primary-color, #4d7cfe);
   background: var(--white, #fff);
   color: var(--primary-color, #4d7cfe);
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -227,7 +330,8 @@ const emitValueUpdate = (event: Event) => {
   align-items: center;
   justify-content: center;
   transition: all 0.15s;
-  z-index: 5;
+  z-index: 50;
+  pointer-events: all;
 }
 
 .cycle-action-node__add-btn:hover {

@@ -16,23 +16,33 @@ const MOCK_CYCLES: ICycle[] = [
       },
       {
         id: 2,
-        title: 'Выдвижение штока',
-        description: 'Давление и скорость',
-        duration: 20
+        title: 'Поднятие штока',
+        description: 'Выдвижение основного штока пресса',
+        duration: 20,
+        operationId: 1
       },
       {
         id: 3,
-        title: 'Поддержка давления',
-        description: 'Давление и время',
-        duration: 30
+        title: 'Нагнетание давления',
+        description: 'Повышение давления в гидросистеме',
+        duration: 30,
+        operationId: 3
       },
       {
         id: 4,
-        title: 'Возврат штока',
-        description: 'Полный возврат',
-        duration: 10
+        title: 'Выдержка под давлением',
+        description: 'Удержание давления в течение заданного времени',
+        duration: 25,
+        operationId: 13
       },
-      { id: 5, title: 'Выключение', description: 'Выключение', duration: 5 }
+      {
+        id: 5,
+        title: 'Сброс давления',
+        description: 'Плавное снижение давления до нуля',
+        duration: 15,
+        operationId: 4
+      },
+      { id: 6, title: 'Выключение', description: 'Выключение', duration: 5 }
     ]
   },
   {
@@ -42,28 +52,32 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Инициализация',
-        description: 'Проверка системы',
+        title: 'Запуск станции',
+        description: 'Включение',
         duration: 10
       },
       {
         id: 2,
         title: 'Нагнетание давления',
         description: 'Установка давления',
-        duration: 25
+        duration: 25,
+        operationId: 3
       },
       {
         id: 3,
-        title: 'Удержание',
-        description: 'Контроль параметров',
-        duration: 40
+        title: 'Рабочий ход',
+        description: 'Прессование заготовки с контролем усилия',
+        duration: 40,
+        operationId: 10
       },
       {
         id: 4,
         title: 'Сброс давления',
         description: 'Плавный сброс',
-        duration: 15
-      }
+        duration: 15,
+        operationId: 4
+      },
+      { id: 5, title: 'Выключение', description: 'Выключение', duration: 5 }
     ]
   },
   {
@@ -73,16 +87,25 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Калибровка',
-        description: 'Автокалибровка',
-        duration: 20
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Проверка результатов',
-        description: 'Анализ данных',
-        duration: 10
-      }
+        title: 'Контроль температуры масла',
+        description: 'Мониторинг температуры рабочей жидкости',
+        duration: 20,
+        operationId: 14
+      },
+      {
+        id: 3,
+        title: 'Контроль уровня масла',
+        description: 'Проверка уровня масла в баке',
+        duration: 10,
+        operationId: 8
+      },
+      { id: 4, title: 'Выключение', description: 'Выключение', duration: 5 }
     ]
   },
   {
@@ -92,16 +115,25 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Быстрый ход',
-        description: 'Ускоренный режим',
-        duration: 8
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Прессование',
+        title: 'Быстрый ход вниз',
+        description: 'Ускоренное перемещение траверсы вниз',
+        duration: 8,
+        operationId: 9
+      },
+      {
+        id: 3,
+        title: 'Рабочий ход',
         description: 'Основная операция',
-        duration: 12
-      }
+        duration: 12,
+        operationId: 10
+      },
+      { id: 4, title: 'Выключение', description: 'Выключение', duration: 3 }
     ]
   },
   {
@@ -111,16 +143,25 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Формовка',
-        description: 'Формирование заготовки',
-        duration: 30
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Охлаждение',
-        description: 'Контроль температуры',
-        duration: 15
-      }
+        title: 'Подогрев пресс-формы',
+        description: 'Нагрев пресс-формы до рабочей температуры',
+        duration: 30,
+        operationId: 5
+      },
+      {
+        id: 3,
+        title: 'Опускание штока',
+        description: 'Возврат штока в исходное положение',
+        duration: 15,
+        operationId: 2
+      },
+      { id: 4, title: 'Выключение', description: 'Выключение', duration: 5 }
     ]
   },
   {
@@ -130,15 +171,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Штамповка',
-        description: 'Листовая штамповка',
-        duration: 25
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Извлечение',
-        description: 'Извлечение заготовки',
-        duration: 10
+        title: 'Опускание штока',
+        description: 'Возврат штока в исходное положение',
+        duration: 25,
+        operationId: 2
+      },
+      {
+        id: 3,
+        title: 'Нагнетание давления',
+        description: 'Повышение давления в гидросистеме',
+        duration: 10,
+        operationId: 3
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   },
@@ -149,15 +204,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Нагрев',
-        description: 'Нагрев пресс-формы',
-        duration: 40
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Прессование',
+        title: 'Подогрев пресс-формы',
+        description: 'Нагрев пресс-формы до рабочей температуры',
+        duration: 40,
+        operationId: 5
+      },
+      {
+        id: 3,
+        title: 'Рабочий ход',
         description: 'Горячее прессование',
-        duration: 30
+        duration: 30,
+        operationId: 10
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   },
@@ -168,15 +237,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Прессование',
-        description: 'Холодное прессование',
-        duration: 20
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
+        title: 'Рабочий ход',
+        description: 'Холодное прессование',
+        duration: 20,
+        operationId: 10
+      },
+      {
+        id: 3,
         title: 'Сброс давления',
         description: 'Плавный сброс',
-        duration: 8
+        duration: 8,
+        operationId: 4
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 3
       }
     ]
   },
@@ -187,21 +270,36 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Ступень 1',
-        description: 'Низкое давление',
-        duration: 10
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Ступень 2',
-        description: 'Среднее давление',
-        duration: 15
+        title: 'Нагнетание давления',
+        description: 'Низкое давление',
+        duration: 10,
+        operationId: 3
       },
       {
         id: 3,
-        title: 'Ступень 3',
-        description: 'Высокое давление',
-        duration: 20
+        title: 'Выдержка под давлением',
+        description: 'Удержание давления',
+        duration: 15,
+        operationId: 13
+      },
+      {
+        id: 4,
+        title: 'Регулировка клапана воздуха',
+        description: 'Установка давления воздуха',
+        duration: 20,
+        operationId: 15
+      },
+      {
+        id: 5,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   },
@@ -212,14 +310,35 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Диагностика',
-        description: 'Проверка узлов',
-        duration: 60
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Отчёт',
-        description: 'Формирование отчёта',
+        title: 'Контроль температуры масла',
+        description: 'Мониторинг температуры',
+        duration: 30,
+        operationId: 14
+      },
+      {
+        id: 3,
+        title: 'Контроль уровня масла',
+        description: 'Проверка уровня',
+        duration: 25,
+        operationId: 8
+      },
+      {
+        id: 4,
+        title: 'Подача масла',
+        description: 'Включение подачи масла',
+        duration: 20,
+        operationId: 7
+      },
+      {
+        id: 5,
+        title: 'Выключение',
+        description: 'Выключение',
         duration: 5
       }
     ]
@@ -229,12 +348,31 @@ const MOCK_CYCLES: ICycle[] = [
     name: 'Цикл 11',
     description: 'Цикл обкатки оборудования',
     actions: [
-      { id: 1, title: 'Обкатка', description: 'Тестовый прогон', duration: 45 },
+      {
+        id: 1,
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
+      },
       {
         id: 2,
-        title: 'Остановка',
+        title: 'Поднятие штока',
+        description: 'Тестовый прогон',
+        duration: 45,
+        operationId: 1
+      },
+      {
+        id: 3,
+        title: 'Опускание штока',
         description: 'Плавная остановка',
-        duration: 10
+        duration: 10,
+        operationId: 2
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   },
@@ -245,15 +383,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Нагрев',
-        description: 'Предварительный прогрев',
-        duration: 30
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Основной цикл',
+        title: 'Подогрев пресс-формы',
+        description: 'Предварительный прогрев',
+        duration: 30,
+        operationId: 5
+      },
+      {
+        id: 3,
+        title: 'Нагнетание давления',
         description: 'Прессование',
-        duration: 20
+        duration: 20,
+        operationId: 3
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   },
@@ -264,15 +416,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Контроль',
-        description: 'Проверка параметров',
-        duration: 15
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Запись результатов',
+        title: 'Контроль уровня масла',
+        description: 'Проверка параметров',
+        duration: 15,
+        operationId: 8
+      },
+      {
+        id: 3,
+        title: 'Контроль температуры масла',
         description: 'Сохранение данных',
-        duration: 5
+        duration: 5,
+        operationId: 14
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 3
       }
     ]
   },
@@ -283,15 +449,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Серия',
-        description: 'Серийное прессование',
-        duration: 35
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Контроль качества',
-        description: 'Проверка изделий',
-        duration: 10
+        title: 'Рабочий ход',
+        description: 'Серийное прессование',
+        duration: 35,
+        operationId: 10
+      },
+      {
+        id: 3,
+        title: 'Опускание штока',
+        description: 'Возврат штока',
+        duration: 10,
+        operationId: 2
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 3
       }
     ]
   },
@@ -302,15 +482,29 @@ const MOCK_CYCLES: ICycle[] = [
     actions: [
       {
         id: 1,
-        title: 'Эксперимент',
-        description: 'Тестовые параметры',
-        duration: 50
+        title: 'Запуск станции',
+        description: 'Включение',
+        duration: 5
       },
       {
         id: 2,
-        title: 'Анализ',
+        title: 'Регулировка клапана воздуха',
+        description: 'Тестовые параметры',
+        duration: 50,
+        operationId: 15
+      },
+      {
+        id: 3,
+        title: 'Контроль температуры масла',
         description: 'Анализ результатов',
-        duration: 15
+        duration: 15,
+        operationId: 14
+      },
+      {
+        id: 4,
+        title: 'Выключение',
+        description: 'Выключение',
+        duration: 5
       }
     ]
   }
