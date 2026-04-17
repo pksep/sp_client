@@ -41,5 +41,17 @@ export const useMenuItems: {
     icon: '',
     label: 'leftMenu.employees',
     customIcon: 'Users'
+  },
+  {
+    name: 'calibration',
+    icon: '',
+    label: 'leftMenu.calibration',
+    customIcon: 'calibration'
+  },
+  {
+    name: 'control-valve',
+    icon: '',
+    label: 'leftMenu.controlValve',
+    customIcon: 'controlValve'
   }
 ];

@@ -91,11 +91,15 @@ import SantaHat from '@/UI/Holidays/SantaHat.vue';
 
 import operationIcon from '@/assets/icons/operation.svg';
 import cyclesIcon from '@/assets/icons/cycles.svg';
+import calibrationIcon from '@/assets/icons/calibration.svg';
+import controlValveIcon from '@/assets/icons/control-valve.svg';
 import usersIcon from '@/assets/icons/Users.svg';
 
 const CUSTOM_ICONS: Record<string, string> = {
   operation: operationIcon,
   cycles: cyclesIcon,
+  calibration: calibrationIcon,
+  controlValve: controlValveIcon,
   Users: usersIcon
 };
 

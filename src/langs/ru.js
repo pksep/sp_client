@@ -252,6 +252,8 @@ export default {
     other: 'Остальное',
     settings: 'Настройки',
     cycles: 'Циклы',
+    calibration: 'Калибровка',
+    controlValve: 'Регулировочный клапан',
     sensors: 'Датчики',
     employees: 'Сотрудники'
   },

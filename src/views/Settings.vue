@@ -30,6 +30,30 @@
             <template #default>{{ $tt('settings.staff') }}</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Calibration"
+          :to="{ name: 'calibration' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-Calibration"
+          >
+            <template #default>Калибровка</template>
+          </Card>
+        </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-ControlValve"
+          :to="{ name: 'control-valve' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-ControlValve"
+          >
+            <template #default>Регулировочный клапан</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

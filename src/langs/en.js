@@ -181,7 +181,8 @@ export default {
     settings: 'Settings',
     cycles: 'Cycles',
     sensors: 'Sensors',
-    employees: 'Employees'
+    employees: 'Employees',
+    controlValve: 'Control Valve'
   },
   production: {
     metalworking: 'Metalworking',

@@ -144,6 +144,14 @@ const settingsChildren: RouteRecordRaw[] = [
       title: 'Стоимость норма-часа'
     }
   },
+  {
+    path: 'calibration',
+    name: 'calibration',
+    component: () => import('@/views/Settings/CalibrationPage.vue'),
+    meta: {
+      title: 'Калибровка'
+    }
+  },
 
   {
     path: 'savebasedata',
@@ -151,6 +159,14 @@ const settingsChildren: RouteRecordRaw[] = [
     component: () => import('@/views/Settings/SaveBaseData'),
     meta: {
       title: 'Сохранение баз данных'
+    }
+  },
+  {
+    path: 'control-valve',
+    name: 'control-valve',
+    component: () => import('@/views/Settings/ControlValvePage.vue'),
+    meta: {
+      title: 'Регулировочный клапан'
     }
   }
 ];
