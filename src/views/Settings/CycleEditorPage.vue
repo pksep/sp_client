@@ -365,7 +365,8 @@ const editPopup = reactive({
   form: {
     name: '',
     description: '',
-    variables: [] as IOperationVariable[]
+    resultVariables: [] as IOperationVariable[],
+    characteristicVariables: [] as IOperationVariable[]
   }
 });
 
@@ -379,9 +380,15 @@ const handleEditNode = (nodeId: string) => {
 
   if (node.data.operationId) {
     const op = opVarStore.getOperationById(node.data.operationId as number);
-    editPopup.form.variables = op ? op.variables.map(v => ({ ...v })) : [];
+    editPopup.form.resultVariables = op
+      ? op.resultVariables.map(v => ({ ...v }))
+      : [];
+    editPopup.form.characteristicVariables = op
+      ? op.characteristicVariables.map(v => ({ ...v }))
+      : [];
   } else {
-    editPopup.form.variables = [];
+    editPopup.form.resultVariables = [];
+    editPopup.form.characteristicVariables = [];
   }
 
   editPopup.show = true;
@@ -394,7 +401,8 @@ const closeEditPopup = () => {
 const confirmEditAction = (data: {
   name: string;
   description: string;
-  variables: IOperationVariable[];
+  resultVariables: IOperationVariable[];
+  characteristicVariables: IOperationVariable[];
 }) => {
   const node = nodes.value.find(n => n.id === editPopup.nodeId);
   if (!node) return;
@@ -408,7 +416,10 @@ const confirmEditAction = (data: {
   if (node.data.operationId) {
     const op = opVarStore.getOperationById(node.data.operationId as number);
     if (op) {
-      op.variables = data.variables.map(v => ({ ...v }));
+      op.resultVariables = data.resultVariables.map(v => ({ ...v }));
+      op.characteristicVariables = data.characteristicVariables.map(v => ({
+        ...v
+      }));
     }
   }
 

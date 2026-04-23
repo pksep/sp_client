@@ -1,8 +1,8 @@
 <template>
   <div class="mm-top">
-    <div class="mm-top__col mm-col--support">
+    <div class="mm-top__col mm-col--support mm-surface">
       <div class="mm-cell mm-cell--subheader mm-cell--header-row span2">
-        <span>Режима поддержания давления</span>
+        <span>Режим поддержания давления</span>
       </div>
       <div class="mm-cell mm-cell--switch span2">
         <OnOffSwitch
@@ -49,7 +49,7 @@
       </div>
     </div>
 
-    <div class="mm-top__col mm-col--air">
+    <div class="mm-top__col mm-col--air mm-surface">
       <div class="mm-cell mm-cell--header span2">Давление воздуха</div>
       <div class="mm-cell mm-cell--big span2">
         <div class="mm-big-title">Значение давления в сети</div>
@@ -94,13 +94,7 @@
     :open="editModal.open"
     @unmount-close="cancelEdit"
   >
-    <template #title>
-      {{
-        editModal.target === 'max'
-          ? 'Редактирование действия'
-          : 'Редактирование действия'
-      }}
-    </template>
+    <template #title> Редактирование параметра </template>
 
     <template #default>
       <div class="operations-modal__field">
@@ -215,6 +209,15 @@ const confirmEdit = () => {
   display: grid;
   padding: 0;
   overflow: hidden;
+  min-width: 0;
+}
+
+.mm-surface {
+  border: 1px solid #cfd8e3;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 20px rgba(15, 23, 42, 0.05);
 }
 
 .mm-col--support {
@@ -396,5 +399,22 @@ const confirmEdit = () => {
   display: flex;
   justify-content: center;
   gap: 20px;
+}
+
+@media (max-width: 1180px) {
+  .mm-top {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .mm-top {
+    grid-template-columns: 1fr;
+  }
+
+  .mm-col--support,
+  .mm-col--air {
+    width: auto;
+  }
 }
 </style>

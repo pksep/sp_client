@@ -2,7 +2,56 @@ import { defineStore } from 'pinia';
 import type { IOperation } from './interfaces/operation';
 import type { IVariable } from './interfaces/variable';
 
-const MOCK_OPERATIONS: IOperation[] = [
+const normalizeVariable = (
+  variable: Omit<IVariable, 'id'>
+): Omit<IVariable, 'id'> => {
+  const normalized: Omit<IVariable, 'id'> = {
+    ...variable,
+    fieldType: variable.fieldType ?? 'Number',
+    unit: variable.unit ?? 'none',
+    minValue: variable.minValue ?? null,
+    maxValue: variable.maxValue ?? null,
+    targetMechanism: variable.targetMechanism ?? 'none'
+  };
+
+  if (normalized.fieldType === 'Boolean') {
+    normalized.unit = 'none';
+    normalized.minValue = null;
+    normalized.maxValue = null;
+    normalized.targetMechanism = 'none';
+    return normalized;
+  }
+
+  if (normalized.fieldType === 'Number') {
+    normalized.minValue =
+      normalized.minValue === null ? null : Math.round(normalized.minValue);
+    normalized.maxValue =
+      normalized.maxValue === null ? null : Math.round(normalized.maxValue);
+  }
+
+  if (normalized.unit !== 'tons') {
+    normalized.targetMechanism = 'none';
+  }
+
+  if (
+    normalized.minValue !== null &&
+    normalized.maxValue !== null &&
+    normalized.minValue > normalized.maxValue
+  ) {
+    normalized.maxValue = normalized.minValue;
+  }
+
+  return normalized;
+};
+
+type ILegacyOperation = Omit<
+  IOperation,
+  'resultVariables' | 'characteristicVariables'
+> & {
+  variables: IOperation['resultVariables'];
+};
+
+const LEGACY_MOCK_OPERATIONS: ILegacyOperation[] = [
   {
     id: 1,
     name: 'Поднятие штока',
@@ -196,66 +245,124 @@ const MOCK_OPERATIONS: IOperation[] = [
   }
 ];
 
+const MOCK_OPERATIONS: IOperation[] = LEGACY_MOCK_OPERATIONS.map(
+  ({ variables, ...operation }) => ({
+    ...operation,
+    resultVariables: variables,
+    characteristicVariables: []
+  })
+);
+
 const MOCK_VARIABLES: IVariable[] = [
   {
     id: 1,
     name: 'Давление в системе',
     description: 'Текущее давление в гидросистеме',
-    registerAddress: 40001
+    registerAddress: 40001,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
   },
   {
     id: 2,
     name: 'Температура масла',
     description: 'Температура рабочей жидкости',
-    registerAddress: 40002
+    registerAddress: 40002,
+    fieldType: 'Float',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
   },
   {
     id: 3,
     name: 'Положение штока',
     description: 'Текущая позиция штока пресса',
-    registerAddress: 40003
+    registerAddress: 40003,
+    fieldType: 'Number',
+    unit: 'tons',
+    minValue: 0,
+    maxValue: 150,
+    targetMechanism: 'rod'
   },
   {
     id: 4,
     name: 'Усилие прессования',
     description: 'Текущее усилие прессования',
-    registerAddress: 40004
+    registerAddress: 40004,
+    fieldType: 'Float',
+    unit: 'tons',
+    minValue: 0,
+    maxValue: 300,
+    targetMechanism: 'bath'
   },
   {
     id: 5,
     name: 'Скорость траверсы',
     description: 'Скорость перемещения траверсы',
-    registerAddress: 40005
+    registerAddress: 40005,
+    fieldType: 'Float',
+    unit: 'none',
+    minValue: 0,
+    maxValue: 10,
+    targetMechanism: 'none'
   },
   {
     id: 6,
     name: 'Уровень масла',
     description: 'Уровень масла в баке',
-    registerAddress: 40006
+    registerAddress: 40006,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: 0,
+    maxValue: 100,
+    targetMechanism: 'none'
   },
   {
     id: 7,
     name: 'Расход масла',
     description: 'Объёмный расход рабочей жидкости',
-    registerAddress: 40007
+    registerAddress: 40007,
+    fieldType: 'Float',
+    unit: 'none',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'none'
   },
   {
     id: 8,
     name: 'Время цикла',
     description: 'Длительность текущего цикла прессования',
-    registerAddress: 40008
+    registerAddress: 40008,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'none'
   },
   {
     id: 9,
     name: 'Позиция клапана',
     description: 'Позиция регулирующего клапана',
-    registerAddress: 40020
+    registerAddress: 40020,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
   },
   {
     id: 10,
     name: 'Давление воздуха',
     description: 'Давление воздуха в системе',
-    registerAddress: 40007
+    registerAddress: 40007,
+    fieldType: 'Boolean',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
   }
 ];
 
@@ -267,7 +374,10 @@ interface OperationVariableState {
 export const useOperationVariableStore = defineStore('operationVariable', {
   state: (): OperationVariableState => ({
     _operations: MOCK_OPERATIONS,
-    _variables: MOCK_VARIABLES
+    _variables: MOCK_VARIABLES.map(variable => ({
+      id: variable.id,
+      ...normalizeVariable(variable)
+    }))
   }),
 
   getters: {
@@ -308,7 +418,10 @@ export const useOperationVariableStore = defineStore('operationVariable', {
     // ─── Variables ─────────────────────────────────────────────────────────
     addVariable(variable: Omit<IVariable, 'id'>): IVariable {
       const maxId = this._variables.reduce((max, v) => Math.max(max, v.id), 0);
-      const newVar: IVariable = { ...variable, id: maxId + 1 };
+      const newVar: IVariable = {
+        ...normalizeVariable(variable),
+        id: maxId + 1
+      };
       this._variables.push(newVar);
       return newVar;
     },
@@ -319,7 +432,7 @@ export const useOperationVariableStore = defineStore('operationVariable', {
     ): IVariable | null {
       const v = this._variables.find(item => item.id === id);
       if (!v) return null;
-      Object.assign(v, data);
+      Object.assign(v, normalizeVariable({ ...v, ...data }));
       return v;
     },
 

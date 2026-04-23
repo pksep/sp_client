@@ -38,13 +38,21 @@
     <div class="cycle-action-node__description">{{ data.description }}</div>
 
     <template
-      v-if="!data.isFixed && operation && operation.variables.length > 0"
+      v-if="
+        !data.isFixed && variableGroups.some(group => group.items.length > 0)
+      "
     >
       <div class="cycle-action-node__separator" />
-      <div class="cycle-action-node__vars">
+      <div
+        v-for="group in variableGroups"
+        v-show="group.items.length > 0"
+        :key="group.key"
+        class="cycle-action-node__vars"
+      >
+        <div class="cycle-action-node__vars-title">{{ group.title }}</div>
         <div
-          v-for="variable in operation.variables"
-          :key="variable.registerAddress"
+          v-for="variable in group.items"
+          :key="`${group.key}-${variable.registerAddress}`"
           class="cycle-action-node__var"
         >
           <div class="cycle-action-node__var-info">
@@ -108,6 +116,19 @@ const operation = computed<IOperation | null>(() => {
   if (!props.data.operationId) return null;
   return opVarStore.getOperationById(props.data.operationId);
 });
+
+const variableGroups = computed(() => [
+  {
+    key: 'result',
+    title: 'Результат',
+    items: operation.value?.resultVariables ?? []
+  },
+  {
+    key: 'characteristics',
+    title: 'Характеристики',
+    items: operation.value?.characteristicVariables ?? []
+  }
+]);
 
 const toggleMenu = () => {
   menuOpen.value = !menuOpen.value;
@@ -262,6 +283,14 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.cycle-action-node__vars-title {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #6b7280;
+  text-transform: uppercase;
 }
 
 .cycle-action-node__var {

@@ -156,12 +156,15 @@
             />
           </div>
 
-          <!-- Переменные -->
-          <div class="operations-modal__variables">
+          <div
+            v-for="section in variableSections"
+            :key="section.key"
+            class="operations-modal__variables"
+          >
             <h3
               class="editor__specification-headings operations-modal__variables-title"
             >
-              Переменные
+              {{ section.title }}
             </h3>
             <div class="table-yui-kit__border">
               <table class="table-yui-kit">
@@ -184,15 +187,6 @@
                         type="white"
                       >
                         Описание
-                      </YTooltip>
-                    </th>
-                    <th class="table-yui-kit__th colored" width="15%">
-                      <YTooltip
-                        hint="Адрес регистра"
-                        position="top-center"
-                        type="white"
-                      >
-                        Адрес регистра
                       </YTooltip>
                     </th>
                     <th class="table-yui-kit__th colored" width="15%">
@@ -223,13 +217,13 @@
                   handle=".drag-handle_active"
                   item-key="registerAddress"
                   tag="tbody"
-                  :list="modalState.form.variables"
+                  :list="modalState.form[section.listKey]"
                 >
                   <template #item="{ element: v, index: inx }">
                     <tr class="table-yui-kit__tr">
                       <td
                         class="table-yui-kit__td drag-handle drag-handle_active"
-                        :data-testid="`OperationsModal-VarDrag-${inx}`"
+                        :data-testid="`OperationsModal-${section.testIdPrefix}Drag-${inx}`"
                       >
                         <YIcon color="var(--text-light-color)" name="move" />
                       </td>
@@ -243,20 +237,19 @@
                       >
                         {{ v.description }}
                       </td>
-                      <td class="table-yui-kit__td">{{ v.registerAddress }}</td>
                       <td class="table-yui-kit__td">
                         <YInputNumber
                           v-model="v.value"
                           class="minor table-input operations-modal__value-input"
                           size="small"
-                          :data-testid="`OperationsModal-VarValue-${inx}`"
+                          :data-testid="`OperationsModal-${section.testIdPrefix}Value-${inx}`"
                           :min="0"
                         />
                       </td>
                       <td class="table-yui-kit__td table-yui-kit__td_center">
                         <YCheckbox
                           v-model="v.editable"
-                          :data-testid="`OperationsModal-VarEditable-${inx}`"
+                          :data-testid="`OperationsModal-${section.testIdPrefix}Editable-${inx}`"
                         />
                       </td>
                       <td class="table-yui-kit__td table-yui-kit__td_button">
@@ -264,8 +257,8 @@
                           class="delete-button"
                           size="small"
                           type="ghost"
-                          :data-testid="`OperationsModal-VarDelete-${inx}`"
-                          @click="removeVariable(inx)"
+                          :data-testid="`OperationsModal-${section.testIdPrefix}Delete-${inx}`"
+                          @click="removeVariable(section.listKey, inx)"
                         >
                           <YIcon name="delete-small" />
                         </YButton>
@@ -276,16 +269,16 @@
 
                 <tbody>
                   <tr class="table-yui-kit__tr table-yui-kit__tr_separator">
-                    <td class="table-yui-kit__td_separator" colspan="7"></td>
+                    <td class="table-yui-kit__td_separator" colspan="6"></td>
                   </tr>
                   <tr class="table-yui-kit__tr">
-                    <td class="table-yui-kit__td_buttons" colspan="7">
+                    <td class="table-yui-kit__td_buttons" colspan="6">
                       <div class="characteristic__buttons">
                         <YButton
-                          data-testid="OperationsModal-AddVariable"
                           size="small"
                           type="ghost"
-                          @click="openAddVariablePopup"
+                          :data-testid="`OperationsModal-Add${section.testIdPrefix}`"
+                          @click="openAddVariablePopup(section.listKey)"
                         >
                           <YIcon height="16" name="plus16" width="16" />
                           Добавить
@@ -456,6 +449,20 @@ defineOptions({ name: 'OperationsPage' });
 const store = useOperationVariableStore();
 
 type IVariableRow = IOperationVariable;
+const variableSections = [
+  {
+    key: 'result',
+    title: 'Переменные (Результат)',
+    testIdPrefix: 'VarResult',
+    listKey: 'resultVariables'
+  },
+  {
+    key: 'characteristics',
+    title: 'Переменные (Характеристики)',
+    testIdPrefix: 'VarCharacteristics',
+    listKey: 'characteristicVariables'
+  }
+] as const;
 
 const operations = computed(() => store.allOperations);
 const searchQuery = ref('');
@@ -484,23 +491,33 @@ const modalState = reactive<{
   form: {
     name: string;
     description: string;
-    variables: IVariableRow[];
+    resultVariables: IVariableRow[];
+    characteristicVariables: IVariableRow[];
   };
 }>({
   open: false,
   mode: 'create',
   editId: null,
-  form: { name: '', description: '', variables: [] }
+  form: {
+    name: '',
+    description: '',
+    resultVariables: [],
+    characteristicVariables: []
+  }
 });
 
 const resetForm = () => {
   modalState.form.name = '';
   modalState.form.description = '';
-  modalState.form.variables = [];
+  modalState.form.resultVariables = [];
+  modalState.form.characteristicVariables = [];
 };
 
-const removeVariable = (inx: number) => {
-  modalState.form.variables.splice(inx, 1);
+const removeVariable = (
+  listKey: 'resultVariables' | 'characteristicVariables',
+  inx: number
+) => {
+  modalState.form[listKey].splice(inx, 1);
 };
 
 const handleCreate = () => {
@@ -519,8 +536,11 @@ const handleEdit = () => {
   modalState.editId = op.id;
   modalState.form.name = op.name;
   modalState.form.description = op.description;
-  modalState.form.variables = op.variables
-    ? op.variables.map(v => ({ ...v }))
+  modalState.form.resultVariables = op.resultVariables
+    ? op.resultVariables.map(v => ({ ...v }))
+    : [];
+  modalState.form.characteristicVariables = op.characteristicVariables
+    ? op.characteristicVariables.map(v => ({ ...v }))
     : [];
   modalState.open = true;
 };
@@ -536,13 +556,19 @@ const saveOperation = () => {
     store.addOperation({
       name: modalState.form.name,
       description: modalState.form.description,
-      variables: modalState.form.variables.map(v => ({ ...v }))
+      resultVariables: modalState.form.resultVariables.map(v => ({ ...v })),
+      characteristicVariables: modalState.form.characteristicVariables.map(
+        v => ({ ...v })
+      )
     });
   } else if (modalState.mode === 'edit' && modalState.editId) {
     store.updateOperation(modalState.editId, {
       name: modalState.form.name,
       description: modalState.form.description,
-      variables: modalState.form.variables.map(v => ({ ...v }))
+      resultVariables: modalState.form.resultVariables.map(v => ({ ...v })),
+      characteristicVariables: modalState.form.characteristicVariables.map(
+        v => ({ ...v })
+      )
     });
   }
 
@@ -554,7 +580,8 @@ const addVariablePopup = reactive({
   show: false,
   open: false,
   search: '',
-  selectedId: null as number | null
+  selectedId: null as number | null,
+  targetList: 'resultVariables' as 'resultVariables' | 'characteristicVariables'
 });
 
 const filteredAvailableVariables = computed(() => {
@@ -568,9 +595,12 @@ const filteredAvailableVariables = computed(() => {
   );
 });
 
-const openAddVariablePopup = () => {
+const openAddVariablePopup = (
+  targetList: 'resultVariables' | 'characteristicVariables'
+) => {
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
+  addVariablePopup.targetList = targetList;
   addVariablePopup.show = true;
   setTimeout(() => {
     addVariablePopup.open = true;
@@ -591,7 +621,8 @@ const confirmAddVariable = () => {
   const v = store.getVariableById(addVariablePopup.selectedId);
   if (!v) return;
 
-  const alreadyAdded = modalState.form.variables.some(
+  const targetVariables = modalState.form[addVariablePopup.targetList];
+  const alreadyAdded = targetVariables.some(
     item => item.registerAddress === v.registerAddress
   );
   if (alreadyAdded) {
@@ -599,7 +630,7 @@ const confirmAddVariable = () => {
     return;
   }
 
-  modalState.form.variables.push({
+  targetVariables.push({
     name: v.name,
     description: v.description,
     registerAddress: v.registerAddress,
@@ -871,6 +902,18 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:deep(fieldset.input-yui-kit.operations-modal__value-input) {
+  min-height: 30px !important;
+  height: 30px !important;
+}
+
+:deep(
+    fieldset.input-yui-kit.operations-modal__value-input .input-yui-kit__input
+  ) {
+  height: 30px !important;
+  padding: 5px 30px 5px 14px !important;
 }
 
 .table-yui-kit__td_separator {

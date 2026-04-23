@@ -51,9 +51,6 @@ const state = reactive({
 });
 
 const breadcrumbs = computed<BreadcrumbsType>(() => getBreadCrumbs(route));
-const activeMenu = computed<string>(() =>
-  breadcrumbs.value.length > 0 ? breadcrumbs.value[1]?.path : '/'
-);
 
 const getBreadCrumbs = (route: RouteLocation): BreadcrumbsType => {
   const routesWithBreadcrumbs = route.matched.filter(m => m.meta?.title);

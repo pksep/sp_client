@@ -61,7 +61,6 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
-import type { CycleStatus } from '@/stores/interfaces/cycle';
 
 defineOptions({
   name: 'AutoMode'

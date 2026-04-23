@@ -49,7 +49,7 @@
           <!-- Permanent Visible Header: Drag handle, Title & Remove btn -->
           <div class="sensor-dashboard__header sensor-dashboard__drag">
             <div class="sensor-dashboard__drag-icon">
-              <YIcon height="16" name="apps" width="16" />
+              <YIcon height="16" name="move" width="16" />
             </div>
             <div class="sensor-dashboard__title" :title="getGaugeLabel(g.i)">
               {{ getGaugeLabel(g.i) }}
@@ -58,7 +58,7 @@
               class="sensor-dashboard__remove"
               @click.stop="removeGauge(g.i)"
             >
-              <YIcon height="16" name="times" width="16" />
+              <YIcon height="16" name="delete-small" width="16" />
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 <template>
   <div class="mm-bot">
-    <div class="mm-bot__col mm-col--settings">
+    <div class="mm-bot__col mm-col--settings mm-surface">
       <div class="mm-cell mm-cell--section-header span2">
         Выставление максимального давления
       </div>
@@ -9,7 +9,7 @@
         Значение максимального давления
       </div>
       <div class="mm-cell mm-cell--subheader">
-        Значение максимального усилия в тонах
+        Значение максимального усилия в тоннах
       </div>
       <div class="mm-cell mm-cell--editable">
         <button
@@ -49,12 +49,14 @@
           type="button"
           @click="startEdit('toleranceValue')"
         >
-          {{ state.toleranceValue }}
+          {{ state.toleranceValue }} %
         </button>
       </div>
 
-      <div class="mm-cell mm-cell--subheader">Верхний предел макс давления</div>
-      <div class="mm-cell mm-cell--subheader">Верхний предел макс усилия</div>
+      <div class="mm-cell mm-cell--subheader">
+        Верхний предел макс. давления
+      </div>
+      <div class="mm-cell mm-cell--subheader">Верхний предел макс. усилия</div>
       <div class="mm-cell mm-cell--editable">
         <button
           class="mm-pressure-link link"
@@ -74,8 +76,8 @@
         </button>
       </div>
 
-      <div class="mm-cell mm-cell--subheader">Нижний предел макс давления</div>
-      <div class="mm-cell mm-cell--subheader">Нижний предел макс усилия</div>
+      <div class="mm-cell mm-cell--subheader">Нижний предел макс. давления</div>
+      <div class="mm-cell mm-cell--subheader">Нижний предел макс. усилия</div>
       <div class="mm-cell mm-cell--editable">
         <button
           class="mm-pressure-link link"
@@ -96,7 +98,7 @@
       </div>
     </div>
 
-    <div class="mm-bot__col mm-col--ctrl">
+    <div class="mm-bot__col mm-col--ctrl mm-surface">
       <div class="mm-cell mm-cell--header span2">Пульт управления</div>
       <div class="mm-cell mm-cell--subheader span2">Реальное время</div>
       <div class="mm-cell mm-cell--realtime span2">
@@ -140,107 +142,148 @@
     </div>
 
     <div class="mm-bot__col mm-col--right">
-      <div class="mm-cell mm-cell--subheader span4">
-        <span>Гидравлической станции</span>
-      </div>
-      <div class="mm-cell mm-cell--switch span4">
-        <OnOffSwitch
-          :model-value="state.isHydraulic"
-          @update:model-value="v => $emit('update:isHydraulic', v)"
-        />
+      <div class="mm-right-group mm-right-group--grid">
+        <div class="mm-cell mm-cell--subheader span4">
+          <span>Гидравлическая Станция</span>
+        </div>
+        <div class="mm-cell mm-cell--switch span4">
+          <OnOffSwitch
+            :model-value="state.isHydraulic"
+            @update:model-value="v => $emit('update:isHydraulic', v)"
+          />
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('down')">
+            <YIcon height="14" name="arrow-down" width="14" />
+            Вниз
+          </YButton>
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('up')">
+            <YIcon height="14" name="arrow-up" width="14" />
+            Вверх
+          </YButton>
+        </div>
       </div>
 
-      <div class="mm-cell span2">
-        <YButton size="small" type="secondary" @click="$emit('down')">
-          <YIcon height="14" name="arrow-down" width="14" />
-          кнопка вниз
-        </YButton>
-      </div>
-      <div class="mm-cell span2">
-        <YButton size="small" type="secondary" @click="$emit('up')">
-          <YIcon height="14" name="arrow-up" width="14" />
-          кнопка вверх
-        </YButton>
+      <div class="mm-right-group mm-right-group--grid">
+        <div class="mm-cell mm-cell--subheader span4">
+          <span>Управление Ванной</span>
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('down')">
+            <YIcon height="14" name="arrow-down" width="14" />
+            Вниз
+          </YButton>
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('up')">
+            <YIcon height="14" name="arrow-up" width="14" />
+            Вверх
+          </YButton>
+        </div>
       </div>
 
-      <div
-        :class="[
-          'mm-cell mm-cell--block-header span4',
-          { 'mm-cell--block-header-alarm': isAlarmTriggered }
-        ]"
-      >
-        <span class="mm-block-header__title">Будильник</span>
-        <button
-          class="mm-alarm-sound-btn"
-          type="button"
-          @click="$emit('update:alarmSoundEnabled', !state.alarmSoundEnabled)"
+      <div class="mm-right-group mm-right-group--grid">
+        <div class="mm-cell mm-cell--subheader span4">
+          <span>Управление Штоком</span>
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('down')">
+            <YIcon height="14" name="arrow-down" width="14" />
+            Вниз
+          </YButton>
+        </div>
+        <div class="mm-cell span2">
+          <YButton size="small" type="secondary" @click="$emit('up')">
+            <YIcon height="14" name="arrow-up" width="14" />
+            Вверх
+          </YButton>
+        </div>
+      </div>
+
+      <div class="mm-right-group mm-right-group--grid">
+        <div
+          :class="[
+            'mm-cell mm-cell--block-header span4',
+            { 'mm-cell--block-header-alarm': isAlarmTriggered }
+          ]"
         >
-          <span class="mm-alarm-sound-icon">{{
-            state.alarmSoundEnabled ? '🔊' : '🔇'
-          }}</span>
-        </button>
+          <span class="mm-block-header__title">Будильник</span>
+          <button
+            class="mm-alarm-sound-btn"
+            type="button"
+            @click="$emit('update:alarmSoundEnabled', !state.alarmSoundEnabled)"
+          >
+            <span class="mm-alarm-sound-icon">{{
+              state.alarmSoundEnabled ? '🔊' : '🔇'
+            }}</span>
+          </button>
+        </div>
+
+        <div class="mm-cell span2 mm-cell--time-picker">
+          <YTimePicker
+            class="mm-time-picker"
+            hide-clear-button
+            :disabled="!state.alarmEnabled"
+            :model-value="alarmTimeDate || new Date()"
+            @update:model-value="v => $emit('update:alarmTime', v)"
+          />
+        </div>
+        <div class="mm-cell span2 mm-cell--alarm-toggle">
+          <OnOffSwitch
+            :model-value="state.alarmEnabled"
+            @update:model-value="v => $emit('update:alarmEnabled', v)"
+          />
+        </div>
       </div>
 
-      <div class="mm-cell span2 mm-cell--time-picker">
-        <YTimePicker
-          class="mm-time-picker"
-          hide-clear-button
-          :disabled="!state.alarmEnabled"
-          :model-value="alarmTimeDate || new Date()"
-          @update:model-value="v => $emit('update:alarmTime', v)"
-        />
-      </div>
-      <div class="mm-cell span2 mm-cell--alarm-toggle">
-        <OnOffSwitch
-          :model-value="state.alarmEnabled"
-          @update:model-value="v => $emit('update:alarmEnabled', v)"
-        />
-      </div>
-
-      <div
-        :class="[
-          'mm-cell mm-cell--block-header span4',
-          { 'mm-cell--block-header-alarm': isTimerTriggered }
-        ]"
-      >
-        <span class="mm-block-header__title">Таймер</span>
-        <button
-          class="mm-alarm-sound-btn"
-          type="button"
-          @click="$emit('update:timerSoundEnabled', !state.timerSoundEnabled)"
+      <div class="mm-right-group mm-right-group--grid">
+        <div
+          :class="[
+            'mm-cell mm-cell--block-header span4',
+            { 'mm-cell--block-header-alarm': isTimerTriggered }
+          ]"
         >
-          <span class="mm-alarm-sound-icon">{{
-            state.timerSoundEnabled ? '🔊' : '🔇'
-          }}</span>
-        </button>
-      </div>
+          <span class="mm-block-header__title">Таймер</span>
+          <button
+            class="mm-alarm-sound-btn"
+            type="button"
+            @click="$emit('update:timerSoundEnabled', !state.timerSoundEnabled)"
+          >
+            <span class="mm-alarm-sound-icon">{{
+              state.timerSoundEnabled ? '🔊' : '🔇'
+            }}</span>
+          </button>
+        </div>
 
-      <div class="mm-cell span2 mm-cell--time-picker">
-        <YTimePicker
-          v-if="isTimerPickerOpen"
-          class="mm-time-picker"
-          hide-clear-button
-          :disabled="!state.timerEnabled"
-          :model-value="
-            timerTimeDate || new Date(new Date().setHours(0, 0, 0, 0))
-          "
-          @update:model-value="handleTimerTimeChange"
-        />
-        <button
-          v-else
-          class="mm-timer-display"
-          type="button"
-          :disabled="isTimerTriggered"
-          @click="isTimerPickerOpen = true"
-        >
-          {{ formattedTimerCountdown }}
-        </button>
-      </div>
-      <div class="mm-cell span2 mm-cell--alarm-toggle">
-        <OnOffSwitch
-          :model-value="state.timerEnabled"
-          @update:model-value="v => $emit('update:timerEnabled', v)"
-        />
+        <div class="mm-cell span2 mm-cell--time-picker">
+          <YTimePicker
+            v-if="isTimerPickerOpen"
+            class="mm-time-picker"
+            hide-clear-button
+            :disabled="!state.timerEnabled"
+            :model-value="
+              timerTimeDate || new Date(new Date().setHours(0, 0, 0, 0))
+            "
+            @update:model-value="handleTimerTimeChange"
+          />
+          <button
+            v-else
+            class="mm-timer-display"
+            type="button"
+            :disabled="isTimerTriggered"
+            @click="isTimerPickerOpen = true"
+          >
+            {{ formattedTimerCountdown }}
+          </button>
+        </div>
+        <div class="mm-cell span2 mm-cell--alarm-toggle">
+          <OnOffSwitch
+            :model-value="state.timerEnabled"
+            @update:model-value="v => $emit('update:timerEnabled', v)"
+          />
+        </div>
       </div>
     </div>
   </div>
@@ -251,7 +294,7 @@
     :open="editModal.open"
     @unmount-close="cancelEdit"
   >
-    <template #title>Редактирование действия</template>
+    <template #title>Редактирование параметра</template>
 
     <template #default>
       <div class="operations-modal__field">
@@ -260,18 +303,18 @@
             editModal.target === 'pressure'
               ? 'Значение максимального давления'
               : editModal.target === 'force'
-                ? 'Значение максимального усилия в тонах'
+                ? 'Значение максимального усилия в тоннах'
                 : editModal.target === 'tolerance'
-                  ? 'Выставление погрешности в процентах'
+                  ? 'Погрешность'
                   : editModal.target === 'toleranceValue'
-                    ? 'Значение погрешности'
+                    ? 'Значение погрешности, %'
                     : editModal.target === 'upperPressure'
-                      ? 'Верхний предел макс давления'
+                      ? 'Верхний предел макс. давления'
                       : editModal.target === 'upperForce'
-                        ? 'Верхний предел макс усилия'
+                        ? 'Верхний предел макс. усилия'
                         : editModal.target === 'lowerPressure'
-                          ? 'Нижний предел макс давления'
-                          : 'Нижний предел макс усилия'
+                          ? 'Нижний предел макс. давления'
+                          : 'Нижний предел макс. усилия'
           }}
         </div>
         <YInputNumber
@@ -295,7 +338,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import {
-  Toggle as YToggle,
   Button as YButton,
   Icon as YIcon,
   InputNumber as YInputNumber,
@@ -620,6 +662,15 @@ const confirmEdit = () => {
   display: grid;
   padding: 0;
   overflow: hidden;
+  min-width: 0;
+}
+
+.mm-surface {
+  border: 1px solid #cfd8e3;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 20px rgba(15, 23, 42, 0.05);
 }
 
 .mm-col--settings {
@@ -635,7 +686,23 @@ const confirmEdit = () => {
 }
 
 .mm-col--right {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   width: 300px;
+}
+
+.mm-right-group {
+  overflow: hidden;
+  border: 1px solid #cfd8e3;
+  background: linear-gradient(180deg, #ffffff, #f8fafc);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    0 8px 20px rgba(15, 23, 42, 0.05);
+}
+
+.mm-right-group--grid {
+  display: grid;
   grid-template-columns: 1fr 1fr 1fr 1fr;
 }
 
@@ -943,6 +1010,13 @@ const confirmEdit = () => {
   color: var(--text-color, #181818);
 }
 
+.operations-modal__hint {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-neutral-color, #64748b);
+}
+
 .operations-modal__value-input {
   width: 100%;
 }
@@ -951,5 +1025,28 @@ const confirmEdit = () => {
   display: flex;
   justify-content: center;
   gap: 20px;
+}
+
+@media (max-width: 1180px) {
+  .mm-bot {
+    grid-template-columns: 300px minmax(0, 1fr);
+  }
+
+  .mm-col--right {
+    width: auto;
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .mm-bot {
+    grid-template-columns: 1fr;
+  }
+
+  .mm-col--settings,
+  .mm-col--ctrl,
+  .mm-col--right {
+    width: auto;
+  }
 }
 </style>

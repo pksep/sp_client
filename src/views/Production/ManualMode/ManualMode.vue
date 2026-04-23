@@ -2,28 +2,26 @@
   <BasePage class="mm" data-testid="ManualMode">
     <template #title>Ручной режим</template>
     <template #default>
-      <ManualModeTopSection
+      <ManualModeBlockDashboard
+        v-model:alarm-enabled="state.alarmEnabled"
+        v-model:alarm-sound-enabled="state.alarmSoundEnabled"
+        v-model:alarm-time="state.alarmTime"
+        v-model:is-hydraulic="state.isHydraulic"
         v-model:is-support-enabled="state.isSupportEnabled"
+        v-model:layout="dashboardLayout"
+        v-model:lower-limit-force="state.lowerLimitForce"
+        v-model:lower-limit-pressure="state.lowerLimitPressure"
+        v-model:max-force="state.maxForce"
+        v-model:max-pressure="state.maxPressure"
         v-model:max-pressure-support="state.maxPressureSupport"
         v-model:min-pressure-support="state.minPressureSupport"
-        :state="state"
-      />
-      <ManualModeBottomSection
-        v-model:max-force="state.maxForce"
-        v-model:lower-limit-pressure="state.lowerLimitPressure"
-        v-model:max-pressure="state.maxPressure"
-        v-model:lower-limit-force="state.lowerLimitForce"
-        v-model:tolerance-value="state.toleranceValue"
-        v-model:is-hydraulic="state.isHydraulic"
-        v-model:upper-limit-force="state.upperLimitForce"
-        v-model:alarm-time="state.alarmTime"
-        v-model:upper-limit-pressure="state.upperLimitPressure"
-        v-model:alarm-enabled="state.alarmEnabled"
-        :state="state"
-        v-model:alarm-sound-enabled="state.alarmSoundEnabled"
-        v-model:timer-time="state.timerTime"
         v-model:timer-enabled="state.timerEnabled"
         v-model:timer-sound-enabled="state.timerSoundEnabled"
+        v-model:timer-time="state.timerTime"
+        v-model:tolerance-value="state.toleranceValue"
+        v-model:upper-limit-force="state.upperLimitForce"
+        v-model:upper-limit-pressure="state.upperLimitPressure"
+        :state="state"
         @down="handleDown"
         @stop="handleStop"
         @toggle-online="state.isOnline = !state.isOnline"
@@ -34,10 +32,24 @@
 </template>
 
 <script setup lang="ts">
-import { reactive } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
-import ManualModeTopSection from './components/ManualModeTopSection.vue';
-import ManualModeBottomSection from './components/ManualModeBottomSection.vue';
+import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
+
+const STORAGE_KEY = 'mm-block-layout-v2';
+const DEFAULT_LAYOUT = [
+  { x: 0, y: 0, w: 17, h: 8, i: 'support' },
+  { x: 0, y: 8, w: 17, h: 13, i: 'settings' },
+  { x: 17, y: 0, w: 21, h: 10, i: 'air' },
+  { x: 17, y: 10, w: 21, h: 13, i: 'control' },
+  { x: 38, y: 0, w: 17, h: 6, i: 'hydraulic' },
+  { x: 38, y: 6, w: 17, h: 5, i: 'bath' },
+  { x: 38, y: 11, w: 17, h: 5, i: 'rod' },
+  { x: 38, y: 16, w: 17, h: 6, i: 'alarm' },
+  { x: 38, y: 22, w: 17, h: 6, i: 'timer' }
+] as const;
+
+const KNOWN_WIDGETS = new Set(DEFAULT_LAYOUT.map(item => item.i));
 
 const state = reactive({
   networkPressure: null as number | null,
@@ -66,6 +78,41 @@ const state = reactive({
   timerEnabled: false,
   timerSoundEnabled: true
 });
+
+const dashboardLayout = ref<
+  { x: number; y: number; w: number; h: number; i: string }[]
+>([...DEFAULT_LAYOUT]);
+
+onMounted(() => {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (!saved) return;
+
+  try {
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return;
+
+    dashboardLayout.value = parsed.filter(
+      item =>
+        item &&
+        typeof item.x === 'number' &&
+        typeof item.y === 'number' &&
+        typeof item.w === 'number' &&
+        typeof item.h === 'number' &&
+        typeof item.i === 'string' &&
+        KNOWN_WIDGETS.has(item.i)
+    );
+  } catch {
+    dashboardLayout.value = [...DEFAULT_LAYOUT];
+  }
+});
+
+watch(
+  dashboardLayout,
+  value => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+  },
+  { deep: true }
+);
 
 const handleStop = () => {};
 const handleUp = () => {};

@@ -10,5 +10,6 @@ export interface IOperation {
   id: number;
   name: string;
   description: string;
-  variables: IOperationVariable[];
+  resultVariables: IOperationVariable[];
+  characteristicVariables: IOperationVariable[];
 }

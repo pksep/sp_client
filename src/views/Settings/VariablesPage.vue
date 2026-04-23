@@ -172,6 +172,77 @@
               :min="0"
             />
           </div>
+
+          <div
+            class="variables-modal__filters-row"
+            :class="{
+              'variables-modal__filters-row_single':
+                modalState.form.fieldType === 'Boolean'
+            }"
+          >
+            <YBaseFilter
+              v-model="modalState.form.fieldType"
+              class="variables-modal__filter"
+              data-testid="VariablesModal-FieldType"
+              default-option="Число"
+              title="Тип поля"
+              :options="fieldTypeOptions"
+            />
+
+            <YBaseFilter
+              v-if="modalState.form.fieldType !== 'Boolean'"
+              v-model="modalState.form.unit"
+              class="variables-modal__filter"
+              data-testid="VariablesModal-Unit"
+              default-option="Не выбрано"
+              title="ЕИ"
+              :options="unitOptions"
+            />
+          </div>
+
+          <template v-if="modalState.form.fieldType !== 'Boolean'">
+            <div class="variables-modal__range">
+              <div class="variables-modal__field">
+                <div class="variables-modal__label">Мин</div>
+                <YInputNumber
+                  v-model="modalState.form.minValue"
+                  class="variables-modal__input"
+                  data-testid="VariablesModal-MinValue"
+                  size="small"
+                  :max="modalState.form.maxValue ?? undefined"
+                  :step="rangeStep"
+                  @update:model-value="handleMinValueChange"
+                />
+              </div>
+
+              <div class="variables-modal__field">
+                <div class="variables-modal__label">Макс</div>
+                <YInputNumber
+                  v-model="modalState.form.maxValue"
+                  class="variables-modal__input"
+                  data-testid="VariablesModal-MaxValue"
+                  size="small"
+                  :min="modalState.form.minValue ?? undefined"
+                  :step="rangeStep"
+                  @update:model-value="handleMaxValueChange"
+                />
+              </div>
+            </div>
+
+            <div
+              v-if="modalState.form.unit === 'tons'"
+              class="variables-modal__field"
+            >
+              <YBaseFilter
+                v-model="modalState.form.targetMechanism"
+                class="variables-modal__filter"
+                data-testid="VariablesModal-TargetMechanism"
+                default-option="Не выбрано"
+                title="Целевой механизм"
+                :options="targetMechanismOptions"
+              />
+            </div>
+          </template>
         </template>
 
         <template #bottom>
@@ -204,7 +275,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive } from 'vue';
+import { ref, computed, reactive, watch } from 'vue';
 import {
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -215,6 +286,7 @@ import {
   Icon as YIcon,
   Search as YSearch,
   Input as YInput,
+  BaseFilter as YBaseFilter,
   InputNumber as YInputNumber,
   Textarea as YTextarea
 } from '@pksep/yui';
@@ -223,6 +295,11 @@ import ModalConfirm from '@/UI/ModalConfirm.vue';
 import ModalRight from '@/UI/ModalRight.vue';
 import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import type {
+  VariableFieldType,
+  VariableTargetMechanism,
+  VariableUnit
+} from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
 
@@ -247,6 +324,26 @@ const selectVariable = (id: number) => {
   selectedVariableId.value = selectedVariableId.value === id ? null : id;
 };
 
+const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
+  { key: 'Number', value: 'Число' },
+  { key: 'Float', value: 'Число с точкой' },
+  { key: 'Boolean', value: 'Логическое' }
+];
+
+const unitOptions: Array<{ key: VariableUnit; value: string }> = [
+  { key: 'none', value: 'Не выбрано' },
+  { key: 'tons', value: 'Тонны' }
+];
+
+const targetMechanismOptions: Array<{
+  key: VariableTargetMechanism;
+  value: string;
+}> = [
+  { key: 'none', value: 'Не выбрано' },
+  { key: 'bath', value: 'Ванна' },
+  { key: 'rod', value: 'Шток' }
+];
+
 const modalState = reactive<{
   open: boolean;
   mode: 'create' | 'edit';
@@ -255,6 +352,11 @@ const modalState = reactive<{
     name: string;
     description: string;
     registerAddress: number;
+    fieldType: VariableFieldType;
+    unit: VariableUnit;
+    minValue: number | null;
+    maxValue: number | null;
+    targetMechanism: VariableTargetMechanism;
   };
 }>({
   open: false,
@@ -263,14 +365,93 @@ const modalState = reactive<{
   form: {
     name: '',
     description: '',
-    registerAddress: 0
+    registerAddress: 0,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
   }
 });
+
+const rangeStep = computed(() =>
+  modalState.form.fieldType === 'Float' ? 0.1 : 1
+);
+
+const normalizeRangeByFieldType = () => {
+  if (modalState.form.fieldType !== 'Number') return;
+
+  modalState.form.minValue =
+    modalState.form.minValue === null
+      ? null
+      : Math.round(modalState.form.minValue);
+  modalState.form.maxValue =
+    modalState.form.maxValue === null
+      ? null
+      : Math.round(modalState.form.maxValue);
+};
+
+const handleMinValueChange = (value: number | null) => {
+  modalState.form.minValue = value;
+
+  if (
+    value !== null &&
+    modalState.form.maxValue !== null &&
+    value > modalState.form.maxValue
+  ) {
+    modalState.form.maxValue = value;
+  }
+
+  normalizeRangeByFieldType();
+};
+
+const handleMaxValueChange = (value: number | null) => {
+  modalState.form.maxValue = value;
+
+  if (
+    value !== null &&
+    modalState.form.minValue !== null &&
+    value < modalState.form.minValue
+  ) {
+    modalState.form.minValue = value;
+  }
+
+  normalizeRangeByFieldType();
+};
+
+watch(
+  () => modalState.form.fieldType,
+  value => {
+    if (value === 'Boolean') {
+      modalState.form.unit = 'none';
+      modalState.form.minValue = null;
+      modalState.form.maxValue = null;
+      modalState.form.targetMechanism = 'none';
+      return;
+    }
+
+    normalizeRangeByFieldType();
+  }
+);
+
+watch(
+  () => modalState.form.unit,
+  value => {
+    if (value !== 'tons') {
+      modalState.form.targetMechanism = 'none';
+    }
+  }
+);
 
 const resetForm = () => {
   modalState.form.name = '';
   modalState.form.description = '';
   modalState.form.registerAddress = 0;
+  modalState.form.fieldType = 'Number';
+  modalState.form.unit = 'none';
+  modalState.form.minValue = null;
+  modalState.form.maxValue = null;
+  modalState.form.targetMechanism = 'none';
 };
 
 const handleCreate = () => {
@@ -290,6 +471,11 @@ const handleEdit = () => {
   modalState.form.name = v.name;
   modalState.form.description = v.description;
   modalState.form.registerAddress = v.registerAddress;
+  modalState.form.fieldType = v.fieldType;
+  modalState.form.unit = v.unit;
+  modalState.form.minValue = v.minValue;
+  modalState.form.maxValue = v.maxValue;
+  modalState.form.targetMechanism = v.targetMechanism;
   modalState.open = true;
 };
 
@@ -302,16 +488,26 @@ const saveVariable = () => {
 
   if (modalState.mode === 'create') {
     store.addVariable({
-      name: modalState.form.name,
+      name: modalState.form.name.trim(),
       description: modalState.form.description,
-      registerAddress: modalState.form.registerAddress
+      registerAddress: modalState.form.registerAddress,
+      fieldType: modalState.form.fieldType,
+      unit: modalState.form.unit,
+      minValue: modalState.form.minValue,
+      maxValue: modalState.form.maxValue,
+      targetMechanism: modalState.form.targetMechanism
     });
     showMessage('', 'Переменная создана', 's');
   } else if (modalState.mode === 'edit' && modalState.editId) {
     store.updateVariable(modalState.editId, {
-      name: modalState.form.name,
+      name: modalState.form.name.trim(),
       description: modalState.form.description,
-      registerAddress: modalState.form.registerAddress
+      registerAddress: modalState.form.registerAddress,
+      fieldType: modalState.form.fieldType,
+      unit: modalState.form.unit,
+      minValue: modalState.form.minValue,
+      maxValue: modalState.form.maxValue,
+      targetMechanism: modalState.form.targetMechanism
     });
     showMessage('', 'Переменная обновлена', 's');
   }
@@ -463,6 +659,30 @@ const confirmDelete = () => {
   --background: #eef4ff;
   width: 100%;
   max-width: 200px;
+}
+
+.variables-modal__filters-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.1fr);
+  gap: 16px;
+}
+
+.variables-modal__filters-row_single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.variables-modal__filter {
+  width: 100%;
+}
+
+.variables-modal__filter :deep(.base-filter-yui-kit) {
+  width: 100%;
+}
+
+.variables-modal__range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 200px));
+  gap: 16px;
 }
 
 .variables-modal__buttons {
