@@ -1,30 +1,54 @@
 <template>
   <div class="mm-bot">
     <div class="mm-bot__col mm-col--settings">
-      <div class="mm-cell mm-cell--section-header span2">Выставление максимального давления</div>
+      <div class="mm-cell mm-cell--section-header span2">
+        Выставление максимального давления
+      </div>
 
-      <div class="mm-cell mm-cell--subheader">Значение максимального давления</div>
-      <div class="mm-cell mm-cell--subheader">Значение максимального усилия в тонах</div>
+      <div class="mm-cell mm-cell--subheader">
+        Значение максимального давления
+      </div>
+      <div class="mm-cell mm-cell--subheader">
+        Значение максимального усилия в тонах
+      </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('pressure')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('pressure')"
+        >
           {{ state.maxPressure }} бар
         </button>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('force')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('force')"
+        >
           {{ state.maxForce }} т
         </button>
       </div>
 
-      <div class="mm-cell mm-cell--subheader">Выставление погрешности в процентах</div>
+      <div class="mm-cell mm-cell--subheader">
+        Выставление погрешности в процентах
+      </div>
       <div class="mm-cell mm-cell--subheader">Значение погрешности</div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('tolerance')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('tolerance')"
+        >
           {{ state.toleranceValue }} %
         </button>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('toleranceValue')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('toleranceValue')"
+        >
           {{ state.toleranceValue }}
         </button>
       </div>
@@ -32,12 +56,20 @@
       <div class="mm-cell mm-cell--subheader">Верхний предел макс давления</div>
       <div class="mm-cell mm-cell--subheader">Верхний предел макс усилия</div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('upperPressure')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('upperPressure')"
+        >
           {{ state.upperLimitPressure }} бар
         </button>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('upperForce')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('upperForce')"
+        >
           {{ state.upperLimitForce }} т
         </button>
       </div>
@@ -45,26 +77,43 @@
       <div class="mm-cell mm-cell--subheader">Нижний предел макс давления</div>
       <div class="mm-cell mm-cell--subheader">Нижний предел макс усилия</div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('lowerPressure')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('lowerPressure')"
+        >
           {{ state.lowerLimitPressure }} бар
         </button>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('lowerForce')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('lowerForce')"
+        >
           {{ state.lowerLimitForce }} т
         </button>
       </div>
-
     </div>
 
     <div class="mm-bot__col mm-col--ctrl">
       <div class="mm-cell mm-cell--header span2">Пульт управления</div>
       <div class="mm-cell mm-cell--subheader span2">Реальное время</div>
-      <div class="mm-cell mm-cell--realtime span2">{{ formattedCurrentTime }}</div>
+      <div class="mm-cell mm-cell--realtime span2">
+        {{ formattedCurrentTime }}
+      </div>
 
       <div class="mm-cell mm-cell--indicator">
-        <span class="mm-lamp" :class="state.isOnline ? 'mm-lamp--on' : ''"></span>
-        <span :class="['mm-network-status', { 'mm-network-status--online': state.isOnline }]">
+        <span
+          class="mm-lamp"
+          :class="state.isOnline ? 'mm-lamp--on' : ''"
+        ></span>
+        <span
+          :class="[
+            'mm-network-status',
+            { 'mm-network-status--online': state.isOnline }
+          ]"
+        >
           {{ state.isOnline ? 'В сети' : 'Не в сети' }}
         </span>
       </div>
@@ -79,7 +128,9 @@
       </div>
 
       <div class="mm-cell mm-cell--speed span2">
-        <span class="mm-speed__value">{{ state.pressureChangeSpeed ?? '—' }}</span>
+        <span class="mm-speed__value">{{
+          state.pressureChangeSpeed ?? '—'
+        }}</span>
         <span class="mm-speed__unit">бар/сек.</span>
       </div>
 
@@ -101,19 +152,22 @@
 
       <div class="mm-cell span2">
         <YButton size="small" type="secondary" @click="$emit('down')">
-          <YIcon name="arrow-down" width="14" height="14" />
+          <YIcon height="14" name="arrow-down" width="14" />
           кнопка вниз
         </YButton>
       </div>
       <div class="mm-cell span2">
         <YButton size="small" type="secondary" @click="$emit('up')">
-          <YIcon name="arrow-up" width="14" height="14" />
+          <YIcon height="14" name="arrow-up" width="14" />
           кнопка вверх
         </YButton>
       </div>
 
       <div
-        :class="['mm-cell mm-cell--block-header span4', { 'mm-cell--block-header-alarm': isAlarmTriggered }]"
+        :class="[
+          'mm-cell mm-cell--block-header span4',
+          { 'mm-cell--block-header-alarm': isAlarmTriggered }
+        ]"
       >
         <span class="mm-block-header__title">Будильник</span>
         <button
@@ -121,7 +175,9 @@
           type="button"
           @click="$emit('update:alarmSoundEnabled', !state.alarmSoundEnabled)"
         >
-          <span class="mm-alarm-sound-icon">{{ state.alarmSoundEnabled ? '🔊' : '🔇' }}</span>
+          <span class="mm-alarm-sound-icon">{{
+            state.alarmSoundEnabled ? '🔊' : '🔇'
+          }}</span>
         </button>
       </div>
 
@@ -142,7 +198,10 @@
       </div>
 
       <div
-        :class="['mm-cell mm-cell--block-header span4', { 'mm-cell--block-header-alarm': isTimerTriggered }]"
+        :class="[
+          'mm-cell mm-cell--block-header span4',
+          { 'mm-cell--block-header-alarm': isTimerTriggered }
+        ]"
       >
         <span class="mm-block-header__title">Таймер</span>
         <button
@@ -150,7 +209,9 @@
           type="button"
           @click="$emit('update:timerSoundEnabled', !state.timerSoundEnabled)"
         >
-          <span class="mm-alarm-sound-icon">{{ state.timerSoundEnabled ? '🔊' : '🔇' }}</span>
+          <span class="mm-alarm-sound-icon">{{
+            state.timerSoundEnabled ? '🔊' : '🔇'
+          }}</span>
         </button>
       </div>
 
@@ -160,7 +221,9 @@
           class="mm-time-picker"
           hide-clear-button
           :disabled="!state.timerEnabled"
-          :model-value="timerTimeDate || new Date(new Date().setHours(0, 0, 0, 0))"
+          :model-value="
+            timerTimeDate || new Date(new Date().setHours(0, 0, 0, 0))
+          "
           @update:model-value="handleTimerTimeChange"
         />
         <button
@@ -179,7 +242,6 @@
           @update:model-value="v => $emit('update:timerEnabled', v)"
         />
       </div>
-
     </div>
   </div>
 
@@ -194,27 +256,29 @@
     <template #default>
       <div class="operations-modal__field">
         <div class="operations-modal__label">
-          {{ editModal.target === 'pressure'
-            ? 'Значение максимального давления'
-            : editModal.target === 'force'
-              ? 'Значение максимального усилия в тонах'
-              : editModal.target === 'tolerance'
-                ? 'Выставление погрешности в процентах'
-                : editModal.target === 'toleranceValue'
-                  ? 'Значение погрешности'
-                  : editModal.target === 'upperPressure'
-                    ? 'Верхний предел макс давления'
-                    : editModal.target === 'upperForce'
-                      ? 'Верхний предел макс усилия'
-                      : editModal.target === 'lowerPressure'
-                        ? 'Нижний предел макс давления'
-                        : 'Нижний предел макс усилия' }}
+          {{
+            editModal.target === 'pressure'
+              ? 'Значение максимального давления'
+              : editModal.target === 'force'
+                ? 'Значение максимального усилия в тонах'
+                : editModal.target === 'tolerance'
+                  ? 'Выставление погрешности в процентах'
+                  : editModal.target === 'toleranceValue'
+                    ? 'Значение погрешности'
+                    : editModal.target === 'upperPressure'
+                      ? 'Верхний предел макс давления'
+                      : editModal.target === 'upperForce'
+                        ? 'Верхний предел макс усилия'
+                        : editModal.target === 'lowerPressure'
+                          ? 'Нижний предел макс давления'
+                          : 'Нижний предел макс усилия'
+          }}
         </div>
         <YInputNumber
           v-model="editModal.value"
-          :min="0"
           class="minor table-input operations-modal__value-input"
           size="small"
+          :min="0"
         />
       </div>
     </template>
@@ -330,17 +394,18 @@ const alarmTimeDate = computed(() => normalizeAlarmTime(props.state.alarmTime));
 const timerTimeDate = computed(() => normalizeAlarmTime(props.state.timerTime));
 const lastAlarmTriggeredKey = ref<string | null>(null);
 
-const currentMinuteKey = computed(() =>
-  `${currentTime.value.getFullYear()}-${currentTime.value.getMonth()}-${currentTime.value.getDate()}-${currentTime.value.getHours()}-${currentTime.value.getMinutes()}`
+const currentMinuteKey = computed(
+  () =>
+    `${currentTime.value.getFullYear()}-${currentTime.value.getMonth()}-${currentTime.value.getDate()}-${currentTime.value.getHours()}-${currentTime.value.getMinutes()}`
 );
 
 const isAlarmTriggered = computed(() => {
   if (!props.state.alarmEnabled || !alarmTimeDate.value) return false;
 
   return (
-    currentTime.value.getHours() === alarmTimeDate.value.getHours()
-    && currentTime.value.getMinutes() === alarmTimeDate.value.getMinutes()
-    && lastAlarmTriggeredKey.value !== currentMinuteKey.value
+    currentTime.value.getHours() === alarmTimeDate.value.getHours() &&
+    currentTime.value.getMinutes() === alarmTimeDate.value.getMinutes() &&
+    lastAlarmTriggeredKey.value !== currentMinuteKey.value
   );
 });
 
@@ -366,8 +431,10 @@ const timerDurationMs = computed(() => {
   const timerDate = timerTimeDate.value;
 
   return (
-    ((timerDate.getHours() * 60 + timerDate.getMinutes()) * 60 + timerDate.getSeconds()) * 1000
-    + timerDate.getMilliseconds()
+    ((timerDate.getHours() * 60 + timerDate.getMinutes()) * 60 +
+      timerDate.getSeconds()) *
+      1000 +
+    timerDate.getMilliseconds()
   );
 });
 
@@ -388,7 +455,8 @@ watch(
 );
 
 watch(timerDurationMs, () => {
-  if (props.state.timerEnabled) timerStartedAt.value = currentTime.value.getTime();
+  if (props.state.timerEnabled)
+    timerStartedAt.value = currentTime.value.getTime();
 });
 
 const handleTimerTimeChange = (value: Date | string | number) => {
@@ -398,9 +466,14 @@ const handleTimerTimeChange = (value: Date | string | number) => {
 };
 
 const timerRemainingMs = computed(() => {
-  if (!props.state.timerEnabled || timerStartedAt.value === null) return timerDurationMs.value;
+  if (!props.state.timerEnabled || timerStartedAt.value === null)
+    return timerDurationMs.value;
 
-  return Math.max(timerDurationMs.value - (currentTime.value.getTime() - timerStartedAt.value), 0);
+  return Math.max(
+    timerDurationMs.value -
+      (currentTime.value.getTime() - timerStartedAt.value),
+    0
+  );
 });
 
 const formatDuration = (durationMs: number) => {
@@ -409,10 +482,14 @@ const formatDuration = (durationMs: number) => {
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
-  return [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
+  return [hours, minutes, seconds]
+    .map(value => String(value).padStart(2, '0'))
+    .join(':');
 };
 
-const formattedTimerCountdown = computed(() => formatDuration(timerRemainingMs.value));
+const formattedTimerCountdown = computed(() =>
+  formatDuration(timerRemainingMs.value)
+);
 
 const isTimerTriggered = computed(() => {
   if (!props.state.timerEnabled || timerStartedAt.value === null) return false;
@@ -487,10 +564,14 @@ const startEdit = (
   if (target === 'pressure') editModal.value = props.state.maxPressure;
   else if (target === 'force') editModal.value = props.state.maxForce;
   else if (target === 'tolerance') editModal.value = props.state.toleranceValue;
-  else if (target === 'toleranceValue') editModal.value = props.state.toleranceValue;
-  else if (target === 'upperPressure') editModal.value = props.state.upperLimitPressure;
-  else if (target === 'upperForce') editModal.value = props.state.upperLimitForce;
-  else if (target === 'lowerPressure') editModal.value = props.state.lowerLimitPressure;
+  else if (target === 'toleranceValue')
+    editModal.value = props.state.toleranceValue;
+  else if (target === 'upperPressure')
+    editModal.value = props.state.upperLimitPressure;
+  else if (target === 'upperForce')
+    editModal.value = props.state.upperLimitForce;
+  else if (target === 'lowerPressure')
+    editModal.value = props.state.lowerLimitPressure;
   else editModal.value = props.state.lowerLimitForce;
 
   editModal.show = true;
@@ -508,14 +589,22 @@ const cancelEdit = () => {
 };
 
 const confirmEdit = () => {
-  if (editModal.target === 'pressure') emit('update:maxPressure', editModal.value);
-  else if (editModal.target === 'force') emit('update:maxForce', editModal.value);
-  else if (editModal.target === 'tolerance') emit('update:toleranceValue', editModal.value);
-  else if (editModal.target === 'toleranceValue') emit('update:toleranceValue', editModal.value);
-  else if (editModal.target === 'upperPressure') emit('update:upperLimitPressure', editModal.value);
-  else if (editModal.target === 'upperForce') emit('update:upperLimitForce', editModal.value);
-  else if (editModal.target === 'lowerPressure') emit('update:lowerLimitPressure', editModal.value);
-  else if (editModal.target === 'lowerForce') emit('update:lowerLimitForce', editModal.value);
+  if (editModal.target === 'pressure')
+    emit('update:maxPressure', editModal.value);
+  else if (editModal.target === 'force')
+    emit('update:maxForce', editModal.value);
+  else if (editModal.target === 'tolerance')
+    emit('update:toleranceValue', editModal.value);
+  else if (editModal.target === 'toleranceValue')
+    emit('update:toleranceValue', editModal.value);
+  else if (editModal.target === 'upperPressure')
+    emit('update:upperLimitPressure', editModal.value);
+  else if (editModal.target === 'upperForce')
+    emit('update:upperLimitForce', editModal.value);
+  else if (editModal.target === 'lowerPressure')
+    emit('update:lowerLimitPressure', editModal.value);
+  else if (editModal.target === 'lowerForce')
+    emit('update:lowerLimitForce', editModal.value);
   cancelEdit();
 };
 </script>
@@ -863,5 +952,4 @@ const confirmEdit = () => {
   justify-content: center;
   gap: 20px;
 }
-
 </style>

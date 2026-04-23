@@ -1,16 +1,16 @@
 <template>
   <div class="on-off-switch">
     <button
-      type="button"
       class="on-off-switch__btn on-off-switch__btn--on"
+      type="button"
       :class="{ 'on-off-switch__btn--active': modelValue === true }"
       @click="$emit('update:modelValue', true)"
     >
       Вкл
     </button>
     <button
-      type="button"
       class="on-off-switch__btn on-off-switch__btn--off"
+      type="button"
       :class="{ 'on-off-switch__btn--active': modelValue === false }"
       @click="$emit('update:modelValue', false)"
     >
@@ -47,7 +47,9 @@ defineEmits<{
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.2s, color 0.2s;
+  transition:
+    background 0.2s,
+    color 0.2s;
   background: #e2e8f0;
   color: #94a3b8;
   border-radius: 0;

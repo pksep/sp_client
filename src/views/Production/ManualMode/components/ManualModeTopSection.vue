@@ -30,12 +30,20 @@
         </YTooltip>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('max')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('max')"
+        >
           {{ state.maxPressureSupport }} бар
         </button>
       </div>
       <div class="mm-cell mm-cell--editable">
-        <button class="mm-pressure-link link" type="button" @click="startEdit('min')">
+        <button
+          class="mm-pressure-link link"
+          type="button"
+          @click="startEdit('min')"
+        >
           {{ state.minPressureSupport }} бар
         </button>
       </div>
@@ -47,20 +55,37 @@
         <div class="mm-big-title">Значение давления в сети</div>
         <div class="mm-big-value">{{ state.networkPressure ?? '—' }}</div>
       </div>
-      <div class="mm-cell mm-cell--subheader span2">Давление воздуха в рег.клапане</div>
-      <div class="mm-cell mm-cell--table-header">факт. давление в поршн.полости</div>
-      <div class="mm-cell mm-cell--table-header mm-cell--table-header-last">факт. давление в штоковой полости</div>
-      <div class="mm-cell mm-cell--table-value">{{ state.pistonPressure ?? '—' }} бар</div>
-      <div class="mm-cell mm-cell--table-value mm-cell--table-value-last">{{ state.rodPressure ?? '—' }} бар</div>
+      <div class="mm-cell mm-cell--subheader span2">
+        Давление воздуха в рег.клапане
+      </div>
+      <div class="mm-cell mm-cell--table-header">
+        факт. давление в поршн.полости
+      </div>
+      <div class="mm-cell mm-cell--table-header mm-cell--table-header-last">
+        факт. давление в штоковой полости
+      </div>
+      <div class="mm-cell mm-cell--table-value">
+        {{ state.pistonPressure ?? '—' }} бар
+      </div>
+      <div class="mm-cell mm-cell--table-value mm-cell--table-value-last">
+        {{ state.rodPressure ?? '—' }} бар
+      </div>
       <div class="mm-cell mm-cell--table-header">расчетное значение</div>
-      <div class="mm-cell mm-cell--table-header mm-cell--table-header-last">установленное значение</div>
-      <div class="mm-cell mm-cell--table-value">{{ state.calculatedPressure ?? '—' }} бар</div>
-      <div class="mm-cell mm-cell--table-value mm-cell--table-value-last">{{ state.setPressure ?? '—' }} бар</div>
+      <div class="mm-cell mm-cell--table-header mm-cell--table-header-last">
+        установленное значение
+      </div>
+      <div class="mm-cell mm-cell--table-value">
+        {{ state.calculatedPressure ?? '—' }} бар
+      </div>
+      <div class="mm-cell mm-cell--table-value mm-cell--table-value-last">
+        {{ state.setPressure ?? '—' }} бар
+      </div>
       <div class="mm-cell mm-cell--link span2">
-        <YButton size="small" type="ghost">Меню быстрой настройки работы возд.кл.</YButton>
+        <YButton size="small" type="ghost"
+          >Меню быстрой настройки работы возд.кл.</YButton
+        >
       </div>
     </div>
-
   </div>
 
   <ModalRight
@@ -70,28 +95,38 @@
     @unmount-close="cancelEdit"
   >
     <template #title>
-      {{ editModal.target === 'max' ? 'Редактирование действия' : 'Редактирование действия' }}
+      {{
+        editModal.target === 'max'
+          ? 'Редактирование действия'
+          : 'Редактирование действия'
+      }}
     </template>
 
     <template #default>
       <div class="operations-modal__field">
         <div class="operations-modal__label">
-          {{ editModal.target === 'max' ? 'Максимальное давление, усилие' : 'Минимальное давление, усилие' }}
+          {{
+            editModal.target === 'max'
+              ? 'Максимальное давление, усилие'
+              : 'Минимальное давление, усилие'
+          }}
         </div>
         <YInputNumber
           v-model="editModal.value"
-          :min="0"
           class="minor table-input operations-modal__value-input"
           size="small"
+          :min="0"
         />
       </div>
 
       <div class="operations-modal__field">
         <div class="operations-modal__label">Описание</div>
         <p class="operations-modal__hint">
-          {{ editModal.target === 'max'
-            ? 'Значение давления, при котором система подкачки выключается'
-            : 'Значение давления, при котором система подкачки включается' }}
+          {{
+            editModal.target === 'max'
+              ? 'Значение давления, при котором система подкачки выключается'
+              : 'Значение давления, при котором система подкачки включается'
+          }}
         </p>
       </div>
     </template>
@@ -143,7 +178,10 @@ const editModal = reactive({
 
 const startEdit = (target: 'max' | 'min') => {
   editModal.target = target;
-  editModal.value = target === 'max' ? props.state.maxPressureSupport : props.state.minPressureSupport;
+  editModal.value =
+    target === 'max'
+      ? props.state.maxPressureSupport
+      : props.state.minPressureSupport;
   editModal.show = true;
   setTimeout(() => {
     editModal.open = true;
@@ -159,7 +197,8 @@ const cancelEdit = () => {
 };
 
 const confirmEdit = () => {
-  if (editModal.target === 'max') emit('update:maxPressureSupport', editModal.value);
+  if (editModal.target === 'max')
+    emit('update:maxPressureSupport', editModal.value);
   else emit('update:minPressureSupport', editModal.value);
   cancelEdit();
 };
@@ -266,7 +305,6 @@ const confirmEdit = () => {
   padding-inline: 4px;
 }
 
-
 .mm-cell--big {
   flex-direction: column;
   gap: 4px;
@@ -359,5 +397,4 @@ const confirmEdit = () => {
   justify-content: center;
   gap: 20px;
 }
-
 </style>

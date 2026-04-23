@@ -3,31 +3,31 @@
     <template #title>Ручной режим</template>
     <template #default>
       <ManualModeTopSection
-        :state="state"
         v-model:is-support-enabled="state.isSupportEnabled"
         v-model:max-pressure-support="state.maxPressureSupport"
         v-model:min-pressure-support="state.minPressureSupport"
+        :state="state"
       />
       <ManualModeBottomSection
-        :state="state"
-        v-model:max-pressure="state.maxPressure"
         v-model:max-force="state.maxForce"
-        v-model:tolerance-value="state.toleranceValue"
-        v-model:upper-limit-pressure="state.upperLimitPressure"
-        v-model:upper-limit-force="state.upperLimitForce"
         v-model:lower-limit-pressure="state.lowerLimitPressure"
+        v-model:max-pressure="state.maxPressure"
         v-model:lower-limit-force="state.lowerLimitForce"
+        v-model:tolerance-value="state.toleranceValue"
         v-model:is-hydraulic="state.isHydraulic"
+        v-model:upper-limit-force="state.upperLimitForce"
         v-model:alarm-time="state.alarmTime"
+        v-model:upper-limit-pressure="state.upperLimitPressure"
         v-model:alarm-enabled="state.alarmEnabled"
+        :state="state"
         v-model:alarm-sound-enabled="state.alarmSoundEnabled"
         v-model:timer-time="state.timerTime"
         v-model:timer-enabled="state.timerEnabled"
         v-model:timer-sound-enabled="state.timerSoundEnabled"
-        @stop="handleStop"
-        @up="handleUp"
         @down="handleDown"
+        @stop="handleStop"
         @toggle-online="state.isOnline = !state.isOnline"
+        @up="handleUp"
       />
     </template>
   </BasePage>
@@ -64,7 +64,7 @@ const state = reactive({
   alarmSoundEnabled: true,
   timerTime: new Date(new Date().setHours(0, 0, 0, 0)),
   timerEnabled: false,
-  timerSoundEnabled: true,
+  timerSoundEnabled: true
 });
 
 const handleStop = () => {};

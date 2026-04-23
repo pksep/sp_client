@@ -161,6 +161,4 @@ input[type='checkbox'] {
 .fullName-yui-kit {
   z-index: 10 !important;
 }
-
-
 </style>

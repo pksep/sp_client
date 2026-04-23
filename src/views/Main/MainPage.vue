@@ -7,21 +7,21 @@
         <!-- Настройки (Фильтры) - в левом верхнем углу -->
         <div class="main-page__settings">
           <YBaseFilter
-            title="Режим работы:"
-            default-option="Все режимы"
-            :options="modeOptions"
-            is-posible-to-clear
-            @change="handleModeChange"
             class="main-page__filter"
+            default-option="Все режимы"
+            title="Режим работы:"
+            is-posible-to-clear
+            :options="modeOptions"
+            @change="handleModeChange"
           />
 
           <YBaseFilter
-            title="Управление:"
-            default-option="Любое управление"
-            :options="controlOptions"
-            is-posible-to-clear
-            @change="handleControlChange"
             class="main-page__filter"
+            default-option="Любое управление"
+            title="Управление:"
+            is-posible-to-clear
+            :options="controlOptions"
+            @change="handleControlChange"
           />
         </div>
 
@@ -125,8 +125,10 @@ const cardsData = [
 const getFiltered = (position: string) => {
   return cardsData.filter(card => {
     if (card.position !== position) return false;
-    const isModeMatch = !selectedMode.value || card.modes.includes(selectedMode.value);
-    const isControlMatch = !selectedControl.value || card.controls.includes(selectedControl.value);
+    const isModeMatch =
+      !selectedMode.value || card.modes.includes(selectedMode.value);
+    const isControlMatch =
+      !selectedControl.value || card.controls.includes(selectedControl.value);
     return isModeMatch && isControlMatch;
   });
 };
@@ -134,7 +136,7 @@ const getFiltered = (position: string) => {
 const topFilteredCards = computed(() => getFiltered('top'));
 const bottomFilteredCards = computed(() => getFiltered('bottom'));
 
-const handleCardClick = (card: typeof cardsData[0]) => {
+const handleCardClick = (card: (typeof cardsData)[0]) => {
   if (card.route) {
     router.push({ path: card.route });
   }

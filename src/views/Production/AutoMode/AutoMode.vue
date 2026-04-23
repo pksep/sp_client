@@ -15,7 +15,11 @@
           @change="handleCycleChange"
         />
 
-        <div v-if="cycleStore.cycleStatus !== 'idle'" class="auto-mode__status" :class="cycleStore.cycleStatus">
+        <div
+          v-if="cycleStore.cycleStatus !== 'idle'"
+          class="auto-mode__status"
+          :class="cycleStore.cycleStatus"
+        >
           {{ cycleStatusLabel }}
         </div>
       </div>
