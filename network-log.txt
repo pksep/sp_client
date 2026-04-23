@@ -1,0 +1,60 @@
+[GET] http://prod.pksep.ru/board-api/projects/4/boards => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[POST] http://prod.pksep.ru/board-api/boards/6/columns => [201] Created
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    content-type: application/json
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+  Request body: {"title":"Backlog"}
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[GET] http://prod.pksep.ru/board-api/projects/4/boards => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[GET] http://prod.pksep.ru/board-api/projects/4/boards => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[POST] http://prod.pksep.ru/board-api/boards/6/columns => [201] Created
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    content-type: application/json
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+  Request body: {"title":"Develop"}
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[POST] http://prod.pksep.ru/board-api/boards/6/columns => [201] Created
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    content-type: application/json
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+  Request body: {"title":"Test"}
+[GET] http://prod.pksep.ru/board-api/boards/6/tasks => [200] OK
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+[POST] http://prod.pksep.ru/board-api/tasks => [404] Not Found
+  Request headers:
+    user-agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36
+    content-type: application/json
+    referer: http://prod.pksep.ru/projects/4?title=%D0%A7%D0%90%D0%A2
+  Request body: {"title":"Важные баги в чате","description":"","taskNumber":228,"columnId":12,"order":0,"assigneeIds":[],"tagIds":[],"priority":"","approvalStatus":"","dueDate":null,"parentTaskId":null}

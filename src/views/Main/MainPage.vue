@@ -1,20 +1,55 @@
 <template>
   <BasePage data-testid="MainPage">
-    <template #title> Выбор режима пресса </template>
+    <template #title> Главная панель / Навигация </template>
 
     <template #default>
       <div class="main-page__content-wrapper">
-        <div class="main-page__content">
-          <YCard
-            class="main-page__card"
-            @click="goToMode('/production/manual')"
-          >
-            <span class="main-page__card-text">Ручной режим</span>
-          </YCard>
+        <!-- Настройки (Фильтры) - в левом верхнем углу -->
+        <div class="main-page__settings">
+          <YBaseFilter
+            title="Режим работы:"
+            default-option="Все режимы"
+            :options="modeOptions"
+            is-posible-to-clear
+            @change="handleModeChange"
+            class="main-page__filter"
+          />
 
-          <YCard class="main-page__card" @click="goToMode('/production/auto')">
-            <span class="main-page__card-text">Автоматический<br />режим</span>
-          </YCard>
+          <YBaseFilter
+            title="Управление:"
+            default-option="Любое управление"
+            :options="controlOptions"
+            is-posible-to-clear
+            @change="handleControlChange"
+            class="main-page__filter"
+          />
+        </div>
+
+        <!-- Отображаемые карточки на синем фоне -->
+        <div class="main-page__sections">
+          <!-- Верхний ряд (Ручной/Авто) -->
+          <div class="main-page__row">
+            <YCard
+              v-for="(card, index) in topFilteredCards"
+              :key="index"
+              class="main-page__card"
+              @click="handleCardClick(card)"
+            >
+              <span class="main-page__card-text">{{ card.title }}</span>
+            </YCard>
+          </div>
+
+          <!-- Нижний ряд (Библиотека/Наблюдатель) -->
+          <div class="main-page__row">
+            <YCard
+              v-for="(card, index) in bottomFilteredCards"
+              :key="index"
+              class="main-page__card"
+              @click="handleCardClick(card)"
+            >
+              <span class="main-page__card-text">{{ card.title }}</span>
+            </YCard>
+          </div>
         </div>
       </div>
     </template>
@@ -24,6 +59,7 @@
 <script setup lang="ts">
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useRouter } from 'vue-router';
+import { ref, computed } from 'vue';
 
 defineOptions({
   name: 'MainPage'
@@ -31,33 +67,120 @@ defineOptions({
 
 const router = useRouter();
 
-const goToMode = (routeName: string) => {
-  router.push({ path: routeName });
+// Опции для фильтров
+const modeOptions = [
+  { key: 'manual', value: 'Ручной' },
+  { key: 'auto', value: 'Автоматический' }
+];
+
+const controlOptions = [
+  { key: 'stand', value: 'Стенд' },
+  { key: 'computer', value: 'Компьютер' },
+  { key: 'both', value: 'Стенд и компьютер' }
+];
+
+const selectedMode = ref<string>('');
+const selectedControl = ref<string>('');
+
+const handleModeChange = (val: string) => {
+  selectedMode.value = val;
+};
+
+const handleControlChange = (val: string) => {
+  selectedControl.value = val;
+};
+
+const cardsData = [
+  {
+    title: 'Ручной режим',
+    route: '/production/manual',
+    modes: ['manual'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'top'
+  },
+  {
+    title: 'Автоматический режим',
+    route: '/production/auto',
+    modes: ['auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'top'
+  },
+  {
+    title: 'Библиотека данных',
+    route: '',
+    modes: ['manual', 'auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'bottom'
+  },
+  {
+    title: 'Режим наблюдателя',
+    route: '',
+    modes: ['manual', 'auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'bottom'
+  }
+];
+
+// Утилита фильтрации
+const getFiltered = (position: string) => {
+  return cardsData.filter(card => {
+    if (card.position !== position) return false;
+    const isModeMatch = !selectedMode.value || card.modes.includes(selectedMode.value);
+    const isControlMatch = !selectedControl.value || card.controls.includes(selectedControl.value);
+    return isModeMatch && isControlMatch;
+  });
+};
+
+const topFilteredCards = computed(() => getFiltered('top'));
+const bottomFilteredCards = computed(() => getFiltered('bottom'));
+
+const handleCardClick = (card: typeof cardsData[0]) => {
+  if (card.route) {
+    router.push({ path: card.route });
+  }
 };
 </script>
 
 <style scoped>
 .main-page__content-wrapper {
   display: flex;
-  justify-content: center;
-  align-items: center;
+  flex-direction: column;
   width: 100%;
-  min-height: calc(100vh - 180px);
+  margin-top: 24px;
+  gap: 30px;
 }
 
-.main-page__content {
+.main-page__settings {
   display: flex;
-  justify-content: center;
+  align-items: flex-end;
+  gap: 24px;
+}
+
+.main-page__filter {
+  width: 220px;
+}
+
+.main-page__sections {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 40px;
   background-color: var(--background-primary-color, #e8eef8);
+  padding: 50px 60px;
   border-radius: 12px;
-  width: 540px;
-  height: 260px;
+  width: fit-content;
+  align-self: center;
+}
+
+.main-page__row {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  gap: 40px;
 }
 
 .main-page__card {
-  width: 220px;
+  width: 280px;
   height: 140px;
   display: flex;
   justify-content: center;
@@ -82,10 +205,11 @@ const goToMode = (routeName: string) => {
 }
 
 .main-page__card-text {
-  font-size: 14px;
-  font-weight: 400;
+  font-size: 18px;
+  font-weight: 500;
   color: #374151;
   text-align: center;
   line-height: 1.4;
+  padding: 0 16px;
 }
 </style>

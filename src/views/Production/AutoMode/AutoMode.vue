@@ -3,7 +3,7 @@
     <template #title>Автоматический режим</template>
 
     <template #default>
-      <!-- Селектор цикла -->
+      <!-- Селектор цикла и глобальный статус -->
       <div class="auto-mode__selector">
         <YBaseFilter
           class="auto-mode__filter"
@@ -14,6 +14,10 @@
           :options="cycleStore.cycleOptions"
           @change="handleCycleChange"
         />
+
+        <div v-if="cycleStore.cycleStatus !== 'idle'" class="auto-mode__status" :class="cycleStore.cycleStatus">
+          {{ cycleStatusLabel }}
+        </div>
       </div>
 
       <!-- ─── MAIN BODY: 40 / 60 ────────────────────────────────────── -->
@@ -48,17 +52,28 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue';
+import { ref, onMounted, watch, computed } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
+import type { CycleStatus } from '@/stores/interfaces/cycle';
 
 defineOptions({
   name: 'AutoMode'
 });
 
 const cycleStore = useCycleStore();
+
+const cycleStatusLabel = computed(() => {
+  const map: Record<string, string> = {
+    running: 'В РАБОТЕ',
+    paused: 'НА ПАУЗЕ',
+    error: 'АВАРИЯ',
+    completed: 'ВЫПОЛНЕНО'
+  };
+  return map[cycleStore.cycleStatus] || '';
+});
 
 const STORAGE_KEY = 'am-dashboard-layout-v1';
 const dashboardLayout = ref<
@@ -96,11 +111,56 @@ const handleCycleChange = (value: string | string[]): void => {
 
 <style scoped>
 .auto-mode__selector {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
   margin-bottom: 16px;
 }
 
 .auto-mode__filter {
   width: 220px;
+}
+
+.auto-mode__status {
+  width: 220px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  font-weight: 600;
+  color: #fff;
+  font-size: 14px;
+  animation: statusPulse 2s infinite ease-in-out;
+}
+
+@keyframes statusPulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.03);
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.auto-mode__status.running {
+  background-color: var(--primary-color, #3b82f6);
+}
+
+.auto-mode__status.paused {
+  background-color: var(--orange-color, #f59e0b);
+}
+
+.auto-mode__status.error {
+  background-color: var(--error-color, #ef4444);
+}
+
+.auto-mode__status.completed {
+  background-color: var(--positive-color, #10b981);
 }
 
 /* ══════════════════════════ BODY 40/60 ══════════════════════════════════════ */

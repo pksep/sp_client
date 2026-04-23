@@ -26,9 +26,7 @@
         </div>
       </div>
       <div class="mm-panel__foot">
-        <span class="mm-row__lbl" style="font-weight: 600">Включить</span>
-        <YToggle
-          class="mm-panel__toggle"
+        <OnOffSwitch
           :model-value="localState.isSupportEnabled"
           @update:model-value="v => (localState.isSupportEnabled = v)"
         />
@@ -97,8 +95,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { InputNumber as YInputNumber } from '@pksep/yui';
 import Accordion from '@/UI/Accordion/Accordion.vue';
 import { AccordionTypeEnum } from '@/UI/Accordion/enum';
+import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 
 // Accept the state prop and emit its updates uniformly
 const props = defineProps<{
@@ -152,8 +152,8 @@ const localState = computed({
 
 .mm-panel__foot {
   display: flex;
-  justify-content: flex-end;
-  padding: 2px 10px 6px;
+  justify-content: center;
+  padding: 6px 10px;
 }
 
 /* ── Field rows ── */
@@ -176,6 +176,14 @@ const localState = computed({
   line-height: 1.25;
 }
 
+/* ── Accordion header override ── */
+.mm-panel :deep(h3) {
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.2;
+}
+
 /* Inputs */
 .mm-inp {
   width: 100px; /* Base width un-squashed */
@@ -193,11 +201,5 @@ const localState = computed({
   color: #94a3b8 !important;
 }
 
-.mm-panel__toggle {
-  transform: scale(1.4);
-  transform-origin: right center;
-}
-.mm-panel__toggle[class*='toggle-yui-kit__track--active'] {
-  background: #22c55e !important;
-}
+/* ── Field rows ── */
 </style>

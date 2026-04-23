@@ -2,9 +2,8 @@
   <PushNotification :is-not-app="state.renderApplication" />
   <div v-if="state.renderApplication" id="nav">
     <HeadersNav @exit="unAuth" />
-    <MenuItem :active-menu="activeMenu" />
     <UserActionNotificationsVue />
-    <div :class="{ container: true, container__large: state.isCollapsed }">
+    <div class="container">
       <YBreadCrumbs
         v-if="breadcrumbs"
         :key="route.path"
@@ -28,7 +27,6 @@
 <script setup lang="ts">
 import '@/assets/style/style.css';
 import HeadersNav from '@/UI/HeaderNav.vue';
-import MenuItem from '@/components/MenuLeft';
 import Authorization from '@/views/Authorization';
 import { computed, reactive } from 'vue';
 import UserActionNotificationsVue from '@/UI/UserActionNotifications';
@@ -139,13 +137,8 @@ a {
 }
 
 .container {
-  margin-left: 230px;
+  margin-left: 15px;
   margin-right: 15px;
-  transition: margin-left 0.3s;
-
-  &.container__large {
-    margin-left: 60px;
-  }
 }
 
 .block {
@@ -169,11 +162,5 @@ input[type='checkbox'] {
   z-index: 10 !important;
 }
 
-@media (max-width: 801px) {
-  #nav:not(.menu.menu__collapsed) {
-    header.header {
-      padding-left: 60px;
-    }
-  }
-}
+
 </style>

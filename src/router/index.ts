@@ -33,7 +33,7 @@ router.beforeEach(async (to, from) => {
 
   try {
     routerSseEvents.setStore();
-    nextTick(() => routerSseEvents.removeListeners());
+    routerSseEvents.removeListeners();
 
     const redirect = to.query.redirect as string | undefined;
     const token = authStore.getAuth?.token;
@@ -57,7 +57,7 @@ router.afterEach(async (to: RouteLocationNormalized) => {
   const title = to.meta.title || to.name;
   nextTick(() => (document.title = String(title) || 'NPO Автоматив'));
 
-  routerSseEvents.updateListener();
+  routerSseEvents.updateListener(to.path);
 });
 
 export default router;

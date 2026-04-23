@@ -89,7 +89,7 @@
         <template #left-icon
           ><YIcon height="14" name="times" width="14"
         /></template>
-        Аварийный СТОП
+        Аварийный стоп
       </YButton>
     </div>
   </div>
@@ -157,10 +157,9 @@ defineEmits<{
 
 .mm-ctrl__lbl {
   font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #64748b;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.2;
   white-space: nowrap;
 }
 

@@ -26,3 +26,5 @@ pnpm-debug.log*
 .git-hooks/*
 .env
 !.example.env
+.playwright-mcp/
+.nanocoder
