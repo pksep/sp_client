@@ -27,6 +27,8 @@
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
       :actions="cycle.actions"
+      :result-statuses="resultStatuses"
+      :result-timers="resultTimers"
     />
   </div>
 </template>
@@ -43,6 +45,8 @@ defineProps<{
   totalElapsed: number;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
+  resultStatuses: Record<string, CycleStatus>;
+  resultTimers: Record<string, number>;
 }>();
 
 const emit = defineEmits<{

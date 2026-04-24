@@ -48,6 +48,8 @@
             :action-timers="cycleStore.actionTimers"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
+            :result-statuses="cycleStore.resultStatuses"
+            :result-timers="cycleStore.resultTimers"
             :total-elapsed="cycleStore.totalElapsed"
             @pause="cycleStore.pauseCycle"
             @start="cycleStore.startCycle"

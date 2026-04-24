@@ -26,7 +26,9 @@
       </div>
 
       <div
-        v-if="actionVariableGroups[action.id]?.some(group => group.items.length)"
+        v-if="
+          actionVariableGroups[action.id]?.some(group => group.items.length)
+        "
         class="auto-action-item__variables"
       >
         <div
@@ -37,32 +39,40 @@
         >
           <div class="auto-action-item__variable-group-title">
             <unicon
-              :name="groupIcons[group.key]"
-              fill="currentColor"
               class="auto-action-item__variable-group-icon"
-              width="14"
+              fill="currentColor"
               height="14"
+              width="14"
+              :name="groupIcons[group.key]"
             />
             <span>{{ group.title }}</span>
           </div>
           <div class="auto-action-item__variable-list">
             <div
-              v-for="variable in group.items"
-              :key="`${group.key}-${variable.registerAddress}-${variable.name}`"
+              v-for="(variable, variableIndex) in group.items"
+              :key="`${group.key}-${variable.registerAddress}-${variableIndex}`"
               class="auto-action-item__variable"
             >
-              <div class="auto-action-item__variable-main">
-                <span class="auto-action-item__variable-name">
-                  {{ variable.name }}
-                </span>
-                <span class="auto-action-item__variable-description">
-                  {{ variable.description }}
-                </span>
+              <div class="auto-action-item__variable-left">
+                <CycleStatusBadge
+                  v-if="group.key === 'result'"
+                  :show-label="false"
+                  :status="getResultStatus(action.id, variable, variableIndex)"
+                  class="auto-action-item__variable-status"
+                />
+                <div class="auto-action-item__variable-main">
+                  <span class="auto-action-item__variable-name">
+                    {{ variable.name }}
+                  </span>
+                  <span class="auto-action-item__variable-description">
+                    {{ variable.description }}
+                  </span>
+                </div>
               </div>
               <div class="auto-action-item__variable-meta">
                 <div class="auto-action-item__variable-row">
                   <span class="auto-action-item__time">
-                    {{ formatVariableTime(group, action) }}
+                    {{ formatVariableTime(group, action.id, variable, variableIndex) }}
                   </span>
                 </div>
                 <div class="auto-action-item__variable-row">
@@ -87,12 +97,15 @@ import { computed } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import { getResultExecutionKey } from '../utils/resultExecution';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
 const props = defineProps<{
   actions: ICycleAction[];
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
+  resultStatuses: Record<string, CycleStatus>;
+  resultTimers: Record<string, number>;
 }>();
 
 const opVarStore = useOperationVariableStore();
@@ -109,26 +122,29 @@ const groupIcons: Record<VariableGroup['key'], string> = {
 };
 
 const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
-  return props.actions.reduce<Record<number, VariableGroup[]>>((acc, action) => {
-    const operation = action.operationId
-      ? opVarStore.getOperationById(action.operationId)
-      : null;
+  return props.actions.reduce<Record<number, VariableGroup[]>>(
+    (acc, action) => {
+      const operation = action.operationId
+        ? opVarStore.getOperationById(action.operationId)
+        : null;
 
-    acc[action.id] = [
-      {
-        key: 'result',
-        title: 'Результаты',
-        items: operation?.resultVariables ?? []
-      },
-      {
-        key: 'characteristics',
-        title: 'Характеристики',
-        items: operation?.characteristicVariables ?? []
-      }
-    ];
+      acc[action.id] = [
+        {
+          key: 'result',
+          title: 'Результаты',
+          items: operation?.resultVariables ?? []
+        },
+        {
+          key: 'characteristics',
+          title: 'Характеристики',
+          items: operation?.characteristicVariables ?? []
+        }
+      ];
 
-    return acc;
-  }, {});
+      return acc;
+    },
+    {}
+  );
 });
 
 const formatTime = (seconds: number): string => {
@@ -139,12 +155,19 @@ const formatTime = (seconds: number): string => {
 
 const formatVariableTime = (
   group: VariableGroup,
-  action: ICycleAction
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
 ): string => {
   if (group.key !== 'result') return '—';
 
-  const elapsed = props.actionTimers[action.id] || 0;
-  return formatCompactTime(elapsed);
+  const resultKey = getResultExecutionKey(
+    actionId,
+    variable.registerAddress,
+    variableIndex
+  );
+
+  return formatCompactTime(props.resultTimers[resultKey] || 0);
 };
 
 const formatCompactTime = (seconds: number): string => {
@@ -155,6 +178,20 @@ const formatCompactTime = (seconds: number): string => {
 
 const formatVariableValue = (value: number): string => {
   return Number.isFinite(value) ? String(value) : '—';
+};
+
+const getResultStatus = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+): CycleStatus => {
+  const resultKey = getResultExecutionKey(
+    actionId,
+    variable.registerAddress,
+    variableIndex
+  );
+
+  return props.resultStatuses[resultKey] || 'idle';
 };
 </script>
 
@@ -230,7 +267,6 @@ const formatVariableValue = (value: number): string => {
   width: calc(100% - 28px);
   margin-left: 28px;
   padding-left: 12px;
-  border-left: 1px solid #f3f4f6;
   max-width: 100%;
 }
 
@@ -267,11 +303,13 @@ const formatVariableValue = (value: number): string => {
   align-items: flex-start;
   gap: 10px;
   padding: 6px 0;
-  border-bottom: 1px solid #f3f4f6;
 }
 
-.auto-action-item__variable:last-child {
-  border-bottom: none;
+.auto-action-item__variable-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
 }
 
 .auto-action-item__variable-main {
@@ -279,6 +317,10 @@ const formatVariableValue = (value: number): string => {
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+}
+
+.auto-action-item__variable-status {
+  flex-shrink: 0;
 }
 
 .auto-action-item__variable-name {

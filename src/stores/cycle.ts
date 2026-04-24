@@ -1,5 +1,7 @@
 import { defineStore } from 'pinia';
 import type { ICycle, ICycleAction, CycleStatus } from './interfaces/cycle';
+import { useOperationVariableStore } from './operation-variable';
+import { getResultDuration, getResultExecutionKey } from '@/views/Production/AutoMode/utils/resultExecution';
 
 /** Захардкоженные циклы (позже будут с сервера) */
 const MOCK_CYCLES: ICycle[] = [
@@ -515,8 +517,11 @@ interface CycleState {
   _selectedCycleId: number | null;
   _cycleStatus: CycleStatus;
   _currentActionIndex: number;
+  _currentResultIndex: number;
   _actionStatuses: Record<number, CycleStatus>;
   _actionTimers: Record<number, number>;
+  _resultStatuses: Record<string, CycleStatus>;
+  _resultTimers: Record<string, number>;
   _totalElapsed: number;
   _timerInterval: ReturnType<typeof setInterval> | null;
 }
@@ -527,8 +532,11 @@ export const useCycleStore = defineStore('cycle', {
     _selectedCycleId: null,
     _cycleStatus: 'idle',
     _currentActionIndex: 0,
+    _currentResultIndex: 0,
     _actionStatuses: {},
     _actionTimers: {},
+    _resultStatuses: {},
+    _resultTimers: {},
     _totalElapsed: 0,
     _timerInterval: null
   }),
@@ -549,6 +557,11 @@ export const useCycleStore = defineStore('cycle', {
       state._actionStatuses,
 
     actionTimers: (state): Record<number, number> => state._actionTimers,
+
+    resultStatuses: (state): Record<string, CycleStatus> =>
+      state._resultStatuses,
+
+    resultTimers: (state): Record<string, number> => state._resultTimers,
 
     totalElapsed: (state): number => state._totalElapsed,
 
@@ -597,6 +610,7 @@ export const useCycleStore = defineStore('cycle', {
       const action = cycle.actions[this._currentActionIndex];
       if (action) {
         this._actionStatuses[action.id] = 'running';
+        this._activateCurrentResult(action);
       }
 
       // Запустить таймер
@@ -615,6 +629,7 @@ export const useCycleStore = defineStore('cycle', {
         const action = cycle.actions[this._currentActionIndex];
         if (action) {
           this._actionStatuses[action.id] = 'paused';
+          this._setCurrentResultStatus(action, 'paused');
         }
       }
 
@@ -636,6 +651,7 @@ export const useCycleStore = defineStore('cycle', {
         const currentAction = cycle.actions[this._currentActionIndex];
         if (currentAction) {
           this._actionStatuses[currentAction.id] = 'error';
+          this._setCurrentResultStatus(currentAction, 'error');
         }
       }
     },
@@ -651,9 +667,47 @@ export const useCycleStore = defineStore('cycle', {
       this._actionTimers[action.id] = (this._actionTimers[action.id] || 0) + 1;
       this._totalElapsed++;
 
+      const resultVariables = this._getActionResultVariables(action);
+      if (resultVariables.length > 0) {
+        const currentResult = resultVariables[this._currentResultIndex];
+        if (!currentResult) return;
+
+        const resultKey = getResultExecutionKey(
+          action.id,
+          currentResult.registerAddress,
+          this._currentResultIndex
+        );
+
+        this._resultTimers[resultKey] = (this._resultTimers[resultKey] || 0) + 1;
+
+        const resultDuration = getResultDuration(
+          action.duration,
+          resultVariables.length,
+          this._currentResultIndex
+        );
+
+        if (this._resultTimers[resultKey] >= resultDuration) {
+          this._resultStatuses[resultKey] = 'completed';
+
+          const nextResultIndex = this._currentResultIndex + 1;
+          if (nextResultIndex < resultVariables.length) {
+            this._currentResultIndex = nextResultIndex;
+            const nextResult = resultVariables[nextResultIndex];
+            const nextResultKey = getResultExecutionKey(
+              action.id,
+              nextResult.registerAddress,
+              nextResultIndex
+            );
+            this._resultStatuses[nextResultKey] = 'running';
+            return;
+          }
+        }
+      }
+
       // Проверить завершение действия
       if (this._actionTimers[action.id] >= action.duration) {
         this._actionStatuses[action.id] = 'completed';
+        this._currentResultIndex = 0;
 
         // Перейти к следующему действию
         const nextIndex = this._currentActionIndex + 1;
@@ -661,6 +715,7 @@ export const useCycleStore = defineStore('cycle', {
           this._currentActionIndex = nextIndex;
           const nextAction = cycle.actions[nextIndex];
           this._actionStatuses[nextAction.id] = 'running';
+          this._activateCurrentResult(nextAction);
         } else {
           // Все действия завершены
           this._cycleStatus = 'completed';
@@ -677,20 +732,81 @@ export const useCycleStore = defineStore('cycle', {
       if (!cycle) {
         this._actionStatuses = {};
         this._actionTimers = {};
+        this._resultStatuses = {};
+        this._resultTimers = {};
         this._currentActionIndex = 0;
+        this._currentResultIndex = 0;
         this._totalElapsed = 0;
         return;
       }
 
       this._currentActionIndex = 0;
+      this._currentResultIndex = 0;
       this._totalElapsed = 0;
       this._actionStatuses = {};
       this._actionTimers = {};
+      this._resultStatuses = {};
+      this._resultTimers = {};
 
       for (const action of cycle.actions) {
         this._actionStatuses[action.id] = 'idle';
         this._actionTimers[action.id] = 0;
+
+        const resultVariables = this._getActionResultVariables(action);
+        resultVariables.forEach((resultVariable, resultIndex) => {
+          const resultKey = getResultExecutionKey(
+            action.id,
+            resultVariable.registerAddress,
+            resultIndex
+          );
+
+          this._resultStatuses[resultKey] = 'idle';
+          this._resultTimers[resultKey] = 0;
+        });
       }
+    },
+
+    _getActionResultVariables(action: ICycleAction) {
+      if (!action.operationId) return [];
+
+      const operationVariableStore = useOperationVariableStore();
+      return operationVariableStore.getOperationById(action.operationId)
+        ?.resultVariables ?? [];
+    },
+
+    _activateCurrentResult(action: ICycleAction): void {
+      const resultVariables = this._getActionResultVariables(action);
+      if (resultVariables.length === 0) return;
+
+      const currentResult = resultVariables[this._currentResultIndex];
+      if (!currentResult) return;
+
+      const resultKey = getResultExecutionKey(
+        action.id,
+        currentResult.registerAddress,
+        this._currentResultIndex
+      );
+
+      this._resultStatuses[resultKey] = 'running';
+    },
+
+    _setCurrentResultStatus(
+      action: ICycleAction,
+      status: CycleStatus
+    ): void {
+      const resultVariables = this._getActionResultVariables(action);
+      if (resultVariables.length === 0) return;
+
+      const currentResult = resultVariables[this._currentResultIndex];
+      if (!currentResult) return;
+
+      const resultKey = getResultExecutionKey(
+        action.id,
+        currentResult.registerAddress,
+        this._currentResultIndex
+      );
+
+      this._resultStatuses[resultKey] = status;
     }
   }
 });
