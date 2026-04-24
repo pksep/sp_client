@@ -1,5 +1,20 @@
 export type VariableFieldType = 'Number' | 'Float' | 'Boolean';
-export type VariableUnit = 'none' | 'tons';
+export type VariableUnit =
+  | 'none'
+  | 'mm'
+  | 'cm'
+  | 'm'
+  | 'mmps'
+  | 'mps'
+  | 'bar'
+  | 'mpa'
+  | 'celsius'
+  | 'seconds'
+  | 'minutes'
+  | 'percent'
+  | 'lpm'
+  | 'rpm'
+  | 'tons';
 export type VariableTargetMechanism = 'none' | 'bath' | 'rod';
 
 export interface IVariable {

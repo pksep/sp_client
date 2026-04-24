@@ -35,6 +35,10 @@
 import { onMounted, reactive, ref, watch } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
+import {
+  useManualPublisher,
+  type ManualSnapshot
+} from '@/views/Production/ObserverMode/useManualBroadcast';
 
 const STORAGE_KEY = 'mm-block-layout-v2';
 const DEFAULT_LAYOUT = [
@@ -117,6 +121,28 @@ watch(
 const handleStop = () => {};
 const handleUp = () => {};
 const handleDown = () => {};
+
+const buildManualSnapshot = (): ManualSnapshot => ({
+  isOnline: state.isOnline,
+  networkPressure: state.networkPressure,
+  pistonPressure: state.pistonPressure,
+  rodPressure: state.rodPressure,
+  calculatedPressure: state.calculatedPressure,
+  setPressure: state.setPressure,
+  hydraulicPressure: state.hydraulicPressure,
+  pressureChangeSpeed: state.pressureChangeSpeed,
+  maxPressure: state.maxPressure,
+  maxForce: state.maxForce,
+  toleranceValue: state.toleranceValue,
+  upperLimitPressure: state.upperLimitPressure,
+  upperLimitForce: state.upperLimitForce,
+  lowerLimitPressure: state.lowerLimitPressure,
+  lowerLimitForce: state.lowerLimitForce,
+  isHydraulic: state.isHydraulic,
+  isSupportEnabled: state.isSupportEnabled
+});
+
+useManualPublisher(buildManualSnapshot, state);
 </script>
 
 <style scoped>

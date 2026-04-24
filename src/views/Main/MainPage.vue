@@ -114,7 +114,7 @@ const cardsData = [
   },
   {
     title: 'Режим наблюдателя',
-    route: '',
+    route: '/production/observer',
     modes: ['manual', 'auto'],
     controls: ['stand', 'computer', 'both'],
     position: 'bottom'

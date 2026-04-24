@@ -66,6 +66,15 @@
                 </th>
                 <th class="table-yui-kit__th colored" width="10%">
                   <YTooltip
+                    hint="Единица измерения"
+                    position="top-center"
+                    type="white"
+                  >
+                    ЕИ
+                  </YTooltip>
+                </th>
+                <th class="table-yui-kit__th colored" width="10%">
+                  <YTooltip
                     hint="Изменяемое"
                     position="top-center"
                     type="white"
@@ -107,6 +116,9 @@
                     />
                   </td>
                   <td class="table-yui-kit__td table-yui-kit__td_center">
+                    {{ getVariableUnitLabel(v) }}
+                  </td>
+                  <td class="table-yui-kit__td table-yui-kit__td_center">
                     <YCheckbox
                       v-model="v.editable"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Editable-${inx}`"
@@ -129,10 +141,10 @@
 
             <tbody>
               <tr class="table-yui-kit__tr table-yui-kit__tr_separator">
-                <td class="table-yui-kit__td_separator" colspan="6"></td>
+                <td class="table-yui-kit__td_separator" colspan="7"></td>
               </tr>
               <tr class="table-yui-kit__tr">
-                <td class="table-yui-kit__td_buttons" colspan="6">
+                <td class="table-yui-kit__td_buttons" colspan="7">
                   <div class="characteristic__buttons">
                     <YButton
                       size="small"
@@ -284,6 +296,7 @@ import {
 import ModalRight from '@/UI/ModalRight.vue';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
+import type { VariableUnit } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'OperationEditModal' });
 
@@ -331,6 +344,24 @@ const variableSections = [
     listKey: 'characteristicVariables'
   }
 ] as const;
+
+const variableUnitLabels: Record<VariableUnit, string> = {
+  none: '—',
+  mm: 'мм',
+  cm: 'см',
+  m: 'м',
+  mmps: 'мм/с',
+  mps: 'м/с',
+  bar: 'бар',
+  mpa: 'МПа',
+  celsius: '°C',
+  seconds: 'сек',
+  minutes: 'мин',
+  percent: '%',
+  lpm: 'л/мин',
+  rpm: 'об/мин',
+  tons: 'Тонны'
+};
 
 const internalForm = reactive({
   name: '',
@@ -424,6 +455,16 @@ const removeVariable = (
   inx: number
 ) => {
   internalForm[listKey].splice(inx, 1);
+};
+
+const getVariableUnitLabel = (variable: IOperationVariable) => {
+  const sourceVariable = store.allVariables.find(
+    item => item.registerAddress === variable.registerAddress
+  );
+
+  if (!sourceVariable) return '—';
+
+  return variableUnitLabels[sourceVariable.unit] ?? '—';
 };
 
 const handleSave = () => {

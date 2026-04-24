@@ -368,7 +368,7 @@ const MOCK_VARIABLES: IVariable[] = [
     description: 'Текущее давление в гидросистеме',
     registerAddress: 40001,
     fieldType: 'Number',
-    unit: 'none',
+    unit: 'bar',
     minValue: null,
     maxValue: null,
     targetMechanism: 'none'
@@ -445,7 +445,7 @@ const MOCK_VARIABLES: IVariable[] = [
     description: 'Длительность текущего цикла прессования',
     registerAddress: 40008,
     fieldType: 'Number',
-    unit: 'none',
+    unit: 'seconds',
     minValue: 0,
     maxValue: null,
     targetMechanism: 'none'
@@ -456,7 +456,7 @@ const MOCK_VARIABLES: IVariable[] = [
     description: 'Позиция регулирующего клапана',
     registerAddress: 40020,
     fieldType: 'Number',
-    unit: 'none',
+    unit: 'percent',
     minValue: null,
     maxValue: null,
     targetMechanism: 'none'
@@ -469,6 +469,83 @@ const MOCK_VARIABLES: IVariable[] = [
     fieldType: 'Boolean',
     unit: 'none',
     minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
+  },
+  {
+    id: 11,
+    name: 'Давление системы',
+    description: 'Текущее давление в гидросистеме',
+    registerAddress: 40010,
+    fieldType: 'Float',
+    unit: 'bar',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'none'
+  },
+  {
+    id: 12,
+    name: 'Скорость штока',
+    description: 'Плановая скорость перемещения штока',
+    registerAddress: 41001,
+    fieldType: 'Float',
+    unit: 'mmps',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'rod'
+  },
+  {
+    id: 13,
+    name: 'Верхний предел',
+    description: 'Целевая верхняя позиция штока',
+    registerAddress: 41002,
+    fieldType: 'Number',
+    unit: 'mm',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'rod'
+  },
+  {
+    id: 14,
+    name: 'Целевое давление',
+    description: 'Уставка давления для нагнетания',
+    registerAddress: 41010,
+    fieldType: 'Float',
+    unit: 'bar',
+    minValue: 0,
+    maxValue: null,
+    targetMechanism: 'none'
+  },
+  {
+    id: 15,
+    name: 'Скорость набора',
+    description: 'Интенсивность роста давления',
+    registerAddress: 41011,
+    fieldType: 'Float',
+    unit: 'percent',
+    minValue: 0,
+    maxValue: 100,
+    targetMechanism: 'none'
+  },
+  {
+    id: 16,
+    name: 'Скорость сброса',
+    description: 'Интенсивность снижения давления',
+    registerAddress: 41012,
+    fieldType: 'Float',
+    unit: 'percent',
+    minValue: 0,
+    maxValue: 100,
+    targetMechanism: 'none'
+  },
+  {
+    id: 17,
+    name: 'Время выдержки',
+    description: 'Плановая выдержка под давлением',
+    registerAddress: 41050,
+    fieldType: 'Number',
+    unit: 'seconds',
+    minValue: 0,
     maxValue: null,
     targetMechanism: 'none'
   }

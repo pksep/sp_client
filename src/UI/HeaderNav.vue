@@ -67,16 +67,14 @@ const context = computed(() => ({
     // MenuTypeEnum.qrAuth,
     // MenuTypeEnum.theme,
     MenuTypeEnum.options,
-    MenuTypeEnum.help,
     MenuTypeEnum.exit
   ],
   texts: {
     [MenuTypeEnum.profile]: $tt('userMenu.profile'),
     [MenuTypeEnum.options]: $tt('userMenu.options'),
-    [MenuTypeEnum.exit]: $tt('userMenu.exit'),
+    [MenuTypeEnum.exit]: $tt('userMenu.exit')
     // [MenuTypeEnum.qrAuth]: $tt('userMenu.qrAuth'),
-    // [MenuTypeEnum.theme]: $tt('userMenu.theme'),
-    [MenuTypeEnum.help]: $tt('userMenu.help')
+    // [MenuTypeEnum.theme]: $tt('userMenu.theme')
   },
   // languages: {
   //   items: [
@@ -93,12 +91,6 @@ const transitions = (options: string): void => {
   switch (options) {
     case 'profile':
       router.push({ name: 'profile', params: { id: state.getAuth.id } });
-      break;
-    case 'help':
-      window.open(
-        import.meta.env.VITE_LINK_DOCS ?? 'https://pksep.github.io/erp_docs',
-        '_blank'
-      );
       break;
     case 'options':
       router.push({ name: 'settings' });

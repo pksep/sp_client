@@ -69,7 +69,7 @@
                 />
                 <div class="auto-action-item__variable-main">
                   <span class="auto-action-item__variable-name">
-                    {{ variable.name }}
+                    {{ getVariableNameWithUnit(variable) }}
                   </span>
                   <span class="auto-action-item__variable-description">
                     {{ variable.description }}
@@ -91,10 +91,10 @@
                 </div>
                 <div class="auto-action-item__variable-row">
                   <span class="auto-action-item__variable-text">
-                    Текущее: {{ formatVariableValue(variable.value) }}
+                    Текущее: {{ formatVariableValueWithUnit(variable) }}
                   </span>
                   <span class="auto-action-item__variable-text">
-                    Задано: {{ formatVariableValue(variable.value) }}
+                    Задано: {{ formatVariableValueWithUnit(variable) }}
                   </span>
                 </div>
               </div>
@@ -111,6 +111,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getResultExecutionKey } from '../utils/resultExecution';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
@@ -165,6 +166,38 @@ const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
   );
 });
 
+const variableUnitLabels: Record<VariableUnit, string> = {
+  none: '',
+  mm: 'мм',
+  cm: 'см',
+  m: 'м',
+  mmps: 'мм/с',
+  mps: 'м/с',
+  bar: 'бар',
+  mpa: 'МПа',
+  celsius: '°C',
+  seconds: 'сек',
+  minutes: 'мин',
+  percent: '%',
+  lpm: 'л/мин',
+  rpm: 'об/мин',
+  tons: 'Тонны'
+};
+
+const getVariableUnitLabel = (variable: IOperationVariable) => {
+  const sourceVariable = opVarStore.allVariables.find(
+    item => item.registerAddress === variable.registerAddress
+  );
+
+  return sourceVariable ? variableUnitLabels[sourceVariable.unit] : '';
+};
+
+const getVariableNameWithUnit = (variable: IOperationVariable) => {
+  const unitLabel = getVariableUnitLabel(variable);
+
+  return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+};
+
 const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
   const sec = seconds % 60;
@@ -196,6 +229,15 @@ const formatCompactTime = (seconds: number): string => {
 
 const formatVariableValue = (value: number): string => {
   return Number.isFinite(value) ? String(value) : '—';
+};
+
+const formatVariableValueWithUnit = (variable: IOperationVariable): string => {
+  const valueLabel = formatVariableValue(variable.value);
+  const unitLabel = getVariableUnitLabel(variable);
+
+  return unitLabel && valueLabel !== '—'
+    ? `${valueLabel} ${unitLabel}`
+    : valueLabel;
 };
 
 const getResultStatus = (

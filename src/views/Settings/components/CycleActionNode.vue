@@ -56,7 +56,9 @@
           class="cycle-action-node__var"
         >
           <div class="cycle-action-node__var-info">
-            <div class="cycle-action-node__var-name">{{ variable.name }}</div>
+            <div class="cycle-action-node__var-name">
+              {{ getVariableNameWithUnit(variable) }}
+            </div>
             <div class="cycle-action-node__var-desc">
               {{ variable.description }}
             </div>
@@ -95,7 +97,11 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
 import { InputNumber as YInputNumber } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
-import type { IOperation } from '@/stores/interfaces/operation';
+import type {
+  IOperation,
+  IOperationVariable
+} from '@/stores/interfaces/operation';
+import type { VariableUnit } from '@/stores/interfaces/variable';
 
 const props = defineProps<{
   data: {
@@ -117,6 +123,24 @@ const operation = computed<IOperation | null>(() => {
   return opVarStore.getOperationById(props.data.operationId);
 });
 
+const variableUnitLabels: Record<VariableUnit, string> = {
+  none: '',
+  mm: 'мм',
+  cm: 'см',
+  m: 'м',
+  mmps: 'мм/с',
+  mps: 'м/с',
+  bar: 'бар',
+  mpa: 'МПа',
+  celsius: '°C',
+  seconds: 'сек',
+  minutes: 'мин',
+  percent: '%',
+  lpm: 'л/мин',
+  rpm: 'об/мин',
+  tons: 'Тонны'
+};
+
 const variableGroups = computed(() => [
   {
     key: 'result',
@@ -129,6 +153,17 @@ const variableGroups = computed(() => [
     items: operation.value?.characteristicVariables ?? []
   }
 ]);
+
+const getVariableNameWithUnit = (variable: IOperationVariable) => {
+  const sourceVariable = opVarStore.allVariables.find(
+    item => item.registerAddress === variable.registerAddress
+  );
+  const unitLabel = sourceVariable
+    ? variableUnitLabels[sourceVariable.unit]
+    : '';
+
+  return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+};
 
 const toggleMenu = () => {
   menuOpen.value = !menuOpen.value;

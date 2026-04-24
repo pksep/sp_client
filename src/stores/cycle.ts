@@ -810,6 +810,54 @@ export const useCycleStore = defineStore('cycle', {
       );
 
       this._resultStatuses[resultKey] = status;
+    },
+
+    /**
+     * Применить снимок состояния, полученный от другой вкладки (режим наблюдателя).
+     * Локальный таймер не запускается — значения timers/elapsed приходят уже посчитанными.
+     */
+    hydrateFromSnapshot(snapshot: CycleSnapshot): void {
+      if (this._timerInterval) {
+        clearInterval(this._timerInterval);
+        this._timerInterval = null;
+      }
+
+      this._selectedCycleId = snapshot.selectedCycleId;
+      this._cycleStatus = snapshot.cycleStatus;
+      this._currentActionIndex = snapshot.currentActionIndex;
+      this._currentResultIndex = snapshot.currentResultIndex;
+      this._actionStatuses = { ...snapshot.actionStatuses };
+      this._actionTimers = { ...snapshot.actionTimers };
+      this._resultStatuses = { ...snapshot.resultStatuses };
+      this._resultTimers = { ...snapshot.resultTimers };
+      this._totalElapsed = snapshot.totalElapsed;
+    },
+
+    /** Снимок текущего состояния для трансляции в другую вкладку. */
+    getSnapshot(): CycleSnapshot {
+      return {
+        selectedCycleId: this._selectedCycleId,
+        cycleStatus: this._cycleStatus,
+        currentActionIndex: this._currentActionIndex,
+        currentResultIndex: this._currentResultIndex,
+        actionStatuses: { ...this._actionStatuses },
+        actionTimers: { ...this._actionTimers },
+        resultStatuses: { ...this._resultStatuses },
+        resultTimers: { ...this._resultTimers },
+        totalElapsed: this._totalElapsed
+      };
     }
   }
 });
+
+export interface CycleSnapshot {
+  selectedCycleId: number | null;
+  cycleStatus: CycleStatus;
+  currentActionIndex: number;
+  currentResultIndex: number;
+  actionStatuses: Record<number, CycleStatus>;
+  actionTimers: Record<number, number>;
+  resultStatuses: Record<string, CycleStatus>;
+  resultTimers: Record<string, number>;
+  totalElapsed: number;
+}

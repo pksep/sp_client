@@ -122,7 +122,7 @@
                     />
                   </div>
 
-                  <div class="mm-cell mm-cell--subheader mm-cell--divided">
+                  <div class="mm-cell mm-cell--subheader">
                     <YTooltip
                       hint="Значение давления, при котором система подкачки выключается"
                       position="top-center"
@@ -144,7 +144,9 @@
                       >
                     </YTooltip>
                   </div>
-                  <div class="mm-cell mm-cell--editable mm-cell--divided">
+                  <div
+                    class="mm-cell mm-cell--editable mm-cell--support-divider"
+                  >
                     <button
                       class="mm-pressure-link link"
                       type="button"
@@ -166,205 +168,22 @@
               </template>
 
               <template v-else-if="item.i === 'air'">
-                <div class="mm-grid mm-grid--2">
-                  <div class="mm-cell mm-cell--big span2">
-                    <div class="mm-big-title">Значение давления в сети</div>
-                    <div class="mm-big-value">
-                      {{ state.networkPressure ?? '—' }}
-                    </div>
-                  </div>
-                  <div class="mm-cell mm-cell--subheader span2">
-                    Давление воздуха в рег.клапане
-                  </div>
-                  <div class="mm-cell mm-cell--table-header mm-cell--divided">
-                    факт. давление в поршн.полости
-                  </div>
-                  <div class="mm-cell mm-cell--table-header">
-                    факт. давление в штоковой полости
-                  </div>
-                  <div class="mm-cell mm-cell--table-value mm-cell--divided">
-                    {{ state.pistonPressure ?? '—' }} бар
-                  </div>
-                  <div class="mm-cell mm-cell--table-value">
-                    {{ state.rodPressure ?? '—' }} бар
-                  </div>
-                  <div class="mm-cell mm-cell--table-header mm-cell--divided">
-                    расчетное значение
-                  </div>
-                  <div class="mm-cell mm-cell--table-header">
-                    установленное значение
-                  </div>
-                  <div class="mm-cell mm-cell--table-value mm-cell--divided">
-                    {{ state.calculatedPressure ?? '—' }} бар
-                  </div>
-                  <div class="mm-cell mm-cell--table-value">
-                    {{ state.setPressure ?? '—' }} бар
-                  </div>
-                  <div class="mm-cell mm-cell--link span2">
-                    <YButton size="small" type="ghost">
-                      Меню быстрой настройки работы возд.кл.
-                    </YButton>
-                  </div>
-                </div>
+                <MmAirBlock :state="airBlockState" />
               </template>
 
               <template v-else-if="item.i === 'settings'">
-                <div class="mm-grid mm-grid--2">
-                  <div class="mm-cell mm-cell--subheader mm-cell--divided">
-                    Значение максимального давления
-                  </div>
-                  <div class="mm-cell mm-cell--subheader">
-                    Значение максимального усилия в тоннах
-                  </div>
-                  <div class="mm-cell mm-cell--editable mm-cell--divided">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('pressure')"
-                    >
-                      {{ state.maxPressure }} бар
-                    </button>
-                  </div>
-                  <div class="mm-cell mm-cell--editable">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('force')"
-                    >
-                      {{ state.maxForce }} т
-                    </button>
-                  </div>
-
-                  <div class="mm-cell mm-cell--subheader mm-cell--divided">
-                    Выставление погрешности в процентах
-                  </div>
-                  <div class="mm-cell mm-cell--subheader">
-                    Значение погрешности
-                  </div>
-                  <div class="mm-cell mm-cell--editable mm-cell--divided">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('tolerance')"
-                    >
-                      {{ state.toleranceValue }} %
-                    </button>
-                  </div>
-                  <div class="mm-cell mm-cell--editable">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('toleranceValue')"
-                    >
-                      {{ state.toleranceValue }} %
-                    </button>
-                  </div>
-
-                  <div class="mm-cell mm-cell--subheader mm-cell--divided">
-                    Верхний предел макс. давления
-                  </div>
-                  <div class="mm-cell mm-cell--subheader">
-                    Верхний предел макс. усилия
-                  </div>
-                  <div class="mm-cell mm-cell--editable mm-cell--divided">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('upperPressure')"
-                    >
-                      {{ state.upperLimitPressure }} бар
-                    </button>
-                  </div>
-                  <div class="mm-cell mm-cell--editable">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('upperForce')"
-                    >
-                      {{ state.upperLimitForce }} т
-                    </button>
-                  </div>
-
-                  <div class="mm-cell mm-cell--subheader mm-cell--divided">
-                    Нижний предел макс. давления
-                  </div>
-                  <div class="mm-cell mm-cell--subheader">
-                    Нижний предел макс. усилия
-                  </div>
-                  <div class="mm-cell mm-cell--editable mm-cell--divided">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('lowerPressure')"
-                    >
-                      {{ state.lowerLimitPressure }} бар
-                    </button>
-                  </div>
-                  <div class="mm-cell mm-cell--editable">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSettingsEdit('lowerForce')"
-                    >
-                      {{ state.lowerLimitForce }} т
-                    </button>
-                  </div>
-                </div>
+                <MmSettingsBlock
+                  :state="settingsBlockState"
+                  @edit="startSettingsEdit"
+                />
               </template>
 
               <template v-else-if="item.i === 'control'">
-                <div class="mm-grid mm-grid--2">
-                  <div class="mm-cell mm-cell--subheader span2">
-                    Реальное время
-                  </div>
-                  <div class="mm-cell mm-cell--realtime span2">
-                    {{ formattedCurrentTime }}
-                  </div>
-
-                  <div class="mm-cell mm-cell--indicator mm-cell--divided">
-                    <span
-                      class="mm-lamp"
-                      :class="state.isOnline ? 'mm-lamp--on' : ''"
-                    ></span>
-                    <span
-                      :class="[
-                        'mm-network-status',
-                        { 'mm-network-status--online': state.isOnline }
-                      ]"
-                    >
-                      {{ state.isOnline ? 'В сети' : 'Не в сети' }}
-                    </span>
-                  </div>
-                  <div class="mm-cell">
-                    <YButton
-                      size="small"
-                      type="secondary"
-                      @click="emit('toggleOnline')"
-                    >
-                      {{
-                        state.isOnline ? 'Отключить сеть' : 'Подключить сеть'
-                      }}
-                    </YButton>
-                  </div>
-
-                  <div class="mm-cell mm-cell--manometer span2">
-                    {{ state.hydraulicPressure ?? '—' }} бар
-                  </div>
-
-                  <div class="mm-cell mm-cell--speed span2">
-                    <span class="mm-speed__value">{{
-                      state.pressureChangeSpeed ?? '—'
-                    }}</span>
-                    <span class="mm-speed__unit">бар/сек.</span>
-                  </div>
-
-                  <div
-                    class="mm-cell mm-cell--alarm-action span2"
-                    @click="emit('stop')"
-                  >
-                    <strong>АВАРИЯ</strong>
-                  </div>
-                </div>
+                <MmControlBlock
+                  :state="controlBlockState"
+                  @stop="emit('stop')"
+                  @toggle-online="emit('toggleOnline')"
+                />
               </template>
 
               <template v-else-if="item.i === 'hydraulic'">
@@ -613,6 +432,9 @@ import alarmClockSound from '@/assets/audio/alarm-clock.ogg';
 import timerSound from '@/assets/audio/timer.ogg';
 import ModalRight from '@/UI/ModalRight.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
+import MmAirBlock from './blocks/MmAirBlock.vue';
+import MmControlBlock from './blocks/MmControlBlock.vue';
+import MmSettingsBlock from './blocks/MmSettingsBlock.vue';
 
 interface LayoutItem {
   x: number;
@@ -705,6 +527,30 @@ const localLayout = computed({
   get: () => props.layout,
   set: value => emit('update:layout', value)
 });
+
+const airBlockState = computed(() => ({
+  networkPressure: props.state.networkPressure ?? null,
+  pistonPressure: props.state.pistonPressure ?? null,
+  rodPressure: props.state.rodPressure ?? null,
+  calculatedPressure: props.state.calculatedPressure ?? null,
+  setPressure: props.state.setPressure ?? null
+}));
+
+const controlBlockState = computed(() => ({
+  isOnline: props.state.isOnline,
+  hydraulicPressure: props.state.hydraulicPressure ?? null,
+  pressureChangeSpeed: props.state.pressureChangeSpeed ?? null
+}));
+
+const settingsBlockState = computed(() => ({
+  maxPressure: props.state.maxPressure,
+  maxForce: props.state.maxForce,
+  toleranceValue: props.state.toleranceValue,
+  upperLimitPressure: props.state.upperLimitPressure,
+  upperLimitForce: props.state.upperLimitForce,
+  lowerLimitPressure: props.state.lowerLimitPressure,
+  lowerLimitForce: props.state.lowerLimitForce
+}));
 
 const GRID_GAP_X = 8;
 const GRID_GAP_Y = 2;
@@ -1234,14 +1080,6 @@ const currentTimeInterval = window.setInterval(() => {
   currentTime.value = new Date();
 }, 1000);
 
-const formattedCurrentTime = computed(() =>
-  currentTime.value.toLocaleTimeString('ru-RU', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit'
-  })
-);
-
 const normalizeTime = (value: Date | string | number): Date | null => {
   if (value instanceof Date) {
     return Number.isNaN(value.getTime()) ? null : value;
@@ -1598,6 +1436,21 @@ onBeforeUnmount(() => {
   background: #fff;
 }
 
+.mm-widget__body,
+.mm-widget__body .mm-cell,
+.mm-widget__body .mm-subheader-label,
+.mm-widget__body .mm-big-title,
+.mm-widget__body .mm-big-value,
+.mm-widget__body .mm-network-status,
+.mm-widget__body .mm-manometer__value,
+.mm-widget__body .mm-speed__value,
+.mm-widget__body .mm-speed__unit,
+.mm-widget__body .mm-pressure-link,
+.mm-widget__body .mm-timer-display {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 .mm-grid {
   display: grid;
 }
@@ -1765,6 +1618,27 @@ onBeforeUnmount(() => {
 
 .mm-cell--manometer {
   min-height: 70px;
+  padding: 8px 10px;
+}
+
+.mm-cell--pressure-divider {
+  border-right: 1px solid #dbe4f0;
+  box-shadow: inset -1px 0 0 #dbe4f0;
+}
+
+.mm-cell--support-divider {
+  border-right: 1px solid #dbe4f0;
+  box-shadow: inset -1px 0 0 #dbe4f0;
+}
+
+.mm-manometer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.mm-manometer__value {
   font-size: 24px;
   font-weight: 700;
   color: var(--primary-color, #2563eb);

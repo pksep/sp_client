@@ -28,6 +28,13 @@ const productionChildren: RouteRecordRaw[] = [
     meta: { title: 'Автоматический режим' }
   },
 
+  {
+    path: 'observer',
+    name: 'observer-mode',
+    component: () => import('@/views/Production/ObserverMode/ObserverMode.vue'),
+    meta: { title: 'Режим наблюдателя' }
+  },
+
   productionTaskRoute,
   metalloworkingProductionRoute,
   assembleProductionRoute,

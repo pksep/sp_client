@@ -1,0 +1,241 @@
+/*
+ * Общие стили блоков ручного режима. Используются в ManualModeBlockDashboard
+ * (с интерактивом) и в ObserverModeManualPanel (в режиме readonly).
+ *
+ * Классы `mm-*` префиксованы, конфликты с другими компонентами маловероятны.
+ */
+
+.mm-widget-body {
+  background: #fff;
+  border: 1px solid #cfd8e3;
+}
+
+.mm-grid {
+  display: grid;
+}
+
+.mm-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.mm-grid--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mm-grid .span2 {
+  grid-column: span 2;
+}
+
+.mm-grid .span4 {
+  grid-column: 1 / -1;
+}
+
+.mm-grid .mm-cell {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #1e293b;
+  border-right: 1px solid #dbe4f0;
+  border-bottom: 1px solid #dbe4f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.35;
+  gap: 6px;
+  background: #fff;
+  min-width: 0;
+}
+
+.mm-grid--2 > .mm-cell:nth-child(2n),
+.mm-grid--4 > .mm-cell:nth-child(4n) {
+  border-right: none;
+}
+
+.mm-grid .span2,
+.mm-grid .span4,
+.mm-grid .mm-cell--header,
+.mm-grid .mm-cell--subheader,
+.mm-grid .mm-cell--section-header,
+.mm-grid .mm-cell--block-header,
+.mm-grid .mm-cell--switch,
+.mm-grid .mm-cell--manometer,
+.mm-grid .mm-cell--speed,
+.mm-grid .mm-cell--alarm-action {
+  border-right: none;
+}
+
+.mm-grid .mm-cell--divided {
+  border-right: 1px solid #dbe4f0;
+}
+
+.mm-grid .mm-cell--header,
+.mm-grid .mm-cell--subheader,
+.mm-grid .mm-cell--section-header,
+.mm-grid .mm-cell--block-header {
+  background: #ecf0f5;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.2;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 10px;
+}
+
+.mm-grid .mm-cell--editable {
+  padding: 12px 0;
+}
+
+.mm-grid .mm-cell--big {
+  flex-direction: column;
+  gap: 6px;
+  min-height: 98px;
+}
+
+.mm-grid .mm-big-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.mm-grid .mm-big-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+}
+
+.mm-grid .mm-cell--table-header {
+  background: #f8fafc;
+  font-weight: 600;
+  color: #475569;
+}
+
+.mm-grid .mm-cell--table-value {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+}
+
+.mm-grid .mm-cell--link {
+  padding: 10px;
+}
+
+.mm-grid .mm-cell--realtime {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+  padding: 12px 8px;
+}
+
+.mm-grid .mm-cell--indicator {
+  display: inline-flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+.mm-grid .mm-network-status {
+  flex: 0 0 auto;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.mm-grid .mm-network-status--online {
+  color: #16a34a;
+}
+
+.mm-grid .mm-lamp {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d1d5db;
+  flex-shrink: 0;
+}
+
+.mm-grid .mm-lamp--on {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.mm-grid .mm-cell--manometer {
+  min-height: 70px;
+  padding: 8px 10px;
+}
+
+.mm-grid .mm-cell--pressure-divider {
+  border-right: 1px solid #dbe4f0;
+  box-shadow: inset -1px 0 0 #dbe4f0;
+}
+
+.mm-grid .mm-manometer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.mm-grid .mm-manometer__value {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+}
+
+.mm-grid .mm-cell--speed {
+  min-height: 50px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mm-grid .mm-speed__value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--primary-color, #2563eb);
+}
+
+.mm-grid .mm-speed__unit {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--primary-color, #2563eb);
+}
+
+.mm-grid .mm-cell--alarm-action {
+  background: #ef4444;
+  color: #fff;
+  font-size: 15px;
+  min-height: 60px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.mm-grid .mm-cell--alarm-action:hover {
+  background: #dc2626;
+}
+
+.mm-grid .mm-cell--alarm-action:active {
+  background: #b91c1c;
+}
+
+.mm-grid .mm-pressure-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+  cursor: pointer;
+}
+
+.mm-grid .mm-pressure-value {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--primary-color, #2563eb);
+}

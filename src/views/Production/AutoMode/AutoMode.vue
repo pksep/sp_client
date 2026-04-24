@@ -9,14 +9,13 @@
         <div class="auto-mode__left">
           <div class="auto-mode__selector">
             <YBaseFilter
+              v-model="selectedCycleFilterValue"
               class="auto-mode__filter"
               data-testid="AutoMode-CycleFilter"
               default-option="Не выбрано"
               title="Цикл:"
               is-posible-to-clear
               :options="cycleStore.cycleOptions"
-              :selected-values="selectedCycleValues"
-              @change="handleCycleChange"
             />
             <div
               v-if="cycleStore.cycleStatus !== 'idle'"
@@ -71,6 +70,7 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
+import { useCycleBroadcast } from '@/views/Production/ObserverMode/useCycleBroadcast';
 import pendingIcon from '@/assets/icons/pending.svg';
 import processIcon from '@/assets/icons/process.svg';
 import pauseIcon from '@/assets/icons/pause.svg';
@@ -82,6 +82,8 @@ defineOptions({
 });
 
 const cycleStore = useCycleStore();
+
+useCycleBroadcast('publisher');
 
 const STATUS_MAP: Record<string, { label: string; icon: string }> = {
   idle: { label: '', icon: pendingIcon },
@@ -105,8 +107,17 @@ const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
 
-const selectedCycleValues = computed<string[]>(() => {
-  return cycleStore.selectedCycle ? [String(cycleStore.selectedCycle.id)] : [];
+const selectedCycleFilterValue = computed<string>({
+  get: () => String(cycleStore.selectedCycle?.id ?? ''),
+  set: value => {
+    if (!value) {
+      cycleStore.selectCycle(null);
+      return;
+    }
+
+    const cycleId = Number(value);
+    cycleStore.selectCycle(Number.isFinite(cycleId) ? cycleId : null);
+  }
 });
 
 onMounted(() => {
@@ -156,15 +167,6 @@ watch(
     localStorage.setItem(SELECTED_CYCLE_STORAGE_KEY, String(cycleId));
   }
 );
-
-const handleCycleChange = (value: string | string[]): void => {
-  if (!value || (Array.isArray(value) && value.length === 0)) {
-    cycleStore.selectCycle(null);
-    return;
-  }
-  const id = Array.isArray(value) ? Number(value[0]) : Number(value);
-  cycleStore.selectCycle(id);
-};
 </script>
 
 <style scoped>

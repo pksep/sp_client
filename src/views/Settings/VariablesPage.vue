@@ -162,46 +162,25 @@
             />
           </div>
 
-          <div class="variables-modal__field">
-            <div class="variables-modal__label">Адрес регистра</div>
-            <YInputNumber
-              v-model="modalState.form.registerAddress"
-              class="variables-modal__input"
-              data-testid="VariablesModal-RegisterAddress"
-              size="small"
-              :min="0"
-            />
-          </div>
-
           <div
-            class="variables-modal__filters-row"
+            class="variables-modal__numbers-row"
             :class="{
-              'variables-modal__filters-row_single':
+              'variables-modal__numbers-row_single':
                 modalState.form.fieldType === 'Boolean'
             }"
           >
-            <YBaseFilter
-              v-model="modalState.form.fieldType"
-              class="variables-modal__filter"
-              data-testid="VariablesModal-FieldType"
-              default-option="Число"
-              title="Тип поля"
-              :options="fieldTypeOptions"
-            />
+            <div class="variables-modal__field">
+              <div class="variables-modal__label">Адрес регистра</div>
+              <YInputNumber
+                v-model="modalState.form.registerAddress"
+                class="variables-modal__input"
+                data-testid="VariablesModal-RegisterAddress"
+                size="small"
+                :min="0"
+              />
+            </div>
 
-            <YBaseFilter
-              v-if="modalState.form.fieldType !== 'Boolean'"
-              v-model="modalState.form.unit"
-              class="variables-modal__filter"
-              data-testid="VariablesModal-Unit"
-              default-option="Не выбрано"
-              title="ЕИ"
-              :options="unitOptions"
-            />
-          </div>
-
-          <template v-if="modalState.form.fieldType !== 'Boolean'">
-            <div class="variables-modal__range">
+            <template v-if="modalState.form.fieldType !== 'Boolean'">
               <div class="variables-modal__field">
                 <div class="variables-modal__label">Мин</div>
                 <YInputNumber
@@ -227,22 +206,62 @@
                   @update:model-value="handleMaxValueChange"
                 />
               </div>
+            </template>
+          </div>
+
+          <div
+            class="variables-modal__filters-row"
+            :class="{
+              'variables-modal__filters-row_triple':
+                modalState.form.fieldType !== 'Boolean' &&
+                modalState.form.unit === 'tons',
+              'variables-modal__filters-row_single':
+                modalState.form.fieldType === 'Boolean'
+            }"
+          >
+            <div class="variables-modal__filter-field">
+              <div class="variables-modal__label">Тип поля:</div>
+              <YBaseFilter
+                v-model="modalState.form.fieldType"
+                class="variables-modal__filter"
+                data-testid="VariablesModal-FieldType"
+                default-option="Число"
+                :options="fieldTypeOptions"
+              />
             </div>
 
             <div
-              v-if="modalState.form.unit === 'tons'"
-              class="variables-modal__field"
+              v-if="modalState.form.fieldType !== 'Boolean'"
+              class="variables-modal__filter-field"
             >
+              <div class="variables-modal__label">ЕИ:</div>
+              <YBaseFilter
+                v-model="modalState.form.unit"
+                class="variables-modal__filter"
+                data-testid="VariablesModal-Unit"
+                default-option="Не выбрано"
+                is-search
+                :options="unitOptions"
+              />
+            </div>
+
+            <div
+              v-if="
+                modalState.form.fieldType !== 'Boolean' &&
+                modalState.form.unit === 'tons'
+              "
+              class="variables-modal__filter-field"
+            >
+              <div class="variables-modal__label">Целевой механизм:</div>
               <YBaseFilter
                 v-model="modalState.form.targetMechanism"
                 class="variables-modal__filter"
                 data-testid="VariablesModal-TargetMechanism"
                 default-option="Не выбрано"
-                title="Целевой механизм"
                 :options="targetMechanismOptions"
               />
             </div>
-          </template>
+          </div>
         </template>
 
         <template #bottom>
@@ -332,6 +351,19 @@ const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
 
 const unitOptions: Array<{ key: VariableUnit; value: string }> = [
   { key: 'none', value: 'Не выбрано' },
+  { key: 'mm', value: 'мм' },
+  { key: 'cm', value: 'см' },
+  { key: 'm', value: 'м' },
+  { key: 'mmps', value: 'мм/с' },
+  { key: 'mps', value: 'м/с' },
+  { key: 'bar', value: 'бар' },
+  { key: 'mpa', value: 'МПа' },
+  { key: 'celsius', value: '°C' },
+  { key: 'seconds', value: 'сек' },
+  { key: 'minutes', value: 'мин' },
+  { key: 'percent', value: '%' },
+  { key: 'lpm', value: 'л/мин' },
+  { key: 'rpm', value: 'об/мин' },
   { key: 'tons', value: 'Тонны' }
 ];
 
@@ -661,10 +693,28 @@ const confirmDelete = () => {
   max-width: 200px;
 }
 
+.variables-modal__numbers-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.2fr) repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.variables-modal__numbers-row_single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.variables-modal__numbers-row .variables-modal__input {
+  max-width: 100%;
+}
+
 .variables-modal__filters-row {
   display: grid;
   grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.1fr);
   gap: 16px;
+}
+
+.variables-modal__filters-row_triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .variables-modal__filters-row_single {
@@ -675,14 +725,14 @@ const confirmDelete = () => {
   width: 100%;
 }
 
-.variables-modal__filter :deep(.base-filter-yui-kit) {
-  width: 100%;
+.variables-modal__filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.variables-modal__range {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 200px));
-  gap: 16px;
+.variables-modal__filter :deep(.base-filter-yui-kit) {
+  width: 100%;
 }
 
 .variables-modal__buttons {
