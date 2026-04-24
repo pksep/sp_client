@@ -46,9 +46,9 @@
             v-else
             :action-statuses="cycleStore.actionStatuses"
             :action-timers="cycleStore.actionTimers"
+            :current-action-index="cycleStore.currentActionIndex"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
-            :current-action-index="cycleStore.currentActionIndex"
             :result-statuses="cycleStore.resultStatuses"
             :result-timers="cycleStore.resultTimers"
             :total-elapsed="cycleStore.totalElapsed"

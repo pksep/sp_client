@@ -1,9 +1,5 @@
 <template>
-  <div
-    ref="listRef"
-    class="auto-action-list"
-    data-testid="AutoModeActionList"
-  >
+  <div ref="listRef" class="auto-action-list" data-testid="AutoModeActionList">
     <div
       v-for="(action, index) in actions"
       :key="action.id"
