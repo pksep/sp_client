@@ -1,7 +1,10 @@
 import { defineStore } from 'pinia';
 import type { ICycle, ICycleAction, CycleStatus } from './interfaces/cycle';
 import { useOperationVariableStore } from './operation-variable';
-import { getResultDuration, getResultExecutionKey } from '@/views/Production/AutoMode/utils/resultExecution';
+import {
+  getResultDuration,
+  getResultExecutionKey
+} from '@/views/Production/AutoMode/utils/resultExecution';
 
 /** Захардкоженные циклы (позже будут с сервера) */
 const MOCK_CYCLES: ICycle[] = [
@@ -678,7 +681,8 @@ export const useCycleStore = defineStore('cycle', {
           this._currentResultIndex
         );
 
-        this._resultTimers[resultKey] = (this._resultTimers[resultKey] || 0) + 1;
+        this._resultTimers[resultKey] =
+          (this._resultTimers[resultKey] || 0) + 1;
 
         const resultDuration = getResultDuration(
           action.duration,
@@ -770,8 +774,10 @@ export const useCycleStore = defineStore('cycle', {
       if (!action.operationId) return [];
 
       const operationVariableStore = useOperationVariableStore();
-      return operationVariableStore.getOperationById(action.operationId)
-        ?.resultVariables ?? [];
+      return (
+        operationVariableStore.getOperationById(action.operationId)
+          ?.resultVariables ?? []
+      );
     },
 
     _activateCurrentResult(action: ICycleAction): void {
@@ -790,10 +796,7 @@ export const useCycleStore = defineStore('cycle', {
       this._resultStatuses[resultKey] = 'running';
     },
 
-    _setCurrentResultStatus(
-      action: ICycleAction,
-      status: CycleStatus
-    ): void {
+    _setCurrentResultStatus(action: ICycleAction, status: CycleStatus): void {
       const resultVariables = this._getActionResultVariables(action);
       if (resultVariables.length === 0) return;
 

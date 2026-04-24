@@ -12,6 +12,9 @@
           <span class="auto-cycle-panel__time">{{
             formatTime(totalElapsed)
           }}</span>
+          <span class="auto-cycle-panel__time">
+            осталось {{ formatTime(remainingTime) }}
+          </span>
         </div>
       </div>
       <AutoModeControlButtons
@@ -27,6 +30,8 @@
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
       :actions="cycle.actions"
+      :current-action-index="currentActionIndex"
+      :cycle-status="cycleStatus"
       :result-statuses="resultStatuses"
       :result-timers="resultTimers"
     />
@@ -34,20 +39,30 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 import AutoModeControlButtons from './AutoModeControlButtons.vue';
 import AutoModeActionList from './AutoModeActionList.vue';
 
-defineProps<{
+const props = defineProps<{
   cycle: ICycle;
   cycleStatus: CycleStatus;
+  currentActionIndex: number;
   totalElapsed: number;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
 }>();
+
+const totalCycleDuration = computed(() => {
+  return props.cycle.actions.reduce((sum, action) => sum + action.duration, 0);
+});
+
+const remainingTime = computed(() => {
+  return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
+});
 
 const emit = defineEmits<{
   (e: 'start'): void;
@@ -66,13 +81,17 @@ const formatTime = (seconds: number): string => {
 .auto-cycle-panel {
   --auto-mode-title-color: #1f2937;
   --auto-mode-description-color: #6b7280;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
   background-color: #ffffff;
   border-radius: 10px;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.06),
     0 1px 2px rgba(0, 0, 0, 0.04);
   overflow: hidden;
-  padding: 16px;
+  padding: 15px;
 }
 
 .auto-cycle-panel__header {
@@ -92,14 +111,14 @@ const formatTime = (seconds: number): string => {
 }
 
 .auto-cycle-panel__name {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 500;
   color: var(--auto-mode-title-color);
   line-height: 1.15;
 }
 
 .auto-cycle-panel__description {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
   line-height: 1.2;
@@ -112,7 +131,7 @@ const formatTime = (seconds: number): string => {
 }
 
 .auto-cycle-panel__time {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
   font-variant-numeric: tabular-nums;

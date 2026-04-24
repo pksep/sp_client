@@ -48,6 +48,7 @@
             :action-timers="cycleStore.actionTimers"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
+            :current-action-index="cycleStore.currentActionIndex"
             :result-statuses="cycleStore.resultStatuses"
             :result-timers="cycleStore.resultTimers"
             :total-elapsed="cycleStore.totalElapsed"
@@ -167,6 +168,21 @@ const handleCycleChange = (value: string | string[]): void => {
 </script>
 
 <style scoped>
+.auto-mode {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 136px);
+  min-height: calc(100dvh - 136px);
+  overflow: hidden;
+}
+
+:deep(.base-page__content) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
 .auto-mode__selector {
   display: flex;
   justify-content: space-between;
@@ -200,7 +216,7 @@ const handleCycleChange = (value: string | string[]): void => {
   border-radius: 6px;
   background: #fff;
   font-weight: 800;
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1;
   white-space: nowrap;
   animation: auto-mode-status-pulse 1s ease-in-out infinite;
@@ -255,15 +271,21 @@ const handleCycleChange = (value: string | string[]): void => {
   gap: 24px;
   align-items: flex-start;
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .auto-mode__left {
+  display: flex;
+  flex-direction: column;
   flex: 0 0 40%;
+  min-height: 0;
   min-width: 0;
+  height: 100%;
 }
 
 .auto-mode__placeholder {
-  font-size: 12px;
+  font-size: 14px;
   color: #6b7280;
 }
 
@@ -274,13 +296,25 @@ const handleCycleChange = (value: string | string[]): void => {
 
 /* ══════════════════════════ RESPONSIVE ══════════════════════════════════════ */
 @media (max-width: 1050px) {
+  .auto-mode {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  :deep(.base-page__content) {
+    height: auto;
+  }
+
   .auto-mode__body {
     flex-direction: column;
+    overflow: visible;
   }
 
   .auto-mode__left {
     flex: 0 0 auto;
     width: 100%;
+    height: auto;
   }
 }
 </style>

@@ -1,9 +1,15 @@
 <template>
-  <div class="auto-action-list" data-testid="AutoModeActionList">
+  <div
+    ref="listRef"
+    class="auto-action-list"
+    data-testid="AutoModeActionList"
+  >
     <div
       v-for="(action, index) in actions"
       :key="action.id"
+      :ref="el => setActionItemRef(el as HTMLElement | null, index)"
       class="auto-action-item"
+      :class="getActionItemClass(index)"
       :data-testid="`AutoModeActionList-Item-${index}`"
     >
       <div class="auto-action-item__summary">
@@ -52,13 +58,18 @@
               v-for="(variable, variableIndex) in group.items"
               :key="`${group.key}-${variable.registerAddress}-${variableIndex}`"
               class="auto-action-item__variable"
+              :class="
+                group.key === 'result'
+                  ? getResultItemClass(action.id, variable, variableIndex)
+                  : null
+              "
             >
               <div class="auto-action-item__variable-left">
                 <CycleStatusBadge
                   v-if="group.key === 'result'"
+                  class="auto-action-item__variable-status"
                   :show-label="false"
                   :status="getResultStatus(action.id, variable, variableIndex)"
-                  class="auto-action-item__variable-status"
                 />
                 <div class="auto-action-item__variable-main">
                   <span class="auto-action-item__variable-name">
@@ -72,7 +83,14 @@
               <div class="auto-action-item__variable-meta">
                 <div class="auto-action-item__variable-row">
                   <span class="auto-action-item__time">
-                    {{ formatVariableTime(group, action.id, variable, variableIndex) }}
+                    {{
+                      formatVariableTime(
+                        group,
+                        action.id,
+                        variable,
+                        variableIndex
+                      )
+                    }}
                   </span>
                 </div>
                 <div class="auto-action-item__variable-row">
@@ -93,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
@@ -102,6 +120,8 @@ import CycleStatusBadge from './CycleStatusBadge.vue';
 
 const props = defineProps<{
   actions: ICycleAction[];
+  currentActionIndex: number;
+  cycleStatus: CycleStatus;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
@@ -109,6 +129,8 @@ const props = defineProps<{
 }>();
 
 const opVarStore = useOperationVariableStore();
+const listRef = ref<HTMLElement | null>(null);
+const actionItemRefs = ref<Record<number, HTMLElement | null>>({});
 
 type VariableGroup = {
   key: 'result' | 'characteristics';
@@ -193,6 +215,69 @@ const getResultStatus = (
 
   return props.resultStatuses[resultKey] || 'idle';
 };
+
+const getActionItemClass = (index: number) => {
+  const isIdle = props.cycleStatus === 'idle';
+  const isCompleted = props.cycleStatus === 'completed';
+
+  return {
+    'auto-action-item--current':
+      (!isIdle && index === props.currentActionIndex) ||
+      (isCompleted && index === props.currentActionIndex),
+    'auto-action-item--previous':
+      (!isIdle && index < props.currentActionIndex) ||
+      (isCompleted && index < props.currentActionIndex),
+    'auto-action-item--next':
+      (isIdle && index === 0) ||
+      (!isCompleted && index === props.currentActionIndex + 1)
+  };
+};
+
+const getResultItemClass = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+) => {
+  const status = getResultStatus(actionId, variable, variableIndex);
+
+  return {
+    'auto-action-item__variable--current':
+      status === 'running' || status === 'paused' || status === 'error',
+    'auto-action-item__variable--completed': status === 'completed'
+  };
+};
+
+const setActionItemRef = (element: HTMLElement | null, index: number) => {
+  actionItemRefs.value[index] = element;
+};
+
+const scrollToCurrentAction = async () => {
+  await nextTick();
+
+  const currentElement = actionItemRefs.value[props.currentActionIndex];
+  if (!currentElement || !listRef.value) return;
+
+  currentElement.scrollIntoView({
+    block: 'center',
+    behavior: 'smooth'
+  });
+};
+
+watch(
+  () => props.currentActionIndex,
+  () => {
+    scrollToCurrentAction();
+  }
+);
+
+watch(
+  () => props.cycleStatus,
+  cycleStatus => {
+    if (cycleStatus === 'running' || cycleStatus === 'paused') {
+      scrollToCurrentAction();
+    }
+  }
+);
 </script>
 
 <style scoped>
@@ -201,18 +286,42 @@ const getResultStatus = (
   --auto-mode-description-color: #6b7280;
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px 4px 4px 8px;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.auto-action-list::-webkit-scrollbar {
+  display: none;
 }
 
 .auto-action-item {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 10px 0;
   border-bottom: 1px solid #f3f4f6;
   gap: 8px;
+  transform-origin: center;
+  transition:
+    border-color 0.22s ease,
+    background-color 0.22s ease;
 }
 
 .auto-action-item:last-child {
   border-bottom: none;
+}
+
+.auto-action-item--current {
+  padding: 16px 12px;
+  margin: 4px 0;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f8fbff 0%, #eef6ff 100%);
 }
 
 .auto-action-item__summary {
@@ -238,26 +347,38 @@ const getResultStatus = (
 }
 
 .auto-action-item__title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   color: var(--auto-mode-title-color);
   line-height: 1.3;
+  transition: font-size 0.22s ease;
 }
 
 .auto-action-item__description {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
   line-height: 1.2;
+  transition: font-size 0.22s ease;
 }
 
 .auto-action-item__time {
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   padding-top: 2px;
+  transition: font-size 0.22s ease;
+}
+
+.auto-action-item--current .auto-action-item__title {
+  font-size: 20px;
+}
+
+.auto-action-item--current .auto-action-item__description,
+.auto-action-item--current .auto-action-item__time {
+  font-size: 16px;
 }
 
 .auto-action-item__variables {
@@ -281,7 +402,7 @@ const getResultStatus = (
   align-items: center;
   gap: 6px;
   min-height: 20px;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   color: var(--auto-mode-title-color);
 }
@@ -303,6 +424,13 @@ const getResultStatus = (
   align-items: flex-start;
   gap: 10px;
   padding: 6px 0;
+  transition:
+    transform 0.22s ease,
+    opacity 0.22s ease;
+}
+
+.auto-action-item__variable--current {
+  transform: translateX(2px);
 }
 
 .auto-action-item__variable-left {
@@ -326,20 +454,22 @@ const getResultStatus = (
 .auto-action-item__variable-name {
   overflow: hidden;
   color: var(--auto-mode-title-color);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: font-size 0.22s ease;
 }
 
 .auto-action-item__variable-description {
   overflow: hidden;
   color: var(--auto-mode-description-color);
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: font-size 0.22s ease;
 }
 
 .auto-action-item__variable-meta {
@@ -362,12 +492,27 @@ const getResultStatus = (
   max-width: 150px;
   overflow: hidden;
   color: var(--auto-mode-description-color);
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   text-overflow: ellipsis;
   white-space: nowrap;
+  transition: font-size 0.22s ease;
+}
+
+.auto-action-item--current .auto-action-item__variable-name {
+  font-size: 17px;
+}
+
+.auto-action-item--current .auto-action-item__variable-description,
+.auto-action-item--current .auto-action-item__variable-text {
+  font-size: 16px;
+}
+
+.auto-action-item--current .auto-action-item__variable-group-icon {
+  transform: scale(1.1);
+  transition: transform 0.22s ease;
 }
 
 @media (max-width: 1280px) {
