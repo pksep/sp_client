@@ -4,6 +4,9 @@
     <div class="auto-cycle-panel__header">
       <div class="auto-cycle-panel__info">
         <span class="auto-cycle-panel__name">{{ cycle.name }}</span>
+        <span class="auto-cycle-panel__description">{{
+          cycle.description
+        }}</span>
         <div class="auto-cycle-panel__status-line">
           <CycleStatusBadge :status="cycleStatus" />
           <span class="auto-cycle-panel__time">{{
@@ -57,6 +60,8 @@ const formatTime = (seconds: number): string => {
 
 <style scoped>
 .auto-cycle-panel {
+  --auto-mode-title-color: #1f2937;
+  --auto-mode-description-color: #6b7280;
   background-color: #ffffff;
   border-radius: 10px;
   box-shadow:
@@ -83,9 +88,16 @@ const formatTime = (seconds: number): string => {
 }
 
 .auto-cycle-panel__name {
-  font-size: 15px;
-  font-weight: 600;
-  color: #1f2937;
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--auto-mode-title-color);
+  line-height: 1.15;
+}
+
+.auto-cycle-panel__description {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--auto-mode-description-color);
   line-height: 1.2;
 }
 
@@ -98,7 +110,7 @@ const formatTime = (seconds: number): string => {
 .auto-cycle-panel__time {
   font-size: 13px;
   font-weight: 400;
-  color: #6b7280;
+  color: var(--auto-mode-description-color);
   font-variant-numeric: tabular-nums;
 }
 </style>

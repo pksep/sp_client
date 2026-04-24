@@ -102,8 +102,6 @@
                   <td class="table-yui-kit__td">
                     <YInputNumber
                       v-model="v.value"
-                      class="minor table-input operations-modal__value-input"
-                      size="small"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
                       :min="0"
                     />

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import type { IOperation } from './interfaces/operation';
+import type { IOperation, IOperationVariable } from './interfaces/operation';
 import type { IVariable } from './interfaces/variable';
 
 const normalizeVariable = (
@@ -49,6 +49,111 @@ type ILegacyOperation = Omit<
   'resultVariables' | 'characteristicVariables'
 > & {
   variables: IOperation['resultVariables'];
+};
+
+const MOCK_OPERATION_CHARACTERISTICS: Record<number, IOperationVariable[]> = {
+  1: [
+    {
+      name: 'Скорость штока',
+      description: 'Плановая скорость перемещения штока',
+      registerAddress: 41001,
+      value: 18,
+      editable: true
+    },
+    {
+      name: 'Верхний предел',
+      description: 'Целевая верхняя позиция штока',
+      registerAddress: 41002,
+      value: 120,
+      editable: true
+    }
+  ],
+  2: [
+    {
+      name: 'Нижний предел',
+      description: 'Целевая нижняя позиция штока',
+      registerAddress: 41003,
+      value: 0,
+      editable: true
+    }
+  ],
+  3: [
+    {
+      name: 'Целевое давление',
+      description: 'Уставка давления для нагнетания',
+      registerAddress: 41010,
+      value: 210,
+      editable: true
+    },
+    {
+      name: 'Скорость набора',
+      description: 'Интенсивность роста давления',
+      registerAddress: 41011,
+      value: 12,
+      editable: true
+    }
+  ],
+  4: [
+    {
+      name: 'Скорость сброса',
+      description: 'Интенсивность снижения давления',
+      registerAddress: 41012,
+      value: 8,
+      editable: true
+    }
+  ],
+  5: [
+    {
+      name: 'Целевая температура',
+      description: 'Рабочая температура пресс-формы',
+      registerAddress: 41020,
+      value: 180,
+      editable: true
+    }
+  ],
+  8: [
+    {
+      name: 'Минимальный уровень',
+      description: 'Порог допустимого уровня масла',
+      registerAddress: 41030,
+      value: 35,
+      editable: true
+    }
+  ],
+  10: [
+    {
+      name: 'Целевое усилие',
+      description: 'Уставка усилия прессования',
+      registerAddress: 41040,
+      value: 250,
+      editable: true
+    },
+    {
+      name: 'Время выдержки',
+      description: 'Продолжительность основного воздействия',
+      registerAddress: 41041,
+      value: 16,
+      editable: true
+    }
+  ],
+  13: [
+    {
+      name: 'Время выдержки',
+      description: 'Плановая выдержка под давлением',
+      registerAddress: 41050,
+      value: 25,
+      editable: true
+    }
+  ],
+  14: [
+    {
+      name: 'Допустимая температура',
+      description: 'Верхняя граница температуры масла',
+      registerAddress: 41060,
+      value: 65,
+      editable: true
+    }
+  ]
 };
 
 const LEGACY_MOCK_OPERATIONS: ILegacyOperation[] = [
@@ -249,7 +354,10 @@ const MOCK_OPERATIONS: IOperation[] = LEGACY_MOCK_OPERATIONS.map(
   ({ variables, ...operation }) => ({
     ...operation,
     resultVariables: variables,
-    characteristicVariables: []
+    characteristicVariables:
+      MOCK_OPERATION_CHARACTERISTICS[operation.id]?.map(variable => ({
+        ...variable
+      })) ?? []
   })
 );
 

@@ -47,19 +47,20 @@
           }"
         >
           <!-- Permanent Visible Header: Drag handle, Title & Remove btn -->
-          <div class="sensor-dashboard__header sensor-dashboard__drag">
-            <div class="sensor-dashboard__drag-icon">
-              <YIcon height="16" name="move" width="16" />
-            </div>
+          <div class="sensor-dashboard__header">
             <div class="sensor-dashboard__title" :title="getGaugeLabel(g.i)">
               {{ getGaugeLabel(g.i) }}
             </div>
-            <div
+            <div class="sensor-dashboard__drag-icon">
+              <YIcon height="18" name="move" width="18" />
+            </div>
+            <button
               class="sensor-dashboard__remove"
+              type="button"
               @click.stop="removeGauge(g.i)"
             >
-              <YIcon height="16" name="delete-small" width="16" />
-            </div>
+              <YIcon height="24" name="delete-small" width="24" />
+            </button>
           </div>
 
           <div
@@ -264,6 +265,7 @@ const stackCfg: any = {
 <style scoped>
 /* ══════════════════════════ ROOT ════════════════════════════════════════════ */
 .sensor-dashboard {
+  --sensor-grid-offset-x: 8px;
   flex: 1;
   min-width: 0;
   width: stretch;
@@ -310,6 +312,11 @@ const stackCfg: any = {
 
 .sensor-dashboard__grid {
   min-height: 100px;
+  margin-left: calc(var(--sensor-grid-offset-x) * -1);
+}
+
+.sensor-dashboard__grid :deep(.vgl-layout) {
+  min-height: 100px;
 }
 
 .sensor-dashboard__wrapper {
@@ -340,11 +347,10 @@ const stackCfg: any = {
 
 .sensor-dashboard__header {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 8px 12px;
-  font-size: 13px;
-  font-weight: 600;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
   cursor: grab;
   background: white;
 }
@@ -354,43 +360,66 @@ const stackCfg: any = {
 }
 
 .sensor-dashboard__wrapper--chart .sensor-dashboard__header {
-  color: #1e293b;
+  color: #1f2937;
   border-bottom: 1px solid #f1f5f9;
 }
 
 .sensor-dashboard__title {
   flex: 1;
-  text-align: center;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  padding: 0 8px;
+  min-width: 0;
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+  color: #1f2937;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sensor-dashboard__drag-icon,
 .sensor-dashboard__remove {
-  width: 24px;
-  height: 24px;
-  display: flex;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  transition: all 0.15s;
-  color: #94a3b8;
+  flex: 0 0 auto;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s ease;
 }
 
-.sensor-dashboard__drag-icon:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+.sensor-dashboard__wrapper:hover .sensor-dashboard__drag-icon,
+.sensor-dashboard__wrapper:hover .sensor-dashboard__remove,
+.sensor-dashboard__wrapper:focus-within .sensor-dashboard__drag-icon,
+.sensor-dashboard__wrapper:focus-within .sensor-dashboard__remove {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.sensor-dashboard__drag-icon {
+  cursor: grab;
+}
+
+.sensor-dashboard__drag-icon:active {
+  cursor: grabbing;
 }
 
 .sensor-dashboard__remove {
   cursor: pointer;
+  margin-left: -4px;
 }
 
 .sensor-dashboard__remove:hover {
   color: #ef4444;
-  background: rgba(239, 68, 68, 0.15);
 }
 
 .sensor-dashboard__gauge-inner {

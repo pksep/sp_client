@@ -103,6 +103,15 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+
+button.button-yui-kit.auto-control-btn--start,
+button.button-yui-kit.auto-control-btn--pause,
+button.button-yui-kit.auto-control-btn--stop {
+  font-size: 20px;
+  padding: 16px 13px;
+  justify-content: center;
 }
 
 /* ── Пауза: жёлтый стиль (только когда НЕ disabled) ─── */

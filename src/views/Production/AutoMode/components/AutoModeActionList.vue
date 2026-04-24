@@ -6,92 +6,331 @@
       class="auto-action-item"
       :data-testid="`AutoModeActionList-Item-${index}`"
     >
-      <div class="auto-action-item__left">
-        <CycleStatusBadge
-          :data-testid="`AutoModeActionList-Item-${index}-Status`"
-          :show-label="false"
-          :status="actionStatuses[action.id] || 'idle'"
-        />
-        <div class="auto-action-item__info">
-          <span class="auto-action-item__title">{{ action.title }}</span>
-          <span class="auto-action-item__description">{{
-            action.description
-          }}</span>
+      <div class="auto-action-item__summary">
+        <div class="auto-action-item__left">
+          <CycleStatusBadge
+            :data-testid="`AutoModeActionList-Item-${index}-Status`"
+            :show-label="false"
+            :status="actionStatuses[action.id] || 'idle'"
+          />
+          <div class="auto-action-item__info">
+            <span class="auto-action-item__title">{{ action.title }}</span>
+            <span class="auto-action-item__description">{{
+              action.description
+            }}</span>
+          </div>
+        </div>
+        <div class="auto-action-item__time">
+          {{ formatTime(actionTimers[action.id] || 0) }}
         </div>
       </div>
-      <div class="auto-action-item__time">
-        {{ formatTime(actionTimers[action.id] || 0) }}
+
+      <div
+        v-if="actionVariableGroups[action.id]?.some(group => group.items.length)"
+        class="auto-action-item__variables"
+      >
+        <div
+          v-for="group in actionVariableGroups[action.id]"
+          v-show="group.items.length"
+          :key="`${action.id}-${group.key}`"
+          class="auto-action-item__variable-group"
+        >
+          <div class="auto-action-item__variable-group-title">
+            <unicon
+              :name="groupIcons[group.key]"
+              fill="currentColor"
+              class="auto-action-item__variable-group-icon"
+              width="14"
+              height="14"
+            />
+            <span>{{ group.title }}</span>
+          </div>
+          <div class="auto-action-item__variable-list">
+            <div
+              v-for="variable in group.items"
+              :key="`${group.key}-${variable.registerAddress}-${variable.name}`"
+              class="auto-action-item__variable"
+            >
+              <div class="auto-action-item__variable-main">
+                <span class="auto-action-item__variable-name">
+                  {{ variable.name }}
+                </span>
+                <span class="auto-action-item__variable-description">
+                  {{ variable.description }}
+                </span>
+              </div>
+              <div class="auto-action-item__variable-meta">
+                <div class="auto-action-item__variable-row">
+                  <span class="auto-action-item__time">
+                    {{ formatVariableTime(group, action) }}
+                  </span>
+                </div>
+                <div class="auto-action-item__variable-row">
+                  <span class="auto-action-item__variable-text">
+                    Текущее: {{ formatVariableValue(variable.value) }}
+                  </span>
+                  <span class="auto-action-item__variable-text">
+                    Задано: {{ formatVariableValue(variable.value) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
+import type { IOperationVariable } from '@/stores/interfaces/operation';
+import { useOperationVariableStore } from '@/stores/operation-variable';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
-defineProps<{
+const props = defineProps<{
   actions: ICycleAction[];
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
 }>();
+
+const opVarStore = useOperationVariableStore();
+
+type VariableGroup = {
+  key: 'result' | 'characteristics';
+  title: string;
+  items: IOperationVariable[];
+};
+
+const groupIcons: Record<VariableGroup['key'], string> = {
+  result: 'check',
+  characteristics: 'sliders-v'
+};
+
+const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
+  return props.actions.reduce<Record<number, VariableGroup[]>>((acc, action) => {
+    const operation = action.operationId
+      ? opVarStore.getOperationById(action.operationId)
+      : null;
+
+    acc[action.id] = [
+      {
+        key: 'result',
+        title: 'Результаты',
+        items: operation?.resultVariables ?? []
+      },
+      {
+        key: 'characteristics',
+        title: 'Характеристики',
+        items: operation?.characteristicVariables ?? []
+      }
+    ];
+
+    return acc;
+  }, {});
+});
 
 const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
   const sec = seconds % 60;
   return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
 };
+
+const formatVariableTime = (
+  group: VariableGroup,
+  action: ICycleAction
+): string => {
+  if (group.key !== 'result') return '—';
+
+  const elapsed = props.actionTimers[action.id] || 0;
+  return formatCompactTime(elapsed);
+};
+
+const formatCompactTime = (seconds: number): string => {
+  const min = Math.floor(seconds / 60);
+  const sec = seconds % 60;
+  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+};
+
+const formatVariableValue = (value: number): string => {
+  return Number.isFinite(value) ? String(value) : '—';
+};
 </script>
 
 <style scoped>
 .auto-action-list {
+  --auto-mode-title-color: #1f2937;
+  --auto-mode-description-color: #6b7280;
   display: flex;
   flex-direction: column;
 }
 
 .auto-action-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
   padding: 10px 0;
   border-bottom: 1px solid #f3f4f6;
+  gap: 8px;
 }
 
 .auto-action-item:last-child {
   border-bottom: none;
 }
 
+.auto-action-item__summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
 .auto-action-item__left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  min-width: 0;
 }
 
 .auto-action-item__info {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .auto-action-item__title {
   font-size: 14px;
   font-weight: 500;
-  color: #1f2937;
+  color: var(--auto-mode-title-color);
   line-height: 1.3;
 }
 
 .auto-action-item__description {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
-  color: #9ca3af;
+  color: var(--auto-mode-description-color);
   line-height: 1.2;
 }
 
 .auto-action-item__time {
   font-size: 13px;
   font-weight: 400;
-  color: #6b7280;
+  color: var(--auto-mode-description-color);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  padding-top: 2px;
+}
+
+.auto-action-item__variables {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: calc(100% - 28px);
+  margin-left: 28px;
+  padding-left: 12px;
+  border-left: 1px solid #f3f4f6;
+  max-width: 100%;
+}
+
+.auto-action-item__variable-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.auto-action-item__variable-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--auto-mode-title-color);
+}
+
+.auto-action-item__variable-group-icon {
+  display: block;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.auto-action-item__variable-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.auto-action-item__variable {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) max-content;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #f3f4f6;
+}
+
+.auto-action-item__variable:last-child {
+  border-bottom: none;
+}
+
+.auto-action-item__variable-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.auto-action-item__variable-name {
+  overflow: hidden;
+  color: var(--auto-mode-title-color);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-action-item__variable-description {
+  overflow: hidden;
+  color: var(--auto-mode-description-color);
+  font-size: 13px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-action-item__variable-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: max-content;
+}
+
+.auto-action-item__variable-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.auto-action-item__variable-text {
+  max-width: 150px;
+  overflow: hidden;
+  color: var(--auto-mode-description-color);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1280px) {
+  .auto-action-item__variable {
+    grid-template-columns: minmax(160px, 1fr) max-content;
+  }
 }
 </style>
