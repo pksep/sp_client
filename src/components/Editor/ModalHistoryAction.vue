@@ -482,10 +482,12 @@ watch(
 );
 
 onMounted(async () => {
-  actionsStore.clearAllActions();
-  await fetchActions();
-
   if (props.open === undefined) {
+    if (!props.entityId) return;
+
+    actionsStore.clearAllActions();
+    await fetchActions();
+
     state.openModal = true;
   }
 });

@@ -10,7 +10,7 @@ import {
 } from '@pksep/zod-shared';
 import { IUser, IUserData } from '@/stores/interfaces/users';
 import GetAllUsersDto from '@/stores/dto/users/get-all-users.dto';
-import serverApi from '@/utils/api/server-api';
+import serverApi, { directServerApi } from '@/utils/api/server-api';
 import { showMessage } from '@/utils';
 
 export type ModelUser = {
@@ -121,7 +121,7 @@ export const useUsersStore = defineStore('users', {
 
       if (checkedCache && this._users.length) return this._users;
 
-      const result = await serverApi.get(
+      const result = await directServerApi.get(
         `/users/list/${light}/${includeRole}`,
         {
           parsed: true
@@ -137,7 +137,7 @@ export const useUsersStore = defineStore('users', {
      * @returns {Promise<IUser[] | null>}
      */
     async getAllUsersList(): Promise<IUser[] | null> {
-      const res = await serverApi.get(`/users/list`, {
+      const res = await directServerApi.get(`/users/list`, {
         parsed: true
       });
 

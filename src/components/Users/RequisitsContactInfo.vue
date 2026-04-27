@@ -10,7 +10,7 @@
       :can-edit="!isShow"
     >
       <template #title>{{
-        $tt(`staff.requisites`, user?.requisites?.[0]?.title.type)
+        getRequisiteTitle(0, EnumRequisitesUserType.phone)
       }}</template>
 
       <template #default>
@@ -34,7 +34,7 @@
       :can-edit="!isShow"
     >
       <template #title>{{
-        $tt(`staff.requisites`, user?.requisites?.[4]?.title.type)
+        getRequisiteTitle(4, EnumRequisitesUserType.addres)
       }}</template>
 
       <template #default>
@@ -58,7 +58,7 @@
       :can-edit="!isShow"
     >
       <template #title>{{
-        $tt(`staff.requisites`, user?.requisites?.[3]?.title.type)
+        getRequisiteTitle(3, EnumRequisitesUserType.adressProps)
       }}</template>
 
       <template #default>
@@ -82,7 +82,7 @@
       :can-edit="!isShow"
     >
       <template #title>{{
-        $tt(`staff.requisites`, user?.requisites?.[1]?.title.type)
+        getRequisiteTitle(1, EnumRequisitesUserType.email)
       }}</template>
 
       <template #default>
@@ -107,7 +107,7 @@
       :can-edit="!isShow"
     >
       <template #title>{{
-        $tt(`staff.requisites`, user?.requisites?.[2]?.title.type)
+        getRequisiteTitle(2, EnumRequisitesUserType.telegram)
       }}</template>
 
       <template #default>
@@ -137,14 +137,14 @@
     >
       <template #title>
         <template v-if="isShow">
-          {{ $tt('staff.requisites', info.title.type) }}
+          {{ $tt('staff.requisites', getRequisiteType(info)) }}
         </template>
 
         <template v-else>
           <YDropdown
             class="requisits-contact-info__row-dropdown requisits-contact-info__row-dropdown_default requisits-contact-info__row-dropdown_small"
             :data-testid="`UsersBlock-Block-2-ContactInfo-2-RowInfo-${idx + 5}-dropdown`"
-            :default-option="$tt('staff.requisites', info.title.type)"
+            :default-option="$tt('staff.requisites', getRequisiteType(info))"
             :options="optionsRequisits"
             @change="type => unmountsChangeRequisitType(info, type)"
           />
@@ -161,7 +161,7 @@
             v-model="info.value"
             class="requisits-contact-info__row-input minor"
             :data-testid="`UsersBlock-Block-2-ContactInfo-2-RowInfo-${idx + 5}-Input`"
-            :placeholder="getPlaceholderType(info.title.type)"
+            :placeholder="getPlaceholderType(getRequisiteType(info))"
           />
         </template>
       </template>
@@ -205,12 +205,11 @@ const props = withDefaults(defineProps<IRequisitsContactInfoProps>(), {
 const emit = defineEmits<IRequisitsContactInfoEmit>();
 
 const optionalRequisited = computed<RequisiteUserZodType[]>(() => {
-  let result = [];
-  if (props.user.requisites && props.user.requisites[5]) {
-    result = props.user.requisites.slice(5);
-  }
-
-  return result;
+  return (
+    props.user.requisites
+      ?.slice(5)
+      .filter(requisite => Boolean(requisite?.title?.type)) ?? []
+  );
 });
 
 const optionsRequisits = computed<OptionsObject[]>(() => {
@@ -268,6 +267,21 @@ const unmountsChangeRequisitType = (
 };
 
 const $tt = state.instance.appContext.config.globalProperties.$tt;
+
+const getRequisiteType = (
+  requisite: RequisiteUserZodType | undefined,
+  fallback = EnumRequisitesUserType.other
+): EnumRequisitesUserType => requisite?.title?.type || fallback;
+
+const getRequisiteTitle = (
+  index: number,
+  fallback: EnumRequisitesUserType
+): string => {
+  return $tt(
+    'staff.requisites',
+    getRequisiteType(props.user.requisites?.[index], fallback)
+  );
+};
 
 const getPlaceholderType = (type: EnumRequisitesUserType): string => {
   switch (type) {

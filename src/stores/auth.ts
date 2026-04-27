@@ -21,11 +21,35 @@ interface ISessionType {
 
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
+const getStoredAuth = () => {
+  const rawAuth = localStorage.getItem('auth');
+  return rawAuth ? JSON.parse(rawAuth) : null;
+};
+
+const getCookieOptions = () => ({
+  path: '/',
+  sameSite: 'lax' as const,
+  maxAge: 86400,
+  secure: window.location.protocol === 'https:'
+});
+
+const syncAccessTokenCookie = (auth: { token?: string } | null) => {
+  if (auth?.token) {
+    cookies.set('access_token', auth.token, getCookieOptions());
+    return;
+  }
+
+  cookies.remove('access_token', {
+    path: '/'
+  });
+};
+
+const initialAuth = getStoredAuth();
+syncAccessTokenCookie(initialAuth);
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    _auth: localStorage.getItem('auth')
-      ? JSON.parse(localStorage.getItem('auth'))
-      : null,
+    _auth: initialAuth,
     _sessionHistory: null
   }),
   getters: {
@@ -85,6 +109,8 @@ export const useAuthStore = defineStore('auth', {
       if (!auth) this.unAuth();
       this._auth = auth;
       localStorage.setItem('auth', JSON.stringify(auth));
+      syncAccessTokenCookie(auth);
+
       if (saveSession) {
         this._sessionHistory = {
           id: auth.id,
@@ -100,6 +126,7 @@ export const useAuthStore = defineStore('auth', {
     unAuth(): void {
       this._auth = null;
       localStorage.removeItem('auth');
+      syncAccessTokenCookie(null);
     },
     removeSession(id: number): void {
       this._sessionHistory = null;

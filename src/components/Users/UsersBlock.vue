@@ -136,7 +136,9 @@ import {
 import ModalCroppedAvatar from '@/components/Users/ModalCroppedAvatar.vue';
 import ModalHistoryAction from '@/components/Editor/ModalHistoryAction.vue';
 import useCalendar from '@/extensions/use-calendar';
-import useUsersForm from '@/components/Users/extensions/use-users-form';
+import useUsersForm, {
+  normalizeUserRequisites
+} from '@/components/Users/extensions/use-users-form';
 import Loader from '@/UI/Loader';
 import { showMessage } from '@/utils';
 import {
@@ -147,7 +149,7 @@ import {
 } from '@pksep/zod-shared';
 import { IRangeForDatePicker, OptionsObject } from '@pksep/yui';
 import { reactive } from 'vue';
-import { computed, onMounted, toRaw, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import StableContactInfo from '@/components/Users/StableContactInfo.vue';
 import RequisitsContactInfo from '@/components/Users/RequisitsContactInfo.vue';
 
@@ -321,7 +323,7 @@ watch([() => props.type, () => props.user], async () => {
         role: props.user.role || null,
         serviceNumber: props.user.serviceNumber,
         image: null,
-        requisites: structuredClone(toRaw(props.user.requisites)),
+        requisites: normalizeUserRequisites(props.user.requisites),
         newPassword: null
       };
       state.files = [];
@@ -350,7 +352,7 @@ const setStageData = (): void => {
       serviceNumber: props.user.serviceNumber,
       role: props.user.role || null,
       image: null,
-      requisites: structuredClone(toRaw(props.user.requisites)),
+      requisites: normalizeUserRequisites(props.user.requisites),
 
       newPassword: null
     };

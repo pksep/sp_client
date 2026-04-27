@@ -2,8 +2,75 @@ import { IUserForm } from '@/components/Users/interfaces/interfaces';
 import { TUserFormErrorClass } from '@/extensions/interface/interface';
 import { useUsersStore } from '@/stores/users';
 import cacheedDecorator from '@/utils/cache/cached-decorator';
-import { EnumRequisitesUserType } from '@pksep/zod-shared';
+import {
+  EnumRequisitesUserType,
+  RequisiteUserZodType
+} from '@pksep/zod-shared';
 import { computed, ref, watch } from 'vue';
+
+const REQUIRED_REQUISITE_TYPES = [
+  EnumRequisitesUserType.phone,
+  EnumRequisitesUserType.email,
+  EnumRequisitesUserType.telegram,
+  EnumRequisitesUserType.adressProps,
+  EnumRequisitesUserType.addres
+];
+
+const createDefaultRequisite = (
+  type: EnumRequisitesUserType
+): RequisiteUserZodType => ({
+  title: {
+    type
+  },
+  value: ''
+});
+
+export const createDefaultRequisites = (): RequisiteUserZodType[] =>
+  REQUIRED_REQUISITE_TYPES.map(createDefaultRequisite);
+
+const toRequisitesArray = (requisites: unknown): RequisiteUserZodType[] => {
+  if (Array.isArray(requisites)) return requisites;
+
+  if (typeof requisites === 'string') {
+    try {
+      const parsed = JSON.parse(requisites);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  return [];
+};
+
+export const normalizeUserRequisites = (
+  requisites: unknown = []
+): RequisiteUserZodType[] => {
+  const result = createDefaultRequisites();
+
+  toRequisitesArray(requisites).forEach((requisite, index) => {
+    if (!requisite) return;
+
+    const type = requisite.title?.type;
+    const fallbackType =
+      REQUIRED_REQUISITE_TYPES[index] || EnumRequisitesUserType.other;
+    const normalizedRequisite: RequisiteUserZodType = {
+      title: {
+        type: type || fallbackType
+      },
+      value: requisite.value ?? ''
+    };
+
+    if (index < REQUIRED_REQUISITE_TYPES.length) {
+      result[index] = normalizedRequisite;
+      return;
+    }
+
+    if (type) result.push(normalizedRequisite);
+  });
+
+  return result;
+};
 
 const useUsersForm = () => {
   const userStore = useUsersStore();
@@ -15,38 +82,7 @@ const useUsersForm = () => {
       role: 'admin',
       serviceNumber: '',
       image: null,
-      requisites: [
-        {
-          title: {
-            type: EnumRequisitesUserType.phone
-          },
-          value: ''
-        },
-        {
-          title: {
-            type: EnumRequisitesUserType.email
-          },
-          value: ''
-        },
-        {
-          title: {
-            type: EnumRequisitesUserType.telegram
-          },
-          value: ''
-        },
-        {
-          title: {
-            type: EnumRequisitesUserType.adressProps
-          },
-          value: ''
-        },
-        {
-          title: {
-            type: EnumRequisitesUserType.addres
-          },
-          value: ''
-        }
-      ],
+      requisites: createDefaultRequisites(),
       newPassword: null,
       passwordConfirm: null
     };

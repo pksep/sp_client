@@ -1,14 +1,25 @@
 import { showMessage } from '@/utils/';
-import PATH_TO_SERVER from '@/utils/path';
+import PATH_TO_SERVER, { DIRECT_PATH_TO_SERVER } from '@/utils/path';
 import { addFieldByCondition, decompressJson } from '@pksep/zod-shared';
 import { parse } from 'content-type';
+import Cookies from 'universal-cookie';
 
 export interface IReqOptions extends RequestInit {
   query?: any;
 }
 
 window.REQUEST_STATE = [];
-export default async function Req(path: string, options: IReqOptions = {}) {
+const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
+const isAbsoluteUrl = (path: string) => /^https?:\/\//i.test(path);
+
+const buildRequestUrl = (basePath: string, path: string) =>
+  isAbsoluteUrl(path) ? path : `${basePath}${path}`;
+
+async function requestWithBase(
+  basePath: string,
+  path: string,
+  options: IReqOptions = {}
+) {
   const defaultOptions: RequestInit = {
     credentials: 'include'
   };
@@ -36,7 +47,7 @@ export default async function Req(path: string, options: IReqOptions = {}) {
     delete options.query;
   }
 
-  const newRequest = fetch(`${PATH_TO_SERVER}${path}`, options);
+  const newRequest = fetch(buildRequestUrl(basePath, path), options);
 
   newRequest.catch((err: Error) => {
     if (err.name !== 'AbortError') {
@@ -50,6 +61,9 @@ export default async function Req(path: string, options: IReqOptions = {}) {
     console.debug("!result.ok && result.statusText == 'Unauthorized'");
     localStorage.removeItem('auth');
     localStorage.removeItem('roleAssets');
+    cookies.remove('access_token', {
+      path: '/'
+    });
 
     return result;
   }
@@ -104,6 +118,10 @@ export default async function Req(path: string, options: IReqOptions = {}) {
   }
 }
 
+export default async function Req(path: string, options: IReqOptions = {}) {
+  return requestWithBase(PATH_TO_SERVER, path, options);
+}
+
 /**
  * Возвращает обработанный, приведенный к json тип
  * @param {*} path
@@ -112,6 +130,15 @@ export default async function Req(path: string, options: IReqOptions = {}) {
  */
 export async function Reqi(path: string, options: IReqOptions = {}) {
   const res = await Req(path, options);
+  return res ? res : null;
+}
+
+export async function ReqDirect(path: string, options: IReqOptions = {}) {
+  return requestWithBase(DIRECT_PATH_TO_SERVER, path, options);
+}
+
+export async function ReqiDirect(path: string, options: IReqOptions = {}) {
+  const res = await ReqDirect(path, options);
   return res ? res : null;
 }
 
@@ -127,6 +154,13 @@ window.watchRequest = request => {
 };
 
 export function ReqSse(path) {
-  const eventSource = new EventSource(`${PATH_TO_SERVER}${path}`);
+  const eventSource = new EventSource(buildRequestUrl(PATH_TO_SERVER, path));
+  return eventSource;
+}
+
+export function ReqSseDirect(path) {
+  const eventSource = new EventSource(
+    buildRequestUrl(DIRECT_PATH_TO_SERVER, path)
+  );
   return eventSource;
 }

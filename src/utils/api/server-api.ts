@@ -1,11 +1,7 @@
-import PATH_TO_SERVER from '@/utils/path';
+import PATH_TO_SERVER, { DIRECT_PATH_TO_SERVER } from '@/utils/path';
 import { Reqi } from '@pksep/reqi';
 
-const serverApi = new Reqi(PATH_TO_SERVER + 'api', {
-  credentials: 'include'
-});
-
-serverApi.request.use(request => {
+const attachUserIdHeader = request => {
   const user = localStorage.getItem('auth')
     ? JSON.parse(localStorage.getItem('auth'))
     : null;
@@ -16,6 +12,20 @@ serverApi.request.use(request => {
     request.headers.set('user-id', `${id}`);
   }
   return request;
-});
+};
+
+export const createServerApi = (basePath = PATH_TO_SERVER) => {
+  const api = new Reqi(basePath + 'api', {
+    credentials: 'include'
+  });
+
+  api.request.use(attachUserIdHeader);
+
+  return api;
+};
+
+const serverApi = createServerApi();
+
+export const directServerApi = createServerApi(DIRECT_PATH_TO_SERVER);
 
 export default serverApi;
