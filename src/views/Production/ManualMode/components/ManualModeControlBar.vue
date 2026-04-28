@@ -5,11 +5,6 @@
       <span :class="['mm-bar__status', { 'mm-bar__status--on': isOnline }]">
         {{ isOnline ? 'В сети' : 'Не в сети' }}
       </span>
-      <YToggle
-        class="mm-bar__toggle"
-        :model-value="isOnline"
-        @update:model-value="v => $emit('update:isOnline', v)"
-      />
     </div>
 
     <div class="mm-ctrl__sep" />
@@ -22,7 +17,7 @@
         width="16"
       />
       <span class="mm-ctrl__lbl">Таймер</span>
-      <YTimePicker
+      <ManualModeClockTimePicker
         class="mm-bar__picker"
         hide-clear-button
         :model-value="timer"
@@ -40,7 +35,7 @@
         width="16"
       />
       <span class="mm-ctrl__lbl">Будильник</span>
-      <YTimePicker
+      <ManualModeClockTimePicker
         class="mm-bar__picker"
         hide-clear-button
         :model-value="alarm"
@@ -96,6 +91,8 @@
 </template>
 
 <script setup lang="ts">
+import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
+
 // Props
 defineProps<{
   isOnline: boolean;
@@ -106,7 +103,6 @@ defineProps<{
 
 // Emits
 defineEmits<{
-  (e: 'update:isOnline', value: boolean): void;
   (e: 'update:timer', value: Date): void;
   (e: 'update:alarm', value: Date): void;
   (e: 'update:isHydraulic', value: boolean): void;

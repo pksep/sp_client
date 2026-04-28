@@ -5,7 +5,7 @@
       {{ currentTime }}
     </div>
 
-    <div class="mm-cell mm-cell--indicator mm-cell--divided">
+    <div class="mm-cell mm-cell--indicator span2">
       <span class="mm-lamp" :class="state.isOnline ? 'mm-lamp--on' : ''" />
       <span
         :class="[
@@ -14,19 +14,6 @@
         ]"
       >
         {{ state.isOnline ? 'В сети' : 'Не в сети' }}
-      </span>
-    </div>
-    <div class="mm-cell">
-      <YButton
-        v-if="!readonly"
-        size="small"
-        type="secondary"
-        @click="emit('toggleOnline')"
-      >
-        {{ state.isOnline ? 'Отключить сеть' : 'Подключить сеть' }}
-      </YButton>
-      <span v-else class="mm-cell__muted">
-        {{ state.isOnline ? 'Сеть подключена' : 'Сеть отключена' }}
       </span>
     </div>
 
@@ -81,7 +68,6 @@ withDefaults(
 );
 
 const emit = defineEmits<{
-  (e: 'toggleOnline'): void;
   (e: 'stop'): void;
 }>();
 
@@ -114,10 +100,3 @@ onBeforeUnmount(() => {
 </script>
 
 <style src="./mm-blocks.css"></style>
-
-<style scoped>
-.mm-cell__muted {
-  font-size: 13px;
-  color: #64748b;
-}
-</style>

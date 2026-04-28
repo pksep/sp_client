@@ -1,0 +1,139 @@
+import serverApi from '@/utils/api/server-api';
+import type { ICycle, ICycleAction } from '@/stores/interfaces/cycle';
+import type { IOperation } from '@/stores/interfaces/operation';
+
+interface IServerCycle {
+  id: number;
+  name: string;
+  description?: string | null;
+  actionIds?: number[] | null;
+}
+
+interface ICyclePayload {
+  name: string;
+  description: string;
+  actionIds: number[];
+}
+
+const DEFAULT_OPERATION_DURATION = 10;
+const FIXED_START_ACTION: Omit<ICycleAction, 'id'> = {
+  title: 'Запуск станции',
+  description: 'Включение',
+  duration: 5
+};
+const FIXED_FINISH_ACTION: Omit<ICycleAction, 'id'> = {
+  title: 'Выключение',
+  description: 'Выключение',
+  duration: 5
+};
+
+export const mapServerCycle = (
+  cycle: IServerCycle,
+  operationsById = new Map<number, IOperation>()
+): ICycle => {
+  const operationActions = (cycle.actionIds ?? []).map(
+    (operationId, index): ICycleAction => {
+      const operation = operationsById.get(operationId);
+
+      return {
+        id: index + 2,
+        title: operation?.name ?? `Действие ${operationId}`,
+        description: operation?.description ?? '',
+        duration: DEFAULT_OPERATION_DURATION,
+        operationId
+      };
+    }
+  );
+  const actions = [
+    {
+      id: 1,
+      ...FIXED_START_ACTION
+    },
+    ...operationActions,
+    {
+      id: operationActions.length + 2,
+      ...FIXED_FINISH_ACTION
+    }
+  ];
+
+  return {
+    id: cycle.id,
+    name: cycle.name,
+    description: cycle.description ?? '',
+    actions
+  };
+};
+
+export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => ({
+  name: cycle.name,
+  description: cycle.description,
+  actionIds: cycle.actions
+    .map(action => action.operationId)
+    .filter((operationId): operationId is number => Boolean(operationId))
+});
+
+const useCyclesApi = () => {
+  const fetchCycles = async (
+    operations: IOperation[] = []
+  ): Promise<ICycle[]> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.get('/cycles', { parsed: true });
+    return (res as IServerCycle[]).map(cycle =>
+      mapServerCycle(cycle, operationsById)
+    );
+  };
+
+  const fetchCycle = async (
+    id: number,
+    operations: IOperation[] = []
+  ): Promise<ICycle> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.get(`/cycles/${id}`, { parsed: true });
+    return mapServerCycle(res as IServerCycle, operationsById);
+  };
+
+  const createCycle = async (
+    cycle: Omit<ICycle, 'id'>,
+    operations: IOperation[] = []
+  ): Promise<ICycle> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.post('/cycles', mapCyclePayload(cycle), {
+      parsed: true
+    });
+    return mapServerCycle(res as IServerCycle, operationsById);
+  };
+
+  const updateCycle = async (
+    id: number,
+    cycle: Omit<ICycle, 'id'>,
+    operations: IOperation[] = []
+  ): Promise<ICycle> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.put(`/cycles/${id}`, mapCyclePayload(cycle), {
+      parsed: true
+    });
+    return mapServerCycle(res as IServerCycle, operationsById);
+  };
+
+  const deleteCycle = async (id: number): Promise<void> => {
+    await serverApi.delete(`/cycles/${id}`, { parsed: true });
+  };
+
+  return {
+    fetchCycles,
+    fetchCycle,
+    createCycle,
+    updateCycle,
+    deleteCycle
+  };
+};
+
+export default useCyclesApi;

@@ -105,7 +105,7 @@
         {{ formattedCurrentTime }}
       </div>
 
-      <div class="mm-cell mm-cell--indicator">
+      <div class="mm-cell mm-cell--indicator span2">
         <span
           class="mm-lamp"
           :class="state.isOnline ? 'mm-lamp--on' : ''"
@@ -118,11 +118,6 @@
         >
           {{ state.isOnline ? 'В сети' : 'Не в сети' }}
         </span>
-      </div>
-      <div class="mm-cell">
-        <YButton size="small" type="secondary" @click="$emit('toggleOnline')">
-          {{ state.isOnline ? 'Отключить сеть' : 'Подключить сеть' }}
-        </YButton>
       </div>
 
       <div class="mm-cell mm-cell--manometer span2">
@@ -210,7 +205,7 @@
         </div>
 
         <div class="mm-cell span2 mm-cell--time-picker">
-          <YTimePicker
+          <ManualModeClockTimePicker
             class="mm-time-picker"
             hide-clear-button
             :disabled="!state.alarmEnabled"
@@ -246,7 +241,7 @@
         </div>
 
         <div class="mm-cell span2 mm-cell--time-picker">
-          <YTimePicker
+          <ManualModeClockTimePicker
             v-if="isTimerPickerOpen"
             class="mm-time-picker"
             hide-clear-button
@@ -276,15 +271,16 @@
     </div>
   </div>
 
-  <ModalRight
+  <YDialog
     v-if="editModal.show"
     class="operations-modal"
+    width="420px"
     :open="editModal.open"
-    @unmount-close="cancelEdit"
+    @close="cancelEdit"
   >
-    <template #title>Редактирование параметра</template>
+    <div class="operations-modal__content">
+      <h3 class="operations-modal__title">Редактирование параметра</h3>
 
-    <template #default>
       <div class="operations-modal__field">
         <div class="operations-modal__label">
           {{
@@ -312,29 +308,27 @@
           :min="0"
         />
       </div>
-    </template>
 
-    <template #bottom>
       <div class="operations-modal__buttons">
         <YButton type="outline" @click="cancelEdit">Отменить</YButton>
         <YButton @click="confirmEdit">Сохранить</YButton>
       </div>
-    </template>
-  </ModalRight>
+    </div>
+  </YDialog>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import {
   Button as YButton,
+  Dialog as YDialog,
   Icon as YIcon,
-  InputNumber as YInputNumber,
-  TimePicker as YTimePicker
+  InputNumber as YInputNumber
 } from '@pksep/yui';
 import alarmClockSound from '@/assets/audio/alarm-clock.ogg';
 import timerSound from '@/assets/audio/timer.ogg';
-import ModalRight from '@/UI/ModalRight.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
+import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
 
 const props = defineProps<{
   state: {
@@ -362,7 +356,6 @@ const emit = defineEmits<{
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
-  (e: 'toggleOnline'): void;
   (e: 'update:maxPressure', v: number): void;
   (e: 'update:maxForce', v: number): void;
   (e: 'update:toleranceValue', v: number): void;
@@ -772,16 +765,30 @@ const confirmEdit = () => {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 12px 0;
+  padding: 0;
 }
 
 .mm-pressure-link {
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 12px 4px;
   border: none;
+  box-sizing: border-box;
   background: transparent;
+  font-family: inherit;
   font-size: 18px;
   font-weight: 700;
-  color: var(--primary-color, #2563eb);
+  line-height: 1.2;
+  color: var(--link-color, var(--primary-color, #2563eb)) !important;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .mm-cell--subrow {
@@ -983,7 +990,22 @@ const confirmEdit = () => {
 }
 
 .operations-modal {
-  width: 587px;
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  background: #fff;
+}
+
+.operations-modal__content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.operations-modal__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
 }
 
 .operations-modal__field {
@@ -998,21 +1020,36 @@ const confirmEdit = () => {
   color: var(--text-color, #181818);
 }
 
-.operations-modal__hint {
-  margin: 0;
+.operations-modal__value-input {
+  width: 261px;
+  max-width: 100%;
+  height: 32px !important;
+  margin-left: 0;
   font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-neutral-color, #64748b);
+  --background: var(--background-light-color) !important;
 }
 
-.operations-modal__value-input {
-  width: 100%;
+.operations-modal__value-input :deep(.input-yui-kit__input) {
+  font-size: 14px !important;
+}
+
+:deep(fieldset.input-yui-kit.small.operations-modal__value-input) {
+  height: 32px !important;
+}
+
+:deep(
+    fieldset.input-yui-kit.small.operations-modal__value-input
+      input.input-yui-kit__input
+  ) {
+  padding: 6.5px !important;
+  padding-right: 0 !important;
 }
 
 .operations-modal__buttons {
   display: flex;
   justify-content: center;
   gap: 20px;
+  margin-top: 4px;
 }
 
 @media (max-width: 1180px) {

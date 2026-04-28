@@ -88,15 +88,16 @@
     </div>
   </div>
 
-  <ModalRight
+  <YDialog
     v-if="editModal.show"
     class="operations-modal"
+    width="420px"
     :open="editModal.open"
-    @unmount-close="cancelEdit"
+    @close="cancelEdit"
   >
-    <template #title> Редактирование параметра </template>
+    <div class="operations-modal__content">
+      <h3 class="operations-modal__title">Редактирование параметра</h3>
 
-    <template #default>
       <div class="operations-modal__field">
         <div class="operations-modal__label">
           {{
@@ -113,35 +114,22 @@
         />
       </div>
 
-      <div class="operations-modal__field">
-        <div class="operations-modal__label">Описание</div>
-        <p class="operations-modal__hint">
-          {{
-            editModal.target === 'max'
-              ? 'Значение давления, при котором система подкачки выключается'
-              : 'Значение давления, при котором система подкачки включается'
-          }}
-        </p>
-      </div>
-    </template>
-
-    <template #bottom>
       <div class="operations-modal__buttons">
         <YButton type="outline" @click="cancelEdit">Отменить</YButton>
         <YButton @click="confirmEdit">Сохранить</YButton>
       </div>
-    </template>
-  </ModalRight>
+    </div>
+  </YDialog>
 </template>
 
 <script setup lang="ts">
 import { reactive } from 'vue';
 import {
   Button as YButton,
+  Dialog as YDialog,
   InputNumber as YInputNumber,
   Tooltip as YTooltip
 } from '@pksep/yui';
-import ModalRight from '@/UI/ModalRight.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 
 const props = defineProps<{
@@ -286,16 +274,30 @@ const confirmEdit = () => {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 12px 0;
+  padding: 0;
 }
 
 .mm-pressure-link {
-  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  padding: 12px 4px;
   border: none;
+  box-sizing: border-box;
   background: transparent;
+  font-family: inherit;
   font-size: 18px;
   font-weight: 700;
-  color: var(--primary-color, #2563eb);
+  line-height: 1.2;
+  color: var(--link-color, var(--primary-color, #2563eb)) !important;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .mm-col--support .mm-subheader-label {
@@ -369,7 +371,22 @@ const confirmEdit = () => {
 }
 
 .operations-modal {
-  width: 587px;
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  background: #fff;
+}
+
+.operations-modal__content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.operations-modal__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
 }
 
 .operations-modal__field {
@@ -384,21 +401,36 @@ const confirmEdit = () => {
   color: var(--text-color, #181818);
 }
 
-.operations-modal__hint {
-  margin: 0;
+.operations-modal__value-input {
+  width: 261px;
+  max-width: 100%;
+  height: 32px !important;
+  margin-left: 0;
   font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-neutral-color, #64748b);
+  --background: var(--background-light-color) !important;
 }
 
-.operations-modal__value-input {
-  width: 100%;
+.operations-modal__value-input :deep(.input-yui-kit__input) {
+  font-size: 14px !important;
+}
+
+:deep(fieldset.input-yui-kit.small.operations-modal__value-input) {
+  height: 32px !important;
+}
+
+:deep(
+    fieldset.input-yui-kit.small.operations-modal__value-input
+      input.input-yui-kit__input
+  ) {
+  padding: 6.5px !important;
+  padding-right: 0 !important;
 }
 
 .operations-modal__buttons {
   display: flex;
   justify-content: center;
   gap: 20px;
+  margin-top: 4px;
 }
 
 @media (max-width: 1180px) {

@@ -34,8 +34,8 @@
         drag-ignore-from=".sensor-dashboard__remove"
         :h="g.h"
         :i="g.i"
-        :min-h="3"
-        :min-w="3"
+        :min-h="getGaugeMinHeight(g.i)"
+        :min-w="getGaugeMinWidth(g.i)"
         :w="g.w"
         :x="g.x"
         :y="g.y"
@@ -76,11 +76,11 @@
             >
               <VueUiGauge
                 style="width: 100%; height: 100%"
-                :config="makeGaugeCfg()"
+                :config="makeGaugeCfg(getGaugeUnit(g.i))"
                 :dataset="makeGaugeDs(getGaugeVal(g.i), getGaugeRange(g.i))"
               />
             </div>
-            <!-- Stackline Chart -->
+            <!-- Chart -->
             <div v-else class="sensor-dashboard__chart-inner">
               <div class="sensor-dashboard__chart-body">
                 <VueUiStackline :config="stackCfg" :dataset="stackDs" />
@@ -115,26 +115,41 @@ const emit = defineEmits<{
 }>();
 
 const localLayout = computed({
-  get: () => props.layout,
-  set: val => emit('update:layout', val)
+  get: () => normalizeLayout(props.layout),
+  set: val => emit('update:layout', normalizeLayout(val))
 });
 
 const dropdownKey = ref(0);
+const CHART_DEFAULT_WIDTH = 12;
+const CHART_DEFAULT_HEIGHT = 6;
+const CHART_MIN_WIDTH = 8;
+const CHART_MIN_HEIGHT = 6;
+const GAUGE_DEFAULT_WIDTH = 4;
+const GAUGE_DEFAULT_HEIGHT = 4;
+const GAUGE_MIN_WIDTH = 3;
+const GAUGE_MIN_HEIGHT = 3;
 
 // ─── All gauges unified ──────────────────────────────────────────────────────
 const allGauges = [
-  { id: 'g1', label: 'Максимальное давление', value: 42, range: 100 },
-  { id: 'g2', label: 'Давл. гидравлики', value: 40, range: 100 },
-  { id: 'g3', label: 'Воздух рег. клапан', value: 70, range: 100 },
-  { id: 'g4', label: 'Давл. воздуха', value: 40, range: 100 },
-  { id: 'g5', label: 'Давл. в сети', value: 70, range: 100 },
-  { id: 'g6', label: 'Поршневая полость', value: 40, range: 100 },
-  { id: 'g7', label: 'Штоковая полость', value: 40, range: 100 },
+  {
+    id: 'g1',
+    label: 'Максимальное давление',
+    value: 42,
+    range: 100,
+    unit: 'бар'
+  },
+  { id: 'g2', label: 'Давл. гидравлики', value: 40, range: 100, unit: 'бар' },
+  { id: 'g3', label: 'Воздух рег. клапан', value: 70, range: 100, unit: 'бар' },
+  { id: 'g4', label: 'Давл. воздуха', value: 40, range: 100, unit: 'бар' },
+  { id: 'g5', label: 'Давл. в сети', value: 70, range: 100, unit: 'бар' },
+  { id: 'g6', label: 'Поршневая полость', value: 40, range: 100, unit: 'бар' },
+  { id: 'g7', label: 'Штоковая полость', value: 40, range: 100, unit: 'бар' },
   {
     id: 'chart1',
     label: 'Скорость изменения давления',
     value: 0,
     range: 0,
+    unit: 'бар/сек.',
     isChart: true
   }
 ];
@@ -152,8 +167,7 @@ const onDropdownChange = (selectedLabel: string) => {
   if (selectedLabel === 'Добавить датчик') return;
   const gauge = allGauges.find(g => g.label === selectedLabel);
   if (gauge) {
-    const w = gauge.isChart ? 12 : 4;
-    const h = gauge.isChart ? 5 : 4;
+    const { w, h } = getDefaultLayoutSize(gauge);
 
     // Find the first available top-left slot that fits (w, h)
     let foundX = 0;
@@ -206,6 +220,22 @@ const getGaugeRange = (id: string) =>
   allGauges.find(g => g.id === id)?.range || 100;
 const getGaugeIsChart = (id: string) =>
   allGauges.find(g => g.id === id)?.isChart || false;
+const getGaugeUnit = (id: string) =>
+  allGauges.find(g => g.id === id)?.unit || '';
+const getGaugeMinWidth = (id: string) =>
+  getGaugeIsChart(id) ? CHART_MIN_WIDTH : GAUGE_MIN_WIDTH;
+const getGaugeMinHeight = (id: string) =>
+  getGaugeIsChart(id) ? CHART_MIN_HEIGHT : GAUGE_MIN_HEIGHT;
+const getDefaultLayoutSize = (gauge: { isChart?: boolean }) => ({
+  w: gauge.isChart ? CHART_DEFAULT_WIDTH : GAUGE_DEFAULT_WIDTH,
+  h: gauge.isChart ? CHART_DEFAULT_HEIGHT : GAUGE_DEFAULT_HEIGHT
+});
+const normalizeLayout = (layout: LayoutItem[]) =>
+  layout.map(item => ({
+    ...item,
+    w: Math.max(item.w, getGaugeMinWidth(item.i)),
+    h: Math.max(item.h, getGaugeMinHeight(item.i))
+  }));
 
 const makeGaugeDs = (value: number, range: number) => ({
   value,
@@ -215,18 +245,25 @@ const makeGaugeDs = (value: number, range: number) => ({
   ]
 });
 
-const makeGaugeCfg = () => ({
+const makeGaugeCfg = (unit: string) => ({
   userOptions: { show: false },
   style: {
     chart: {
       color: '#CCCCCC',
       animation: { use: true, speed: 1, acceleration: 1 },
       layout: {
-        markers: { color: '#CCCCCC' },
+        markers: { color: '#CCCCCC', fontSizeRatio: 1.2 },
         pointer: {
           stroke: '#2A2A2A',
           circle: { color: '#6A6A6A' }
         }
+      },
+      legend: {
+        show: true,
+        fontSize: 76,
+        bold: true,
+        suffix: unit ? ` ${unit}` : '',
+        roundingValue: 1
       },
       title: {
         text: '',
@@ -242,10 +279,9 @@ const makeGaugeCfg = () => ({
 // ─── Stackline chart ──────────────────────────────────────────────────────────
 const stackDs = [
   {
-    name: 'Давление',
+    name: 'Скорость',
     series: [
-      0, 0, 200, 400, 600, 750, 900, 1000, 1500, 1900, 1800, 1750, 1400, 800,
-      200, 0
+      0, 0, 0.2, 0.4, 0.6, 0.8, 0.9, 1, 1.5, 1.9, 1.8, 1.8, 1.4, 0.8, 0.2, 0
     ],
     color: '#6366f1'
   }
@@ -254,7 +290,95 @@ const stackDs = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const stackCfg: any = {
   userOptions: { show: false },
-  style: { chart: { zoom: { show: false } } },
+  responsive: true,
+  style: {
+    chart: {
+      color: '#1f2937',
+      backgroundColor: '#ffffff',
+      padding: {
+        top: 10,
+        right: 14,
+        bottom: 16,
+        left: 48
+      },
+      zoom: { show: false },
+      lines: {
+        strokeWidth: 3,
+        dot: {
+          radius: 4
+        },
+        dataLabels: {
+          show: false,
+          fontSize: 18,
+          bold: true,
+          color: '#1f2937',
+          suffix: ' бар/сек.',
+          rounding: 1,
+          hideEmptyValues: false
+        }
+      },
+      grid: {
+        scale: {
+          ticks: 5,
+          scaleMin: 0,
+          scaleMax: 2
+        },
+        x: {
+          showAxis: true,
+          showHorizontalLines: true,
+          linesColor: '#e2e8f0',
+          axisColor: '#94a3b8',
+          axisName: {
+            show: true,
+            text: 'с',
+            fontSize: 14,
+            color: '#475569',
+            bold: true,
+            offsetY: 6
+          },
+          timeLabels: {
+            show: true,
+            values: Array.from({ length: 16 }, (_, index) => String(index)),
+            fontSize: 14,
+            color: '#475569',
+            bold: true,
+            rotation: 0,
+            autoRotate: {
+              enable: false
+            },
+            showOnlyFirstAndLast: true
+          }
+        },
+        y: {
+          showAxis: true,
+          showVerticalLines: true,
+          linesColor: '#e2e8f0',
+          axisColor: '#94a3b8',
+          axisName: {
+            show: true,
+            text: 'бар/сек.',
+            fontSize: 14,
+            color: '#475569',
+            bold: true,
+            offsetX: 14
+          },
+          axisLabels: {
+            show: true,
+            fontSize: 18,
+            color: '#475569',
+            bold: true,
+            rounding: 1,
+            formatter: ({ value }: { value: number }) => value.toFixed(1)
+          }
+        }
+      },
+      tooltip: {
+        show: true,
+        showValue: true,
+        roundingValue: 1
+      }
+    }
+  },
   customPalette: ['#6366f1'],
   useCssAnimation: true,
   table: { show: false },
@@ -343,6 +467,11 @@ const stackCfg: any = {
   display: flex;
   flex-direction: column;
   flex: 1; /* take remaining height under header */
+  min-height: 0;
+}
+
+.sensor-dashboard__gauge--chart {
+  overflow: hidden;
 }
 
 .sensor-dashboard__header {
@@ -436,13 +565,25 @@ const stackCfg: any = {
   height: 100%;
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  padding: 0 2px 2px;
+  box-sizing: border-box;
 }
 
 .sensor-dashboard__chart-body {
-  padding: 6px 8px 4px;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  padding: 2px;
 }
 
-/* Hide the VueUiStackline data table, legend, and zoom below the chart */
+.sensor-dashboard__chart-body :deep(svg) {
+  overflow: visible;
+}
+
+/* Hide auxiliary vue-data-ui controls below charts */
 .sensor-dashboard__chart-body :deep(details),
 .sensor-dashboard__chart-body :deep(.vue-data-ui-table-data),
 .sensor-dashboard__chart-body :deep([class*='vue-ui-accordion']),

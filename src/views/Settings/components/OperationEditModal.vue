@@ -440,6 +440,7 @@ const confirmAddVariable = () => {
   }
 
   targetVariables.push({
+    variableId: v.id,
     name: v.name,
     description: v.description,
     registerAddress: v.registerAddress,
