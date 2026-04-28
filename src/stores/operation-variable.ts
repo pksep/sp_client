@@ -601,6 +601,28 @@ export const useOperationVariableStore = defineStore('operationVariable', {
     },
 
     // ─── Variables ─────────────────────────────────────────────────────────
+    setVariables(variables: IVariable[]): void {
+      this._variables = variables.map(variable => ({
+        id: variable.id,
+        ...normalizeVariable(variable)
+      }));
+    },
+
+    upsertVariable(variable: IVariable): void {
+      const index = this._variables.findIndex(item => item.id === variable.id);
+      const normalizedVariable = {
+        id: variable.id,
+        ...normalizeVariable(variable)
+      };
+
+      if (index === -1) {
+        this._variables.unshift(normalizedVariable);
+        return;
+      }
+
+      this._variables[index] = normalizedVariable;
+    },
+
     addVariable(variable: Omit<IVariable, 'id'>): IVariable {
       const maxId = this._variables.reduce((max, v) => Math.max(max, v.id), 0);
       const newVar: IVariable = {

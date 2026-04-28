@@ -274,7 +274,11 @@
               Отменить
             </YButton>
 
-            <YButton data-testid="VariablesModal-Save" @click="saveVariable">
+            <YButton
+              data-testid="VariablesModal-Save"
+              :disabled="isSaving"
+              @click="saveVariable"
+            >
               Сохранить
             </YButton>
           </div>
@@ -294,7 +298,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch } from 'vue';
+import { ref, computed, reactive, watch, onMounted } from 'vue';
 import {
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -314,7 +318,9 @@ import ModalConfirm from '@/UI/ModalConfirm.vue';
 import ModalRight from '@/UI/ModalRight.vue';
 import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import useVariablesApi from '@/api/variables';
 import type {
+  IVariable,
   VariableFieldType,
   VariableTargetMechanism,
   VariableUnit
@@ -323,11 +329,14 @@ import type {
 defineOptions({ name: 'VariablesPage' });
 
 const store = useOperationVariableStore();
+const variablesApi = useVariablesApi();
 
 const variables = computed(() => store.allVariables);
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedVariableId = ref<number | null>(null);
+const isLoading = ref(false);
+const isSaving = ref(false);
 
 const filteredVariables = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
@@ -343,6 +352,11 @@ const selectVariable = (id: number) => {
   selectedVariableId.value = selectedVariableId.value === id ? null : id;
 };
 
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
 const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
   { key: 'Number', value: 'Число' },
   { key: 'Float', value: 'Число с точкой' },
@@ -351,19 +365,6 @@ const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
 
 const unitOptions: Array<{ key: VariableUnit; value: string }> = [
   { key: 'none', value: 'Не выбрано' },
-  { key: 'mm', value: 'мм' },
-  { key: 'cm', value: 'см' },
-  { key: 'm', value: 'м' },
-  { key: 'mmps', value: 'мм/с' },
-  { key: 'mps', value: 'м/с' },
-  { key: 'bar', value: 'бар' },
-  { key: 'mpa', value: 'МПа' },
-  { key: 'celsius', value: '°C' },
-  { key: 'seconds', value: 'сек' },
-  { key: 'minutes', value: 'мин' },
-  { key: 'percent', value: '%' },
-  { key: 'lpm', value: 'л/мин' },
-  { key: 'rpm', value: 'об/мин' },
   { key: 'tons', value: 'Тонны' }
 ];
 
@@ -515,36 +516,59 @@ const closeModal = () => {
   modalState.open = false;
 };
 
-const saveVariable = () => {
-  if (!modalState.form.name.trim()) return;
+const buildVariablePayload = (): Omit<IVariable, 'id'> => ({
+  name: modalState.form.name.trim(),
+  description: modalState.form.description,
+  registerAddress: modalState.form.registerAddress,
+  fieldType: modalState.form.fieldType,
+  unit: modalState.form.unit,
+  minValue: modalState.form.minValue,
+  maxValue: modalState.form.maxValue,
+  targetMechanism: modalState.form.targetMechanism
+});
 
-  if (modalState.mode === 'create') {
-    store.addVariable({
-      name: modalState.form.name.trim(),
-      description: modalState.form.description,
-      registerAddress: modalState.form.registerAddress,
-      fieldType: modalState.form.fieldType,
-      unit: modalState.form.unit,
-      minValue: modalState.form.minValue,
-      maxValue: modalState.form.maxValue,
-      targetMechanism: modalState.form.targetMechanism
-    });
-    showMessage('', 'Переменная создана', 's');
-  } else if (modalState.mode === 'edit' && modalState.editId) {
-    store.updateVariable(modalState.editId, {
-      name: modalState.form.name.trim(),
-      description: modalState.form.description,
-      registerAddress: modalState.form.registerAddress,
-      fieldType: modalState.form.fieldType,
-      unit: modalState.form.unit,
-      minValue: modalState.form.minValue,
-      maxValue: modalState.form.maxValue,
-      targetMechanism: modalState.form.targetMechanism
-    });
-    showMessage('', 'Переменная обновлена', 's');
+const saveVariable = async () => {
+  if (!modalState.form.name.trim()) return;
+  if (isSaving.value) return;
+
+  if (
+    modalState.form.unit === 'tons' &&
+    modalState.form.targetMechanism === 'none'
+  ) {
+    showMessage('', 'Выберите целевой механизм для тонн', 'w');
+    return;
   }
 
-  closeModal();
+  isSaving.value = true;
+
+  try {
+    if (modalState.mode === 'create') {
+      const variable = await variablesApi.createVariable(
+        buildVariablePayload()
+      );
+      store.upsertVariable(variable);
+      selectedVariableId.value = variable.id;
+      showMessage('', 'Переменная создана', 's');
+    } else if (modalState.mode === 'edit' && modalState.editId) {
+      const variable = await variablesApi.updateVariable(
+        modalState.editId,
+        buildVariablePayload()
+      );
+      store.upsertVariable(variable);
+      selectedVariableId.value = variable.id;
+      showMessage('', 'Переменная обновлена', 's');
+    }
+
+    closeModal();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить переменную'),
+      'e'
+    );
+  } finally {
+    isSaving.value = false;
+  }
 };
 
 const isShowConfirm = ref(false);
@@ -558,13 +582,56 @@ const hideConfirm = () => {
   isShowConfirm.value = false;
 };
 
-const confirmDelete = () => {
+const confirmDelete = async () => {
   if (!selectedVariableId.value) return;
-  store.deleteVariable(selectedVariableId.value);
-  selectedVariableId.value = null;
-  isShowConfirm.value = false;
-  showMessage('', 'Переменная удалена', 's');
+  if (isSaving.value) return;
+
+  isSaving.value = true;
+
+  try {
+    await variablesApi.deleteVariable(selectedVariableId.value);
+    store.deleteVariable(selectedVariableId.value);
+    selectedVariableId.value = null;
+    isShowConfirm.value = false;
+    showMessage('', 'Переменная удалена', 's');
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось удалить переменную'),
+      'e'
+    );
+  } finally {
+    isSaving.value = false;
+  }
 };
+
+const loadVariables = async () => {
+  if (isLoading.value) return;
+
+  isLoading.value = true;
+
+  try {
+    const variablesList = await variablesApi.fetchVariables();
+    store.setVariables(variablesList);
+
+    if (
+      selectedVariableId.value &&
+      !variablesList.some(variable => variable.id === selectedVariableId.value)
+    ) {
+      selectedVariableId.value = null;
+    }
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить переменные'),
+      'e'
+    );
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+onMounted(loadVariables);
 </script>
 
 <style scoped>
