@@ -9,7 +9,7 @@ import type {
 type ServerVariableMeasurementUnit = 'number' | 'flag' | 'tons';
 type ServerVariableLoadTarget = 'bath' | 'rod';
 
-interface IServerVariable {
+export interface IServerVariable {
   id: number;
   name: string;
   description?: string | null;

@@ -421,7 +421,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive } from 'vue';
+import { ref, computed, reactive, onMounted } from 'vue';
 import Draggable from 'vuedraggable';
 import {
   TableNew as YTableNew,
@@ -441,12 +441,17 @@ import {
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
 import ModalRight from '@/UI/ModalRight.vue';
+import useOperationsApi from '@/api/operations';
+import useVariablesApi from '@/api/variables';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import { showMessage } from '@/utils';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 
 defineOptions({ name: 'OperationsPage' });
 
 const store = useOperationVariableStore();
+const operationsApi = useOperationsApi();
+const variablesApi = useVariablesApi();
 
 type IVariableRow = IOperationVariable;
 const variableSections = [
@@ -468,6 +473,18 @@ const operations = computed(() => store.allOperations);
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedOperationId = ref<number | null>(null);
+const isLoading = ref(false);
+const isSaving = ref(false);
+
+const variablesByRegisterAddress = computed(
+  () =>
+    new Map(
+      store.allVariables.map(variable => [
+        variable.registerAddress,
+        variable.id
+      ])
+    )
+);
 
 const filteredOperations = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
@@ -481,6 +498,11 @@ const onSearch = (value: string) => {
 
 const selectOperation = (id: number) => {
   selectedOperationId.value = selectedOperationId.value === id ? null : id;
+};
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 };
 
 // ─── Модальное окно редактирования ───────────────────────────────────────
@@ -549,30 +571,57 @@ const closeModal = () => {
   modalState.open = false;
 };
 
-const saveOperation = () => {
+const saveOperation = async () => {
   if (!modalState.form.name.trim()) return;
+  if (isSaving.value) return;
 
-  if (modalState.mode === 'create') {
-    store.addOperation({
-      name: modalState.form.name,
+  isSaving.value = true;
+
+  try {
+    const currentOperation = modalState.editId
+      ? store.getOperationById(modalState.editId)
+      : null;
+    const payload = {
+      name: modalState.form.name.trim(),
       description: modalState.form.description,
       resultVariables: modalState.form.resultVariables.map(v => ({ ...v })),
       characteristicVariables: modalState.form.characteristicVariables.map(
         v => ({ ...v })
-      )
-    });
-  } else if (modalState.mode === 'edit' && modalState.editId) {
-    store.updateOperation(modalState.editId, {
-      name: modalState.form.name,
-      description: modalState.form.description,
-      resultVariables: modalState.form.resultVariables.map(v => ({ ...v })),
-      characteristicVariables: modalState.form.characteristicVariables.map(
-        v => ({ ...v })
-      )
-    });
+      ),
+      compareAssignments: currentOperation?.compareAssignments?.map(item => ({
+        ...item
+      }))
+    };
+
+    if (modalState.mode === 'create') {
+      const operation = await operationsApi.createOperation(
+        payload,
+        variablesByRegisterAddress.value
+      );
+      store.upsertOperation(operation);
+      selectedOperationId.value = operation.id;
+      showMessage('', 'Действие создано', 's');
+    } else if (modalState.mode === 'edit' && modalState.editId) {
+      const operation = await operationsApi.updateOperation(
+        modalState.editId,
+        payload,
+        variablesByRegisterAddress.value
+      );
+      store.upsertOperation(operation);
+      selectedOperationId.value = operation.id;
+      showMessage('', 'Действие обновлено', 's');
+    }
+
+    closeModal();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить действие'),
+      'e'
+    );
+  } finally {
+    isSaving.value = false;
   }
-
-  closeModal();
 };
 
 // ─── Модальное окно выбора переменной ────────────────────────────────────
@@ -631,6 +680,7 @@ const confirmAddVariable = () => {
   }
 
   targetVariables.push({
+    variableId: v.id,
     name: v.name,
     description: v.description,
     registerAddress: v.registerAddress,
@@ -653,12 +703,59 @@ const hideConfirm = () => {
   isShowConfirm.value = false;
 };
 
-const confirmDelete = () => {
+const confirmDelete = async () => {
   if (!selectedOperationId.value) return;
-  store.deleteOperation(selectedOperationId.value);
-  selectedOperationId.value = null;
-  isShowConfirm.value = false;
+  if (isSaving.value) return;
+
+  isSaving.value = true;
+
+  try {
+    await operationsApi.deleteOperation(selectedOperationId.value);
+    store.deleteOperation(selectedOperationId.value);
+    selectedOperationId.value = null;
+    isShowConfirm.value = false;
+    showMessage('', 'Действие удалено', 's');
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось удалить действие'), 'e');
+  } finally {
+    isSaving.value = false;
+  }
 };
+
+const loadOperationsPageData = async () => {
+  if (isLoading.value) return;
+
+  isLoading.value = true;
+
+  try {
+    const [variables, operationsList] = await Promise.all([
+      variablesApi.fetchVariables(),
+      operationsApi.fetchOperations()
+    ]);
+
+    store.setVariables(variables);
+    store.setOperations(operationsList);
+
+    if (
+      selectedOperationId.value &&
+      !operationsList.some(
+        operation => operation.id === selectedOperationId.value
+      )
+    ) {
+      selectedOperationId.value = null;
+    }
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить действия'),
+      'e'
+    );
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+onMounted(loadOperationsPageData);
 </script>
 
 <style scoped>

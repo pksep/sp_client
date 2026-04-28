@@ -9,6 +9,9 @@
         }}</span>
         <div class="auto-cycle-panel__status-line">
           <CycleStatusBadge :status="cycleStatus" />
+          <span class="auto-cycle-panel__progress">
+            {{ actionProgressLabel }}
+          </span>
           <span class="auto-cycle-panel__time">{{
             formatTime(totalElapsed)
           }}</span>
@@ -62,6 +65,16 @@ const totalCycleDuration = computed(() => {
 
 const remainingTime = computed(() => {
   return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
+});
+
+const currentActionNumber = computed(() => {
+  if (!props.cycle.actions.length) return 0;
+
+  return Math.min(props.currentActionIndex + 1, props.cycle.actions.length);
+});
+
+const actionProgressLabel = computed(() => {
+  return `Действие ${currentActionNumber.value} из ${props.cycle.actions.length}`;
 });
 
 const emit = defineEmits<{
@@ -134,6 +147,13 @@ const formatTime = (seconds: number): string => {
   font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.auto-cycle-panel__progress {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--auto-mode-title-color);
   font-variant-numeric: tabular-nums;
 }
 </style>

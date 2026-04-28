@@ -24,7 +24,6 @@
         :state="state"
         @down="handleDown"
         @stop="handleStop"
-        @toggle-online="state.isOnline = !state.isOnline"
         @up="handleUp"
       />
     </template>

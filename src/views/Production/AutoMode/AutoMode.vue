@@ -36,8 +36,11 @@
 
           <!-- Состояние: цикл не выбран -->
           <div v-if="!cycleStore.selectedCycle" class="auto-mode__placeholder">
-            <span class="auto-mode__placeholder-asterisk">*</span>Чтобы начать
-            работу, выберите цикл
+            <template v-if="isLoadingCycles">Загрузка циклов...</template>
+            <template v-else>
+              <span class="auto-mode__placeholder-asterisk">*</span>Чтобы начать
+              работу, выберите цикл
+            </template>
           </div>
 
           <!-- Состояние: цикл выбран -->
@@ -70,7 +73,12 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
+import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleBroadcast } from '@/views/Production/ObserverMode/useCycleBroadcast';
+import useCyclesApi from '@/api/cycles';
+import useOperationsApi from '@/api/operations';
+import useVariablesApi from '@/api/variables';
+import { showMessage } from '@/utils';
 import pendingIcon from '@/assets/icons/pending.svg';
 import processIcon from '@/assets/icons/process.svg';
 import pauseIcon from '@/assets/icons/pause.svg';
@@ -82,6 +90,10 @@ defineOptions({
 });
 
 const cycleStore = useCycleStore();
+const opVarStore = useOperationVariableStore();
+const cyclesApi = useCyclesApi();
+const operationsApi = useOperationsApi();
+const variablesApi = useVariablesApi();
 
 useCycleBroadcast('publisher');
 
@@ -103,6 +115,7 @@ const cycleStatusIcon = computed(
 
 const STORAGE_KEY = 'am-dashboard-layout-v1';
 const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
+const isLoadingCycles = ref(false);
 const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
@@ -120,7 +133,44 @@ const selectedCycleFilterValue = computed<string>({
   }
 });
 
-onMounted(() => {
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const loadAutoModeData = async () => {
+  if (isLoadingCycles.value) return;
+
+  isLoadingCycles.value = true;
+
+  try {
+    const variables = await variablesApi.fetchVariables();
+    opVarStore.setVariables(variables);
+
+    const operations = await operationsApi.fetchOperations();
+    opVarStore.setOperations(operations);
+
+    const cycles = await cyclesApi.fetchCycles(operations);
+    cycleStore.setCycles(cycles);
+  } catch (error) {
+    opVarStore.setVariables([]);
+    opVarStore.setOperations([]);
+    cycleStore.setCycles([]);
+    cycleStore.selectCycle(null);
+    showMessage(
+      '',
+      getErrorMessage(
+        error,
+        'Не удалось загрузить данные автоматического режима'
+      ),
+      'e'
+    );
+  } finally {
+    isLoadingCycles.value = false;
+  }
+};
+
+const restoreSelectedCycle = () => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     try {
@@ -146,6 +196,11 @@ onMounted(() => {
   }
 
   cycleStore.selectCycle(cycleId);
+};
+
+onMounted(async () => {
+  await loadAutoModeData();
+  restoreSelectedCycle();
 });
 
 watch(

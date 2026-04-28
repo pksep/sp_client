@@ -107,19 +107,27 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useCycleStore } from '@/stores/cycle';
+import { useOperationVariableStore } from '@/stores/operation-variable';
+import useCyclesApi from '@/api/cycles';
+import useOperationsApi from '@/api/operations';
+import { showMessage } from '@/utils';
 
 defineOptions({ name: 'CyclesPage' });
 
 const router = useRouter();
 const cycleStore = useCycleStore();
+const opVarStore = useOperationVariableStore();
+const cyclesApi = useCyclesApi();
+const operationsApi = useOperationsApi();
 
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedCycleId = ref<number | null>(null);
+const isLoading = ref(false);
 
 const filteredCycles = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
@@ -143,6 +151,38 @@ const goToEdit = () => {
   if (!selectedCycleId.value) return;
   router.push({ name: 'cycles-editor', params: { id: selectedCycleId.value } });
 };
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const loadCycles = async () => {
+  if (isLoading.value) return;
+
+  isLoading.value = true;
+
+  try {
+    const operations = await operationsApi.fetchOperations();
+    opVarStore.setOperations(operations);
+
+    const cycles = await cyclesApi.fetchCycles(operations);
+    cycleStore.setCycles(cycles);
+
+    if (
+      selectedCycleId.value &&
+      !cycles.some(cycle => cycle.id === selectedCycleId.value)
+    ) {
+      selectedCycleId.value = null;
+    }
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось загрузить циклы'), 'e');
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+onMounted(loadCycles);
 </script>
 
 <style scoped>

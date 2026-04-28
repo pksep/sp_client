@@ -1,9 +1,8 @@
 <template>
-  <div ref="listRef" class="auto-action-list" data-testid="AutoModeActionList">
+  <div class="auto-action-list" data-testid="AutoModeActionList">
     <div
       v-for="(action, index) in actions"
       :key="action.id"
-      :ref="el => setActionItemRef(el as HTMLElement | null, index)"
       class="auto-action-item"
       :class="getActionItemClass(index)"
       :data-testid="`AutoModeActionList-Item-${index}`"
@@ -16,7 +15,12 @@
             :status="actionStatuses[action.id] || 'idle'"
           />
           <div class="auto-action-item__info">
-            <span class="auto-action-item__title">{{ action.title }}</span>
+            <span class="auto-action-item__title">
+              <span class="auto-action-item__number">
+                {{ formatActionNumber(index) }}.
+              </span>
+              {{ action.title }}
+            </span>
             <span class="auto-action-item__description">{{
               action.description
             }}</span>
@@ -107,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
@@ -126,8 +130,6 @@ const props = defineProps<{
 }>();
 
 const opVarStore = useOperationVariableStore();
-const listRef = ref<HTMLElement | null>(null);
-const actionItemRefs = ref<Record<number, HTMLElement | null>>({});
 
 type VariableGroup = {
   key: 'result' | 'characteristics';
@@ -202,6 +204,10 @@ const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
   const sec = seconds % 60;
   return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
+};
+
+const formatActionNumber = (index: number): string => {
+  return String(index + 1).padStart(2, '0');
 };
 
 const formatVariableTime = (
@@ -284,38 +290,6 @@ const getResultItemClass = (
     'auto-action-item__variable--completed': status === 'completed'
   };
 };
-
-const setActionItemRef = (element: HTMLElement | null, index: number) => {
-  actionItemRefs.value[index] = element;
-};
-
-const scrollToCurrentAction = async () => {
-  await nextTick();
-
-  const currentElement = actionItemRefs.value[props.currentActionIndex];
-  if (!currentElement || !listRef.value) return;
-
-  currentElement.scrollIntoView({
-    block: 'center',
-    behavior: 'smooth'
-  });
-};
-
-watch(
-  () => props.currentActionIndex,
-  () => {
-    scrollToCurrentAction();
-  }
-);
-
-watch(
-  () => props.cycleStatus,
-  cycleStatus => {
-    if (cycleStatus === 'running' || cycleStatus === 'paused') {
-      scrollToCurrentAction();
-    }
-  }
-);
 </script>
 
 <style scoped>
@@ -328,8 +302,6 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 4px 4px 4px 8px;
-  scroll-behavior: smooth;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -356,8 +328,8 @@ watch(
 }
 
 .auto-action-item--current {
-  padding: 16px 12px;
-  margin: 4px 0;
+  padding: 10px 12px;
+  margin: 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #f8fbff 0%, #eef6ff 100%);
 }
@@ -373,8 +345,15 @@ watch(
 .auto-action-item__left {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 5px;
   min-width: 0;
+}
+
+.auto-action-item__number {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .auto-action-item__info {
@@ -408,15 +387,6 @@ watch(
   font-variant-numeric: tabular-nums;
   padding-top: 2px;
   transition: font-size 0.22s ease;
-}
-
-.auto-action-item--current .auto-action-item__title {
-  font-size: 20px;
-}
-
-.auto-action-item--current .auto-action-item__description,
-.auto-action-item--current .auto-action-item__time {
-  font-size: 16px;
 }
 
 .auto-action-item__variables {
@@ -537,15 +507,6 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: font-size 0.22s ease;
-}
-
-.auto-action-item--current .auto-action-item__variable-name {
-  font-size: 17px;
-}
-
-.auto-action-item--current .auto-action-item__variable-description,
-.auto-action-item--current .auto-action-item__variable-text {
-  font-size: 16px;
 }
 
 .auto-action-item--current .auto-action-item__variable-group-icon {

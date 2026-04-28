@@ -151,5 +151,6 @@ const emit = defineEmits<{
 <style scoped>
 .mm-pressure-link--static {
   cursor: default;
+  text-decoration: none;
 }
 </style>

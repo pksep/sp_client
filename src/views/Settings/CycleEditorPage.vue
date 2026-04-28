@@ -205,6 +205,11 @@ import CycleActionNode from './components/CycleActionNode.vue';
 import OperationEditModal from './components/OperationEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import useCyclesApi from '@/api/cycles';
+import useOperationsApi from '@/api/operations';
+import useVariablesApi from '@/api/variables';
+import { showMessage } from '@/utils';
+import type { ICycleAction } from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 
@@ -214,6 +219,11 @@ const router = useRouter();
 const route = useRoute();
 const cycleStore = useCycleStore();
 const opVarStore = useOperationVariableStore();
+const cyclesApi = useCyclesApi();
+const operationsApi = useOperationsApi();
+const variablesApi = useVariablesApi();
+const editId = route.params.id ? Number(route.params.id) : null;
+const isSaving = ref(false);
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
@@ -321,13 +331,6 @@ const loadCycleForEdit = (cycleId: number) => {
     }
   });
 };
-
-const editId = route.params.id ? Number(route.params.id) : null;
-if (editId) {
-  loadCycleForEdit(editId);
-} else {
-  createDefaultNodes();
-}
 
 // ─── Список операций (для popup) ───────────────────────────────────────────
 const filteredOperations = computed(() => {
@@ -576,9 +579,78 @@ const goBack = () => {
   router.push({ name: 'cycles' });
 };
 
-const saveCycle = () => {
-  // TODO: интеграция с бэкендом
-  goBack();
+const getStartNode = () => {
+  return nodes.value.find(
+    node => !edges.value.some(edge => edge.target === node.id)
+  );
+};
+
+const getOrderedNodes = () => {
+  const orderedNodes: Node[] = [];
+  const visited = new Set<string>();
+  let current = getStartNode();
+
+  while (current && !visited.has(current.id)) {
+    orderedNodes.push(current);
+    visited.add(current.id);
+
+    const nextEdge = edges.value.find(edge => edge.source === current?.id);
+    current = nextEdge
+      ? nodes.value.find(node => node.id === nextEdge.target)
+      : undefined;
+  }
+
+  return orderedNodes;
+};
+
+const buildCycleActions = (): ICycleAction[] => {
+  return getOrderedNodes().map((node, index) => ({
+    id: index + 1,
+    title: String(node.data.title ?? ''),
+    description: String(node.data.description ?? ''),
+    duration: Number(node.data.duration) || (node.data.operationId ? 10 : 5),
+    operationId: node.data.operationId
+      ? Number(node.data.operationId)
+      : undefined
+  }));
+};
+
+const saveCycle = async () => {
+  if (!form.name.trim()) return;
+  if (isSaving.value) return;
+
+  isSaving.value = true;
+
+  try {
+    const payload = {
+      name: form.name.trim(),
+      description: form.description,
+      actions: buildCycleActions()
+    };
+
+    if (editId) {
+      const cycle = await cyclesApi.updateCycle(
+        editId,
+        payload,
+        opVarStore.allOperations
+      );
+      cycleStore.upsertCycle(cycle);
+      showMessage('', 'Цикл обновлен', 's');
+    } else {
+      const cycle = await cyclesApi.createCycle(
+        payload,
+        opVarStore.allOperations
+      );
+      cycleStore.upsertCycle(cycle);
+      showMessage('', 'Цикл создан', 's');
+    }
+
+    goBack();
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось сохранить цикл'), 'e');
+  } finally {
+    isSaving.value = false;
+  }
 };
 
 // ─── Обработка событий от нод ──────────────────────────────────────────────
@@ -599,8 +671,45 @@ const onNodeEvent = (event: CustomEvent) => {
 
 const handleNodeEvent = (e: Event) => onNodeEvent(e as CustomEvent);
 
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const loadEditorData = async () => {
+  try {
+    const [variables, operations] = await Promise.all([
+      variablesApi.fetchVariables(),
+      operationsApi.fetchOperations()
+    ]);
+
+    opVarStore.setVariables(variables);
+    opVarStore.setOperations(operations);
+
+    if (editId) {
+      const cycle = await cyclesApi.fetchCycle(editId, operations);
+      cycleStore.upsertCycle(cycle);
+      loadCycleForEdit(cycle.id);
+      return;
+    }
+
+    createDefaultNodes();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить данные редактора цикла'),
+      'e'
+    );
+
+    if (!nodes.value.length) {
+      createDefaultNodes();
+    }
+  }
+};
+
 onMounted(() => {
   window.addEventListener('cycle-node-event', handleNodeEvent);
+  loadEditorData();
 });
 
 onUnmounted(() => {
