@@ -46,11 +46,11 @@ const DEFAULT_LAYOUT = [
   { x: 0, y: 8, w: 17, h: 13, i: 'settings' },
   { x: 17, y: 0, w: 21, h: 10, i: 'air' },
   { x: 17, y: 10, w: 21, h: 13, i: 'control' },
-  { x: 38, y: 0, w: 17, h: 6, i: 'hydraulic' },
-  { x: 38, y: 6, w: 17, h: 5, i: 'bath' },
-  { x: 38, y: 11, w: 17, h: 5, i: 'rod' },
-  { x: 38, y: 16, w: 17, h: 6, i: 'alarm' },
-  { x: 38, y: 22, w: 17, h: 6, i: 'timer' }
+  { x: 38, y: 0, w: 17, h: 4, i: 'hydraulic' },
+  { x: 38, y: 4, w: 17, h: 5, i: 'bath' },
+  { x: 38, y: 9, w: 17, h: 5, i: 'rod' },
+  { x: 38, y: 14, w: 17, h: 6, i: 'alarm' },
+  { x: 38, y: 20, w: 17, h: 6, i: 'timer' }
 ] as const;
 
 const KNOWN_WIDGETS = new Set(DEFAULT_LAYOUT.map(item => item.i));

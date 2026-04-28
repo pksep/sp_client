@@ -152,18 +152,6 @@
             @update:model-value="v => $emit('update:isHydraulic', v)"
           />
         </div>
-        <div class="mm-cell span2">
-          <YButton size="small" type="secondary" @click="$emit('down')">
-            <YIcon height="14" name="arrow-down" width="14" />
-            Вниз
-          </YButton>
-        </div>
-        <div class="mm-cell span2">
-          <YButton size="small" type="secondary" @click="$emit('up')">
-            <YIcon height="14" name="arrow-up" width="14" />
-            Вверх
-          </YButton>
-        </div>
       </div>
 
       <div class="mm-right-group mm-right-group--grid">
