@@ -1,0 +1,145 @@
+import serverApi from '@/utils/api/server-api';
+import type {
+  IVariable,
+  VariableFieldType,
+  VariableTargetMechanism,
+  VariableUnit
+} from '@/stores/interfaces/variable';
+
+type ServerVariableMeasurementUnit = 'number' | 'flag' | 'tons';
+type ServerVariableLoadTarget = 'bath' | 'rod';
+
+interface IServerVariable {
+  id: number;
+  name: string;
+  description?: string | null;
+  registerAddress: number;
+  registerCount?: number | null;
+  measurementUnit?: ServerVariableMeasurementUnit | null;
+  loadTarget?: ServerVariableLoadTarget | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+}
+
+type ServerVariablePayload = {
+  name: string;
+  description?: string;
+  registerAddress: number;
+  registerCount?: number;
+  measurementUnit: ServerVariableMeasurementUnit;
+  loadTarget?: ServerVariableLoadTarget;
+  minValue?: number | null;
+  maxValue?: number | null;
+};
+
+const fieldTypeByServerVariable = (
+  variable: IServerVariable
+): VariableFieldType => {
+  if (variable.measurementUnit === 'flag') return 'Boolean';
+  if (variable.registerCount === 2 || variable.measurementUnit === 'tons') {
+    return 'Float';
+  }
+  return 'Number';
+};
+
+const unitByServerVariable = (variable: IServerVariable): VariableUnit => {
+  if (variable.measurementUnit === 'tons') return 'tons';
+  return 'none';
+};
+
+const targetMechanismByServerVariable = (
+  variable: IServerVariable
+): VariableTargetMechanism => {
+  return variable.loadTarget ?? 'none';
+};
+
+export const mapServerVariable = (variable: IServerVariable): IVariable => ({
+  id: variable.id,
+  name: variable.name,
+  description: variable.description ?? '',
+  registerAddress: variable.registerAddress,
+  fieldType: fieldTypeByServerVariable(variable),
+  unit: unitByServerVariable(variable),
+  minValue: variable.minValue ?? null,
+  maxValue: variable.maxValue ?? null,
+  targetMechanism: targetMechanismByServerVariable(variable)
+});
+
+const measurementUnitByVariable = (
+  variable: Omit<IVariable, 'id'>
+): ServerVariableMeasurementUnit => {
+  if (variable.fieldType === 'Boolean') return 'flag';
+  if (variable.unit === 'tons') return 'tons';
+  return 'number';
+};
+
+const registerCountByVariable = (variable: Omit<IVariable, 'id'>): number => {
+  if (variable.fieldType === 'Float' || variable.unit === 'tons') return 2;
+  return 1;
+};
+
+export const mapVariablePayload = (
+  variable: Omit<IVariable, 'id'>
+): ServerVariablePayload => {
+  const measurementUnit = measurementUnitByVariable(variable);
+  const payload: ServerVariablePayload = {
+    name: variable.name,
+    description: variable.description,
+    registerAddress: variable.registerAddress,
+    registerCount: registerCountByVariable(variable),
+    measurementUnit,
+    minValue: variable.fieldType === 'Boolean' ? null : variable.minValue,
+    maxValue: variable.fieldType === 'Boolean' ? null : variable.maxValue
+  };
+
+  if (measurementUnit === 'tons' && variable.targetMechanism !== 'none') {
+    payload.loadTarget = variable.targetMechanism;
+  }
+
+  return payload;
+};
+
+const useVariablesApi = () => {
+  const fetchVariables = async (): Promise<IVariable[]> => {
+    const res = await serverApi.get('/variables', { parsed: true });
+    return (res as IServerVariable[]).map(mapServerVariable);
+  };
+
+  const createVariable = async (
+    variable: Omit<IVariable, 'id'>
+  ): Promise<IVariable> => {
+    const res = await serverApi.post(
+      '/variables',
+      mapVariablePayload(variable),
+      {
+        parsed: true
+      }
+    );
+    return mapServerVariable(res as IServerVariable);
+  };
+
+  const updateVariable = async (
+    id: number,
+    variable: Omit<IVariable, 'id'>
+  ): Promise<IVariable> => {
+    const res = await serverApi.put(
+      `/variables/${id}`,
+      mapVariablePayload(variable),
+      { parsed: true }
+    );
+    return mapServerVariable(res as IServerVariable);
+  };
+
+  const deleteVariable = async (id: number): Promise<void> => {
+    await serverApi.delete(`/variables/${id}`, { parsed: true });
+  };
+
+  return {
+    fetchVariables,
+    createVariable,
+    updateVariable,
+    deleteVariable
+  };
+};
+
+export default useVariablesApi;
