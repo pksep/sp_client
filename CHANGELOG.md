@@ -1,3 +1,25 @@
+# [1.4.0](https://github.com/pksep/sp_client/compare/v1.3.1...v1.4.0) (2026-05-04)
+
+
+### Features
+
+* fix authorization ([0085dd9](https://github.com/pksep/sp_client/commit/0085dd963d567973475fdaca7942db7bdbff62b8))
+* fix authorization ([8c5c814](https://github.com/pksep/sp_client/commit/8c5c814eccf170a478a0879b7073d3368ce207a6))
+* Внес изменения в автоматический режим ([49a1775](https://github.com/pksep/sp_client/commit/49a17755fbce7681a5733f0bd2d3ae037121652c))
+* Внес изменения в автоматический режим ([37fffb4](https://github.com/pksep/sp_client/commit/37fffb447a8efc7e693633db59f1b47fcd68720f))
+* Доавбил множественно отображение ([0040733](https://github.com/pksep/sp_client/commit/0040733b2a5b0cf8b7d0800f4e6932b3d1347966))
+* добавил возможность добавлыять переменные в действия менять их приоритет и устанавливать значения ([3afbe97](https://github.com/pksep/sp_client/commit/3afbe972a757758bc91961f8d129aa4c5055bd03))
+* Добавил возможность запускать цикл в автоматическом режиме ([3676eaa](https://github.com/pksep/sp_client/commit/3676eaa2408b8e13f1d9e09420a6658989957da0))
+* Добавил для переменных подпункты со статусами ([60eec2d](https://github.com/pksep/sp_client/commit/60eec2d87eeb1f593dc0f8e6cfa4c72708f198dd))
+* Добавил режим наблюдателя, небольшие корректировки ([1adefd7](https://github.com/pksep/sp_client/commit/1adefd71370c2706011d9bdfd0a1a4f9a20445ad))
+* Добавил скрипты для генерации батников под кросплатформу ([14102f8](https://github.com/pksep/sp_client/commit/14102f84f8ab9dfda4fa3403a39130d94f6b54aa))
+* Добавил скрипты для генерации батников под кросплатформу ([c2257f8](https://github.com/pksep/sp_client/commit/c2257f802fe8f7561036ec1e81afd2c169d54722))
+* Добавил страничку калибровки и регулировочного клапана ([5ee724e](https://github.com/pksep/sp_client/commit/5ee724e7db654cd48f3eb43f926ff5638acee85d))
+* Преобразовал редактор циклов под новые требования, Исправил некоторые ошибки связанные с отображением нод ([3a1a877](https://github.com/pksep/sp_client/commit/3a1a8772adc38cb2070247c652a3c9cc1aba72c0))
+* Ручной режим добавил ([ab7ceef](https://github.com/pksep/sp_client/commit/ab7ceef4514a0c49976d0f2d9d5d8351d314409f))
+* Ручной режим добавил ([4943786](https://github.com/pksep/sp_client/commit/4943786c5a68fccd93c17271594150fecc33582c))
+* часть правок перед демо ([0038078](https://github.com/pksep/sp_client/commit/0038078815735e0f50e3ad022820232429472e67))
+
 ## [1.3.1](https://github.com/pksep/sp_client/compare/v1.3.0...v1.3.1) (2026-04-06)
 
 
