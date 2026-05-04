@@ -51,12 +51,13 @@
             :current-action-index="cycleStore.currentActionIndex"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
+            :is-command-pending="isCycleCommandPending"
             :result-statuses="cycleStore.resultStatuses"
             :result-timers="cycleStore.resultTimers"
             :total-elapsed="cycleStore.totalElapsed"
-            @pause="cycleStore.pauseCycle"
-            @start="cycleStore.startCycle"
-            @stop="cycleStore.stopCycle"
+            @pause="pauseCycle"
+            @start="startCycle"
+            @stop="stopCycle"
           />
         </div>
 
@@ -116,6 +117,7 @@ const cycleStatusIcon = computed(
 const STORAGE_KEY = 'am-dashboard-layout-v1';
 const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
 const isLoadingCycles = ref(false);
+const isCycleCommandPending = ref(false);
 const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
@@ -136,6 +138,70 @@ const selectedCycleFilterValue = computed<string>({
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
+};
+
+const ensureCycleCommandSuccess = (
+  response: { success: boolean; message?: string },
+  fallback: string
+) => {
+  if (!response.success) {
+    throw new Error(response.message || fallback);
+  }
+};
+
+const startCycle = async () => {
+  const cycle = cycleStore.selectedCycle;
+  if (!cycle || isCycleCommandPending.value) return;
+
+  isCycleCommandPending.value = true;
+
+  try {
+    const response = await cyclesApi.runCycle(cycle.id);
+    ensureCycleCommandSuccess(response, 'Не удалось запустить цикл');
+    cycleStore.startCycle(cycleStore.cycleStatus === 'paused');
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось запустить цикл'), 'e');
+  } finally {
+    isCycleCommandPending.value = false;
+  }
+};
+
+const pauseCycle = async () => {
+  const cycle = cycleStore.selectedCycle;
+  if (!cycle || isCycleCommandPending.value) return;
+
+  isCycleCommandPending.value = true;
+
+  try {
+    const response = await cyclesApi.stopCycle(cycle.id);
+    ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
+    cycleStore.pauseCycle();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось поставить цикл на паузу'),
+      'e'
+    );
+  } finally {
+    isCycleCommandPending.value = false;
+  }
+};
+
+const stopCycle = async () => {
+  const cycle = cycleStore.selectedCycle;
+  if (!cycle || isCycleCommandPending.value) return;
+
+  isCycleCommandPending.value = true;
+
+  try {
+    const response = await cyclesApi.emergencyStopCycle(cycle.id);
+    ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
+    cycleStore.stopCycle();
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось остановить цикл'), 'e');
+  } finally {
+    isCycleCommandPending.value = false;
+  }
 };
 
 const loadAutoModeData = async () => {

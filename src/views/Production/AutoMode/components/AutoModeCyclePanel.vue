@@ -22,6 +22,7 @@
       </div>
       <AutoModeControlButtons
         :cycle-status="cycleStatus"
+        :is-command-pending="isCommandPending"
         @pause="emit('pause')"
         @start="emit('start')"
         @stop="emit('stop')"
@@ -57,6 +58,7 @@ const props = defineProps<{
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
+  isCommandPending?: boolean;
 }>();
 
 const totalCycleDuration = computed(() => {
