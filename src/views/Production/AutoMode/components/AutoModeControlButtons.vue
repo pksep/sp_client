@@ -6,7 +6,11 @@
       data-testid="AutoModeControlButtons-Start"
       size="small"
       type="primary"
-      :disabled="cycleStatus === 'running' || cycleStatus === 'completed'"
+      :disabled="
+        isCommandPending ||
+        cycleStatus === 'running' ||
+        cycleStatus === 'completed'
+      "
       @click="emit('start')"
     >
       <template #left-icon>
@@ -14,7 +18,7 @@
           <polygon fill="currentColor" points="4,2 4,14 13,8" />
         </svg>
       </template>
-      Запуск
+      {{ isCommandPending ? 'Запуск...' : 'Запуск' }}
     </YButton>
 
     <!-- Пауза -->
@@ -22,7 +26,7 @@
       class="auto-control-btn--pause"
       data-testid="AutoModeControlButtons-Pause"
       size="small"
-      :disabled="cycleStatus !== 'running'"
+      :disabled="isCommandPending || cycleStatus !== 'running'"
       @click="emit('pause')"
     >
       <template #left-icon>
@@ -53,7 +57,7 @@
       class="auto-control-btn--stop"
       data-testid="AutoModeControlButtons-Stop"
       size="small"
-      :disabled="cycleStatus === 'idle'"
+      :disabled="isCommandPending || cycleStatus === 'idle'"
       @click="emit('stop')"
     >
       <template #left-icon>
@@ -88,6 +92,7 @@ import type { CycleStatus } from '@/stores/interfaces/cycle';
 
 defineProps<{
   cycleStatus: CycleStatus;
+  isCommandPending?: boolean;
 }>();
 
 const emit = defineEmits<{

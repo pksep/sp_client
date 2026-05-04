@@ -15,6 +15,21 @@ interface ICyclePayload {
   actionIds: number[];
 }
 
+interface ICycleCommandResponse {
+  success: boolean;
+  message: string;
+}
+
+interface ICycleRunPayload {
+  actionData?: {
+    actionId: number;
+    variableValues?: {
+      variableId: number;
+      value: number;
+    }[];
+  }[];
+}
+
 const DEFAULT_OPERATION_DURATION = 10;
 const FIXED_START_ACTION: Omit<ICycleAction, 'id'> = {
   title: 'Запуск станции',
@@ -127,12 +142,42 @@ const useCyclesApi = () => {
     await serverApi.delete(`/cycles/${id}`, { parsed: true });
   };
 
+  const runCycle = async (
+    id: number,
+    payload: ICycleRunPayload = {}
+  ): Promise<ICycleCommandResponse> => {
+    return (await serverApi.post(`/cycles/${id}/run`, payload, {
+      parsed: true
+    })) as ICycleCommandResponse;
+  };
+
+  const stopCycle = async (id: number): Promise<ICycleCommandResponse> => {
+    return (await serverApi.post(
+      `/cycles/${id}/stop`,
+      {},
+      { parsed: true }
+    )) as ICycleCommandResponse;
+  };
+
+  const emergencyStopCycle = async (
+    id: number
+  ): Promise<ICycleCommandResponse> => {
+    return (await serverApi.post(
+      `/cycles/${id}/emergency`,
+      {},
+      { parsed: true }
+    )) as ICycleCommandResponse;
+  };
+
   return {
     fetchCycles,
     fetchCycle,
     createCycle,
     updateCycle,
-    deleteCycle
+    deleteCycle,
+    runCycle,
+    stopCycle,
+    emergencyStopCycle
   };
 };
 

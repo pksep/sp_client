@@ -120,11 +120,15 @@ export const useCycleStore = defineStore('cycle', {
       this._resetActionState();
     },
 
-    startCycle(): void {
+    startCycle(resetBeforeStart = false): void {
       const cycle = this.selectedCycle;
       if (!cycle) return;
 
-      if (this._cycleStatus === 'completed' || this._cycleStatus === 'error') {
+      if (
+        resetBeforeStart ||
+        this._cycleStatus === 'completed' ||
+        this._cycleStatus === 'error'
+      ) {
         this._resetActionState();
       }
 
