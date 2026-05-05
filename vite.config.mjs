@@ -21,6 +21,13 @@ export default defineConfig(({ mode }) => {
                 changeOrigin: true,
                 secure: false,
                 cookieDomainRewrite: 'localhost'
+              },
+              '/socket.io': {
+                target: proxyTarget,
+                changeOrigin: true,
+                secure: false,
+                ws: true,
+                cookieDomainRewrite: 'localhost'
               }
             }
           : undefined
