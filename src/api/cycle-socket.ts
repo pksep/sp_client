@@ -63,10 +63,10 @@ const CYCLE_SOCKET_URL = `${DIRECT_PATH_TO_SERVER.replace(/\/+$/, '')}/cycles`;
 
 export const createCycleSocket = (): Socket => {
   return io(CYCLE_SOCKET_URL, {
-    path: '/socket.io/',       // Путь по умолчанию
+    path: '/socket.io/',
     autoConnect: false,
-    withCredentials: true,     // Флаг для передачи кук/заголовков
-    transports: ['websocket'], // Принудительно WebSocket (как в wscat)
+    withCredentials: true,
+    transports: ['websocket'],
     forceNew: true
   });
 };
