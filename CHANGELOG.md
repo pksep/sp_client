@@ -1,3 +1,10 @@
+## [1.4.1](https://github.com/pksep/sp_client/compare/v1.4.0...v1.4.1) (2026-05-05)
+
+
+### Bug Fixes
+
+* Сообщения об ошибке - автоматический режим ([5d971b2](https://github.com/pksep/sp_client/commit/5d971b21818c888e467eb8beb8641a61c827e90d))
+
 # [1.4.0](https://github.com/pksep/sp_client/compare/v1.3.1...v1.4.0) (2026-05-04)
 
 
