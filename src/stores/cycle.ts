@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia';
 import type { ICycle, ICycleAction, CycleStatus } from './interfaces/cycle';
 import { useOperationVariableStore } from './operation-variable';
-import {
-  getResultDuration,
-  getResultExecutionKey
-} from '@/views/Production/AutoMode/utils/resultExecution';
+import { getResultExecutionKey } from '@/views/Production/AutoMode/utils/resultExecution';
+import type {
+  ActionProgressEvent,
+  CycleProgressEvent,
+  ServerActionStatus,
+  ServerCycleStatus
+} from '@/api/cycle-socket';
 
 interface CycleState {
   _cycles: ICycle[];
@@ -19,6 +22,20 @@ interface CycleState {
   _totalElapsed: number;
   _timerInterval: ReturnType<typeof setInterval> | null;
 }
+
+const SERVER_CYCLE_STATUS_MAP: Record<ServerCycleStatus, CycleStatus> = {
+  running: 'running',
+  paused: 'paused',
+  completed: 'completed',
+  error: 'error',
+  emergency: 'error'
+};
+
+const SERVER_ACTION_STATUS_MAP: Record<ServerActionStatus, CycleStatus> = {
+  running: 'running',
+  completed: 'completed',
+  error: 'error'
+};
 
 export const useCycleStore = defineStore('cycle', {
   state: (): CycleState => ({
@@ -133,17 +150,13 @@ export const useCycleStore = defineStore('cycle', {
       }
 
       this._cycleStatus = 'running';
+      const firstAction = cycle.actions[0];
 
-      // Установить текущее действие как running
-      const action = cycle.actions[this._currentActionIndex];
-      if (action) {
-        this._actionStatuses[action.id] = 'running';
-        this._activateCurrentResult(action);
+      if (firstAction && !firstAction.operationId) {
+        this._actionStatuses[firstAction.id] = 'completed';
       }
 
-      // Запустить таймер
-      if (this._timerInterval) clearInterval(this._timerInterval);
-      this._timerInterval = setInterval(() => this._tick(), 1000);
+      this._startElapsedTimer();
     },
 
     pauseCycle(): void {
@@ -162,16 +175,12 @@ export const useCycleStore = defineStore('cycle', {
       }
 
       if (this._timerInterval) {
-        clearInterval(this._timerInterval);
-        this._timerInterval = null;
+        this._stopElapsedTimer();
       }
     },
 
     stopCycle(): void {
-      if (this._timerInterval) {
-        clearInterval(this._timerInterval);
-        this._timerInterval = null;
-      }
+      this._stopElapsedTimer();
       this._cycleStatus = 'error';
       // Только текущее действие (на котором нажали «Стоп») получает статус «Авария»
       const cycle = this.selectedCycle;
@@ -184,76 +193,164 @@ export const useCycleStore = defineStore('cycle', {
       }
     },
 
-    _tick(): void {
+    applyCycleProgress(progress: CycleProgressEvent): void {
+      const cycle = this.selectedCycle;
+      if (!cycle || cycle.id !== progress.cycleId) return;
+
+      const status = SERVER_CYCLE_STATUS_MAP[progress.status];
+
+      if (status === 'running') {
+        this._cycleStatus = 'running';
+        this._startElapsedTimer();
+
+        if (progress.currentActionId) {
+          this._activateServerAction(progress.currentActionId, 'running');
+        }
+        return;
+      }
+
+      if (status === 'paused') {
+        this.pauseCycle();
+        return;
+      }
+
+      if (status === 'completed') {
+        this._completeCycle();
+        return;
+      }
+
+      this.stopCycle();
+    },
+
+    applyActionProgress(progress: ActionProgressEvent): void {
+      const cycle = this.selectedCycle;
+      if (!cycle || cycle.id !== progress.cycleId) return;
+
+      this._activateServerAction(
+        progress.actionId,
+        SERVER_ACTION_STATUS_MAP[progress.status]
+      );
+
+      if (progress.status === 'error') {
+        this._cycleStatus = 'error';
+        this._stopElapsedTimer();
+      }
+    },
+
+    _startElapsedTimer(): void {
+      if (this._timerInterval) return;
+
+      this._timerInterval = setInterval(() => this._tickElapsed(), 1000);
+    },
+
+    _stopElapsedTimer(): void {
+      if (!this._timerInterval) return;
+
+      clearInterval(this._timerInterval);
+      this._timerInterval = null;
+    },
+
+    _tickElapsed(): void {
       const cycle = this.selectedCycle;
       if (!cycle || this._cycleStatus !== 'running') return;
 
       const action = cycle.actions[this._currentActionIndex];
-      if (!action) return;
-
-      // Увеличить таймер текущего действия
-      this._actionTimers[action.id] = (this._actionTimers[action.id] || 0) + 1;
       this._totalElapsed++;
 
-      const resultVariables = this._getActionResultVariables(action);
-      if (resultVariables.length > 0) {
-        const currentResult = resultVariables[this._currentResultIndex];
-        if (!currentResult) return;
+      if (!action) return;
 
+      this._actionTimers[action.id] = (this._actionTimers[action.id] || 0) + 1;
+      this._incrementRunningResultTimers(action);
+    },
+
+    _activateServerAction(serverActionId: number, status: CycleStatus): void {
+      const cycle = this.selectedCycle;
+      if (!cycle) return;
+
+      const actionIndex = this._findActionIndexByServerActionId(serverActionId);
+      if (actionIndex === -1) return;
+
+      const action = cycle.actions[actionIndex];
+      this._currentActionIndex = actionIndex;
+      this._currentResultIndex = 0;
+      this._markPreviousActionsCompleted(actionIndex);
+      this._actionStatuses[action.id] = status;
+
+      if (status === 'running') {
+        this._cycleStatus = 'running';
+        this._setAllResultStatuses(action, 'running');
+        this._startElapsedTimer();
+        return;
+      }
+
+      this._setAllResultStatuses(action, status);
+    },
+
+    _findActionIndexByServerActionId(serverActionId: number): number {
+      const cycle = this.selectedCycle;
+      if (!cycle) return -1;
+
+      return cycle.actions.findIndex(
+        action =>
+          action.operationId === serverActionId || action.id === serverActionId
+      );
+    },
+
+    _markPreviousActionsCompleted(actionIndex: number): void {
+      const cycle = this.selectedCycle;
+      if (!cycle) return;
+
+      cycle.actions.slice(0, actionIndex).forEach(action => {
+        if (this._actionStatuses[action.id] === 'error') return;
+
+        this._actionStatuses[action.id] = 'completed';
+        this._setAllResultStatuses(action, 'completed');
+      });
+    },
+
+    _completeCycle(): void {
+      const cycle = this.selectedCycle;
+      if (!cycle) return;
+
+      cycle.actions.forEach(action => {
+        if (this._actionStatuses[action.id] === 'error') return;
+
+        this._actionStatuses[action.id] = 'completed';
+        this._setAllResultStatuses(action, 'completed');
+      });
+
+      this._currentActionIndex = Math.max(cycle.actions.length - 1, 0);
+      this._cycleStatus = 'completed';
+      this._stopElapsedTimer();
+    },
+
+    _setAllResultStatuses(action: ICycleAction, status: CycleStatus): void {
+      const resultVariables = this._getActionResultVariables(action);
+      resultVariables.forEach((resultVariable, resultIndex) => {
         const resultKey = getResultExecutionKey(
           action.id,
-          currentResult.registerAddress,
-          this._currentResultIndex
+          resultVariable.registerAddress,
+          resultIndex
         );
+
+        this._resultStatuses[resultKey] = status;
+      });
+    },
+
+    _incrementRunningResultTimers(action: ICycleAction): void {
+      const resultVariables = this._getActionResultVariables(action);
+      resultVariables.forEach((resultVariable, resultIndex) => {
+        const resultKey = getResultExecutionKey(
+          action.id,
+          resultVariable.registerAddress,
+          resultIndex
+        );
+
+        if (this._resultStatuses[resultKey] !== 'running') return;
 
         this._resultTimers[resultKey] =
           (this._resultTimers[resultKey] || 0) + 1;
-
-        const resultDuration = getResultDuration(
-          action.duration,
-          resultVariables.length,
-          this._currentResultIndex
-        );
-
-        if (this._resultTimers[resultKey] >= resultDuration) {
-          this._resultStatuses[resultKey] = 'completed';
-
-          const nextResultIndex = this._currentResultIndex + 1;
-          if (nextResultIndex < resultVariables.length) {
-            this._currentResultIndex = nextResultIndex;
-            const nextResult = resultVariables[nextResultIndex];
-            const nextResultKey = getResultExecutionKey(
-              action.id,
-              nextResult.registerAddress,
-              nextResultIndex
-            );
-            this._resultStatuses[nextResultKey] = 'running';
-            return;
-          }
-        }
-      }
-
-      // Проверить завершение действия
-      if (this._actionTimers[action.id] >= action.duration) {
-        this._actionStatuses[action.id] = 'completed';
-        this._currentResultIndex = 0;
-
-        // Перейти к следующему действию
-        const nextIndex = this._currentActionIndex + 1;
-        if (nextIndex < cycle.actions.length) {
-          this._currentActionIndex = nextIndex;
-          const nextAction = cycle.actions[nextIndex];
-          this._actionStatuses[nextAction.id] = 'running';
-          this._activateCurrentResult(nextAction);
-        } else {
-          // Все действия завершены
-          this._cycleStatus = 'completed';
-          if (this._timerInterval) {
-            clearInterval(this._timerInterval);
-            this._timerInterval = null;
-          }
-        }
-      }
+      });
     },
 
     _resetActionState(): void {

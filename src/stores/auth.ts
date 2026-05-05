@@ -21,6 +21,42 @@ interface ISessionType {
 
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
+const getErrorMessage = (
+  error: unknown,
+  fallback = 'Произошла ошибка при авторизации'
+): string => {
+  if (!error) return fallback;
+
+  if (typeof error === 'string') return error;
+
+  if (Array.isArray(error)) {
+    return error
+      .map(item => getErrorMessage(item, ''))
+      .filter(Boolean)
+      .join(', ');
+  }
+
+  if (typeof error === 'object') {
+    const errorObject = error as Record<string, unknown>;
+    const candidates = [
+      (errorObject.response as Record<string, unknown> | undefined)?.data,
+      errorObject.data,
+      errorObject.message,
+      errorObject.error,
+      errorObject.response
+    ];
+
+    for (const candidate of candidates) {
+      const message = getErrorMessage(candidate, '');
+      if (message && message !== '[object Object]') return message;
+    }
+
+    return fallback;
+  }
+
+  return String(error);
+};
+
 const getStoredAuth = () => {
   const rawAuth = localStorage.getItem('auth');
   return rawAuth ? JSON.parse(rawAuth) : null;
@@ -51,9 +87,10 @@ export const useAuthStore = defineStore('auth', {
         if (!res.id && res.status !== 201) {
           return {
             status: 401,
-            message:
-              res.message ||
+            message: getErrorMessage(
+              res.message || res,
               'Введены неверные данные или удаленное подключение отсутствует'
+            )
           };
         }
 
@@ -62,7 +99,7 @@ export const useAuthStore = defineStore('auth', {
         if (auth && !auth.id) {
           return {
             status: res.status,
-            message: auth.message
+            message: getErrorMessage(auth.message)
           };
         }
 
@@ -78,8 +115,8 @@ export const useAuthStore = defineStore('auth', {
           message: 'Произошла ошибка при авторизации'
         };
       } catch (error) {
-        const prefixRegex = new RegExp(`^('Error:')\\s*`, 'i');
-        const message = error.message.replace(prefixRegex, '');
+        const prefixRegex = /^Error:\s*/i;
+        const message = getErrorMessage(error).replace(prefixRegex, '');
         return {
           status: 500,
           message: message

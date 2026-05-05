@@ -76,6 +76,7 @@ import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleBroadcast } from '@/views/Production/ObserverMode/useCycleBroadcast';
+import { useCycleSocket } from './useCycleSocket';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
@@ -97,6 +98,12 @@ const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
 
 useCycleBroadcast('publisher');
+
+const cycleSocket = useCycleSocket({
+  onCycleProgress: progress => cycleStore.applyCycleProgress(progress),
+  onActionProgress: progress => cycleStore.applyActionProgress(progress),
+  onError: message => showMessage('', message, 'e')
+});
 
 const STATUS_MAP: Record<string, { label: string; icon: string }> = {
   idle: { label: '', icon: pendingIcon },
@@ -156,7 +163,7 @@ const startCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
-    const response = await cyclesApi.runCycle(cycle.id);
+    const response = await cycleSocket.startCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось запустить цикл');
     cycleStore.startCycle(cycleStore.cycleStatus === 'paused');
   } catch (error) {
@@ -173,7 +180,7 @@ const pauseCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
-    const response = await cyclesApi.stopCycle(cycle.id);
+    const response = await cycleSocket.pauseCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
     cycleStore.pauseCycle();
   } catch (error) {
@@ -194,7 +201,7 @@ const stopCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
-    const response = await cyclesApi.emergencyStopCycle(cycle.id);
+    const response = await cycleSocket.emergencyStopCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
     cycleStore.stopCycle();
   } catch (error) {
