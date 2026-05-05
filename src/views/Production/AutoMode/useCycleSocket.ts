@@ -51,18 +51,20 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
         return;
       }
 
-      socket.timeout(10000).emit(
-        command.event,
-        command.payload,
-        (error: Error | null, response: CycleSocketCommandResponse) => {
-          if (error) {
-            reject(error);
-            return;
-          }
+      socket
+        .timeout(10000)
+        .emit(
+          command.event,
+          command.payload,
+          (error: Error | null, response: CycleSocketCommandResponse) => {
+            if (error) {
+              reject(error);
+              return;
+            }
 
-          resolve(response);
-        }
-      );
+            resolve(response);
+          }
+        );
     });
   };
 

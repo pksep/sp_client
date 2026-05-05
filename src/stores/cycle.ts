@@ -263,10 +263,7 @@ export const useCycleStore = defineStore('cycle', {
       this._incrementRunningResultTimers(action);
     },
 
-    _activateServerAction(
-      serverActionId: number,
-      status: CycleStatus
-    ): void {
+    _activateServerAction(serverActionId: number, status: CycleStatus): void {
       const cycle = this.selectedCycle;
       if (!cycle) return;
 
