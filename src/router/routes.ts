@@ -113,6 +113,14 @@ export const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/storage',
+    name: 'storage',
+    component: () => import('@/views/Storage/StoragePage.vue'),
+    meta: {
+      title: 'Хранилище'
+    }
+  },
+  {
     path: '/404',
     name: 'not-found',
     component: NotFound,

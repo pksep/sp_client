@@ -39,7 +39,7 @@
             </YCard>
           </div>
 
-          <!-- Нижний ряд (Библиотека/Наблюдатель) -->
+          <!-- Нижний ряд (Хранилище/Наблюдатель) -->
           <div class="main-page__row">
             <YCard
               v-for="(card, index) in bottomFilteredCards"
@@ -106,8 +106,8 @@ const cardsData = [
     position: 'top'
   },
   {
-    title: 'Библиотека данных',
-    route: '',
+    title: 'Хранилище',
+    route: '/storage',
     modes: ['manual', 'auto'],
     controls: ['stand', 'computer', 'both'],
     position: 'bottom'
