@@ -3,7 +3,6 @@ import type {
   FastMode,
   ICommonIORegister,
   IInput,
-  IOType,
   IOutput,
   InputType,
   PulseFront,
