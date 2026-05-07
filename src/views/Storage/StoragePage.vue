@@ -29,8 +29,8 @@
                 <YInputNumber
                   v-model="parameter.value"
                   class="minor table-input storage-page__input"
-                  :data-testid="`StoragePage-${section.key}-${parameter.key}`"
                   size="small"
+                  :data-testid="`StoragePage-${section.key}-${parameter.key}`"
                   :min="0"
                   @update:model-value="
                     value => saveCommonRegister(section, parameter, value)
@@ -93,8 +93,8 @@
             <div class="storage-page__buttons">
               <YButton
                 class="storage-page__button"
-                :data-testid="`StoragePage-${section.key}-CreateBtn`"
                 size="small"
+                :data-testid="`StoragePage-${section.key}-CreateBtn`"
                 @click="handleCreate(section)"
               >
                 <template #left-icon>
@@ -111,8 +111,8 @@
 
               <YButton
                 class="storage-page__button"
-                :data-testid="`StoragePage-${section.key}-EditBtn`"
                 size="small"
+                :data-testid="`StoragePage-${section.key}-EditBtn`"
                 :disabled="!section.selectedId"
                 @click="handleEdit(section)"
               >
@@ -130,8 +130,8 @@
       <ModalRight
         v-if="inputModal.show"
         class="storage-modal storage-modal_input"
-        :open="inputModal.open"
         data-testid="StorageInputModal"
+        :open="inputModal.open"
         @unmount-close="closeInputModal"
       >
         <template #title>
@@ -216,15 +216,13 @@
                       class="minor table-input storage-page__input"
                       data-testid="StorageInputModal-Debounce"
                       size="small"
-                      :min="0"
                       :max="255"
+                      :min="0"
                     />
                   </div>
 
                   <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Антидребезг регистр
-                    </div>
+                    <div class="storage-modal__label">Антидребезг регистр</div>
                     <YInputNumber
                       v-model="inputModal.form.debounceRegister"
                       class="minor table-input storage-page__input"
@@ -236,7 +234,10 @@
                 </div>
               </div>
 
-              <div v-if="isFastInput || isUniversalInput" class="storage-modal__section">
+              <div
+                v-if="isFastInput || isUniversalInput"
+                class="storage-modal__section"
+              >
                 <h4 class="storage-modal__section-title">Режим работы</h4>
 
                 <div class="storage-modal__grid storage-modal__grid_two">
@@ -263,9 +264,7 @@
                   </div>
 
                   <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Режим работы регистр
-                    </div>
+                    <div class="storage-modal__label">Режим работы регистр</div>
                     <YInputNumber
                       v-model="inputModal.form.workModeRegister"
                       class="minor table-input storage-page__input"
@@ -277,7 +276,10 @@
                 </div>
               </div>
 
-              <div v-if="isUniversalDiscreteMode" class="storage-modal__section">
+              <div
+                v-if="isUniversalDiscreteMode"
+                class="storage-modal__section"
+              >
                 <h4 class="storage-modal__section-title">
                   Уровни логического нуля
                 </h4>
@@ -310,7 +312,10 @@
                 </div>
               </div>
 
-              <div v-if="isUniversalDiscreteMode" class="storage-modal__section">
+              <div
+                v-if="isUniversalDiscreteMode"
+                class="storage-modal__section"
+              >
                 <h4 class="storage-modal__section-title">
                   Уровни логической единицы
                 </h4>
@@ -343,7 +348,10 @@
                 </div>
               </div>
 
-              <div v-if="isUniversalDiscreteMode" class="storage-modal__section">
+              <div
+                v-if="isUniversalDiscreteMode"
+                class="storage-modal__section"
+              >
                 <h4 class="storage-modal__section-title">Состояние входа</h4>
 
                 <div class="storage-modal__field">
@@ -372,8 +380,8 @@
                         class="minor table-input storage-page__input"
                         data-testid="StorageInputModal-SensorType"
                         size="small"
-                        :min="1"
                         :max="13"
+                        :min="1"
                       />
                     </div>
 
@@ -407,8 +415,8 @@
                         class="minor table-input storage-page__input"
                         data-testid="StorageInputModal-FilterTime"
                         size="small"
-                        :min="0.01"
                         :max="60"
+                        :min="0.01"
                         :step="0.01"
                       />
                     </div>
@@ -443,8 +451,8 @@
                         class="minor table-input storage-page__input"
                         data-testid="StorageInputModal-MeasureLower"
                         size="small"
-                        :min="-40"
                         :max="40"
+                        :min="-40"
                       />
                     </div>
 
@@ -574,9 +582,7 @@
                   <h4 class="storage-modal__section-title">Диагностика</h4>
 
                   <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Регистр диагностики
-                    </div>
+                    <div class="storage-modal__label">Регистр диагностики</div>
                     <YInputNumber
                       v-model="inputModal.form.diagnosticsRegister"
                       class="minor table-input storage-page__input"
@@ -602,7 +608,6 @@
               </p>
             </aside>
           </div>
-
         </template>
 
         <template #bottom>
@@ -618,8 +623,8 @@
       <ModalRight
         v-if="outputModal.show"
         class="storage-modal storage-modal_output"
-        :open="outputModal.open"
         data-testid="StorageOutputModal"
+        :open="outputModal.open"
         @unmount-close="closeOutputModal"
       >
         <template #title>

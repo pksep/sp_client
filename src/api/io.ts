@@ -278,12 +278,9 @@ const useIOApi = () => {
   };
 
   const fetchCommonIORegisters = async (): Promise<ICommonIORegister[]> => {
-    const res = await serverApi.get(
-      '/common-io-registers?page=1&limit=1000',
-      {
-        parsed: true
-      }
-    );
+    const res = await serverApi.get('/common-io-registers?page=1&limit=1000', {
+      parsed: true
+    });
     return paginationRows(
       res as IPaginationResponse<IServerCommonIORegister>
     ).map(mapServerCommonIORegister);

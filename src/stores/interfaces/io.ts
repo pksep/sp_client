@@ -50,4 +50,3 @@ export interface ICommonIORegister {
   inputOutputType: InputType | null;
   register: number;
 }
-
