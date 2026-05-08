@@ -384,11 +384,9 @@ const getScheduleGaugeRange = (schedule: ISchedule) => {
   const points = getSchedulePoints(schedule);
   const runtimeValue = getScheduleRuntimeValue(schedule);
   const bounds = getScheduleBounds(schedule);
-  const configuredBounds = [
-    bounds?.min,
-    bounds?.max,
-    runtimeValue
-  ].filter((value): value is number => Number.isFinite(value));
+  const configuredBounds = [bounds?.min, bounds?.max, runtimeValue].filter(
+    (value): value is number => Number.isFinite(value)
+  );
 
   if (!points.length && !configuredBounds.length) return 100;
 
@@ -446,12 +444,9 @@ const getChartScale = (id: string) => {
   const schedule = getGauge(id)?.schedule;
   const bounds = getScheduleBounds(schedule);
   const seriesValues = getChartSeries(id).filter(Number.isFinite);
-  const values = [
-    ...seriesValues,
-    bounds?.min,
-    bounds?.max,
-    0
-  ].filter((value): value is number => Number.isFinite(value));
+  const values = [...seriesValues, bounds?.min, bounds?.max, 0].filter(
+    (value): value is number => Number.isFinite(value)
+  );
   if (!values.length) return { min: 0, max: 1 };
 
   const min = Math.min(...values);
