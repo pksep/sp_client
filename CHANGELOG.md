@@ -1,3 +1,10 @@
+## [1.7.2](https://github.com/pksep/sp_client/compare/v1.7.1...v1.7.2) (2026-05-08)
+
+
+### Bug Fixes
+
+* Отображаю значения в реальном времени ([9334f0e](https://github.com/pksep/sp_client/commit/9334f0e0f8247810ffd0b492a3a582f069c49566))
+
 ## [1.7.1](https://github.com/pksep/sp_client/compare/v1.7.0...v1.7.1) (2026-05-08)
 
 
