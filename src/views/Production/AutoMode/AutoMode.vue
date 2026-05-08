@@ -162,12 +162,21 @@ const startCycle = async () => {
   const cycle = cycleStore.selectedCycle;
   if (!cycle || isCycleCommandPending.value) return;
 
+  const shouldResetProgress =
+    cycleStore.cycleStatus === 'completed' ||
+    cycleStore.cycleStatus === 'error';
+  const shouldResetPausedProgress = cycleStore.cycleStatus === 'paused';
+
   isCycleCommandPending.value = true;
 
   try {
+    if (shouldResetProgress) {
+      cycleStore.resetCycleProgress();
+    }
+
     const response = await cycleSocket.startCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось запустить цикл');
-    cycleStore.startCycle(cycleStore.cycleStatus === 'paused');
+    cycleStore.startCycle(!shouldResetProgress && shouldResetPausedProgress);
   } catch (error) {
     showMessage('', getErrorMessage(error, 'Не удалось запустить цикл'), 'e');
   } finally {

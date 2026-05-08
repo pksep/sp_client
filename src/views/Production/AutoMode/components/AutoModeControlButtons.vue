@@ -6,11 +6,7 @@
       data-testid="AutoModeControlButtons-Start"
       size="small"
       type="primary"
-      :disabled="
-        isCommandPending ||
-        cycleStatus === 'running' ||
-        cycleStatus === 'completed'
-      "
+      :disabled="isCommandPending || cycleStatus === 'running'"
       @click="emit('start')"
     >
       <template #left-icon>
@@ -18,7 +14,7 @@
           <polygon fill="currentColor" points="4,2 4,14 13,8" />
         </svg>
       </template>
-      {{ isCommandPending ? 'Запуск...' : 'Запуск' }}
+      {{ startButtonLabel }}
     </YButton>
 
     <!-- Пауза -->
@@ -57,7 +53,11 @@
       class="auto-control-btn--stop"
       data-testid="AutoModeControlButtons-Stop"
       size="small"
-      :disabled="isCommandPending || cycleStatus === 'idle'"
+      :disabled="
+        isCommandPending ||
+        cycleStatus === 'idle' ||
+        cycleStatus === 'completed'
+      "
       @click="emit('stop')"
     >
       <template #left-icon>
@@ -88,12 +88,19 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { CycleStatus } from '@/stores/interfaces/cycle';
 
-defineProps<{
+const props = defineProps<{
   cycleStatus: CycleStatus;
   isCommandPending?: boolean;
 }>();
+
+const startButtonLabel = computed(() => {
+  if (props.isCommandPending) return 'Запуск...';
+  if (props.cycleStatus === 'completed') return 'Запустить заново';
+  return 'Запуск';
+});
 
 const emit = defineEmits<{
   (e: 'start'): void;
