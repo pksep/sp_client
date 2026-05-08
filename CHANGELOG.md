@@ -1,3 +1,10 @@
+## [1.7.1](https://github.com/pksep/sp_client/compare/v1.7.0...v1.7.1) (2026-05-08)
+
+
+### Bug Fixes
+
+* исправил проблемы ([9adc578](https://github.com/pksep/sp_client/commit/9adc5785a9e2e2fcaeb0ee3438a8437307d47487))
+
 # [1.7.0](https://github.com/pksep/sp_client/compare/v1.6.0...v1.7.0) (2026-05-08)
 
 
