@@ -1,3 +1,10 @@
+# [1.5.0](https://github.com/pksep/sp_client/compare/v1.4.1...v1.5.0) (2026-05-08)
+
+
+### Features
+
+* Добавил страницу Хранилище ([7614d26](https://github.com/pksep/sp_client/commit/7614d26ec776dd4c48dc64157dce263c5673fbba))
+
 ## [1.4.1](https://github.com/pksep/sp_client/compare/v1.4.0...v1.4.1) (2026-05-05)
 
 
