@@ -320,7 +320,8 @@ export const useCycleStore = defineStore('cycle', {
       return (
         cycle.actions.find(
           action =>
-            action.operationId === serverActionId || action.id === serverActionId
+            action.operationId === serverActionId ||
+            action.id === serverActionId
         ) ?? null
       );
     },
@@ -445,7 +446,8 @@ export const useCycleStore = defineStore('cycle', {
           return true;
         }
 
-        const variableId = progress.variableId ?? progress.compareLeftVariableId;
+        const variableId =
+          progress.variableId ?? progress.compareLeftVariableId;
         return Boolean(variableId && resultVariable.variableId === variableId);
       });
       if (resultIndex === -1) return;
