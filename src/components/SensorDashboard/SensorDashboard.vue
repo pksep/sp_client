@@ -12,7 +12,7 @@
     </div>
 
     <div v-if="localLayout.length === 0" class="sensor-dashboard__empty">
-      Нет активных датчиков. Добавьте их через выпадающий список.
+      Нет активных графиков. Добавьте их через выпадающий список.
     </div>
 
     <!-- Customizable Drag, Drop & Resize Gauge grid using grid-layout-plus -->
@@ -97,10 +97,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { VueUiGauge, VueUiStackline } from 'vue-data-ui';
 import { GridLayout, GridItem } from 'grid-layout-plus';
+import type { Socket } from 'socket.io-client';
 import useSchedulesApi from '@/api/schedules';
+import {
+  createVariablesSocket,
+  type VariableValueEvent
+} from '@/api/variables-socket';
 import { useSchedulesStore } from '@/stores/schedules';
 import type { ISchedule, ScheduleType } from '@/stores/interfaces/schedule';
 import { showMessage } from '@/utils';
@@ -131,6 +136,11 @@ interface GaugeItem {
   schedule?: ISchedule;
 }
 
+interface ChartSample {
+  label: string;
+  value: number;
+}
+
 const schedulesApi = useSchedulesApi();
 const schedulesStore = useSchedulesStore();
 const localLayout = computed({
@@ -148,7 +158,12 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
+const STREAM_INTERVAL_MS = 1000;
+const MAX_CHART_POINTS = 60;
 const supportedScheduleTypes: ScheduleType[] = ['linear', 'step'];
+const variableValues = ref<Record<number, number>>({});
+const chartSamples = ref<Record<number, ChartSample[]>>({});
+let variablesSocket: Socket | null = null;
 
 const scheduleGauges = computed<GaugeItem[]>(() =>
   supportedScheduleTypes
@@ -174,13 +189,13 @@ const availableGauges = computed(() => {
 
 const dropdownOptions = computed(() => {
   return [
-    'Добавить датчик',
+    'Добавить график',
     ...availableGauges.value.map(g => getGaugeOptionLabel(g))
   ];
 });
 
 const onDropdownChange = (selectedLabel: string) => {
-  if (selectedLabel === 'Добавить датчик') return;
+  if (selectedLabel === 'Добавить график') return;
   const gauge = allGauges.value.find(
     g => getGaugeOptionLabel(g) === selectedLabel
   );
@@ -221,7 +236,7 @@ const onDropdownChange = (selectedLabel: string) => {
       { x: foundX, y: foundY, w, h, i: gauge.id }
     ];
     emit('update:layout', modified);
-    dropdownKey.value++; // Force re-render of YDropdown to reset to "Добавить датчик"
+    dropdownKey.value++;
   }
 };
 
@@ -314,6 +329,13 @@ const getScheduleUnit = (type: ScheduleType) => {
   return 'лин.';
 };
 
+const getScheduleRuntimeValue = (schedule: ISchedule) => {
+  if (!schedule.variableId) return null;
+
+  const value = variableValues.value[schedule.variableId];
+  return Number.isFinite(value) ? value : null;
+};
+
 const getSchedulePoints = (schedule?: ISchedule) => {
   const points = schedule?.data?.points;
   if (!Array.isArray(points)) return [];
@@ -328,6 +350,9 @@ const getSchedulePoints = (schedule?: ISchedule) => {
 };
 
 const getScheduleGaugeValue = (schedule: ISchedule) => {
+  const runtimeValue = getScheduleRuntimeValue(schedule);
+  if (runtimeValue !== null) return runtimeValue;
+
   const points = getSchedulePoints(schedule);
   if (!points.length) return 42;
   return Number(points[points.length - 1][1]);
@@ -335,9 +360,22 @@ const getScheduleGaugeValue = (schedule: ISchedule) => {
 
 const getScheduleGaugeRange = (schedule: ISchedule) => {
   const points = getSchedulePoints(schedule);
-  if (!points.length) return 100;
+  const runtimeValue = getScheduleRuntimeValue(schedule);
+  const configuredBounds = [
+    schedule.variable?.minValue,
+    schedule.variable?.maxValue,
+    runtimeValue
+  ]
+    .map(value => Number(value))
+    .filter(Number.isFinite);
 
-  return Math.max(1, ...points.map(point => Math.abs(Number(point[1]))));
+  if (!points.length && !configuredBounds.length) return 100;
+
+  return Math.max(
+    1,
+    ...points.map(point => Math.abs(Number(point[1]))),
+    ...configuredBounds.map(value => Math.abs(value))
+  );
 };
 
 const makeStepPoints = (points: Array<[number, number]>) => {
@@ -354,6 +392,13 @@ const makeStepPoints = (points: Array<[number, number]>) => {
 
 const getChartPoints = (id: string) => {
   const schedule = getGauge(id)?.schedule;
+  const runtimeSamples = schedule ? chartSamples.value[schedule.id] ?? [] : [];
+  if (runtimeSamples.length) {
+    return runtimeSamples.map(
+      (sample, index) => [index, sample.value] as [number, number]
+    );
+  }
+
   const points = getSchedulePoints(schedule);
   const rawPoints = points.length
     ? points
@@ -369,7 +414,25 @@ const getChartSeries = (id: string) => {
 };
 
 const getChartLabels = (id: string) => {
+  const schedule = getGauge(id)?.schedule;
+  const runtimeSamples = schedule ? chartSamples.value[schedule.id] ?? [] : [];
+  if (runtimeSamples.length) return runtimeSamples.map(sample => sample.label);
+
   return getChartPoints(id).map(point => String(point[0]));
+};
+
+const getChartScale = (id: string) => {
+  const values = getChartSeries(id).filter(Number.isFinite);
+  if (!values.length) return { min: 0, max: 2 };
+
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const padding = Math.max((max - min) * 0.15, 1);
+
+  return {
+    min: Math.floor(min - padding),
+    max: Math.ceil(max + padding)
+  };
 };
 
 const makeStackDs = (id: string) => {
@@ -418,8 +481,8 @@ const makeStackCfg = (id: string): any => ({
       grid: {
         scale: {
           ticks: 5,
-          scaleMin: 0,
-          scaleMax: 2
+          scaleMin: getChartScale(id).min,
+          scaleMax: getChartScale(id).max
         },
         x: {
           showAxis: true,
@@ -506,7 +569,96 @@ const loadSchedules = async () => {
   }
 };
 
+const getActiveVariableIds = () => {
+  return Array.from(
+    new Set(
+      localLayout.value
+        .map(item => getGauge(item.i)?.schedule?.variableId)
+        .filter((variableId): variableId is number =>
+          Number.isFinite(variableId)
+        )
+    )
+  );
+};
+
+const getCurrentTimeLabel = () => {
+  return new Date().toLocaleTimeString('ru-RU', {
+    minute: '2-digit',
+    second: '2-digit'
+  });
+};
+
+const appendChartSample = (scheduleId: number, sample: ChartSample) => {
+  const currentSamples = chartSamples.value[scheduleId] ?? [];
+  chartSamples.value = {
+    ...chartSamples.value,
+    [scheduleId]: [...currentSamples, sample].slice(-MAX_CHART_POINTS)
+  };
+};
+
+const handleVariableValues = (values: VariableValueEvent[]) => {
+  const nextVariableValues = { ...variableValues.value };
+  const timeLabel = getCurrentTimeLabel();
+
+  values.forEach(item => {
+    nextVariableValues[item.variableId] = item.value;
+
+    schedulesStore.allSchedules
+      .filter(schedule => schedule.variableId === item.variableId)
+      .forEach(schedule =>
+        appendChartSample(schedule.id, {
+          label: timeLabel,
+          value: item.value
+        })
+      );
+  });
+
+  variableValues.value = nextVariableValues;
+};
+
+const connectVariablesSocket = () => {
+  if (variablesSocket) return;
+
+  variablesSocket = createVariablesSocket();
+  variablesSocket.on('variables:values', handleVariableValues);
+  variablesSocket.on('variables:error', error => {
+    console.error('[SensorDashboard] variables socket error', error);
+  });
+  variablesSocket.connect();
+};
+
+const subscribeToActiveVariables = () => {
+  const variableIds = getActiveVariableIds();
+  if (!variableIds.length) {
+    variablesSocket?.emit('variables:unsubscribe');
+    return;
+  }
+
+  connectVariablesSocket();
+  variablesSocket?.emit('variables:subscribe', {
+    variableIds,
+    intervalMs: STREAM_INTERVAL_MS
+  });
+};
+
+const disconnectVariablesSocket = () => {
+  if (!variablesSocket) return;
+
+  variablesSocket.emit('variables:unsubscribe');
+  variablesSocket.off('variables:values', handleVariableValues);
+  variablesSocket.disconnect();
+  variablesSocket = null;
+};
+
 onMounted(loadSchedules);
+
+watch(
+  () => getActiveVariableIds().join(','),
+  () => subscribeToActiveVariables(),
+  { immediate: true }
+);
+
+onBeforeUnmount(disconnectVariablesSocket);
 </script>
 
 <style scoped>
