@@ -1,3 +1,10 @@
+# [1.8.0](https://github.com/pksep/sp_client/compare/v1.7.2...v1.8.0) (2026-05-08)
+
+
+### Features
+
+* Добавил возможность перезапуска цикла ([b2a3ba7](https://github.com/pksep/sp_client/commit/b2a3ba76cc4e6bdee2429f019ce32db1e0a35dd2))
+
 ## [1.7.2](https://github.com/pksep/sp_client/compare/v1.7.1...v1.7.2) (2026-05-08)
 
 
