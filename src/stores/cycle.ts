@@ -208,6 +208,12 @@ export const useCycleStore = defineStore('cycle', {
       }
     },
 
+    resetCycleProgress(): void {
+      this._stopElapsedTimer();
+      this._cycleStatus = 'idle';
+      this._resetActionState();
+    },
+
     applyCycleProgress(progress: CycleProgressEvent): void {
       const cycle = this.selectedCycle;
       if (!cycle || cycle.id !== progress.cycleId) return;
