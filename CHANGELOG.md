@@ -1,3 +1,10 @@
+# [1.7.0](https://github.com/pksep/sp_client/compare/v1.6.0...v1.7.0) (2026-05-08)
+
+
+### Features
+
+* Добавил также новые условия при конфигурации цикла ([9a12475](https://github.com/pksep/sp_client/commit/9a12475ac06d6fce0f84473c43103254664f9396))
+
 # [1.6.0](https://github.com/pksep/sp_client/compare/v1.5.0...v1.6.0) (2026-05-08)
 
 
