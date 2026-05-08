@@ -18,6 +18,8 @@ interface CycleState {
   _actionTimers: Record<number, number>;
   _resultStatuses: Record<string, CycleStatus>;
   _resultTimers: Record<string, number>;
+  _resultActualValues: Record<string, number>;
+  _resultTargetValues: Record<string, number>;
   _totalElapsed: number;
   _timerInterval: ReturnType<typeof setInterval> | null;
 }
@@ -53,6 +55,8 @@ export const useCycleStore = defineStore('cycle', {
     _actionTimers: {},
     _resultStatuses: {},
     _resultTimers: {},
+    _resultActualValues: {},
+    _resultTargetValues: {},
     _totalElapsed: 0,
     _timerInterval: null
   }),
@@ -78,6 +82,12 @@ export const useCycleStore = defineStore('cycle', {
       state._resultStatuses,
 
     resultTimers: (state): Record<string, number> => state._resultTimers,
+
+    resultActualValues: (state): Record<string, number> =>
+      state._resultActualValues,
+
+    resultTargetValues: (state): Record<string, number> =>
+      state._resultTargetValues,
 
     totalElapsed: (state): number => state._totalElapsed,
 
@@ -240,6 +250,8 @@ export const useCycleStore = defineStore('cycle', {
         this._cycleStatus = 'error';
         this._stopElapsedTimer();
       }
+
+      this._applyActionStepProgress(progress);
     },
 
     _startElapsedTimer(): void {
@@ -301,6 +313,19 @@ export const useCycleStore = defineStore('cycle', {
       );
     },
 
+    _findActionByServerActionId(serverActionId: number): ICycleAction | null {
+      const cycle = this.selectedCycle;
+      if (!cycle) return null;
+
+      return (
+        cycle.actions.find(
+          action =>
+            action.operationId === serverActionId ||
+            action.id === serverActionId
+        ) ?? null
+      );
+    },
+
     _markPreviousActionsCompleted(actionIndex: number): void {
       const cycle = this.selectedCycle;
       if (!cycle) return;
@@ -338,6 +363,13 @@ export const useCycleStore = defineStore('cycle', {
           resultIndex
         );
 
+        if (
+          status === 'running' &&
+          ['completed', 'error'].includes(this._resultStatuses[resultKey])
+        ) {
+          return;
+        }
+
         this._resultStatuses[resultKey] = status;
       });
     },
@@ -365,6 +397,8 @@ export const useCycleStore = defineStore('cycle', {
         this._actionTimers = {};
         this._resultStatuses = {};
         this._resultTimers = {};
+        this._resultActualValues = {};
+        this._resultTargetValues = {};
         this._currentActionIndex = 0;
         this._currentResultIndex = 0;
         this._totalElapsed = 0;
@@ -378,6 +412,8 @@ export const useCycleStore = defineStore('cycle', {
       this._actionTimers = {};
       this._resultStatuses = {};
       this._resultTimers = {};
+      this._resultActualValues = {};
+      this._resultTargetValues = {};
 
       for (const action of cycle.actions) {
         this._actionStatuses[action.id] = 'idle';
@@ -394,6 +430,63 @@ export const useCycleStore = defineStore('cycle', {
           this._resultStatuses[resultKey] = 'idle';
           this._resultTimers[resultKey] = 0;
         });
+      }
+    },
+
+    _applyActionStepProgress(progress: ActionProgressEvent): void {
+      const action = this._findActionByServerActionId(progress.actionId);
+      if (!action || !progress.currentStepType) return;
+
+      const resultVariables = this._getActionResultVariables(action);
+      const resultIndex = resultVariables.findIndex(resultVariable => {
+        if (
+          progress.currentStepId &&
+          resultVariable.id === progress.currentStepId
+        ) {
+          return true;
+        }
+
+        const variableId =
+          progress.variableId ?? progress.compareLeftVariableId;
+        return Boolean(variableId && resultVariable.variableId === variableId);
+      });
+      if (resultIndex === -1) return;
+
+      const resultVariable = resultVariables[resultIndex];
+      const resultKey = getResultExecutionKey(
+        action.id,
+        resultVariable.registerAddress,
+        resultIndex
+      );
+      const status =
+        progress.currentStepStatus === 'error'
+          ? 'error'
+          : progress.currentStepStatus === 'completed'
+            ? 'completed'
+            : 'running';
+
+      this._resultStatuses[resultKey] = status;
+      this._currentResultIndex = resultIndex;
+
+      const actualValue = progress.actualValue ?? progress.currentValue;
+      if (actualValue !== undefined && actualValue !== null) {
+        this._resultActualValues[resultKey] = actualValue;
+      }
+
+      if (
+        progress.compareRightValue !== undefined &&
+        progress.compareRightValue !== null
+      ) {
+        this._resultTargetValues[resultKey] = progress.compareRightValue;
+        return;
+      }
+
+      if (
+        progress.currentStepType === 'write' &&
+        actualValue !== undefined &&
+        actualValue !== null
+      ) {
+        this._resultTargetValues[resultKey] = actualValue;
       }
     },
 
@@ -441,7 +534,7 @@ export const useCycleStore = defineStore('cycle', {
 
     /**
      * Применить снимок состояния, полученный от другой вкладки (режим наблюдателя).
-     * Локальный таймер не запускается — значения timers/elapsed приходят уже посчитанными.
+     * Локальный таймер не запускается - значения timers/elapsed приходят уже посчитанными.
      */
     hydrateFromSnapshot(snapshot: CycleSnapshot): void {
       if (this._timerInterval) {
@@ -457,6 +550,8 @@ export const useCycleStore = defineStore('cycle', {
       this._actionTimers = { ...snapshot.actionTimers };
       this._resultStatuses = { ...snapshot.resultStatuses };
       this._resultTimers = { ...snapshot.resultTimers };
+      this._resultActualValues = { ...(snapshot.resultActualValues ?? {}) };
+      this._resultTargetValues = { ...(snapshot.resultTargetValues ?? {}) };
       this._totalElapsed = snapshot.totalElapsed;
     },
 
@@ -471,6 +566,8 @@ export const useCycleStore = defineStore('cycle', {
         actionTimers: { ...this._actionTimers },
         resultStatuses: { ...this._resultStatuses },
         resultTimers: { ...this._resultTimers },
+        resultActualValues: { ...this._resultActualValues },
+        resultTargetValues: { ...this._resultTargetValues },
         totalElapsed: this._totalElapsed
       };
     }
@@ -486,5 +583,7 @@ export interface CycleSnapshot {
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
+  resultActualValues?: Record<string, number>;
+  resultTargetValues?: Record<string, number>;
   totalElapsed: number;
 }

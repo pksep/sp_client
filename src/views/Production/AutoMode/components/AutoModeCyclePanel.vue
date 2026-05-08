@@ -36,7 +36,9 @@
       :actions="cycle.actions"
       :current-action-index="currentActionIndex"
       :cycle-status="cycleStatus"
+      :result-actual-values="resultActualValues"
       :result-statuses="resultStatuses"
+      :result-target-values="resultTargetValues"
       :result-timers="resultTimers"
     />
   </div>
@@ -58,6 +60,8 @@ const props = defineProps<{
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
+  resultActualValues: Record<string, number>;
+  resultTargetValues: Record<string, number>;
   isCommandPending?: boolean;
 }>();
 

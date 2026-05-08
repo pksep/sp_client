@@ -27,6 +27,16 @@ export interface ActionProgressEvent {
   status: ServerActionStatus;
   completedResults: number;
   totalResults: number;
+  currentStepId?: number;
+  currentStepName?: string;
+  currentStepType?: 'write' | 'compare' | 'wait';
+  currentStepStatus?: 'running' | 'completed' | 'error';
+  variableId?: number | null;
+  actualValue?: number | null;
+  currentValue?: number | null;
+  compareLeftVariableId?: number | null;
+  compareRightVariableId?: number | null;
+  compareRightValue?: number | null;
   timestamp: string | Date;
 }
 

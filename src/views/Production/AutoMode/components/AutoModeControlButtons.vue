@@ -103,7 +103,7 @@ const emit = defineEmits<{
 </script>
 
 <style>
-/* Не scoped — чтобы стили пробились через YButton */
+/* Не scoped - чтобы стили пробились через YButton */
 .auto-control-buttons {
   display: flex;
   align-items: center;
