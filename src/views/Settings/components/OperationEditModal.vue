@@ -171,18 +171,18 @@
                         class="operations-modal__compare-row operations-modal__compare-row_variable"
                       >
                         <YTooltip
-                          :hint="getCompareRightVariableName(v)"
                           position="top-center"
                           type="white"
+                          :hint="getCompareRightVariableName(v)"
                         >
                           <YButton
                             class="operations-modal__select-variable"
+                            size="small"
+                            type="outline"
                             :class="{
                               'operations-modal__select-variable_invalid':
                                 !v.compareRightVariableId
                             }"
-                            size="small"
-                            type="outline"
                             :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareVariable-${inx}`"
                             @click="openCompareVariablePopup(inx)"
                           >

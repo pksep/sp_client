@@ -120,6 +120,7 @@
       <OperationEditModal
         v-if="modalState.open"
         data-testid-prefix="OperationsModal"
+        wide
         :form="modalState.form"
         :show="modalState.open"
         :title="
@@ -127,7 +128,6 @@
             ? 'Создание действия'
             : 'Редактирование действия'
         "
-        wide
         @close="closeModal"
         @save="saveOperation"
       />
