@@ -594,19 +594,6 @@
                 </div>
               </template>
             </div>
-
-            <aside class="storage-modal__help">
-              <h4 class="storage-modal__help-title">Справка</h4>
-              <p>
-                Дискретный — 0 или 1, сигнал кнопки допустим включена или нет,
-                либо данный вход может менять с 0 на 1 с определённой частотой.
-              </p>
-              <p>
-                Антидребезг — фильтр антидребезга. Если есть помехи,
-                пользователь увеличивает это значение, чтобы данные были более
-                точными.
-              </p>
-            </aside>
           </div>
         </template>
 
@@ -677,12 +664,11 @@
               class="minor table-input storage-page__input"
               data-testid="StorageOutputModal-Register"
               size="small"
+              :max="1"
               :min="0"
+              :step="1"
+              @update:model-value="normalizeOutputRegister"
             />
-          </div>
-
-          <div class="storage-modal__warning">
-            Может принимать значение только 0/1
           </div>
         </template>
 
@@ -828,7 +814,7 @@ const createDefaultOutputForm = (
   name: 'Выход 1',
   systemNumber,
   description: '',
-  register: null
+  register: 0
 });
 
 const sections = reactive<StorageSection[]>([
@@ -1079,7 +1065,7 @@ const handleEdit = (section: StorageSection): void => {
       name: output.name,
       systemNumber: output.systemNumber,
       description: output.description,
-      register: output.register
+      register: normalizeBinaryValue(output.register)
     });
     openModal(outputModal);
     return;
@@ -1111,10 +1097,19 @@ const buildInputPayload = (): Omit<IInput, 'id'> => ({
   name: inputModal.form.name.trim() || 'Вход'
 });
 
+const normalizeBinaryValue = (value: number | null): number => {
+  if (value === null) return 0;
+  return value >= 1 ? 1 : 0;
+};
+
+const normalizeOutputRegister = (value: number | null): void => {
+  outputModal.form.register = normalizeBinaryValue(value);
+};
+
 const buildOutputPayload = (): Omit<IOutput, 'id'> => ({
   ...outputModal.form,
   name: outputModal.form.name.trim() || 'Выход',
-  register: outputModal.form.register ?? 0
+  register: normalizeBinaryValue(outputModal.form.register)
 });
 
 const saveInputModal = async (): Promise<void> => {
@@ -1432,10 +1427,7 @@ onMounted(loadStorage);
 }
 
 .storage-modal__main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 18px;
-  align-items: start;
+  display: block;
 }
 
 .storage-modal__form {
@@ -1495,42 +1487,6 @@ onMounted(loadStorage);
   color: var(--text-color, #181818);
 }
 
-.storage-modal__help {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid #dbe4f0;
-  border-radius: 5px;
-  background: #f8fafc;
-  color: #1e293b;
-}
-
-.storage-modal__help-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-color, #181818);
-}
-
-.storage-modal__help p {
-  margin: 0;
-  font-size: 13px;
-  line-height: 145%;
-}
-
-.storage-modal__warning {
-  padding: 10px 12px;
-  border: 1px solid #f2d48a;
-  border-radius: 5px;
-  background: #fff8e6;
-  color: #7a5200;
-  font-size: 14px;
-  line-height: 140%;
-}
-
 .storage-modal__buttons {
   display: flex;
   justify-content: center;
@@ -1541,14 +1497,6 @@ onMounted(loadStorage);
 @media (max-width: 1180px) {
   .storage-page__sections {
     grid-template-columns: 1fr;
-  }
-
-  .storage-modal__main {
-    grid-template-columns: 1fr;
-  }
-
-  .storage-modal__help {
-    position: static;
   }
 }
 

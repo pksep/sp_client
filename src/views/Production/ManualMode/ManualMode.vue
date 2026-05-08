@@ -23,6 +23,7 @@
         v-model:upper-limit-pressure="state.upperLimitPressure"
         :state="state"
         @down="handleDown"
+        @layout-user-change="saveDashboardLayout"
         @stop="handleStop"
         @up="handleUp"
       />
@@ -31,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { onMounted, reactive, ref } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
 import {
@@ -39,17 +40,17 @@ import {
   type ManualSnapshot
 } from '@/views/Production/ObserverMode/useManualBroadcast';
 
-const STORAGE_KEY = 'mm-block-layout-v2';
+const STORAGE_KEY = 'mm-block-layout-v3';
 const DEFAULT_LAYOUT = [
   { x: 0, y: 0, w: 17, h: 8, i: 'support' },
   { x: 0, y: 8, w: 17, h: 13, i: 'settings' },
-  { x: 17, y: 0, w: 21, h: 10, i: 'air' },
-  { x: 17, y: 10, w: 21, h: 13, i: 'control' },
-  { x: 38, y: 0, w: 17, h: 6, i: 'hydraulic' },
-  { x: 38, y: 6, w: 17, h: 5, i: 'bath' },
-  { x: 38, y: 11, w: 17, h: 5, i: 'rod' },
-  { x: 38, y: 16, w: 17, h: 6, i: 'alarm' },
-  { x: 38, y: 22, w: 17, h: 6, i: 'timer' }
+  { x: 17, y: 0, w: 28, h: 10, i: 'air' },
+  { x: 17, y: 10, w: 28, h: 13, i: 'control' },
+  { x: 45, y: 0, w: 17, h: 6, i: 'hydraulic' },
+  { x: 45, y: 6, w: 17, h: 5, i: 'bath' },
+  { x: 45, y: 11, w: 17, h: 5, i: 'rod' },
+  { x: 45, y: 16, w: 17, h: 6, i: 'alarm' },
+  { x: 45, y: 22, w: 17, h: 6, i: 'timer' }
 ] as const;
 
 const KNOWN_WIDGETS = new Set(DEFAULT_LAYOUT.map(item => item.i));
@@ -109,13 +110,11 @@ onMounted(() => {
   }
 });
 
-watch(
-  dashboardLayout,
-  value => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-  },
-  { deep: true }
-);
+const saveDashboardLayout = (
+  layout: { x: number; y: number; w: number; h: number; i: string }[]
+) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
+};
 
 const handleStop = () => {};
 const handleUp = () => {};

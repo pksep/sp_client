@@ -63,6 +63,15 @@
             <template #default>Переменные</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Schedules"
+          :to="{ name: 'schedules' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Schedules">
+            <template #default>Графики</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

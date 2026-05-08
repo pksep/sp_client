@@ -11,13 +11,13 @@
       />
     </div>
 
-    <div v-if="layout.length === 0" class="sensor-dashboard__empty">
+    <div v-if="localLayout.length === 0" class="sensor-dashboard__empty">
       Нет активных датчиков. Добавьте их через выпадающий список.
     </div>
 
     <!-- Customizable Drag, Drop & Resize Gauge grid using grid-layout-plus -->
     <GridLayout
-      v-if="layout.length > 0"
+      v-if="localLayout.length > 0"
       v-model:layout="localLayout"
       class="sensor-dashboard__grid"
       :col-num="12"
@@ -83,7 +83,10 @@
             <!-- Chart -->
             <div v-else class="sensor-dashboard__chart-inner">
               <div class="sensor-dashboard__chart-body">
-                <VueUiStackline :config="stackCfg" :dataset="stackDs" />
+                <VueUiStackline
+                  :config="makeStackCfg(g.i)"
+                  :dataset="makeStackDs(g.i)"
+                />
               </div>
             </div>
           </div>
@@ -94,9 +97,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { VueUiGauge, VueUiStackline } from 'vue-data-ui';
 import { GridLayout, GridItem } from 'grid-layout-plus';
+import useSchedulesApi from '@/api/schedules';
+import { useSchedulesStore } from '@/stores/schedules';
+import type { ISchedule, ScheduleType } from '@/stores/interfaces/schedule';
+import { showMessage } from '@/utils';
 
 export interface LayoutItem {
   x: number;
@@ -114,9 +121,22 @@ const emit = defineEmits<{
   (e: 'update:layout', value: LayoutItem[]): void;
 }>();
 
+interface GaugeItem {
+  id: string;
+  label: string;
+  value: number;
+  range: number;
+  unit: string;
+  isChart?: boolean;
+  schedule?: ISchedule;
+}
+
+const schedulesApi = useSchedulesApi();
+const schedulesStore = useSchedulesStore();
 const localLayout = computed({
-  get: () => normalizeLayout(props.layout),
-  set: val => emit('update:layout', normalizeLayout(val))
+  get: () => normalizeLayout(removeUnavailableWidgets(props.layout)),
+  set: val =>
+    emit('update:layout', normalizeLayout(removeUnavailableWidgets(val)))
 });
 
 const dropdownKey = ref(0);
@@ -128,44 +148,42 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
+const supportedScheduleTypes: ScheduleType[] = ['linear', 'step'];
 
-// ─── All gauges unified ──────────────────────────────────────────────────────
-const allGauges = [
-  {
-    id: 'g1',
-    label: 'Максимальное давление',
-    value: 42,
-    range: 100,
-    unit: 'бар'
-  },
-  { id: 'g2', label: 'Давл. гидравлики', value: 40, range: 100, unit: 'бар' },
-  { id: 'g3', label: 'Воздух рег. клапан', value: 70, range: 100, unit: 'бар' },
-  { id: 'g4', label: 'Давл. воздуха', value: 40, range: 100, unit: 'бар' },
-  { id: 'g5', label: 'Давл. в сети', value: 70, range: 100, unit: 'бар' },
-  { id: 'g6', label: 'Поршневая полость', value: 40, range: 100, unit: 'бар' },
-  { id: 'g7', label: 'Штоковая полость', value: 40, range: 100, unit: 'бар' },
-  {
-    id: 'chart1',
-    label: 'Скорость изменения давления',
-    value: 0,
-    range: 0,
-    unit: 'бар/сек.',
-    isChart: true
-  }
-];
+const scheduleGauges = computed<GaugeItem[]>(() =>
+  supportedScheduleTypes
+    .map(type => schedulesStore.allSchedules.find(item => item.type === type))
+    .filter((schedule): schedule is ISchedule => Boolean(schedule))
+    .map(schedule => ({
+      id: `schedule:${schedule.id}`,
+      label: schedule.name,
+      value: getScheduleGaugeValue(schedule),
+      range: getScheduleGaugeRange(schedule),
+      unit: getScheduleUnit(schedule.type),
+      isChart: schedule.type !== 'step',
+      schedule
+    }))
+);
+
+const allGauges = computed<GaugeItem[]>(() => [...scheduleGauges.value]);
 
 const availableGauges = computed(() => {
   const used = localLayout.value.map(l => l.i);
-  return allGauges.filter(g => !used.includes(g.id));
+  return allGauges.value.filter(g => !used.includes(g.id));
 });
 
 const dropdownOptions = computed(() => {
-  return ['Добавить датчик', ...availableGauges.value.map(g => g.label)];
+  return [
+    'Добавить датчик',
+    ...availableGauges.value.map(g => getGaugeOptionLabel(g))
+  ];
 });
 
 const onDropdownChange = (selectedLabel: string) => {
   if (selectedLabel === 'Добавить датчик') return;
-  const gauge = allGauges.find(g => g.label === selectedLabel);
+  const gauge = allGauges.value.find(
+    g => getGaugeOptionLabel(g) === selectedLabel
+  );
   if (gauge) {
     const { w, h } = getDefaultLayoutSize(gauge);
 
@@ -212,16 +230,19 @@ const removeGauge = (id: string) => {
   emit('update:layout', modified);
 };
 
-const getGaugeLabel = (id: string) =>
-  allGauges.find(g => g.id === id)?.label || '';
-const getGaugeVal = (id: string) =>
-  allGauges.find(g => g.id === id)?.value || 0;
-const getGaugeRange = (id: string) =>
-  allGauges.find(g => g.id === id)?.range || 100;
-const getGaugeIsChart = (id: string) =>
-  allGauges.find(g => g.id === id)?.isChart || false;
-const getGaugeUnit = (id: string) =>
-  allGauges.find(g => g.id === id)?.unit || '';
+const getGaugeOptionLabel = (gauge: GaugeItem) => gauge.label;
+const getGauge = (id: string) => allGauges.value.find(g => g.id === id);
+const getGaugeLabel = (id: string) => {
+  const gauge = getGauge(id);
+  if (gauge) return gauge.label;
+  if (id.startsWith('schedule:'))
+    return `График ${id.replace('schedule:', '')}`;
+  return '';
+};
+const getGaugeVal = (id: string) => getGauge(id)?.value || 0;
+const getGaugeRange = (id: string) => getGauge(id)?.range || 100;
+const getGaugeIsChart = (id: string) => getGauge(id)?.isChart || false;
+const getGaugeUnit = (id: string) => getGauge(id)?.unit || '';
 const getGaugeMinWidth = (id: string) =>
   getGaugeIsChart(id) ? CHART_MIN_WIDTH : GAUGE_MIN_WIDTH;
 const getGaugeMinHeight = (id: string) =>
@@ -230,6 +251,8 @@ const getDefaultLayoutSize = (gauge: { isChart?: boolean }) => ({
   w: gauge.isChart ? CHART_DEFAULT_WIDTH : GAUGE_DEFAULT_WIDTH,
   h: gauge.isChart ? CHART_DEFAULT_HEIGHT : GAUGE_DEFAULT_HEIGHT
 });
+const removeUnavailableWidgets = (layout: LayoutItem[]) =>
+  layout.filter(item => allGauges.value.some(gauge => gauge.id === item.i));
 const normalizeLayout = (layout: LayoutItem[]) =>
   layout.map(item => ({
     ...item,
@@ -277,18 +300,93 @@ const makeGaugeCfg = (unit: string) => ({
 });
 
 // ─── Stackline chart ──────────────────────────────────────────────────────────
-const stackDs = [
-  {
-    name: 'Скорость',
-    series: [
-      0, 0, 0.2, 0.4, 0.6, 0.8, 0.9, 1, 1.5, 1.9, 1.8, 1.8, 1.4, 0.8, 0.2, 0
-    ],
-    color: '#6366f1'
-  }
+const defaultStackSeries = [
+  0, 0, 0.2, 0.4, 0.6, 0.8, 0.9, 1, 1.5, 1.9, 1.8, 1.8, 1.4, 0.8, 0.2, 0
 ];
 
+const scheduleTypeColors: Record<ScheduleType, string> = {
+  linear: '#6366f1',
+  step: '#0f766e'
+};
+
+const getScheduleUnit = (type: ScheduleType) => {
+  if (type === 'step') return '';
+  return 'лин.';
+};
+
+const getSchedulePoints = (schedule?: ISchedule) => {
+  const points = schedule?.data?.points;
+  if (!Array.isArray(points)) return [];
+
+  return points.filter(
+    point =>
+      Array.isArray(point) &&
+      point.length >= 2 &&
+      Number.isFinite(Number(point[0])) &&
+      Number.isFinite(Number(point[1]))
+  ) as Array<[number, number]>;
+};
+
+const getScheduleGaugeValue = (schedule: ISchedule) => {
+  const points = getSchedulePoints(schedule);
+  if (!points.length) return 42;
+  return Number(points[points.length - 1][1]);
+};
+
+const getScheduleGaugeRange = (schedule: ISchedule) => {
+  const points = getSchedulePoints(schedule);
+  if (!points.length) return 100;
+
+  return Math.max(1, ...points.map(point => Math.abs(Number(point[1]))));
+};
+
+const makeStepPoints = (points: Array<[number, number]>) => {
+  if (points.length <= 1) return points;
+
+  const stepPoints: Array<[number, number]> = [points[0]];
+  for (let index = 1; index < points.length; index++) {
+    const [x, y] = points[index];
+    stepPoints.push([x, points[index - 1][1]], [x, y]);
+  }
+
+  return stepPoints;
+};
+
+const getChartPoints = (id: string) => {
+  const schedule = getGauge(id)?.schedule;
+  const points = getSchedulePoints(schedule);
+  const rawPoints = points.length
+    ? points
+    : defaultStackSeries.map(
+        (value, index) => [index, value] as [number, number]
+      );
+
+  return schedule?.type === 'step' ? makeStepPoints(rawPoints) : rawPoints;
+};
+
+const getChartSeries = (id: string) => {
+  return getChartPoints(id).map(point => Number(point[1]));
+};
+
+const getChartLabels = (id: string) => {
+  return getChartPoints(id).map(point => String(point[0]));
+};
+
+const makeStackDs = (id: string) => {
+  const gauge = getGauge(id);
+  const schedule = gauge?.schedule;
+
+  return [
+    {
+      name: gauge?.label || 'График',
+      series: getChartSeries(id),
+      color: schedule ? scheduleTypeColors[schedule.type] : '#6366f1'
+    }
+  ];
+};
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const stackCfg: any = {
+const makeStackCfg = (id: string): any => ({
   userOptions: { show: false },
   responsive: true,
   style: {
@@ -338,7 +436,7 @@ const stackCfg: any = {
           },
           timeLabels: {
             show: true,
-            values: Array.from({ length: 16 }, (_, index) => String(index)),
+            values: getChartLabels(id),
             fontSize: 14,
             color: '#475569',
             bold: true,
@@ -379,11 +477,36 @@ const stackCfg: any = {
       }
     }
   },
-  customPalette: ['#6366f1'],
+  customPalette: [
+    getGauge(id)?.schedule
+      ? scheduleTypeColors[getGauge(id)?.schedule?.type ?? 'linear']
+      : '#6366f1'
+  ],
   useCssAnimation: true,
   table: { show: false },
   legend: { show: false }
+});
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
 };
+
+const loadSchedules = async () => {
+  try {
+    const schedules = await schedulesApi.fetchSchedules();
+    schedulesStore.setSchedules(schedules);
+    dropdownKey.value++;
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить графики'),
+      'e'
+    );
+  }
+};
+
+onMounted(loadSchedules);
 </script>
 
 <style scoped>

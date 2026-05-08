@@ -428,7 +428,6 @@
                 :key="task.id"
                 class="modal-shipments-to-ized__row"
                 :data-testid="`ModalShipmentsToIzed-TbodyProductionTask-ProductionTask${task.id}`"
-                @click="openProductionTask(task.id)"
               >
                 <YTableTd
                   class="modal-shipments-to-ized__td modal-shipments-to-ized__td_center"
@@ -625,13 +624,6 @@
         @unmount-close="unmountCloseModal"
       />
 
-      <ModalOneProductionTaskNew
-        :id="state.selectProductionTaskId"
-        :data-testid="`ModalShipmentsToIzed-ModalOneProductionTask${state.selectProductionTaskId}`"
-        :open="state.isShowProductionModal"
-        @unmount-close="unmountCloseModal"
-      />
-
       <ModalCompany
         :id="state.selectCompanyId"
         :open="state.isShowCompanyModal"
@@ -673,7 +665,6 @@ import {
 import { useProductionTaskStore } from '@/stores/production-task';
 import ModalRight from '@/UI/ModalRight.vue';
 import { useAuthStore } from '@/stores/auth';
-import ModalOneProductionTaskNew from '@/components/Production/ModalOneProductionTaskNew.vue';
 import useMaterials from '@/api/materials';
 import { isClientError } from '@pksep/reqi';
 import { showMessage } from '@/utils';
@@ -707,14 +698,12 @@ const state = reactive({
   selectCompanyId: null,
   isShowModalScladOrder: false,
   isShowModalShipemnts: false,
-  isShowProductionModal: false,
   isShowCompanyModal: false,
   loader: true,
 
   izdels: null,
   isShowBelongin: false,
   productionTasks: [],
-  selectProductionTaskId: null,
   deliveriesList: [] as IDeliverieToIzed[]
 });
 
@@ -777,7 +766,6 @@ const unmountCloseScladShipments = (): void => {
 const unmountCloseModal = (): void => {
   state.selectCompanyId = null;
   state.isShowBelongin = false;
-  state.isShowProductionModal = false;
   state.isShowCompanyModal = false;
 };
 
@@ -909,11 +897,6 @@ const computedShipments = async (): Promise<void> => {
   } finally {
     state.loader = false;
   }
-};
-
-const openProductionTask = (taskId: number): void => {
-  state.selectProductionTaskId = taskId;
-  state.isShowProductionModal = true;
 };
 
 const reset = (): void => {

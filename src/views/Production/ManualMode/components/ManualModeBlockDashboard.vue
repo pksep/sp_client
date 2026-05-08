@@ -470,6 +470,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:layout', value: LayoutItem[]): void;
+  (e: 'layout-user-change', value: LayoutItem[]): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -745,17 +746,20 @@ const isDefaultLayoutChanged = computed(() => {
 
 const pendingProgrammaticLayout = ref<string | null>(null);
 
-const emitProgrammaticLayout = (nextLayout: LayoutItem[]) => {
+const emitUserLayout = (nextLayout: LayoutItem[]) => {
   const clonedLayout = cloneLayout(nextLayout);
-  pendingProgrammaticLayout.value = serializeLayout(clonedLayout);
   emit('update:layout', clonedLayout);
+  emit('layout-user-change', clonedLayout);
 };
 
 const emitLayoutIfChanged = (nextLayout: LayoutItem[]) => {
   const prevSerialized = JSON.stringify(props.layout);
   const nextSerialized = JSON.stringify(nextLayout);
 
-  if (prevSerialized !== nextSerialized) emit('update:layout', nextLayout);
+  if (prevSerialized !== nextSerialized) {
+    pendingProgrammaticLayout.value = serializeLayout(nextLayout);
+    emit('update:layout', nextLayout);
+  }
 };
 
 const findFreePosition = (
@@ -902,7 +906,7 @@ const onDropdownChange = (selectedLabel: string) => {
   const nextLayout = cloneLayout(props.layout);
   const position = findFreePosition(nextLayout, widget.cols, widget.minH);
 
-  emitProgrammaticLayout([
+  emitUserLayout([
     ...nextLayout,
     {
       x: position.x,
@@ -916,16 +920,20 @@ const onDropdownChange = (selectedLabel: string) => {
 };
 
 const restoreDefaultLayout = () => {
-  emitProgrammaticLayout(defaultLayout.value);
+  emitUserLayout(defaultLayout.value);
 };
 
 const handleLayoutUpdated = (layout: LayoutItem[]) => {
   if (pendingProgrammaticLayout.value) return;
-  emitLayoutIfChanged(cloneLayout(layout));
+  const nextLayout = cloneLayout(layout);
+  const prevSerialized = JSON.stringify(props.layout);
+  const nextSerialized = JSON.stringify(nextLayout);
+
+  if (prevSerialized !== nextSerialized) emitUserLayout(nextLayout);
 };
 
 const removeWidget = (id: string) => {
-  emitProgrammaticLayout(localLayout.value.filter(item => item.i !== id));
+  emitUserLayout(localLayout.value.filter(item => item.i !== id));
 };
 
 watch(

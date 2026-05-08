@@ -88,13 +88,15 @@ export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => ({
 });
 
 const useCyclesApi = () => {
+  const basePath = '/automatic-mode';
+
   const fetchCycles = async (
     operations: IOperation[] = []
   ): Promise<ICycle[]> => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.get('/cycles', { parsed: true });
+    const res = await serverApi.get(basePath, { parsed: true });
     return (res as IServerCycle[]).map(cycle =>
       mapServerCycle(cycle, operationsById)
     );
@@ -107,7 +109,7 @@ const useCyclesApi = () => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.get(`/cycles/${id}`, { parsed: true });
+    const res = await serverApi.get(`${basePath}/${id}`, { parsed: true });
     return mapServerCycle(res as IServerCycle, operationsById);
   };
 
@@ -118,7 +120,7 @@ const useCyclesApi = () => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.post('/cycles', mapCyclePayload(cycle), {
+    const res = await serverApi.post(basePath, mapCyclePayload(cycle), {
       parsed: true
     });
     return mapServerCycle(res as IServerCycle, operationsById);
@@ -132,28 +134,32 @@ const useCyclesApi = () => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.put(`/cycles/${id}`, mapCyclePayload(cycle), {
-      parsed: true
-    });
+    const res = await serverApi.put(
+      `${basePath}/${id}`,
+      mapCyclePayload(cycle),
+      {
+        parsed: true
+      }
+    );
     return mapServerCycle(res as IServerCycle, operationsById);
   };
 
   const deleteCycle = async (id: number): Promise<void> => {
-    await serverApi.delete(`/cycles/${id}`, { parsed: true });
+    await serverApi.delete(`${basePath}/${id}`, { parsed: true });
   };
 
   const runCycle = async (
     id: number,
     payload: ICycleRunPayload = {}
   ): Promise<ICycleCommandResponse> => {
-    return (await serverApi.post(`/cycles/${id}/run`, payload, {
+    return (await serverApi.post(`${basePath}/${id}/run`, payload, {
       parsed: true
     })) as ICycleCommandResponse;
   };
 
   const stopCycle = async (id: number): Promise<ICycleCommandResponse> => {
     return (await serverApi.post(
-      `/cycles/${id}/stop`,
+      `${basePath}/${id}/stop`,
       {},
       { parsed: true }
     )) as ICycleCommandResponse;
@@ -163,7 +169,7 @@ const useCyclesApi = () => {
     id: number
   ): Promise<ICycleCommandResponse> => {
     return (await serverApi.post(
-      `/cycles/${id}/emergency`,
+      `${basePath}/${id}/emergency`,
       {},
       { parsed: true }
     )) as ICycleCommandResponse;
