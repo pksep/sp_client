@@ -12,6 +12,7 @@ export interface IOperationVariable {
   compareRightVariableName?: string;
   compareRightValue?: number | null;
   comparePollIntervalMs?: number | null;
+  sortOrder?: number | null;
 }
 
 export interface IOperation {
@@ -21,6 +22,7 @@ export interface IOperation {
   resultVariables: IOperationVariable[];
   characteristicVariables: IOperationVariable[];
   compareAssignments?: IOperationCompareAssignment[];
+  waitAssignments?: IOperationWaitAssignment[];
 }
 
 export interface IOperationCompareAssignment {
@@ -31,6 +33,12 @@ export interface IOperationCompareAssignment {
   compareRightVariableName?: string;
   compareRightValue?: number | null;
   comparePollIntervalMs?: number | null;
+  sortOrder?: number | null;
+}
+
+export interface IOperationWaitAssignment {
+  stepType: 'wait';
+  waitMs: number;
   sortOrder?: number | null;
 }
 

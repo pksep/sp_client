@@ -4,10 +4,11 @@ import type {
   IOperation,
   IOperationCompareAssignment,
   IOperationVariable,
+  IOperationWaitAssignment,
   OperationCompareOperator
 } from '@/stores/interfaces/operation';
 
-type ServerOperationStepType = 'write' | 'compare';
+type ServerOperationStepType = 'write' | 'compare' | 'wait';
 type ServerOperationVariableGroup = 'result' | 'characteristic';
 
 interface IServerOperationAssignment {
@@ -19,11 +20,13 @@ interface IServerOperationAssignment {
   allowUserOverride?: boolean | null;
   assignmentGroup?: ServerOperationVariableGroup | null;
   compareLeftVariableId?: number | null;
+  compareLeftVariable?: IServerVariable | null;
   compareOperator?: OperationCompareOperator | null;
   compareRightVariableId?: number | null;
   compareRightVariable?: IServerVariable | null;
   compareRightValue?: number | null;
   comparePollIntervalMs?: number | null;
+  waitMs?: number | null;
   sortOrder?: number | null;
 }
 
@@ -43,13 +46,30 @@ interface IOperationVariablePayload {
   sortOrder: number;
 }
 
-interface IOperationComparePayload {
+interface IOperationCompareBasePayload {
   stepType: 'compare';
   compareLeftVariableId: number;
   compareOperator: OperationCompareOperator;
-  compareRightVariableId?: number | null;
-  compareRightValue?: number | null;
   comparePollIntervalMs: number;
+  sortOrder: number;
+}
+
+interface IOperationCompareVariablePayload
+  extends IOperationCompareBasePayload {
+  compareRightVariableId: number;
+}
+
+interface IOperationCompareValuePayload extends IOperationCompareBasePayload {
+  compareRightValue: number;
+}
+
+type IOperationComparePayload =
+  | IOperationCompareVariablePayload
+  | IOperationCompareValuePayload;
+
+interface IOperationWaitPayload {
+  stepType: 'wait';
+  waitMs: number;
   sortOrder: number;
 }
 
@@ -57,11 +77,11 @@ interface IOperationPayload {
   name: string;
   description: string;
   operationVariables: Array<
-    | IOperationVariablePayload
-    | IOperationComparePayload
-    | IOperationCompareAssignment
+    IOperationVariablePayload | IOperationComparePayload | IOperationWaitPayload
   >;
 }
+
+type OperationPayloadStep = IOperationPayload['operationVariables'][number];
 
 const mapAssignmentVariable = (
   assignment: IServerOperationAssignment
@@ -80,7 +100,8 @@ const mapAssignmentVariable = (
     description: variable?.description ?? '',
     registerAddress: variable?.registerAddress ?? 0,
     value: assignment.value ?? 0,
-    editable: assignment.allowUserOverride ?? false
+    editable: assignment.allowUserOverride ?? false,
+    sortOrder: assignment.sortOrder ?? 0
   };
 };
 
@@ -97,6 +118,47 @@ const mapCompareAssignment = (
   sortOrder: assignment.sortOrder ?? 0
 });
 
+const mapWaitAssignment = (
+  assignment: IServerOperationAssignment
+): IOperationWaitAssignment => ({
+  stepType: 'wait',
+  waitMs: assignment.waitMs ?? 100,
+  sortOrder: assignment.sortOrder ?? 0
+});
+
+const mapCompareVariable = (
+  assignment: IServerOperationAssignment
+): IOperationVariable | null => {
+  const variableId =
+    assignment.compareLeftVariableId ?? assignment.compareLeftVariable?.id;
+  if (!variableId) return null;
+
+  const variable = assignment.compareLeftVariable
+    ? mapServerVariable(assignment.compareLeftVariable)
+    : null;
+
+  const compareValueSource = assignment.compareRightVariableId
+    ? 'compare-variable'
+    : 'compare-number';
+
+  return {
+    id: assignment.id,
+    variableId,
+    name: variable?.name ?? `Переменная ${variableId}`,
+    description: variable?.description ?? '',
+    registerAddress: variable?.registerAddress ?? 0,
+    value: assignment.compareRightValue ?? 0,
+    editable: false,
+    compareValueSource,
+    compareOperator: assignment.compareOperator ?? 'eq',
+    compareRightVariableId: assignment.compareRightVariableId ?? null,
+    compareRightVariableName: assignment.compareRightVariable?.name ?? '',
+    compareRightValue: assignment.compareRightValue ?? null,
+    comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+    sortOrder: assignment.sortOrder ?? 0
+  };
+};
+
 export const mapServerOperation = (operation: IServerOperation): IOperation => {
   const assignments = [...(operation.variableAssignments ?? [])].sort(
     (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
@@ -104,50 +166,26 @@ export const mapServerOperation = (operation: IServerOperation): IOperation => {
   const compareAssignments = assignments
     .filter(assignment => assignment.stepType === 'compare')
     .map(mapCompareAssignment);
-  const attachedCompareIndexes = new Set<number>();
 
-  const attachCompareAssignment = (
-    variable: IOperationVariable
-  ): IOperationVariable => {
-    const compareIndex = compareAssignments.findIndex(
-      (assignment, index) =>
-        !attachedCompareIndexes.has(index) &&
-        assignment.compareLeftVariableId === variable.variableId
-    );
-
-    if (compareIndex === -1) return variable;
-
-    const compare = compareAssignments[compareIndex];
-    attachedCompareIndexes.add(compareIndex);
-
-    return {
-      ...variable,
-      compareValueSource: compare.compareRightVariableId
-        ? 'compare-variable'
-        : 'compare-number',
-      compareOperator: compare.compareOperator ?? 'eq',
-      compareRightVariableId: compare.compareRightVariableId ?? null,
-      compareRightVariableName: compare.compareRightVariableName ?? '',
-      compareRightValue: compare.compareRightValue ?? variable.value,
-      comparePollIntervalMs: compare.comparePollIntervalMs ?? 1000
-    };
-  };
-
-  const resultVariables = assignments
+  const writeResultVariables = assignments
     .filter(
       assignment =>
         (assignment.stepType ?? 'write') === 'write' &&
         (assignment.assignmentGroup ?? 'result') === 'result'
     )
     .map(mapAssignmentVariable)
-    .filter((variable): variable is IOperationVariable => Boolean(variable))
-    .map(attachCompareAssignment);
+    .filter((variable): variable is IOperationVariable => Boolean(variable));
+
+  const compareResultVariables = assignments
+    .filter(assignment => assignment.stepType === 'compare')
+    .map(mapCompareVariable)
+    .filter((variable): variable is IOperationVariable => Boolean(variable));
 
   return {
     id: operation.id,
     name: operation.name,
     description: operation.description ?? '',
-    resultVariables,
+    resultVariables: [...writeResultVariables, ...compareResultVariables],
     characteristicVariables: assignments
       .filter(
         assignment =>
@@ -157,8 +195,11 @@ export const mapServerOperation = (operation: IServerOperation): IOperation => {
       .map(mapAssignmentVariable)
       .filter((variable): variable is IOperationVariable => Boolean(variable)),
     compareAssignments: compareAssignments.filter(
-      (_, index) => !attachedCompareIndexes.has(index)
-    )
+      assignment => !assignment.compareLeftVariableId
+    ),
+    waitAssignments: assignments
+      .filter(assignment => assignment.stepType === 'wait')
+      .map(mapWaitAssignment)
   };
 };
 
@@ -196,7 +237,6 @@ const mapVariableComparePayload = (
       compareLeftVariableId,
       compareOperator,
       compareRightVariableId: variable.compareRightVariableId,
-      compareRightValue: null,
       comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000,
       sortOrder
     };
@@ -206,30 +246,51 @@ const mapVariableComparePayload = (
     stepType: 'compare',
     compareLeftVariableId,
     compareOperator,
-    compareRightVariableId: null,
-    compareRightValue: variable.value,
+    compareRightValue: variable.compareRightValue ?? variable.value,
     comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000,
     sortOrder
   };
 };
 
+const normalizeOperationSteps = (
+  steps: OperationPayloadStep[]
+): OperationPayloadStep[] =>
+  [...steps]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((step, index) => ({ ...step, sortOrder: index }));
+
 export const mapOperationPayload = (
   operation: Omit<IOperation, 'id'>,
   variablesByRegisterAddress: Map<number, number>
 ): IOperationPayload => {
-  const writeVariables = [
-    ...operation.resultVariables.map(variable => ({
+  let fallbackSortOrder = 0;
+  const getSortOrder = (sortOrder?: number | null) => {
+    const fallback = fallbackSortOrder;
+    fallbackSortOrder += 1;
+    return sortOrder ?? fallback;
+  };
+
+  const resultWriteVariables = operation.resultVariables
+    .filter(variable => (variable.compareValueSource ?? 'write') === 'write')
+    .map(variable => ({
       variable,
       assignmentGroup: 'result' as const
-    })),
-    ...operation.characteristicVariables.map(variable => ({
+    }));
+
+  const characteristicWriteVariables = operation.characteristicVariables.map(
+    variable => ({
       variable,
       assignmentGroup: 'characteristic' as const
-    }))
+    })
+  );
+
+  const writeVariables = [
+    ...resultWriteVariables,
+    ...characteristicWriteVariables
   ];
 
-  const operationVariables = writeVariables
-    .map((variable, index) => {
+  const writeSteps = writeVariables
+    .map(variable => {
       const variableId = resolveVariableId(
         variable.variable,
         variablesByRegisterAddress
@@ -242,7 +303,7 @@ export const mapOperationPayload = (
         value: variable.variable.value,
         allowUserOverride: variable.variable.editable,
         assignmentGroup: variable.assignmentGroup,
-        sortOrder: index
+        sortOrder: getSortOrder(variable.variable.sortOrder)
       };
     })
     .filter((assignment): assignment is IOperationVariablePayload =>
@@ -250,13 +311,59 @@ export const mapOperationPayload = (
     );
 
   const compareVariables = operation.resultVariables
-    .map((variable, index) =>
+    .filter(variable => (variable.compareValueSource ?? 'write') !== 'write')
+    .map(variable =>
       mapVariableComparePayload(
         variable,
         variablesByRegisterAddress,
-        operationVariables.length + index
+        getSortOrder(variable.sortOrder)
       )
     )
+    .filter((assignment): assignment is IOperationComparePayload =>
+      Boolean(assignment)
+    );
+
+  const waitSteps = (operation.waitAssignments ?? []).map(assignment => ({
+    stepType: 'wait' as const,
+    waitMs: assignment.waitMs,
+    sortOrder: getSortOrder(assignment.sortOrder)
+  }));
+
+  const preservedCompareSteps = (operation.compareAssignments ?? [])
+    .map((assignment): IOperationComparePayload | null => {
+      if (!assignment.compareLeftVariableId || !assignment.compareOperator) {
+        return null;
+      }
+
+      const sortOrder = getSortOrder(assignment.sortOrder);
+
+      if (assignment.compareRightVariableId) {
+        return {
+          stepType: 'compare',
+          compareLeftVariableId: assignment.compareLeftVariableId,
+          compareOperator: assignment.compareOperator,
+          compareRightVariableId: assignment.compareRightVariableId,
+          comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+          sortOrder
+        };
+      }
+
+      if (
+        assignment.compareRightValue !== undefined &&
+        assignment.compareRightValue !== null
+      ) {
+        return {
+          stepType: 'compare',
+          compareLeftVariableId: assignment.compareLeftVariableId,
+          compareOperator: assignment.compareOperator,
+          compareRightValue: assignment.compareRightValue,
+          comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+          sortOrder
+        };
+      }
+
+      return null;
+    })
     .filter((assignment): assignment is IOperationComparePayload =>
       Boolean(assignment)
     );
@@ -264,14 +371,12 @@ export const mapOperationPayload = (
   return {
     name: operation.name,
     description: operation.description,
-    operationVariables: [
-      ...operationVariables,
+    operationVariables: normalizeOperationSteps([
+      ...writeSteps,
       ...compareVariables,
-      ...(operation.compareAssignments ?? []).map((assignment, index) => ({
-        ...assignment,
-        sortOrder: operationVariables.length + compareVariables.length + index
-      }))
-    ]
+      ...waitSteps,
+      ...preservedCompareSteps
+    ])
   };
 };
 

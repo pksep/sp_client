@@ -34,6 +34,7 @@ export interface ICharacteristicBlanksTableProps extends IDataTestidProp {
 export interface IButtonSaveAndCancelProps extends IDataTestidProp {
   exitPath?: RouteRecordName;
   class?: string;
+  panelClass?: string;
   type?: ActionEntityTypes;
   name?: string;
   routeName: RouteRecordName;
