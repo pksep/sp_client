@@ -1,11 +1,14 @@
-import { IDescriptionFilters } from '@/views/Production/ProductionTask/CreateProductionTask/interfaces/interface';
-import { OrderTypeEnum } from '@/views/Production/ProductionTask/enums/enum';
 import {
   EntityTypes,
   EnumSubdivision,
+  OrderTypeEnum,
   StatusProductionTaskEnum,
   StockOrderType
 } from '@pksep/zod-shared';
+
+export interface IDescriptionFilters {
+  [key: string]: unknown;
+}
 
 export interface IUpdateStatusProductionTaskData {
   productionTaskId: number;

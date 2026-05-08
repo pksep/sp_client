@@ -1,5 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
-import { DIRECT_PATH_TO_SERVER } from '@/utils/path';
+import PATH_TO_SERVER from '@/utils/path';
 
 export type ServerCycleStatus =
   | 'running'
@@ -59,7 +59,7 @@ export interface CycleSocketEmergencyPayload {
   type: 'emergency';
 }
 
-const CYCLE_SOCKET_URL = `${DIRECT_PATH_TO_SERVER.replace(/\/+$/, '')}/cycles`;
+const CYCLE_SOCKET_URL = `${PATH_TO_SERVER.replace(/\/+$/, '')}/automatic-mode`;
 
 export const createCycleSocket = (): Socket => {
   return io(CYCLE_SOCKET_URL, {

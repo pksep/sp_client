@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia';
 import type { ICycle, ICycleAction, CycleStatus } from './interfaces/cycle';
 import { useOperationVariableStore } from './operation-variable';
-import { getResultExecutionKey } from '@/views/Production/AutoMode/utils/resultExecution';
 import type {
   ActionProgressEvent,
   CycleProgressEvent,
@@ -36,6 +35,12 @@ const SERVER_ACTION_STATUS_MAP: Record<ServerActionStatus, CycleStatus> = {
   completed: 'completed',
   error: 'error'
 };
+
+const getResultExecutionKey = (
+  actionId: number,
+  registerAddress: number,
+  resultIndex: number
+): string => `${actionId}:${registerAddress}:${resultIndex}`;
 
 export const useCycleStore = defineStore('cycle', {
   state: (): CycleState => ({

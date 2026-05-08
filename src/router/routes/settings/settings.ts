@@ -176,6 +176,14 @@ const settingsChildren: RouteRecordRaw[] = [
     meta: {
       title: 'Переменные'
     }
+  },
+  {
+    path: 'schedules',
+    name: 'schedules',
+    component: () => import('@/views/Settings/SchedulesPage.vue'),
+    meta: {
+      title: 'Графики'
+    }
   }
 ];
 
