@@ -1,3 +1,10 @@
+# [1.6.0](https://github.com/pksep/sp_client/compare/v1.5.0...v1.6.0) (2026-05-08)
+
+
+### Features
+
+* Добавил условия для действия , добавил таури ([168ece5](https://github.com/pksep/sp_client/commit/168ece57046e904c456cc4e55e8ec033677f46c7))
+
 # [1.5.0](https://github.com/pksep/sp_client/compare/v1.4.1...v1.5.0) (2026-05-08)
 
 
