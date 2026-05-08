@@ -20,8 +20,8 @@
         <YInput
           v-model="localForm.name"
           class="minor"
-          :data-testid="`${dataTestidPrefix}-Name`"
           placeholder="Введите название"
+          :data-testid="`${dataTestidPrefix}-Name`"
         />
       </div>
 
@@ -30,8 +30,8 @@
         <YTextarea
           v-model="localForm.description"
           class="variable-edit-modal__textarea"
-          :data-testid="`${dataTestidPrefix}-Description`"
           placeholder="Введите описание"
+          :data-testid="`${dataTestidPrefix}-Description`"
           :type="TextareaTypeEnum.minor"
         />
       </div>
@@ -48,8 +48,8 @@
           <YInputNumber
             v-model="localForm.registerAddress"
             class="variable-edit-modal__input"
-            :data-testid="`${dataTestidPrefix}-RegisterAddress`"
             input-message=""
+            :data-testid="`${dataTestidPrefix}-RegisterAddress`"
             :min="0"
             :size="SizesEnum.small"
           />
@@ -60,8 +60,8 @@
             <div class="variable-edit-modal__label">Мин</div>
             <YInputNumber
               class="variable-edit-modal__input"
-              :data-testid="`${dataTestidPrefix}-MinValue`"
               input-message=""
+              :data-testid="`${dataTestidPrefix}-MinValue`"
               :max="localForm.maxValue ?? undefined"
               :model-value="localForm.minValue ?? undefined"
               :size="SizesEnum.small"
@@ -74,8 +74,8 @@
             <div class="variable-edit-modal__label">Макс</div>
             <YInputNumber
               class="variable-edit-modal__input"
-              :data-testid="`${dataTestidPrefix}-MaxValue`"
               input-message=""
+              :data-testid="`${dataTestidPrefix}-MaxValue`"
               :min="localForm.minValue ?? undefined"
               :model-value="localForm.maxValue ?? undefined"
               :size="SizesEnum.small"
@@ -100,10 +100,10 @@
           <YBaseFilter
             v-model="localForm.fieldType"
             class="variable-edit-modal__filter"
-            :data-testid="`${dataTestidPrefix}-FieldType`"
             default-option="Число"
-            :options="fieldTypeOptions"
             title="Тип поля"
+            :data-testid="`${dataTestidPrefix}-FieldType`"
+            :options="fieldTypeOptions"
           />
         </div>
 
@@ -115,11 +115,11 @@
           <YBaseFilter
             v-model="localForm.unit"
             class="variable-edit-modal__filter"
-            :data-testid="`${dataTestidPrefix}-Unit`"
             default-option="Не выбрано"
-            is-search
-            :options="unitOptions"
             title="ЕИ"
+            is-search
+            :data-testid="`${dataTestidPrefix}-Unit`"
+            :options="unitOptions"
           />
         </div>
 
@@ -131,10 +131,10 @@
           <YBaseFilter
             v-model="localForm.targetMechanism"
             class="variable-edit-modal__filter"
-            :data-testid="`${dataTestidPrefix}-TargetMechanism`"
             default-option="Не выбрано"
-            :options="targetMechanismOptions"
             title="Целевой механизм"
+            :data-testid="`${dataTestidPrefix}-TargetMechanism`"
+            :options="targetMechanismOptions"
           />
         </div>
       </div>
