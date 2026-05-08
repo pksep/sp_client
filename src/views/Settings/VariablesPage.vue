@@ -494,11 +494,11 @@ const handleCreate = () => {
   modalState.open = true;
 };
 
-const handleEdit = () => {
-  if (!selectedVariableId.value) return;
-  const v = store.getVariableById(selectedVariableId.value);
+const openEditModalById = (id: number) => {
+  const v = store.getVariableById(id);
   if (!v) return;
 
+  selectedVariableId.value = v.id;
   modalState.mode = 'edit';
   modalState.editId = v.id;
   modalState.form.name = v.name;
@@ -510,6 +510,11 @@ const handleEdit = () => {
   modalState.form.maxValue = v.maxValue;
   modalState.form.targetMechanism = v.targetMechanism;
   modalState.open = true;
+};
+
+const handleEdit = () => {
+  if (!selectedVariableId.value) return;
+  openEditModalById(selectedVariableId.value);
 };
 
 const closeModal = () => {

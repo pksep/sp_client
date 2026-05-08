@@ -56,14 +56,42 @@
           class="cycle-action-node__var"
         >
           <div class="cycle-action-node__var-info">
-            <div class="cycle-action-node__var-name">
+            <div
+              v-if="group.key === 'result'"
+              class="cycle-action-node__result-expression"
+            >
+              <span
+                class="cycle-action-node__result-name link"
+                @click.stop="openVariable(getResultLeftVariableId(variable))"
+              >
+                {{ getResultLeftName(variable) }}
+              </span>
+              <span class="cycle-action-node__result-operator">
+                {{ getResultOperator(variable) }}
+              </span>
+              <span
+                class="cycle-action-node__result-value"
+                :class="{
+                  link:
+                    (variable.compareValueSource ?? 'write') ===
+                    'compare-variable'
+                }"
+                @click.stop="openVariable(getResultRightVariableId(variable))"
+              >
+                {{ getResultRightValue(variable) }}
+              </span>
+            </div>
+            <div v-else class="cycle-action-node__var-name">
               {{ getVariableNameWithUnit(variable) }}
             </div>
             <div class="cycle-action-node__var-desc">
               {{ variable.description }}
             </div>
           </div>
-          <div class="cycle-action-node__var-value">
+          <div
+            v-if="group.key !== 'result'"
+            class="cycle-action-node__var-value"
+          >
             <YInputNumber
               v-if="variable.editable"
               v-model="variable.value"
@@ -99,7 +127,8 @@ import { InputNumber as YInputNumber } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
   IOperation,
-  IOperationVariable
+  IOperationVariable,
+  OperationCompareOperator
 } from '@/stores/interfaces/operation';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 
@@ -141,6 +170,21 @@ const variableUnitLabels: Record<VariableUnit, string> = {
   tons: 'Тонны'
 };
 
+const compareOperatorLabels: Record<OperationCompareOperator, string> = {
+  eq: '=',
+  ne: '!=',
+  lt: '<',
+  gt: '>',
+  lte: '<=',
+  gte: '>='
+};
+
+const formatVariableValue = (value?: number | null) => {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? String(value)
+    : '—';
+};
+
 const variableGroups = computed(() => [
   {
     key: 'result',
@@ -163,6 +207,75 @@ const getVariableNameWithUnit = (variable: IOperationVariable) => {
     : '';
 
   return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+};
+
+const getResultLeftName = (variable: IOperationVariable) => {
+  return getVariableNameWithUnit(variable);
+};
+
+const getResultLeftVariableId = (variable: IOperationVariable) => {
+  if (variable.variableId) return variable.variableId;
+
+  return (
+    opVarStore.allVariables.find(
+      item => item.registerAddress === variable.registerAddress
+    )?.id ?? null
+  );
+};
+
+const getResultOperator = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') === 'write') return '->';
+
+  return compareOperatorLabels[variable.compareOperator ?? 'eq'] ?? '=';
+};
+
+const getCompareRightVariableName = (variable: IOperationVariable) => {
+  const sourceVariable = opVarStore.allVariables.find(
+    item => item.id === variable.compareRightVariableId
+  );
+
+  if (sourceVariable) {
+    const unitLabel = variableUnitLabels[sourceVariable.unit];
+    return unitLabel
+      ? `${sourceVariable.name} (${unitLabel})`
+      : sourceVariable.name;
+  }
+
+  return variable.compareRightVariableName || 'Переменная не выбрана';
+};
+
+const getResultRightVariableId = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') !== 'compare-variable') {
+    return null;
+  }
+
+  return variable.compareRightVariableId ?? null;
+};
+
+const getResultRightValue = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
+    return getCompareRightVariableName(variable);
+  }
+
+  if ((variable.compareValueSource ?? 'write') === 'compare-number') {
+    return formatVariableValue(variable.compareRightValue ?? variable.value);
+  }
+
+  return formatVariableValue(variable.value);
+};
+
+const openVariable = (variableId?: number | null) => {
+  if (!variableId) return;
+
+  window.dispatchEvent(
+    new CustomEvent('cycle-node-event', {
+      detail: {
+        type: 'edit-variable',
+        nodeId: props.data.nodeId,
+        variableId
+      }
+    })
+  );
 };
 
 const toggleMenu = () => {
@@ -349,6 +462,29 @@ onUnmounted(() => {
   color: #1d2433;
   word-wrap: break-word;
   overflow-wrap: break-word;
+}
+
+.cycle-action-node__result-expression {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #1d2433;
+}
+
+.cycle-action-node__result-name,
+.cycle-action-node__result-value {
+  min-width: 0;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.cycle-action-node__result-operator {
+  flex-shrink: 0;
+  font-weight: 700;
+  color: #4d7cfe;
 }
 
 .cycle-action-node__var-desc {
