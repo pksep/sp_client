@@ -6,6 +6,12 @@ export interface IOperationVariable {
   registerAddress: number;
   value: number;
   editable: boolean;
+  compareValueSource?: OperationValueCondition;
+  compareOperator?: OperationCompareOperator | null;
+  compareRightVariableId?: number | null;
+  compareRightVariableName?: string;
+  compareRightValue?: number | null;
+  comparePollIntervalMs?: number | null;
 }
 
 export interface IOperation {
@@ -20,9 +26,23 @@ export interface IOperation {
 export interface IOperationCompareAssignment {
   stepType: 'compare';
   compareLeftVariableId?: number | null;
-  compareOperator?: string | null;
+  compareOperator?: OperationCompareOperator | null;
   compareRightVariableId?: number | null;
+  compareRightVariableName?: string;
   compareRightValue?: number | null;
   comparePollIntervalMs?: number | null;
   sortOrder?: number | null;
 }
+
+export type OperationCompareOperator =
+  | 'eq'
+  | 'ne'
+  | 'gt'
+  | 'gte'
+  | 'lt'
+  | 'lte';
+
+export type OperationValueCondition =
+  | 'compare-number'
+  | 'compare-variable'
+  | 'write';
