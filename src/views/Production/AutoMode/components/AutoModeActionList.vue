@@ -72,7 +72,17 @@
                   :status="getResultStatus(action.id, variable, variableIndex)"
                 />
                 <div class="auto-action-item__variable-main">
-                  <span class="auto-action-item__variable-name">
+                  <span
+                    v-if="group.key === 'result'"
+                    class="auto-action-item__variable-name auto-action-item__result-expression"
+                  >
+                    <span>{{ getResultLeftName(variable) }}</span>
+                    <span class="auto-action-item__result-operator">
+                      {{ getResultOperator(variable) }}
+                    </span>
+                    <span>{{ getResultRightValue(variable) }}</span>
+                  </span>
+                  <span v-else class="auto-action-item__variable-name">
                     {{ getVariableNameWithUnit(variable) }}
                   </span>
                   <span class="auto-action-item__variable-description">
@@ -95,10 +105,15 @@
                 </div>
                 <div class="auto-action-item__variable-row">
                   <span class="auto-action-item__variable-text">
-                    Текущее: {{ formatVariableValueWithUnit(variable) }}
+                    Текущее: {{ formatCurrentVariableValueWithUnit(variable) }}
                   </span>
                   <span class="auto-action-item__variable-text">
-                    Задано: {{ formatVariableValueWithUnit(variable) }}
+                    Задано:
+                    {{
+                      group.key === 'result'
+                        ? formatResultTargetValue(variable)
+                        : formatVariableValueWithUnit(variable)
+                    }}
                   </span>
                 </div>
               </div>
@@ -113,7 +128,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
-import type { IOperationVariable } from '@/stores/interfaces/operation';
+import type {
+  IOperationVariable,
+  OperationCompareOperator
+} from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getResultExecutionKey } from '../utils/resultExecution';
@@ -186,6 +204,15 @@ const variableUnitLabels: Record<VariableUnit, string> = {
   tons: 'Тонны'
 };
 
+const compareOperatorLabels: Record<OperationCompareOperator, string> = {
+  eq: '=',
+  ne: '!=',
+  lt: '<',
+  gt: '>',
+  lte: '<=',
+  gte: '>='
+};
+
 const getVariableUnitLabel = (variable: IOperationVariable) => {
   const sourceVariable = opVarStore.allVariables.find(
     item => item.registerAddress === variable.registerAddress
@@ -198,6 +225,51 @@ const getVariableNameWithUnit = (variable: IOperationVariable) => {
   const unitLabel = getVariableUnitLabel(variable);
 
   return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+};
+
+const getVariableByOperationVariable = (variable: IOperationVariable) => {
+  if (variable.variableId) {
+    const variableById = opVarStore.allVariables.find(
+      item => item.id === variable.variableId
+    );
+    if (variableById) return variableById;
+  }
+
+  return opVarStore.allVariables.find(
+    item => item.registerAddress === variable.registerAddress
+  );
+};
+
+const getVariableNameWithUnitById = (variableId?: number | null) => {
+  if (!variableId) return 'Переменная не выбрана';
+
+  const variable = opVarStore.allVariables.find(item => item.id === variableId);
+  if (!variable) return 'Переменная не выбрана';
+
+  const unitLabel = variableUnitLabels[variable.unit];
+  return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+};
+
+const getResultLeftName = (variable: IOperationVariable) => {
+  return getVariableNameWithUnit(variable);
+};
+
+const getResultOperator = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') === 'write') return '->';
+
+  return compareOperatorLabels[variable.compareOperator ?? 'eq'] ?? '=';
+};
+
+const getResultRightValue = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
+    return getVariableNameWithUnitById(variable.compareRightVariableId);
+  }
+
+  if ((variable.compareValueSource ?? 'write') === 'compare-number') {
+    return formatVariableValue(variable.compareRightValue ?? variable.value);
+  }
+
+  return formatVariableValue(variable.value);
 };
 
 const formatTime = (seconds: number): string => {
@@ -244,6 +316,54 @@ const formatVariableValueWithUnit = (variable: IOperationVariable): string => {
   return unitLabel && valueLabel !== '—'
     ? `${valueLabel} ${unitLabel}`
     : valueLabel;
+};
+
+const getCurrentVariableValue = (variable: IOperationVariable) => {
+  const variableWithRuntimeValue = variable as IOperationVariable & {
+    currentValue?: number | null;
+    actualValue?: number | null;
+    readValue?: number | null;
+  };
+
+  return (
+    variableWithRuntimeValue.currentValue ??
+    variableWithRuntimeValue.actualValue ??
+    variableWithRuntimeValue.readValue ??
+    null
+  );
+};
+
+const formatCurrentVariableValueWithUnit = (
+  variable: IOperationVariable
+): string => {
+  const currentValue = getCurrentVariableValue(variable);
+  if (currentValue === null) return '—';
+
+  const sourceVariable = getVariableByOperationVariable(variable);
+  const unitLabel = sourceVariable
+    ? variableUnitLabels[sourceVariable.unit]
+    : '';
+  const valueLabel = formatVariableValue(currentValue);
+
+  return unitLabel && valueLabel !== '—'
+    ? `${valueLabel} ${unitLabel}`
+    : valueLabel;
+};
+
+const formatResultTargetValue = (variable: IOperationVariable) => {
+  if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
+    return `${getResultOperator(variable)} ${getVariableNameWithUnitById(
+      variable.compareRightVariableId
+    )}`;
+  }
+
+  if ((variable.compareValueSource ?? 'write') === 'compare-number') {
+    return `${getResultOperator(variable)} ${formatVariableValue(
+      variable.compareRightValue ?? variable.value
+    )}`;
+  }
+
+  return `-> ${formatVariableValue(variable.value)}`;
 };
 
 const getResultStatus = (
@@ -470,6 +590,20 @@ const getResultItemClass = (
   transition: font-size 0.22s ease;
 }
 
+.auto-action-item__result-expression {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+  white-space: normal;
+}
+
+.auto-action-item__result-operator {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
 .auto-action-item__variable-description {
   overflow: hidden;
   color: var(--auto-mode-description-color);
@@ -497,7 +631,7 @@ const getResultItemClass = (
 }
 
 .auto-action-item__variable-text {
-  max-width: 150px;
+  max-width: 240px;
   overflow: hidden;
   color: var(--auto-mode-description-color);
   font-size: 15px;

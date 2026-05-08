@@ -4,6 +4,7 @@
     :class="[
       `editor-buttons`,
       props.class,
+      props.panelClass,
       state.isCollapsed ? 'editor-buttons__large' : ''
     ]"
     :data-testid="props.dataTestid"

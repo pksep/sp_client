@@ -112,7 +112,12 @@
                     <YIcon color="var(--text-light-color)" name="move" />
                   </td>
                   <td class="table-yui-kit__td left operations-modal__td-name">
-                    {{ v.name }}
+                    <span
+                      class="operations-modal__variable-link link"
+                      @click.stop="openVariableEditPopup(v)"
+                    >
+                      {{ v.name }}
+                    </span>
                   </td>
                   <td class="table-yui-kit__td left operations-modal__td-desc">
                     {{ v.description }}
@@ -392,10 +397,20 @@
       </div>
     </div>
   </YModal>
+
+  <VariableEditModal
+    v-if="variableEditPopup.open"
+    :data-testid-prefix="`${dataTestidPrefix}-VariableModal`"
+    :form="variableEditPopup.form"
+    :is-saving="isVariableSaving"
+    :show="variableEditPopup.open"
+    @close="closeVariableEditPopup"
+    @save="saveVariableFromModal"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import Draggable from 'vuedraggable';
 import {
   TableNew as YTableNew,
@@ -415,12 +430,16 @@ import {
   Tooltip as YTooltip
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
+import VariableEditModal from './VariableEditModal.vue';
+import { showMessage } from '@/utils';
+import useVariablesApi from '@/api/variables';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
   IOperationVariable,
   OperationCompareOperator,
   OperationValueCondition
 } from '@/stores/interfaces/operation';
+import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'OperationEditModal' });
 
@@ -451,6 +470,7 @@ const emit = defineEmits<{
 }>();
 
 const store = useOperationVariableStore();
+const variablesApi = useVariablesApi();
 const dataTestidPrefix = computed(
   () => props.dataTestidPrefix ?? 'OperationsModal'
 );
@@ -516,7 +536,10 @@ const normalizeOperationVariable = (
     compareOperator: variable.compareOperator ?? 'eq',
     compareRightVariableId: variable.compareRightVariableId ?? null,
     compareRightVariableName: variable.compareRightVariableName ?? '',
-    compareRightValue: variable.compareRightValue ?? variable.value,
+    compareRightValue:
+      compareSource === 'compare-number'
+        ? variable.compareRightValue ?? variable.value
+        : null,
     comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000
   };
 };
@@ -527,6 +550,27 @@ const internalForm = reactive({
   resultVariables: [] as IOperationVariable[],
   characteristicVariables: [] as IOperationVariable[]
 });
+
+const variableEditPopup = reactive<{
+  open: boolean;
+  editId: number | null;
+  form: Omit<IVariable, 'id'>;
+}>({
+  open: false,
+  editId: null,
+  form: {
+    name: '',
+    description: '',
+    registerAddress: 0,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
+  }
+});
+
+const isVariableSaving = ref(false);
 
 const hasResultVariableWithoutCompareRight = computed(() =>
   internalForm.resultVariables.some(
@@ -556,6 +600,117 @@ watch(
   },
   { immediate: true }
 );
+
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const resolveOperationVariableId = (variable: IOperationVariable) => {
+  if (variable.variableId) return variable.variableId;
+
+  return (
+    store.allVariables.find(
+      item => item.registerAddress === variable.registerAddress
+    )?.id ?? null
+  );
+};
+
+const openVariableEditPopup = (operationVariable: IOperationVariable) => {
+  const variableId = resolveOperationVariableId(operationVariable);
+  if (!variableId) return;
+
+  const variable = store.getVariableById(variableId);
+  if (!variable) {
+    showMessage('', 'Переменная не найдена', 'w');
+    return;
+  }
+
+  variableEditPopup.editId = variable.id;
+  variableEditPopup.form.name = variable.name;
+  variableEditPopup.form.description = variable.description;
+  variableEditPopup.form.registerAddress = variable.registerAddress;
+  variableEditPopup.form.fieldType = variable.fieldType;
+  variableEditPopup.form.unit = variable.unit;
+  variableEditPopup.form.minValue = variable.minValue;
+  variableEditPopup.form.maxValue = variable.maxValue;
+  variableEditPopup.form.targetMechanism = variable.targetMechanism;
+  variableEditPopup.open = true;
+};
+
+const closeVariableEditPopup = () => {
+  variableEditPopup.open = false;
+};
+
+const syncVariableInOperationRows = (variable: IVariable) => {
+  [
+    ...internalForm.resultVariables,
+    ...internalForm.characteristicVariables
+  ].forEach(operationVariable => {
+    if (operationVariable.variableId !== variable.id) return;
+
+    operationVariable.name = variable.name;
+    operationVariable.description = variable.description;
+    operationVariable.registerAddress = variable.registerAddress;
+  });
+
+  internalForm.resultVariables.forEach(operationVariable => {
+    if (operationVariable.compareRightVariableId !== variable.id) return;
+
+    operationVariable.compareRightVariableName = variable.name;
+  });
+
+  store.allOperations.forEach(operation => {
+    [
+      ...operation.resultVariables,
+      ...operation.characteristicVariables
+    ].forEach(operationVariable => {
+      if (operationVariable.variableId !== variable.id) return;
+
+      operationVariable.name = variable.name;
+      operationVariable.description = variable.description;
+      operationVariable.registerAddress = variable.registerAddress;
+    });
+
+    operation.resultVariables.forEach(operationVariable => {
+      if (operationVariable.compareRightVariableId !== variable.id) return;
+
+      operationVariable.compareRightVariableName = variable.name;
+    });
+  });
+};
+
+const saveVariableFromModal = async (payload: Omit<IVariable, 'id'>) => {
+  if (!variableEditPopup.editId) return;
+  if (!payload.name.trim()) return;
+  if (isVariableSaving.value) return;
+
+  if (payload.unit === 'tons' && payload.targetMechanism === 'none') {
+    showMessage('', 'Выберите целевой механизм для тонн', 'w');
+    return;
+  }
+
+  isVariableSaving.value = true;
+
+  try {
+    const variable = await variablesApi.updateVariable(
+      variableEditPopup.editId,
+      payload
+    );
+    store.upsertVariable(variable);
+    syncVariableInOperationRows(variable);
+    showMessage('', 'Переменная обновлена', 's');
+    closeVariableEditPopup();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить переменную'),
+      'e'
+    );
+  } finally {
+    isVariableSaving.value = false;
+  }
+};
 
 const addVariablePopup = reactive({
   show: false,
@@ -708,7 +863,7 @@ const setValueCondition = (variable: IOperationVariable, label: string) => {
   if (source === 'compare-number') {
     variable.compareRightVariableId = null;
     variable.compareRightVariableName = '';
-    variable.compareRightValue = variable.compareRightValue ?? variable.value;
+    variable.compareRightValue = variable.value;
     return;
   }
 
@@ -742,7 +897,8 @@ const mapCharacteristicVariable = (
   description: variable.description,
   registerAddress: variable.registerAddress,
   value: variable.value,
-  editable: variable.editable
+  editable: variable.editable,
+  sortOrder: variable.sortOrder
 });
 
 const handleSave = () => {
@@ -901,6 +1057,15 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.operations-modal__variable-link {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
   white-space: nowrap;
 }
 

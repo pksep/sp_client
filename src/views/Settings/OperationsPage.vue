@@ -292,6 +292,9 @@ const saveOperation = async (data: {
       })),
       compareAssignments: currentOperation?.compareAssignments?.map(item => ({
         ...item
+      })),
+      waitAssignments: currentOperation?.waitAssignments?.map(item => ({
+        ...item
       }))
     };
 

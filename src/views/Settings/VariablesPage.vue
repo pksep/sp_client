@@ -126,164 +126,16 @@
         </div>
       </div>
 
-      <ModalRight
+      <VariableEditModal
         v-if="modalState.open"
-        class="variables-modal"
-        :open="modalState.open"
-        @unmount-close="closeModal"
-      >
-        <template #title>
-          {{
-            modalState.mode === 'create'
-              ? 'Создание переменной'
-              : 'Редактирование переменной'
-          }}
-        </template>
-
-        <template #default>
-          <div class="variables-modal__field">
-            <div class="variables-modal__label">Название</div>
-            <YInput
-              v-model="modalState.form.name"
-              class="minor"
-              data-testid="VariablesModal-Name"
-              placeholder="Введите название"
-            />
-          </div>
-
-          <div class="variables-modal__field">
-            <div class="variables-modal__label">Описание</div>
-            <YTextarea
-              v-model="modalState.form.description"
-              class="variables-modal__textarea"
-              data-testid="VariablesModal-Description"
-              placeholder="Введите описание"
-              type="minor"
-            />
-          </div>
-
-          <div
-            class="variables-modal__numbers-row"
-            :class="{
-              'variables-modal__numbers-row_single':
-                modalState.form.fieldType === 'Boolean'
-            }"
-          >
-            <div class="variables-modal__field">
-              <div class="variables-modal__label">Адрес регистра</div>
-              <YInputNumber
-                v-model="modalState.form.registerAddress"
-                class="variables-modal__input"
-                data-testid="VariablesModal-RegisterAddress"
-                size="small"
-                :min="0"
-              />
-            </div>
-
-            <template v-if="modalState.form.fieldType !== 'Boolean'">
-              <div class="variables-modal__field">
-                <div class="variables-modal__label">Мин</div>
-                <YInputNumber
-                  v-model="modalState.form.minValue"
-                  class="variables-modal__input"
-                  data-testid="VariablesModal-MinValue"
-                  size="small"
-                  :max="modalState.form.maxValue ?? undefined"
-                  :step="rangeStep"
-                  @update:model-value="handleMinValueChange"
-                />
-              </div>
-
-              <div class="variables-modal__field">
-                <div class="variables-modal__label">Макс</div>
-                <YInputNumber
-                  v-model="modalState.form.maxValue"
-                  class="variables-modal__input"
-                  data-testid="VariablesModal-MaxValue"
-                  size="small"
-                  :min="modalState.form.minValue ?? undefined"
-                  :step="rangeStep"
-                  @update:model-value="handleMaxValueChange"
-                />
-              </div>
-            </template>
-          </div>
-
-          <div
-            class="variables-modal__filters-row"
-            :class="{
-              'variables-modal__filters-row_triple':
-                modalState.form.fieldType !== 'Boolean' &&
-                modalState.form.unit === 'tons',
-              'variables-modal__filters-row_single':
-                modalState.form.fieldType === 'Boolean'
-            }"
-          >
-            <div class="variables-modal__filter-field">
-              <div class="variables-modal__label">Тип поля:</div>
-              <YBaseFilter
-                v-model="modalState.form.fieldType"
-                class="variables-modal__filter"
-                data-testid="VariablesModal-FieldType"
-                default-option="Число"
-                :options="fieldTypeOptions"
-              />
-            </div>
-
-            <div
-              v-if="modalState.form.fieldType !== 'Boolean'"
-              class="variables-modal__filter-field"
-            >
-              <div class="variables-modal__label">ЕИ:</div>
-              <YBaseFilter
-                v-model="modalState.form.unit"
-                class="variables-modal__filter"
-                data-testid="VariablesModal-Unit"
-                default-option="Не выбрано"
-                is-search
-                :options="unitOptions"
-              />
-            </div>
-
-            <div
-              v-if="
-                modalState.form.fieldType !== 'Boolean' &&
-                modalState.form.unit === 'tons'
-              "
-              class="variables-modal__filter-field"
-            >
-              <div class="variables-modal__label">Целевой механизм:</div>
-              <YBaseFilter
-                v-model="modalState.form.targetMechanism"
-                class="variables-modal__filter"
-                data-testid="VariablesModal-TargetMechanism"
-                default-option="Не выбрано"
-                :options="targetMechanismOptions"
-              />
-            </div>
-          </div>
-        </template>
-
-        <template #bottom>
-          <div class="variables-modal__buttons">
-            <YButton
-              data-testid="VariablesModal-Cancel"
-              type="outline"
-              @click="closeModal"
-            >
-              Отменить
-            </YButton>
-
-            <YButton
-              data-testid="VariablesModal-Save"
-              :disabled="isSaving"
-              @click="saveVariable"
-            >
-              Сохранить
-            </YButton>
-          </div>
-        </template>
-      </ModalRight>
+        data-testid-prefix="VariablesModal"
+        :form="modalState.form"
+        :is-saving="isSaving"
+        :mode="modalState.mode"
+        :show="modalState.open"
+        @close="closeModal"
+        @save="saveVariable"
+      />
 
       <ModalConfirm
         :open="isShowConfirm"
@@ -298,7 +150,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch, onMounted } from 'vue';
+import { ref, computed, reactive, onMounted } from 'vue';
 import {
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -307,24 +159,15 @@ import {
   TableTd as YTableTd,
   Button as YButton,
   Icon as YIcon,
-  Search as YSearch,
-  Input as YInput,
-  BaseFilter as YBaseFilter,
-  InputNumber as YInputNumber,
-  Textarea as YTextarea
+  Search as YSearch
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
-import ModalRight from '@/UI/ModalRight.vue';
+import VariableEditModal from './components/VariableEditModal.vue';
 import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import useVariablesApi from '@/api/variables';
-import type {
-  IVariable,
-  VariableFieldType,
-  VariableTargetMechanism,
-  VariableUnit
-} from '@/stores/interfaces/variable';
+import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
 
@@ -357,40 +200,11 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
-const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
-  { key: 'Number', value: 'Число' },
-  { key: 'Float', value: 'Число с точкой' },
-  { key: 'Boolean', value: 'Логическое' }
-];
-
-const unitOptions: Array<{ key: VariableUnit; value: string }> = [
-  { key: 'none', value: 'Не выбрано' },
-  { key: 'tons', value: 'Тонны' }
-];
-
-const targetMechanismOptions: Array<{
-  key: VariableTargetMechanism;
-  value: string;
-}> = [
-  { key: 'none', value: 'Не выбрано' },
-  { key: 'bath', value: 'Ванна' },
-  { key: 'rod', value: 'Шток' }
-];
-
 const modalState = reactive<{
   open: boolean;
   mode: 'create' | 'edit';
   editId: number | null;
-  form: {
-    name: string;
-    description: string;
-    registerAddress: number;
-    fieldType: VariableFieldType;
-    unit: VariableUnit;
-    minValue: number | null;
-    maxValue: number | null;
-    targetMechanism: VariableTargetMechanism;
-  };
+  form: Omit<IVariable, 'id'>;
 }>({
   open: false,
   mode: 'create',
@@ -406,75 +220,6 @@ const modalState = reactive<{
     targetMechanism: 'none'
   }
 });
-
-const rangeStep = computed(() =>
-  modalState.form.fieldType === 'Float' ? 0.1 : 1
-);
-
-const normalizeRangeByFieldType = () => {
-  if (modalState.form.fieldType !== 'Number') return;
-
-  modalState.form.minValue =
-    modalState.form.minValue === null
-      ? null
-      : Math.round(modalState.form.minValue);
-  modalState.form.maxValue =
-    modalState.form.maxValue === null
-      ? null
-      : Math.round(modalState.form.maxValue);
-};
-
-const handleMinValueChange = (value: number | null) => {
-  modalState.form.minValue = value;
-
-  if (
-    value !== null &&
-    modalState.form.maxValue !== null &&
-    value > modalState.form.maxValue
-  ) {
-    modalState.form.maxValue = value;
-  }
-
-  normalizeRangeByFieldType();
-};
-
-const handleMaxValueChange = (value: number | null) => {
-  modalState.form.maxValue = value;
-
-  if (
-    value !== null &&
-    modalState.form.minValue !== null &&
-    value < modalState.form.minValue
-  ) {
-    modalState.form.minValue = value;
-  }
-
-  normalizeRangeByFieldType();
-};
-
-watch(
-  () => modalState.form.fieldType,
-  value => {
-    if (value === 'Boolean') {
-      modalState.form.unit = 'none';
-      modalState.form.minValue = null;
-      modalState.form.maxValue = null;
-      modalState.form.targetMechanism = 'none';
-      return;
-    }
-
-    normalizeRangeByFieldType();
-  }
-);
-
-watch(
-  () => modalState.form.unit,
-  value => {
-    if (value !== 'tons') {
-      modalState.form.targetMechanism = 'none';
-    }
-  }
-);
 
 const resetForm = () => {
   modalState.form.name = '';
@@ -521,25 +266,11 @@ const closeModal = () => {
   modalState.open = false;
 };
 
-const buildVariablePayload = (): Omit<IVariable, 'id'> => ({
-  name: modalState.form.name.trim(),
-  description: modalState.form.description,
-  registerAddress: modalState.form.registerAddress,
-  fieldType: modalState.form.fieldType,
-  unit: modalState.form.unit,
-  minValue: modalState.form.minValue,
-  maxValue: modalState.form.maxValue,
-  targetMechanism: modalState.form.targetMechanism
-});
-
-const saveVariable = async () => {
-  if (!modalState.form.name.trim()) return;
+const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
+  if (!payload.name.trim()) return;
   if (isSaving.value) return;
 
-  if (
-    modalState.form.unit === 'tons' &&
-    modalState.form.targetMechanism === 'none'
-  ) {
+  if (payload.unit === 'tons' && payload.targetMechanism === 'none') {
     showMessage('', 'Выберите целевой механизм для тонн', 'w');
     return;
   }
@@ -548,16 +279,14 @@ const saveVariable = async () => {
 
   try {
     if (modalState.mode === 'create') {
-      const variable = await variablesApi.createVariable(
-        buildVariablePayload()
-      );
+      const variable = await variablesApi.createVariable(payload);
       store.upsertVariable(variable);
       selectedVariableId.value = variable.id;
       showMessage('', 'Переменная создана', 's');
     } else if (modalState.mode === 'edit' && modalState.editId) {
       const variable = await variablesApi.updateVariable(
         modalState.editId,
-        buildVariablePayload()
+        payload
       );
       store.upsertVariable(variable);
       selectedVariableId.value = variable.id;
@@ -731,85 +460,5 @@ onMounted(loadVariables);
 
 .variables-page__button-icon {
   display: flex;
-}
-
-/* ══════════════════════════ MODAL ══════════════════════════════════════ */
-.variables-modal {
-  width: 666px;
-
-  & :deep(.modal-yui-kit__modal-content) {
-    width: 666px;
-  }
-}
-
-.variables-modal__field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.variables-modal__label {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-color, #181818);
-}
-
-:deep(fieldset.variables-modal__textarea textarea.input-yui-kit__input) {
-  height: 110px;
-  color: #181818;
-}
-
-.variables-modal__input {
-  --background: #eef4ff;
-  width: 100%;
-  max-width: 200px;
-}
-
-.variables-modal__numbers-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 1.2fr) repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.variables-modal__numbers-row_single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.variables-modal__numbers-row .variables-modal__input {
-  max-width: 100%;
-}
-
-.variables-modal__filters-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.1fr);
-  gap: 16px;
-}
-
-.variables-modal__filters-row_triple {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.variables-modal__filters-row_single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.variables-modal__filter {
-  width: 100%;
-}
-
-.variables-modal__filter-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.variables-modal__filter :deep(.base-filter-yui-kit) {
-  width: 100%;
-}
-
-.variables-modal__buttons {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
 }
 </style>

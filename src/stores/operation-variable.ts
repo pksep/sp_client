@@ -73,6 +73,9 @@ export const useOperationVariableStore = defineStore('operationVariable', {
         ),
         compareAssignments: operation.compareAssignments?.map(assignment => ({
           ...assignment
+        })),
+        waitAssignments: operation.waitAssignments?.map(assignment => ({
+          ...assignment
         }))
       }));
     },
@@ -90,6 +93,9 @@ export const useOperationVariableStore = defineStore('operationVariable', {
           variable => ({ ...variable })
         ),
         compareAssignments: operation.compareAssignments?.map(assignment => ({
+          ...assignment
+        })),
+        waitAssignments: operation.waitAssignments?.map(assignment => ({
           ...assignment
         }))
       };
