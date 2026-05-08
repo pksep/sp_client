@@ -1,0 +1,32 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Smart Press",
+  "version": "../package.json",
+  "identifier": "ru.pksep.smartpress.client",
+  "build": {
+    "beforeDevCommand": "bun run start:dev:tauri",
+    "beforeBuildCommand": "bun run build",
+    "devUrl": "http://127.0.0.1:8080",
+    "frontendDist": "../build"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Smart Press",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 720,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all"
+  }
+}

@@ -45,7 +45,10 @@
             <thead>
               <tr class="table-yui-kit__tr">
                 <th class="table-yui-kit__th colored" width="5%"></th>
-                <th class="table-yui-kit__th colored" width="20%">
+                <th
+                  class="table-yui-kit__th colored"
+                  :width="section.key === 'result' ? '15%' : '25%'"
+                >
                   <YTooltip
                     hint="Наименование"
                     position="top-center"
@@ -54,23 +57,29 @@
                     Наименование
                   </YTooltip>
                 </th>
-                <th class="table-yui-kit__th colored" width="20%">
+                <th
+                  class="table-yui-kit__th colored"
+                  :width="section.key === 'result' ? '15%' : '30%'"
+                >
                   <YTooltip hint="Описание" position="top-center" type="white">
                     Описание
                   </YTooltip>
                 </th>
-                <th class="table-yui-kit__th colored" width="15%">
-                  <YTooltip hint="Значение" position="top-center" type="white">
-                    Значение
+                <th
+                  v-if="section.key === 'result'"
+                  class="table-yui-kit__th colored"
+                  width="22%"
+                >
+                  <YTooltip hint="Условие" position="top-center" type="white">
+                    Условие
                   </YTooltip>
                 </th>
-                <th class="table-yui-kit__th colored" width="10%">
-                  <YTooltip
-                    hint="Единица измерения"
-                    position="top-center"
-                    type="white"
-                  >
-                    ЕИ
+                <th
+                  class="table-yui-kit__th colored"
+                  :width="section.key === 'result' ? '28%' : '25%'"
+                >
+                  <YTooltip hint="Значение" position="top-center" type="white">
+                    Значение
                   </YTooltip>
                 </th>
                 <th class="table-yui-kit__th colored" width="10%">
@@ -108,15 +117,112 @@
                   <td class="table-yui-kit__td left operations-modal__td-desc">
                     {{ v.description }}
                   </td>
-                  <td class="table-yui-kit__td">
+                  <td
+                    v-if="section.key === 'result'"
+                    class="table-yui-kit__td operations-modal__type-cell"
+                  >
+                    <div class="operations-modal__type-config">
+                      <YDropdown
+                        :key="`source-${inx}-${v.compareValueSource}`"
+                        class="operations-modal__compare-dropdown operations-modal__compare-dropdown_source"
+                        :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareSource-${inx}`"
+                        :default-option="
+                          getValueConditionLabel(v.compareValueSource)
+                        "
+                        :options="valueConditionLabels"
+                        @change="label => setValueCondition(v, String(label))"
+                      />
+                    </div>
+                  </td>
+                  <td
+                    v-if="section.key === 'result'"
+                    class="table-yui-kit__td operations-modal__value-cell"
+                  >
+                    <div class="operations-modal__value-config">
+                      <div
+                        v-if="getValueCondition(v) === 'compare-number'"
+                        class="operations-modal__compare-row"
+                      >
+                        <YInputNumber
+                          class="minor table-input operations-modal__value-input"
+                          size="small"
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                          :min="0"
+                          :model-value="v.value"
+                          @update:model-value="
+                            value => setVariableValue(v, Number(value))
+                          "
+                        />
+                        <YDropdown
+                          :key="`operator-${inx}-${v.compareOperator}`"
+                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
+                          :default-option="
+                            getCompareOperatorLabel(v.compareOperator)
+                          "
+                          :options="compareOperatorLabels"
+                          @change="
+                            label => setCompareOperator(v, String(label))
+                          "
+                        />
+                      </div>
+                      <div
+                        v-else-if="getValueCondition(v) === 'compare-variable'"
+                        class="operations-modal__compare-row operations-modal__compare-row_variable"
+                      >
+                        <YTooltip
+                          :hint="getCompareRightVariableName(v)"
+                          position="top-center"
+                          type="white"
+                        >
+                          <YButton
+                            class="operations-modal__select-variable"
+                            :class="{
+                              'operations-modal__select-variable_invalid':
+                                !v.compareRightVariableId
+                            }"
+                            size="small"
+                            type="outline"
+                            :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareVariable-${inx}`"
+                            @click="openCompareVariablePopup(inx)"
+                          >
+                            {{ getCompareRightVariableName(v) }}
+                          </YButton>
+                        </YTooltip>
+                        <YDropdown
+                          :key="`operator-${inx}-${v.compareOperator}`"
+                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
+                          :default-option="
+                            getCompareOperatorLabel(v.compareOperator)
+                          "
+                          :options="compareOperatorLabels"
+                          @change="
+                            label => setCompareOperator(v, String(label))
+                          "
+                        />
+                      </div>
+                      <YInputNumber
+                        v-else
+                        class="minor table-input operations-modal__value-input"
+                        size="small"
+                        :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                        :min="0"
+                        :model-value="v.value"
+                        @update:model-value="
+                          value => setVariableValue(v, Number(value))
+                        "
+                      />
+                    </div>
+                  </td>
+                  <td v-else class="table-yui-kit__td">
                     <YInputNumber
                       v-model="v.value"
+                      class="minor table-input operations-modal__value-input"
+                      size="small"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
                       :min="0"
                     />
-                  </td>
-                  <td class="table-yui-kit__td table-yui-kit__td_center">
-                    {{ getVariableUnitLabel(v) }}
                   </td>
                   <td class="table-yui-kit__td table-yui-kit__td_center">
                     <YCheckbox
@@ -141,10 +247,16 @@
 
             <tbody>
               <tr class="table-yui-kit__tr table-yui-kit__tr_separator">
-                <td class="table-yui-kit__td_separator" colspan="7"></td>
+                <td
+                  class="table-yui-kit__td_separator"
+                  :colspan="section.key === 'result' ? 7 : 6"
+                ></td>
               </tr>
               <tr class="table-yui-kit__tr">
-                <td class="table-yui-kit__td_buttons" colspan="7">
+                <td
+                  class="table-yui-kit__td_buttons"
+                  :colspan="section.key === 'result' ? 7 : 6"
+                >
                   <div class="characteristic__buttons">
                     <YButton
                       size="small"
@@ -173,7 +285,11 @@
         >
           Отменить
         </YButton>
-        <YButton :data-testid="`${dataTestidPrefix}-Save`" @click="handleSave">
+        <YButton
+          :data-testid="`${dataTestidPrefix}-Save`"
+          :disabled="isSaveDisabled"
+          @click="handleSave"
+        >
           Сохранить
         </YButton>
       </div>
@@ -190,7 +306,11 @@
     <div class="var-add-modal__content">
       <div class="var-add-modal__main">
         <h3 :data-testid="`${dataTestidPrefix}-AddVariableTitle`">
-          Добавить переменную
+          {{
+            addVariablePopup.mode === 'add'
+              ? 'Добавить переменную'
+              : 'Выбрать переменную'
+          }}
         </h3>
 
         <YTableNew
@@ -266,7 +386,7 @@
             :disabled="!addVariablePopup.selectedId"
             @click="confirmAddVariable"
           >
-            Добавить
+            {{ addVariablePopup.mode === 'add' ? 'Добавить' : 'Выбрать' }}
           </YButton>
         </div>
       </div>
@@ -291,12 +411,16 @@ import {
   Input as YInput,
   InputNumber as YInputNumber,
   Checkbox as YCheckbox,
+  Dropdown as YDropdown,
   Tooltip as YTooltip
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
 import { useOperationVariableStore } from '@/stores/operation-variable';
-import type { IOperationVariable } from '@/stores/interfaces/operation';
-import type { VariableUnit } from '@/stores/interfaces/variable';
+import type {
+  IOperationVariable,
+  OperationCompareOperator,
+  OperationValueCondition
+} from '@/stores/interfaces/operation';
 
 defineOptions({ name: 'OperationEditModal' });
 
@@ -345,22 +469,56 @@ const variableSections = [
   }
 ] as const;
 
-const variableUnitLabels: Record<VariableUnit, string> = {
-  none: '—',
-  mm: 'мм',
-  cm: 'см',
-  m: 'м',
-  mmps: 'мм/с',
-  mps: 'м/с',
-  bar: 'бар',
-  mpa: 'МПа',
-  celsius: '°C',
-  seconds: 'сек',
-  minutes: 'мин',
-  percent: '%',
-  lpm: 'л/мин',
-  rpm: 'об/мин',
-  tons: 'Тонны'
+const compareOperatorOptions: {
+  label: string;
+  value: OperationCompareOperator;
+}[] = [
+  { label: '=', value: 'eq' },
+  { label: '!=', value: 'ne' },
+  { label: '<', value: 'lt' },
+  { label: '>', value: 'gt' },
+  { label: '<=', value: 'lte' },
+  { label: '>=', value: 'gte' }
+];
+const compareOperatorLabels = compareOperatorOptions.map(item => item.label);
+const valueConditionOptions: {
+  label: string;
+  value: OperationValueCondition;
+}[] = [
+  { label: 'Сравнение с Числом', value: 'compare-number' },
+  { label: 'Сравнение с Переменной', value: 'compare-variable' },
+  { label: 'Запись', value: 'write' }
+];
+const valueConditionLabels = valueConditionOptions.map(item => item.label);
+type VariableListKey = 'resultVariables' | 'characteristicVariables';
+
+const getValueCondition = (
+  variable: IOperationVariable
+): OperationValueCondition => {
+  return variable.compareValueSource ?? 'write';
+};
+
+const normalizeOperationVariable = (
+  variable: IOperationVariable
+): IOperationVariable => {
+  const compareSource =
+    variable.compareValueSource ??
+    (variable.compareRightVariableId
+      ? 'compare-variable'
+      : variable.compareRightValue !== undefined &&
+          variable.compareRightValue !== null
+        ? 'compare-number'
+        : 'write');
+
+  return {
+    ...variable,
+    compareValueSource: compareSource,
+    compareOperator: variable.compareOperator ?? 'eq',
+    compareRightVariableId: variable.compareRightVariableId ?? null,
+    compareRightVariableName: variable.compareRightVariableName ?? '',
+    compareRightValue: variable.compareRightValue ?? variable.value,
+    comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000
+  };
 };
 
 const internalForm = reactive({
@@ -370,6 +528,18 @@ const internalForm = reactive({
   characteristicVariables: [] as IOperationVariable[]
 });
 
+const hasResultVariableWithoutCompareRight = computed(() =>
+  internalForm.resultVariables.some(
+    variable =>
+      getValueCondition(variable) === 'compare-variable' &&
+      !variable.compareRightVariableId
+  )
+);
+
+const isSaveDisabled = computed(
+  () => hasResultVariableWithoutCompareRight.value
+);
+
 watch(
   () => props.show,
   val => {
@@ -377,10 +547,12 @@ watch(
     internalForm.name = props.form.name;
     internalForm.description = props.form.description;
     internalForm.resultVariables = props.form.resultVariables.map(v => ({
-      ...v
+      ...normalizeOperationVariable(v)
     }));
     internalForm.characteristicVariables =
-      props.form.characteristicVariables.map(v => ({ ...v }));
+      props.form.characteristicVariables.map(v => ({
+        ...v
+      }));
   },
   { immediate: true }
 );
@@ -388,9 +560,11 @@ watch(
 const addVariablePopup = reactive({
   show: false,
   open: false,
+  mode: 'add' as 'add' | 'compareRight',
   search: '',
   selectedId: null as number | null,
-  targetList: 'resultVariables' as 'resultVariables' | 'characteristicVariables'
+  targetList: 'resultVariables' as VariableListKey,
+  targetIndex: null as number | null
 });
 
 const filteredAvailableVariables = computed(() => {
@@ -404,12 +578,25 @@ const filteredAvailableVariables = computed(() => {
   );
 });
 
-const openAddVariablePopup = (
-  targetList: 'resultVariables' | 'characteristicVariables'
-) => {
+const openAddVariablePopup = (targetList: VariableListKey) => {
+  addVariablePopup.mode = 'add';
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
   addVariablePopup.targetList = targetList;
+  addVariablePopup.targetIndex = null;
+  addVariablePopup.show = true;
+  setTimeout(() => {
+    addVariablePopup.open = true;
+  }, 10);
+};
+
+const openCompareVariablePopup = (index: number) => {
+  const currentVariable = internalForm.resultVariables[index];
+  addVariablePopup.mode = 'compareRight';
+  addVariablePopup.search = '';
+  addVariablePopup.selectedId = currentVariable?.compareRightVariableId ?? null;
+  addVariablePopup.targetList = 'resultVariables';
+  addVariablePopup.targetIndex = index;
   addVariablePopup.show = true;
   setTimeout(() => {
     addVariablePopup.open = true;
@@ -420,6 +607,7 @@ const closeAddVariablePopup = () => {
   addVariablePopup.open = false;
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
+  addVariablePopup.targetIndex = null;
   setTimeout(() => {
     addVariablePopup.show = false;
   }, 300);
@@ -430,6 +618,23 @@ const confirmAddVariable = () => {
   const v = store.getVariableById(addVariablePopup.selectedId);
   if (!v) return;
 
+  if (
+    addVariablePopup.mode === 'compareRight' &&
+    addVariablePopup.targetIndex !== null
+  ) {
+    const targetVariable =
+      internalForm[addVariablePopup.targetList][addVariablePopup.targetIndex];
+    if (!targetVariable) return;
+
+    targetVariable.compareValueSource = 'compare-variable';
+    targetVariable.compareOperator = targetVariable.compareOperator ?? 'eq';
+    targetVariable.compareRightVariableId = v.id;
+    targetVariable.compareRightVariableName = v.name;
+    targetVariable.compareRightValue = null;
+    closeAddVariablePopup();
+    return;
+  }
+
   const targetVariables = internalForm[addVariablePopup.targetList];
   const alreadyAdded = targetVariables.some(
     item => item.registerAddress === v.registerAddress
@@ -439,43 +644,117 @@ const confirmAddVariable = () => {
     return;
   }
 
-  targetVariables.push({
+  const nextVariable: IOperationVariable = {
     variableId: v.id,
     name: v.name,
     description: v.description,
     registerAddress: v.registerAddress,
     value: 0,
     editable: true
-  });
+  };
+
+  if (addVariablePopup.targetList === 'resultVariables') {
+    nextVariable.compareValueSource = 'write';
+    nextVariable.compareOperator = 'eq';
+    nextVariable.compareRightVariableId = null;
+    nextVariable.compareRightVariableName = '';
+    nextVariable.compareRightValue = 0;
+    nextVariable.comparePollIntervalMs = 1000;
+  }
+
+  targetVariables.push(nextVariable);
 
   closeAddVariablePopup();
 };
 
-const removeVariable = (
-  listKey: 'resultVariables' | 'characteristicVariables',
-  inx: number
-) => {
+const removeVariable = (listKey: VariableListKey, inx: number) => {
   internalForm[listKey].splice(inx, 1);
 };
 
-const getVariableUnitLabel = (variable: IOperationVariable) => {
-  const sourceVariable = store.allVariables.find(
-    item => item.registerAddress === variable.registerAddress
-  );
-
-  if (!sourceVariable) return '—';
-
-  return variableUnitLabels[sourceVariable.unit] ?? '—';
+const setVariableValue = (variable: IOperationVariable, value: number) => {
+  variable.value = value;
+  if (getValueCondition(variable) === 'compare-number') {
+    variable.compareRightValue = value;
+  }
 };
 
+const getCompareOperatorLabel = (
+  operator?: OperationCompareOperator | null
+) => {
+  return (
+    compareOperatorOptions.find(item => item.value === (operator ?? 'eq'))
+      ?.label ?? '='
+  );
+};
+
+const setCompareOperator = (variable: IOperationVariable, label: string) => {
+  variable.compareOperator =
+    compareOperatorOptions.find(item => item.label === label)?.value ?? 'eq';
+};
+
+const getValueConditionLabel = (source?: OperationValueCondition) => {
+  return (
+    valueConditionOptions.find(item => item.value === (source ?? 'write'))
+      ?.label ?? 'Запись'
+  );
+};
+
+const setValueCondition = (variable: IOperationVariable, label: string) => {
+  const source =
+    valueConditionOptions.find(item => item.label === label)?.value ?? 'write';
+  variable.compareValueSource = source;
+  variable.compareOperator = variable.compareOperator ?? 'eq';
+
+  if (source === 'compare-number') {
+    variable.compareRightVariableId = null;
+    variable.compareRightVariableName = '';
+    variable.compareRightValue = variable.compareRightValue ?? variable.value;
+    return;
+  }
+
+  if (source === 'write') {
+    variable.compareRightVariableId = null;
+    variable.compareRightVariableName = '';
+    variable.compareRightValue = null;
+    return;
+  }
+
+  variable.compareRightValue = null;
+};
+
+const getCompareRightVariableName = (variable: IOperationVariable) => {
+  if (variable.compareRightVariableName)
+    return variable.compareRightVariableName;
+
+  const sourceVariable = store.allVariables.find(
+    item => item.id === variable.compareRightVariableId
+  );
+
+  return sourceVariable?.name ?? 'Выбрать переменную';
+};
+
+const mapCharacteristicVariable = (
+  variable: IOperationVariable
+): IOperationVariable => ({
+  id: variable.id,
+  variableId: variable.variableId,
+  name: variable.name,
+  description: variable.description,
+  registerAddress: variable.registerAddress,
+  value: variable.value,
+  editable: variable.editable
+});
+
 const handleSave = () => {
+  if (isSaveDisabled.value) return;
+
   emit('save', {
     name: internalForm.name,
     description: internalForm.description,
     resultVariables: internalForm.resultVariables.map(v => ({ ...v })),
-    characteristicVariables: internalForm.characteristicVariables.map(v => ({
-      ...v
-    }))
+    characteristicVariables: internalForm.characteristicVariables.map(
+      mapCharacteristicVariable
+    )
   });
 };
 </script>
@@ -632,7 +911,65 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   white-space: nowrap;
 }
 
+.operations-modal__value-cell,
+.operations-modal__type-cell {
+  vertical-align: top;
+}
+
+.operations-modal__value-config,
+.operations-modal__type-config {
+  display: grid;
+  gap: 6px;
+}
+
+.operations-modal__compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 72px) 72px;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.operations-modal__compare-row_variable {
+  grid-template-columns: minmax(0, 150px) 72px;
+}
+
+.operations-modal__compare-row_variable > :first-child {
+  justify-self: start;
+  width: 150px;
+  min-width: 0;
+}
+
+.operations-modal__compare-dropdown {
+  min-width: 0;
+}
+
+.operations-modal__compare-dropdown_operator {
+  width: 72px;
+  justify-self: end;
+}
+
+.operations-modal__compare-dropdown_source {
+  justify-self: start;
+  width: max-content;
+  max-width: 100%;
+}
+
+.operations-modal__select-variable {
+  width: 150px;
+  max-width: 150px;
+  min-height: 30px;
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 :deep(fieldset.input-yui-kit.operations-modal__value-input) {
+  width: 72px;
+  min-width: 0;
+  max-width: 100%;
   min-height: 30px !important;
   height: 30px !important;
 }
@@ -641,7 +978,45 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
     fieldset.input-yui-kit.operations-modal__value-input .input-yui-kit__input
   ) {
   height: 30px !important;
-  padding: 5px 30px 5px 14px !important;
+  padding: 5px 22px 5px 8px !important;
+}
+
+:deep(.operations-modal__compare-dropdown .dropdown-yui-kit__button) {
+  min-height: 30px;
+  height: 30px;
+}
+
+:deep(.operations-modal__compare-dropdown .select-list-yui-kit__current) {
+  width: max-content;
+  max-width: 100%;
+  border: 1px solid var(--border-primary-color);
+  border-radius: 5px;
+}
+
+:deep(
+    .operations-modal__compare-dropdown_source .select-list-yui-kit__current
+  ) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:deep(.operations-modal__compare-dropdown .select-list-yui-kit__list) {
+  width: max-content !important;
+  min-width: max-content;
+  max-width: 180px;
+}
+
+:deep(.operations-modal__compare-dropdown_operator .select-list-yui-kit__list) {
+  max-width: 72px;
+}
+
+:deep(.operations-modal__compare-dropdown .select-list-yui-kit__item) {
+  white-space: nowrap;
+}
+
+.operations-modal__select-variable_invalid {
+  border-color: var(--error-color);
 }
 
 .table-yui-kit__td_separator {
