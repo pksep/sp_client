@@ -176,12 +176,173 @@
         @close="closeEditPopup"
         @save="confirmEditAction"
       />
+
+      <ModalRight
+        v-if="variableEditPopup.open"
+        class="cycle-variable-modal"
+        :open="variableEditPopup.open"
+        @unmount-close="closeVariableEditPopup"
+      >
+        <template #title>Редактирование переменной</template>
+
+        <template #default>
+          <div class="cycle-variable-modal__field">
+            <div class="cycle-variable-modal__label">Название</div>
+            <YInput
+              v-model="variableEditPopup.form.name"
+              class="minor"
+              data-testid="CycleEditorVariableModal-Name"
+              placeholder="Введите название"
+            />
+          </div>
+
+          <div class="cycle-variable-modal__field">
+            <div class="cycle-variable-modal__label">Описание</div>
+            <YTextarea
+              v-model="variableEditPopup.form.description"
+              class="cycle-variable-modal__textarea"
+              data-testid="CycleEditorVariableModal-Description"
+              placeholder="Введите описание"
+              type="minor"
+            />
+          </div>
+
+          <div
+            class="cycle-variable-modal__numbers-row"
+            :class="{
+              'cycle-variable-modal__numbers-row_single':
+                variableEditPopup.form.fieldType === 'Boolean'
+            }"
+          >
+            <div class="cycle-variable-modal__field">
+              <div class="cycle-variable-modal__label">Адрес регистра</div>
+              <YInputNumber
+                v-model="variableEditPopup.form.registerAddress"
+                class="cycle-variable-modal__input"
+                data-testid="CycleEditorVariableModal-RegisterAddress"
+                size="small"
+                :min="0"
+              />
+            </div>
+
+            <template v-if="variableEditPopup.form.fieldType !== 'Boolean'">
+              <div class="cycle-variable-modal__field">
+                <div class="cycle-variable-modal__label">Мин</div>
+                <YInputNumber
+                  v-model="variableEditPopup.form.minValue"
+                  class="cycle-variable-modal__input"
+                  data-testid="CycleEditorVariableModal-MinValue"
+                  size="small"
+                  :max="variableEditPopup.form.maxValue ?? undefined"
+                  :step="variableRangeStep"
+                  @update:model-value="handleVariableMinValueChange"
+                />
+              </div>
+
+              <div class="cycle-variable-modal__field">
+                <div class="cycle-variable-modal__label">Макс</div>
+                <YInputNumber
+                  v-model="variableEditPopup.form.maxValue"
+                  class="cycle-variable-modal__input"
+                  data-testid="CycleEditorVariableModal-MaxValue"
+                  size="small"
+                  :min="variableEditPopup.form.minValue ?? undefined"
+                  :step="variableRangeStep"
+                  @update:model-value="handleVariableMaxValueChange"
+                />
+              </div>
+            </template>
+          </div>
+
+          <div
+            class="cycle-variable-modal__filters-row"
+            :class="{
+              'cycle-variable-modal__filters-row_triple':
+                variableEditPopup.form.fieldType !== 'Boolean' &&
+                variableEditPopup.form.unit === 'tons',
+              'cycle-variable-modal__filters-row_single':
+                variableEditPopup.form.fieldType === 'Boolean'
+            }"
+          >
+            <div class="cycle-variable-modal__filter-field">
+              <div class="cycle-variable-modal__label">Тип поля:</div>
+              <YBaseFilter
+                v-model="variableEditPopup.form.fieldType"
+                class="cycle-variable-modal__filter"
+                data-testid="CycleEditorVariableModal-FieldType"
+                default-option="Число"
+                :options="variableFieldTypeOptions"
+              />
+            </div>
+
+            <div
+              v-if="variableEditPopup.form.fieldType !== 'Boolean'"
+              class="cycle-variable-modal__filter-field"
+            >
+              <div class="cycle-variable-modal__label">ЕИ:</div>
+              <YBaseFilter
+                v-model="variableEditPopup.form.unit"
+                class="cycle-variable-modal__filter"
+                data-testid="CycleEditorVariableModal-Unit"
+                default-option="Не выбрано"
+                is-search
+                :options="variableUnitOptions"
+              />
+            </div>
+
+            <div
+              v-if="
+                variableEditPopup.form.fieldType !== 'Boolean' &&
+                variableEditPopup.form.unit === 'tons'
+              "
+              class="cycle-variable-modal__filter-field"
+            >
+              <div class="cycle-variable-modal__label">Целевой механизм:</div>
+              <YBaseFilter
+                v-model="variableEditPopup.form.targetMechanism"
+                class="cycle-variable-modal__filter"
+                data-testid="CycleEditorVariableModal-TargetMechanism"
+                default-option="Не выбрано"
+                :options="variableTargetMechanismOptions"
+              />
+            </div>
+          </div>
+        </template>
+
+        <template #bottom>
+          <div class="cycle-variable-modal__buttons">
+            <YButton
+              data-testid="CycleEditorVariableModal-Cancel"
+              type="outline"
+              @click="closeVariableEditPopup"
+            >
+              Отменить
+            </YButton>
+
+            <YButton
+              data-testid="CycleEditorVariableModal-Save"
+              :disabled="isVariableSaving"
+              @click="saveVariableFromEditor"
+            >
+              Сохранить
+            </YButton>
+          </div>
+        </template>
+      </ModalRight>
     </template>
   </BasePage>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, markRaw, onMounted, onUnmounted } from 'vue';
+import {
+  ref,
+  reactive,
+  computed,
+  markRaw,
+  watch,
+  onMounted,
+  onUnmounted
+} from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { VueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
@@ -196,11 +357,16 @@ import {
   TableTh as YTableTh,
   TableTd as YTableTd,
   Search as YSearch,
-  Modal as YModal
+  Modal as YModal,
+  Input as YInput,
+  BaseFilter as YBaseFilter,
+  InputNumber as YInputNumber,
+  Textarea as YTextarea
 } from '@pksep/yui';
 
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
+import ModalRight from '@/UI/ModalRight.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
 import OperationEditModal from './components/OperationEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
@@ -212,6 +378,12 @@ import { showMessage } from '@/utils';
 import type { ICycleAction } from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
+import type {
+  IVariable,
+  VariableFieldType,
+  VariableTargetMechanism,
+  VariableUnit
+} from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'CycleEditorPage' });
 
@@ -224,6 +396,7 @@ const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
 const editId = route.params.id ? Number(route.params.id) : null;
 const isSaving = ref(false);
+const isVariableSaving = ref(false);
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
@@ -427,6 +600,216 @@ const confirmEditAction = (data: {
   }
 
   closeEditPopup();
+};
+
+const variableFieldTypeOptions: Array<{
+  key: VariableFieldType;
+  value: string;
+}> = [
+  { key: 'Number', value: 'Число' },
+  { key: 'Float', value: 'Число с точкой' },
+  { key: 'Boolean', value: 'Логическое' }
+];
+
+const variableUnitOptions: Array<{ key: VariableUnit; value: string }> = [
+  { key: 'none', value: 'Не выбрано' },
+  { key: 'tons', value: 'Тонны' }
+];
+
+const variableTargetMechanismOptions: Array<{
+  key: VariableTargetMechanism;
+  value: string;
+}> = [
+  { key: 'none', value: 'Не выбрано' },
+  { key: 'bath', value: 'Ванна' },
+  { key: 'rod', value: 'Шток' }
+];
+
+const variableEditPopup = reactive<{
+  open: boolean;
+  editId: number | null;
+  form: {
+    name: string;
+    description: string;
+    registerAddress: number;
+    fieldType: VariableFieldType;
+    unit: VariableUnit;
+    minValue: number | null;
+    maxValue: number | null;
+    targetMechanism: VariableTargetMechanism;
+  };
+}>({
+  open: false,
+  editId: null,
+  form: {
+    name: '',
+    description: '',
+    registerAddress: 0,
+    fieldType: 'Number',
+    unit: 'none',
+    minValue: null,
+    maxValue: null,
+    targetMechanism: 'none'
+  }
+});
+
+const variableRangeStep = computed(() =>
+  variableEditPopup.form.fieldType === 'Float' ? 0.1 : 1
+);
+
+const normalizeVariableRangeByFieldType = () => {
+  if (variableEditPopup.form.fieldType !== 'Number') return;
+
+  variableEditPopup.form.minValue =
+    variableEditPopup.form.minValue === null
+      ? null
+      : Math.round(variableEditPopup.form.minValue);
+  variableEditPopup.form.maxValue =
+    variableEditPopup.form.maxValue === null
+      ? null
+      : Math.round(variableEditPopup.form.maxValue);
+};
+
+const handleVariableMinValueChange = (value: number | null) => {
+  variableEditPopup.form.minValue = value;
+
+  if (
+    value !== null &&
+    variableEditPopup.form.maxValue !== null &&
+    value > variableEditPopup.form.maxValue
+  ) {
+    variableEditPopup.form.maxValue = value;
+  }
+
+  normalizeVariableRangeByFieldType();
+};
+
+const handleVariableMaxValueChange = (value: number | null) => {
+  variableEditPopup.form.maxValue = value;
+
+  if (
+    value !== null &&
+    variableEditPopup.form.minValue !== null &&
+    value < variableEditPopup.form.minValue
+  ) {
+    variableEditPopup.form.minValue = value;
+  }
+
+  normalizeVariableRangeByFieldType();
+};
+
+watch(
+  () => variableEditPopup.form.fieldType,
+  value => {
+    if (value === 'Boolean') {
+      variableEditPopup.form.unit = 'none';
+      variableEditPopup.form.minValue = null;
+      variableEditPopup.form.maxValue = null;
+      variableEditPopup.form.targetMechanism = 'none';
+      return;
+    }
+
+    normalizeVariableRangeByFieldType();
+  }
+);
+
+watch(
+  () => variableEditPopup.form.unit,
+  value => {
+    if (value !== 'tons') {
+      variableEditPopup.form.targetMechanism = 'none';
+    }
+  }
+);
+
+const openVariableEditPopup = (variableId: number) => {
+  const variable = opVarStore.getVariableById(variableId);
+  if (!variable) {
+    showMessage('', 'Переменная не найдена', 'w');
+    return;
+  }
+
+  variableEditPopup.editId = variable.id;
+  variableEditPopup.form.name = variable.name;
+  variableEditPopup.form.description = variable.description;
+  variableEditPopup.form.registerAddress = variable.registerAddress;
+  variableEditPopup.form.fieldType = variable.fieldType;
+  variableEditPopup.form.unit = variable.unit;
+  variableEditPopup.form.minValue = variable.minValue;
+  variableEditPopup.form.maxValue = variable.maxValue;
+  variableEditPopup.form.targetMechanism = variable.targetMechanism;
+  variableEditPopup.open = true;
+};
+
+const closeVariableEditPopup = () => {
+  variableEditPopup.open = false;
+};
+
+const buildVariablePayload = (): Omit<IVariable, 'id'> => ({
+  name: variableEditPopup.form.name.trim(),
+  description: variableEditPopup.form.description,
+  registerAddress: variableEditPopup.form.registerAddress,
+  fieldType: variableEditPopup.form.fieldType,
+  unit: variableEditPopup.form.unit,
+  minValue: variableEditPopup.form.minValue,
+  maxValue: variableEditPopup.form.maxValue,
+  targetMechanism: variableEditPopup.form.targetMechanism
+});
+
+const syncVariableInOperations = (variable: IVariable) => {
+  opVarStore.allOperations.forEach(operation => {
+    [
+      ...operation.resultVariables,
+      ...operation.characteristicVariables
+    ].forEach(operationVariable => {
+      if (operationVariable.variableId !== variable.id) return;
+
+      operationVariable.name = variable.name;
+      operationVariable.description = variable.description;
+      operationVariable.registerAddress = variable.registerAddress;
+    });
+
+    operation.resultVariables.forEach(operationVariable => {
+      if (operationVariable.compareRightVariableId !== variable.id) return;
+
+      operationVariable.compareRightVariableName = variable.name;
+    });
+  });
+};
+
+const saveVariableFromEditor = async () => {
+  if (!variableEditPopup.editId) return;
+  if (!variableEditPopup.form.name.trim()) return;
+  if (isVariableSaving.value) return;
+
+  if (
+    variableEditPopup.form.unit === 'tons' &&
+    variableEditPopup.form.targetMechanism === 'none'
+  ) {
+    showMessage('', 'Выберите целевой механизм для тонн', 'w');
+    return;
+  }
+
+  isVariableSaving.value = true;
+
+  try {
+    const variable = await variablesApi.updateVariable(
+      variableEditPopup.editId,
+      buildVariablePayload()
+    );
+    opVarStore.upsertVariable(variable);
+    syncVariableInOperations(variable);
+    showMessage('', 'Переменная обновлена', 's');
+    closeVariableEditPopup();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить переменную'),
+      'e'
+    );
+  } finally {
+    isVariableSaving.value = false;
+  }
 };
 
 // ─── Обработчики нод ───────────────────────────────────────────────────────
@@ -655,7 +1038,7 @@ const saveCycle = async () => {
 
 // ─── Обработка событий от нод ──────────────────────────────────────────────
 const onNodeEvent = (event: CustomEvent) => {
-  const { type, nodeId } = event.detail;
+  const { type, nodeId, variableId } = event.detail;
   switch (type) {
     case 'add-node':
       handleAddNode(nodeId);
@@ -665,6 +1048,11 @@ const onNodeEvent = (event: CustomEvent) => {
       break;
     case 'edit-node':
       handleEditNode(nodeId);
+      break;
+    case 'edit-variable':
+      if (typeof variableId === 'number') {
+        openVariableEditPopup(variableId);
+      }
       break;
   }
 };
@@ -880,5 +1268,76 @@ onUnmounted(() => {
   padding: 15px;
   gap: 20px;
   border-radius: 5px;
+}
+
+.cycle-variable-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cycle-variable-modal__label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
+}
+
+:deep(fieldset.cycle-variable-modal__textarea textarea.input-yui-kit__input) {
+  height: 110px;
+  color: #181818;
+}
+
+.cycle-variable-modal__input {
+  max-height: 30px;
+}
+
+.cycle-variable-modal__numbers-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.cycle-variable-modal__numbers-row_single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cycle-variable-modal__numbers-row .cycle-variable-modal__input {
+  width: 100%;
+}
+
+.cycle-variable-modal__filters-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.cycle-variable-modal__filters-row_triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cycle-variable-modal__filters-row_single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cycle-variable-modal__filter {
+  min-width: 0;
+}
+
+.cycle-variable-modal__filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cycle-variable-modal__filter :deep(.base-filter-yui-kit) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.cycle-variable-modal__buttons {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
 }
 </style>
