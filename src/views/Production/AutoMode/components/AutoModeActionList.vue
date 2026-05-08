@@ -105,13 +105,24 @@
                 </div>
                 <div class="auto-action-item__variable-row">
                   <span class="auto-action-item__variable-text">
-                    Текущее: {{ formatCurrentVariableValueWithUnit(variable) }}
+                    Текущее:
+                    {{
+                      formatCurrentVariableValueWithUnit(
+                        action.id,
+                        variable,
+                        variableIndex
+                      )
+                    }}
                   </span>
                   <span class="auto-action-item__variable-text">
                     Задано:
                     {{
                       group.key === 'result'
-                        ? formatResultTargetValue(variable)
+                        ? formatResultTargetValue(
+                            action.id,
+                            variable,
+                            variableIndex
+                          )
                         : formatVariableValueWithUnit(variable)
                     }}
                   </span>
@@ -145,6 +156,8 @@ const props = defineProps<{
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
+  resultActualValues: Record<string, number>;
+  resultTargetValues: Record<string, number>;
 }>();
 
 const opVarStore = useOperationVariableStore();
@@ -288,7 +301,7 @@ const formatVariableTime = (
   variable: IOperationVariable,
   variableIndex: number
 ): string => {
-  if (group.key !== 'result') return '—';
+  if (group.key !== 'result') return '-';
 
   const resultKey = getResultExecutionKey(
     actionId,
@@ -306,19 +319,39 @@ const formatCompactTime = (seconds: number): string => {
 };
 
 const formatVariableValue = (value: number): string => {
-  return Number.isFinite(value) ? String(value) : '—';
+  return Number.isFinite(value) ? String(value) : '-';
 };
 
 const formatVariableValueWithUnit = (variable: IOperationVariable): string => {
   const valueLabel = formatVariableValue(variable.value);
   const unitLabel = getVariableUnitLabel(variable);
 
-  return unitLabel && valueLabel !== '—'
+  return unitLabel && valueLabel !== '-'
     ? `${valueLabel} ${unitLabel}`
     : valueLabel;
 };
 
-const getCurrentVariableValue = (variable: IOperationVariable) => {
+const getResultKey = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+) => {
+  return getResultExecutionKey(
+    actionId,
+    variable.registerAddress,
+    variableIndex
+  );
+};
+
+const getCurrentVariableValue = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+) => {
+  const resultKey = getResultKey(actionId, variable, variableIndex);
+  const storedValue = props.resultActualValues[resultKey];
+  if (storedValue !== undefined && storedValue !== null) return storedValue;
+
   const variableWithRuntimeValue = variable as IOperationVariable & {
     currentValue?: number | null;
     actualValue?: number | null;
@@ -334,10 +367,16 @@ const getCurrentVariableValue = (variable: IOperationVariable) => {
 };
 
 const formatCurrentVariableValueWithUnit = (
-  variable: IOperationVariable
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
 ): string => {
-  const currentValue = getCurrentVariableValue(variable);
-  if (currentValue === null) return '—';
+  const currentValue = getCurrentVariableValue(
+    actionId,
+    variable,
+    variableIndex
+  );
+  if (currentValue === null) return '-';
 
   const sourceVariable = getVariableByOperationVariable(variable);
   const unitLabel = sourceVariable
@@ -345,12 +384,37 @@ const formatCurrentVariableValueWithUnit = (
     : '';
   const valueLabel = formatVariableValue(currentValue);
 
-  return unitLabel && valueLabel !== '—'
+  return unitLabel && valueLabel !== '-'
     ? `${valueLabel} ${unitLabel}`
     : valueLabel;
 };
 
-const formatResultTargetValue = (variable: IOperationVariable) => {
+const getStoredTargetValue = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+) => {
+  const resultKey = getResultKey(actionId, variable, variableIndex);
+  return props.resultTargetValues[resultKey];
+};
+
+const formatResultTargetValue = (
+  actionId: number,
+  variable: IOperationVariable,
+  variableIndex: number
+) => {
+  const storedTargetValue = getStoredTargetValue(
+    actionId,
+    variable,
+    variableIndex
+  );
+
+  if (storedTargetValue !== undefined && storedTargetValue !== null) {
+    return `${getResultOperator(variable)} ${formatVariableValue(
+      storedTargetValue
+    )}`;
+  }
+
   if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
     return `${getResultOperator(variable)} ${getVariableNameWithUnitById(
       variable.compareRightVariableId
@@ -371,11 +435,7 @@ const getResultStatus = (
   variable: IOperationVariable,
   variableIndex: number
 ): CycleStatus => {
-  const resultKey = getResultExecutionKey(
-    actionId,
-    variable.registerAddress,
-    variableIndex
-  );
+  const resultKey = getResultKey(actionId, variable, variableIndex);
 
   return props.resultStatuses[resultKey] || 'idle';
 };
