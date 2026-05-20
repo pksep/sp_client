@@ -15,9 +15,9 @@
           >
             <YCheckbox
               v-if="action.operationId"
+              size="small"
               :data-testid="`AutoModeActionList-Item-${index}-StopCheckbox`"
               :disabled="isStopSelectionDisabled"
-              size="small"
               :model-value="isStopActionChecked(action)"
               @click.stop
               @update:model-value="

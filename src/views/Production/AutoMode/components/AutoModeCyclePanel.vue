@@ -23,8 +23,8 @@
       <AutoModeControlButtons
         :can-continue-paused-cycle="canContinuePausedCycle"
         :cycle-status="cycleStatus"
-        :is-command-pending="isCommandPending"
         :has-stop-selection="Boolean(selectedStopOperationId)"
+        :is-command-pending="isCommandPending"
         @pause="emit('pause')"
         @start="emit('start')"
         @stop="emit('stop')"
