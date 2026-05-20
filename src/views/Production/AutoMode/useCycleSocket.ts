@@ -5,7 +5,8 @@ import {
   type ActionProgressEvent,
   type CycleProgressEvent,
   type CycleSocketCommandResponse,
-  type CycleSocketActionData
+  type CycleSocketStartPayload,
+  type CycleSocketContinuePayload
 } from '@/api/cycle-socket';
 
 interface UseCycleSocketOptions {
@@ -17,11 +18,11 @@ interface UseCycleSocketOptions {
 type CycleSocketCommand =
   | {
       event: 'cycle:start';
-      payload: {
-        cycleId: number;
-        type: 'start';
-        actionData?: CycleSocketActionData[];
-      };
+      payload: CycleSocketStartPayload;
+    }
+  | {
+      event: 'cycle:continue';
+      payload: CycleSocketContinuePayload;
     }
   | {
       event: 'cycle:pause';
@@ -70,14 +71,28 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
 
   const startCycle = (
     cycleId: number,
-    actionData?: CycleSocketActionData[]
+    options: CycleSocketStartOptions = {}
   ) => {
     return emitCommand({
       event: 'cycle:start',
       payload: {
         cycleId,
         type: 'start',
-        actionData
+        ...options
+      }
+    });
+  };
+
+  const continueCycle = (
+    cycleId: number,
+    options: CycleSocketContinueOptions = {}
+  ) => {
+    return emitCommand({
+      event: 'cycle:continue',
+      payload: {
+        cycleId,
+        type: 'continue',
+        ...options
       }
     });
   };
@@ -134,7 +149,17 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
   return {
     isConnected,
     startCycle,
+    continueCycle,
     pauseCycle,
     emergencyStopCycle
   };
 };
+
+type CycleSocketStartOptions = Omit<
+  CycleSocketStartPayload,
+  'cycleId' | 'type'
+>;
+type CycleSocketContinueOptions = Omit<
+  CycleSocketContinuePayload,
+  'cycleId' | 'type'
+>;

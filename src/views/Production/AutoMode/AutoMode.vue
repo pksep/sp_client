@@ -52,14 +52,22 @@
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending"
+            :is-stop-selection-mode="isStopSelectionMode"
+            :is-stop-selection-disabled="
+              isCycleCommandPending || cycleStore.cycleStatus === 'running'
+            "
             :result-actual-values="cycleStore.resultActualValues"
             :result-statuses="cycleStore.resultStatuses"
             :result-target-values="cycleStore.resultTargetValues"
             :result-timers="cycleStore.resultTimers"
+            :can-continue-paused-cycle="canContinuePausedCycle"
+            :selected-stop-operation-id="selectedStopAtOperationId"
             :total-elapsed="cycleStore.totalElapsed"
             @pause="pauseCycle"
+            @select-stop-action="selectStopAction"
             @start="startCycle"
             @stop="stopCycle"
+            @toggle-stop-selection="toggleStopSelection"
           />
         </div>
 
@@ -101,8 +109,21 @@ const variablesApi = useVariablesApi();
 
 useCycleBroadcast('publisher');
 
+const canContinuePausedCycle = ref(false);
 const cycleSocket = useCycleSocket({
-  onCycleProgress: progress => cycleStore.applyCycleProgress(progress),
+  onCycleProgress: progress => {
+    if (progress.status === 'paused') {
+      canContinuePausedCycle.value = Boolean(progress.currentActionId);
+    }
+
+    if (
+      ['running', 'completed', 'error', 'emergency'].includes(progress.status)
+    ) {
+      canContinuePausedCycle.value = false;
+    }
+
+    cycleStore.applyCycleProgress(progress);
+  },
   onActionProgress: progress => cycleStore.applyActionProgress(progress),
   onError: message => showMessage('', message, 'e')
 });
@@ -127,6 +148,8 @@ const STORAGE_KEY = 'am-dashboard-layout-v1';
 const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
 const isLoadingCycles = ref(false);
 const isCycleCommandPending = ref(false);
+const isStopSelectionMode = ref(false);
+const selectedStopAtOperationId = ref<number | undefined>();
 const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
@@ -158,27 +181,72 @@ const ensureCycleCommandSuccess = (
   }
 };
 
+const clearStopSelection = () => {
+  isStopSelectionMode.value = false;
+  selectedStopAtOperationId.value = undefined;
+};
+
+const toggleStopSelection = () => {
+  if (isCycleCommandPending.value || cycleStore.cycleStatus === 'running') {
+    return;
+  }
+
+  if (isStopSelectionMode.value || selectedStopAtOperationId.value) {
+    clearStopSelection();
+    return;
+  }
+
+  isStopSelectionMode.value = true;
+};
+
+const selectStopAction = (operationId: number | undefined) => {
+  selectedStopAtOperationId.value = operationId;
+  isStopSelectionMode.value = true;
+};
+
 const startCycle = async () => {
   const cycle = cycleStore.selectedCycle;
   if (!cycle || isCycleCommandPending.value) return;
 
   const shouldResetProgress =
     cycleStore.cycleStatus === 'completed' ||
-    cycleStore.cycleStatus === 'error';
-  const shouldResetPausedProgress = cycleStore.cycleStatus === 'paused';
+    cycleStore.cycleStatus === 'error' ||
+    (cycleStore.cycleStatus === 'paused' && !canContinuePausedCycle.value);
+  const shouldContinuePausedCycle =
+    cycleStore.cycleStatus === 'paused' && canContinuePausedCycle.value;
 
   isCycleCommandPending.value = true;
 
   try {
     if (shouldResetProgress) {
       cycleStore.resetCycleProgress();
+      canContinuePausedCycle.value = false;
     }
 
-    const response = await cycleSocket.startCycle(cycle.id);
-    ensureCycleCommandSuccess(response, 'Не удалось запустить цикл');
-    cycleStore.startCycle(!shouldResetProgress && shouldResetPausedProgress);
+    const commandOptions =
+      selectedStopAtOperationId.value === undefined
+        ? {}
+        : { stopAtOperationId: selectedStopAtOperationId.value };
+    const response = shouldContinuePausedCycle
+      ? await cycleSocket.continueCycle(cycle.id, commandOptions)
+      : await cycleSocket.startCycle(cycle.id, commandOptions);
+    const fallbackMessage = shouldContinuePausedCycle
+      ? 'Не удалось продолжить цикл'
+      : 'Не удалось запустить цикл';
+
+    ensureCycleCommandSuccess(response, fallbackMessage);
+    cycleStore.startCycle();
   } catch (error) {
-    showMessage('', getErrorMessage(error, 'Не удалось запустить цикл'), 'e');
+    showMessage(
+      '',
+      getErrorMessage(
+        error,
+        shouldContinuePausedCycle
+          ? 'Не удалось продолжить цикл'
+          : 'Не удалось запустить цикл'
+      ),
+      'e'
+    );
   } finally {
     isCycleCommandPending.value = false;
   }
@@ -193,6 +261,7 @@ const pauseCycle = async () => {
   try {
     const response = await cycleSocket.pauseCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
+    canContinuePausedCycle.value = false;
     cycleStore.pauseCycle();
   } catch (error) {
     showMessage(
@@ -214,6 +283,7 @@ const stopCycle = async () => {
   try {
     const response = await cycleSocket.emergencyStopCycle(cycle.id);
     ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
+    canContinuePausedCycle.value = false;
     cycleStore.stopCycle();
   } catch (error) {
     showMessage('', getErrorMessage(error, 'Не удалось остановить цикл'), 'e');
@@ -298,6 +368,9 @@ watch(
 watch(
   () => cycleStore.selectedCycle?.id ?? null,
   cycleId => {
+    clearStopSelection();
+    canContinuePausedCycle.value = false;
+
     if (cycleId === null) {
       localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
       return;
@@ -329,6 +402,7 @@ watch(
   justify-content: space-between;
   align-items: stretch;
   gap: 16px;
+  flex-wrap: wrap;
   margin-bottom: 12px;
 }
 
@@ -341,6 +415,7 @@ watch(
   justify-content: flex-end;
   align-self: stretch;
   flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .auto-mode__status {
@@ -456,6 +531,10 @@ watch(
     flex: 0 0 auto;
     width: 100%;
     height: auto;
+  }
+
+  .auto-mode__filter {
+    width: min(100%, 320px);
   }
 }
 </style>

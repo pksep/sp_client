@@ -9,6 +9,22 @@
     >
       <div class="auto-action-item__summary">
         <div class="auto-action-item__left">
+          <div
+            v-if="isStopSelectionMode"
+            class="auto-action-item__stop-control"
+          >
+            <YCheckbox
+              v-if="action.operationId"
+              :data-testid="`AutoModeActionList-Item-${index}-StopCheckbox`"
+              :disabled="isStopSelectionDisabled"
+              size="small"
+              :model-value="isStopActionChecked(action)"
+              @click.stop
+              @update:model-value="
+                value => handleStopActionChange(action.operationId, value)
+              "
+            />
+          </div>
           <CycleStatusBadge
             :data-testid="`AutoModeActionList-Item-${index}-Status`"
             :show-label="false"
@@ -158,6 +174,13 @@ const props = defineProps<{
   resultTimers: Record<string, number>;
   resultActualValues: Record<string, number>;
   resultTargetValues: Record<string, number>;
+  isStopSelectionDisabled?: boolean;
+  isStopSelectionMode?: boolean;
+  selectedStopOperationId?: number;
+}>();
+
+const emit = defineEmits<{
+  (e: 'selectStopAction', operationId: number | undefined): void;
 }>();
 
 const opVarStore = useOperationVariableStore();
@@ -196,6 +219,14 @@ const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
       return acc;
     },
     {}
+  );
+});
+
+const selectedStopActionIndex = computed(() => {
+  if (!props.selectedStopOperationId) return -1;
+
+  return props.actions.findIndex(
+    action => action.operationId === props.selectedStopOperationId
   );
 });
 
@@ -457,6 +488,33 @@ const getActionItemClass = (index: number) => {
   };
 };
 
+const handleStopActionChange = (
+  operationId: number | undefined,
+  checked: boolean
+) => {
+  if (props.isStopSelectionDisabled) return;
+  if (!operationId) return;
+
+  emit(
+    'selectStopAction',
+    checked || operationId !== props.selectedStopOperationId
+      ? operationId
+      : undefined
+  );
+};
+
+const isStopActionChecked = (action: ICycleAction) => {
+  if (!action.operationId || selectedStopActionIndex.value === -1) {
+    return false;
+  }
+
+  const actionIndex = props.actions.findIndex(
+    item => item.operationId === action.operationId
+  );
+
+  return actionIndex !== -1 && actionIndex <= selectedStopActionIndex.value;
+};
+
 const getResultItemClass = (
   actionId: number,
   variable: IOperationVariable,
@@ -527,6 +585,15 @@ const getResultItemClass = (
   align-items: flex-start;
   gap: 5px;
   min-width: 0;
+}
+
+.auto-action-item__stop-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  min-width: 22px;
+  padding-top: 1px;
 }
 
 .auto-action-item__number {

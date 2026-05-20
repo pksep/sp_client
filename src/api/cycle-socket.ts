@@ -57,6 +57,16 @@ export interface CycleSocketStartPayload {
   cycleId: number;
   type: 'start';
   actionData?: CycleSocketActionData[];
+  infinite?: boolean;
+  iterationCount?: number;
+  stopAtOperationId?: number;
+}
+
+export interface CycleSocketContinuePayload {
+  cycleId: number;
+  type: 'continue';
+  actionData?: CycleSocketActionData[];
+  stopAtOperationId?: number;
 }
 
 export interface CycleSocketPausePayload {

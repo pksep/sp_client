@@ -21,6 +21,12 @@ interface ISessionType {
 
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
+const clearStoredAuth = () => {
+  localStorage.removeItem('auth');
+  localStorage.removeItem('roleAssets');
+  cookies.remove('access_token', { path: '/' });
+};
+
 const getErrorMessage = (
   error: unknown,
   fallback = 'Произошла ошибка при авторизации'
@@ -59,14 +65,21 @@ const getErrorMessage = (
 
 const getStoredAuth = () => {
   const rawAuth = localStorage.getItem('auth');
-  return rawAuth ? JSON.parse(rawAuth) : null;
-};
 
-const initialAuth = getStoredAuth();
+  if (!rawAuth) return null;
+
+  try {
+    const auth = JSON.parse(rawAuth);
+    return auth && typeof auth === 'object' ? auth : null;
+  } catch {
+    clearStoredAuth();
+    return null;
+  }
+};
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    _auth: initialAuth,
+    _auth: getStoredAuth(),
     _sessionHistory: null
   }),
   getters: {
@@ -123,8 +136,37 @@ export const useAuthStore = defineStore('auth', {
         };
       }
     },
+    async checkAuth(): Promise<boolean> {
+      const auth = this._auth || getStoredAuth();
+
+      if (!auth?.id || !auth?.token) {
+        this.unAuth();
+        return false;
+      }
+
+      try {
+        const res = await serverApi.post(
+          `/auth/check`,
+          { token: auth.token },
+          { parsed: true }
+        );
+
+        if (res?.ok && Number(res.user?.id) === Number(auth.id)) {
+          this._auth = auth;
+          return true;
+        }
+      } catch (error) {
+        console.error(error);
+      }
+
+      this.unAuth();
+      return false;
+    },
     updateAuth({ auth }, saveSession = false): void {
-      if (!auth) this.unAuth();
+      if (!auth) {
+        this.unAuth();
+        return;
+      }
       this._auth = auth;
       localStorage.setItem('auth', JSON.stringify(auth));
 
@@ -142,7 +184,7 @@ export const useAuthStore = defineStore('auth', {
     },
     unAuth(): void {
       this._auth = null;
-      localStorage.removeItem('auth');
+      clearStoredAuth();
     },
     removeSession(id: number): void {
       this._sessionHistory = null;

@@ -17,6 +17,17 @@
       {{ startButtonLabel }}
     </YButton>
 
+    <YButton
+      class="auto-control-btn--stop-select"
+      data-testid="AutoModeControlButtons-StopSelect"
+      size="small"
+      type="outline"
+      :disabled="isCommandPending || cycleStatus === 'running'"
+      @click="emit('toggleStopSelection')"
+    >
+      {{ stopSelectionButtonLabel }}
+    </YButton>
+
     <!-- Пауза -->
     <YButton
       class="auto-control-btn--pause"
@@ -94,18 +105,35 @@ import type { CycleStatus } from '@/stores/interfaces/cycle';
 const props = defineProps<{
   cycleStatus: CycleStatus;
   isCommandPending?: boolean;
+  canContinuePausedCycle?: boolean;
+  hasStopSelection?: boolean;
 }>();
 
 const startButtonLabel = computed(() => {
+  if (
+    props.isCommandPending &&
+    props.cycleStatus === 'paused' &&
+    props.canContinuePausedCycle
+  ) {
+    return 'Продолжение...';
+  }
   if (props.isCommandPending) return 'Запуск...';
+  if (props.cycleStatus === 'paused' && props.canContinuePausedCycle) {
+    return 'Продолжить';
+  }
   if (props.cycleStatus === 'completed') return 'Запустить заново';
   return 'Запуск';
+});
+
+const stopSelectionButtonLabel = computed(() => {
+  return props.hasStopSelection ? 'Сбросить выбор' : 'Запустить ДО';
 });
 
 const emit = defineEmits<{
   (e: 'start'): void;
   (e: 'pause'): void;
   (e: 'stop'): void;
+  (e: 'toggleStopSelection'): void;
 }>();
 </script>
 
@@ -119,6 +147,7 @@ const emit = defineEmits<{
 }
 
 button.button-yui-kit.auto-control-btn--start,
+button.button-yui-kit.auto-control-btn--stop-select,
 button.button-yui-kit.auto-control-btn--pause,
 button.button-yui-kit.auto-control-btn--stop {
   font-size: 20px;

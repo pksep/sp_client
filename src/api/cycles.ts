@@ -28,6 +28,7 @@ interface ICycleRunPayload {
       value: number;
     }[];
   }[];
+  stopAtOperationId?: number;
 }
 
 const DEFAULT_OPERATION_DURATION = 10;
@@ -157,6 +158,15 @@ const useCyclesApi = () => {
     })) as ICycleCommandResponse;
   };
 
+  const continueCycle = async (
+    id: number,
+    payload: ICycleRunPayload = {}
+  ): Promise<ICycleCommandResponse> => {
+    return (await serverApi.post(`${basePath}/${id}/continue`, payload, {
+      parsed: true
+    })) as ICycleCommandResponse;
+  };
+
   const stopCycle = async (id: number): Promise<ICycleCommandResponse> => {
     return (await serverApi.post(
       `${basePath}/${id}/stop`,
@@ -182,6 +192,7 @@ const useCyclesApi = () => {
     updateCycle,
     deleteCycle,
     runCycle,
+    continueCycle,
     stopCycle,
     emergencyStopCycle
   };

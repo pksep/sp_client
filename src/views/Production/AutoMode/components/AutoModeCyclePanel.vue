@@ -21,11 +21,14 @@
         </div>
       </div>
       <AutoModeControlButtons
+        :can-continue-paused-cycle="canContinuePausedCycle"
         :cycle-status="cycleStatus"
         :is-command-pending="isCommandPending"
+        :has-stop-selection="Boolean(selectedStopOperationId)"
         @pause="emit('pause')"
         @start="emit('start')"
         @stop="emit('stop')"
+        @toggle-stop-selection="emit('toggleStopSelection')"
       />
     </div>
 
@@ -36,10 +39,14 @@
       :actions="cycle.actions"
       :current-action-index="currentActionIndex"
       :cycle-status="cycleStatus"
+      :is-stop-selection-disabled="isStopSelectionDisabled"
+      :is-stop-selection-mode="isStopSelectionMode"
       :result-actual-values="resultActualValues"
       :result-statuses="resultStatuses"
       :result-target-values="resultTargetValues"
       :result-timers="resultTimers"
+      :selected-stop-operation-id="selectedStopOperationId"
+      @select-stop-action="emit('selectStopAction', $event)"
     />
   </div>
 </template>
@@ -63,6 +70,10 @@ const props = defineProps<{
   resultActualValues: Record<string, number>;
   resultTargetValues: Record<string, number>;
   isCommandPending?: boolean;
+  canContinuePausedCycle?: boolean;
+  isStopSelectionDisabled?: boolean;
+  isStopSelectionMode?: boolean;
+  selectedStopOperationId?: number;
 }>();
 
 const totalCycleDuration = computed(() => {
@@ -87,6 +98,8 @@ const emit = defineEmits<{
   (e: 'start'): void;
   (e: 'pause'): void;
   (e: 'stop'): void;
+  (e: 'toggleStopSelection'): void;
+  (e: 'selectStopAction', operationId: number | undefined): void;
 }>();
 
 const formatTime = (seconds: number): string => {

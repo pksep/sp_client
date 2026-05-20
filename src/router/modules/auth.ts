@@ -7,22 +7,27 @@ export async function isAuth(
   from: RouteLocationNormalized
 ): Promise<boolean | string> {
   try {
-    const auth = JSON.parse(localStorage.getItem('auth')) || false;
+    const authStore = useAuthStore();
+    const hadAuth = Boolean(authStore.getAuth || localStorage.getItem('auth'));
+    const isAuthenticated = await authStore.checkAuth();
 
-    if (!auth) {
-      const authStore = useAuthStore();
-      authStore.unAuth();
-
-      if (to.path !== from.path) {
+    if (!isAuthenticated) {
+      if (to.fullPath !== '/') {
         sessionStorage.setItem('redirectUrl', to.fullPath);
-        showMessage('', 'Пользователь не авторизирован', 'e');
-        return '/';
       }
-      return true;
+
+      if (hadAuth || to.path !== from.path) {
+        showMessage('', 'Пользователь не авторизирован', 'e');
+      }
+
+      return to.path === '/' ? true : '/';
     }
+
     return true;
   } catch (err) {
     console.error(err);
-    return true;
+    const authStore = useAuthStore();
+    authStore.unAuth();
+    return to.path === '/' ? true : '/';
   }
 }
