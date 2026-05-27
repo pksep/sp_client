@@ -1,10 +1,7 @@
 import { useAuthStore } from '@/stores/auth';
 import { showMessage } from '@/utils';
 import { RouteLocationNormalized } from 'vue-router';
-import {
-  isWorkMode,
-  useSystemSettingsStore
-} from '@/stores/system-settings';
+import { isWorkMode, useSystemSettingsStore } from '@/stores/system-settings';
 
 export async function isAuth(
   to: RouteLocationNormalized,

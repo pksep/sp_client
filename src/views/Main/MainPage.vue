@@ -9,9 +9,9 @@
           <YBaseFilter
             :key="selectedMode || 'all'"
             class="main-page__filter"
-            :default-option="selectedModeLabel"
             title="Режим работы:"
             is-posible-to-clear
+            :default-option="selectedModeLabel"
             :options="modeOptions"
             @change="handleModeChange"
           />
