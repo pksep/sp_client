@@ -21,6 +21,7 @@ export interface IVariable {
   id: number;
   name: string;
   description: string;
+  plcId: number | null;
   registerAddress: number;
   fieldType: VariableFieldType;
   unit: VariableUnit;

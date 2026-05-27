@@ -46,7 +46,7 @@
         </YTableTd>
 
         <YTableTd class="user-table-list-new__td user-table-list-new__cell">
-          {{ user.role === 'admin' ? 'Администратор' : user.role || '' }}
+          {{ getUserRoleLabel(user.role) }}
         </YTableTd>
 
         <YTableTd class="user-table-list-new__td user-table-list-new__cell">
@@ -63,6 +63,7 @@ import {
   IUserTableListNewProps
 } from '@/components/Users/interfaces/interfaces';
 import { reactive, watch, watchEffect } from 'vue';
+import { getUserRoleLabel } from '@/components/Users/constants/roles';
 
 defineOptions({
   name: 'UserTableListNew'

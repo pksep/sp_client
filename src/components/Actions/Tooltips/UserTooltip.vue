@@ -18,7 +18,7 @@
             {{ state.entity.login }}
           </td>
           <td data-testid="UserTooltip-Table-RoleValue">
-            {{ state.entity?.role?.name }}
+            {{ getUserRoleLabel(state.entity?.role) }}
           </td>
         </tr>
       </tbody>
@@ -30,6 +30,7 @@
 import { ITooltipProps } from '@/components/Actions/interfaces/interfaces';
 import { onMounted, reactive } from 'vue';
 import { useUsersStore } from '@/stores/users';
+import { getUserRoleLabel } from '@/components/Users/constants/roles';
 
 const props = withDefaults(defineProps<ITooltipProps>(), {});
 

@@ -42,6 +42,10 @@ import useFile from '@/extensions/file/use-file';
 import QrAuth from './QrAuth/QrAuth.vue';
 import { MenuTypeEnum } from '@pksep/yui';
 import { DEFAULT_AVATAR } from '@/utils/path';
+import {
+  getUserRoleLabel,
+  isAdminRole
+} from '@/components/Users/constants/roles';
 
 const router = useRouter();
 const authStore = useAuthStore();
@@ -59,14 +63,14 @@ const state = reactive({
 const context = computed(() => ({
   user: {
     name: authStore.getAuth.login,
-    role: authStore.getAuth.role === 'admin' ? 'Администратор' : 'Пользователь',
+    role: getUserRoleLabel(authStore.getAuth.role),
     avatar: state.avatarUrl
   },
   categories: [
     MenuTypeEnum.profile,
     // MenuTypeEnum.qrAuth,
     // MenuTypeEnum.theme,
-    MenuTypeEnum.options,
+    ...(isAdminRole(authStore.getAuth?.role) ? [MenuTypeEnum.options] : []),
     MenuTypeEnum.exit
   ],
   texts: {
@@ -93,6 +97,7 @@ const transitions = (options: string): void => {
       router.push({ name: 'profile', params: { id: state.getAuth.id } });
       break;
     case 'options':
+      if (!isAdminRole(state.getAuth?.role)) return;
       router.push({ name: 'settings' });
       break;
     case 'exit':

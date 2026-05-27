@@ -166,15 +166,20 @@ import ModalConfirm from '@/UI/ModalConfirm.vue';
 import VariableEditModal from './components/VariableEditModal.vue';
 import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import { usePlcStore } from '@/stores/plc';
+import usePlcApi from '@/api/plc';
 import useVariablesApi from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
 
 const store = useOperationVariableStore();
+const plcStore = usePlcStore();
 const variablesApi = useVariablesApi();
+const plcApi = usePlcApi();
 
 const variables = computed(() => store.allVariables);
+const firstPlcId = computed(() => plcStore.allPlcs[0]?.id ?? null);
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedVariableId = ref<number | null>(null);
@@ -212,6 +217,7 @@ const modalState = reactive<{
   form: {
     name: '',
     description: '',
+    plcId: null,
     registerAddress: 0,
     fieldType: 'Number',
     unit: 'none',
@@ -224,6 +230,7 @@ const modalState = reactive<{
 const resetForm = () => {
   modalState.form.name = '';
   modalState.form.description = '';
+  modalState.form.plcId = firstPlcId.value;
   modalState.form.registerAddress = 0;
   modalState.form.fieldType = 'Number';
   modalState.form.unit = 'none';
@@ -248,6 +255,7 @@ const openEditModalById = (id: number) => {
   modalState.editId = v.id;
   modalState.form.name = v.name;
   modalState.form.description = v.description;
+  modalState.form.plcId = v.plcId ?? firstPlcId.value;
   modalState.form.registerAddress = v.registerAddress;
   modalState.form.fieldType = v.fieldType;
   modalState.form.unit = v.unit;
@@ -345,8 +353,13 @@ const loadVariables = async () => {
   isLoading.value = true;
 
   try {
-    const variablesList = await variablesApi.fetchVariables();
+    const [variablesList, plcList] = await Promise.all([
+      variablesApi.fetchVariables(),
+      plcApi.fetchPlcs()
+    ]);
+
     store.setVariables(variablesList);
+    plcStore.setPlcs(plcList);
 
     if (
       selectedVariableId.value &&
@@ -381,6 +394,7 @@ onMounted(loadVariables);
   flex-direction: column;
   gap: 10px;
   border-radius: 5px;
+  max-width: 760px;
 }
 
 .variables-page__list-wrapper {
@@ -393,7 +407,7 @@ onMounted(loadVariables);
 }
 
 .variables-page__table {
-  height: calc(100vh - 290px);
+  height: calc(100vh - 331px);
 }
 
 .variables-page__th {
@@ -405,12 +419,12 @@ onMounted(loadVariables);
 }
 
 .variables-page__cell:first-child {
-  width: 56px;
+  width: 64px;
   text-align: center;
 }
 
 .variables-page__cell:nth-child(2) {
-  width: 25%;
+  width: 180px;
 }
 
 .variables-page__cell:nth-child(3) {
@@ -418,7 +432,7 @@ onMounted(loadVariables);
 }
 
 .variables-page__cell:nth-child(4) {
-  width: 120px;
+  width: 132px;
 }
 
 .variables-page__search {

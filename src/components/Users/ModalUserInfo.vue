@@ -31,7 +31,7 @@
             }}
           </div>
           <div class="modal-user-info-block__role">
-            <span>Должность: </span>{{ state.user.role.name }}
+            <span>Должность: </span>{{ getUserRoleLabel(state.user.role) }}
           </div>
         </div>
       </div>
@@ -79,6 +79,7 @@ import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
 import AvatarBlock from './AvatarBlock.vue';
 import UserContactInfo from './UserContactInfo.vue';
 import UserRowInfo from './UserRowInfo.vue';
+import { getUserRoleLabel } from '@/components/Users/constants/roles';
 
 const props = withDefaults(defineProps<IModalUserInfo>(), {
   dataTestid: 'ModalUser'

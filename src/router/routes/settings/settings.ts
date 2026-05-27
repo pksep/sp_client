@@ -170,6 +170,14 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'plc',
+    name: 'plc',
+    component: () => import('@/views/Settings/PlcPage.vue'),
+    meta: {
+      title: 'ПЛК'
+    }
+  },
+  {
     path: 'variables',
     name: 'variables',
     component: () => import('@/views/Settings/VariablesPage.vue'),
@@ -191,7 +199,8 @@ const settingsRoute: RouteRecordRaw = {
   path: '/settings',
   children: settingsChildren,
   meta: {
-    title: 'Настройки'
+    title: 'Настройки',
+    requiresAdmin: true
   }
 };
 

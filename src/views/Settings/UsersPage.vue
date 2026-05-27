@@ -369,11 +369,14 @@ onUnmounted(() => {
 .users-page__content {
   position: relative;
   display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
   gap: 20px;
 }
 
 .users-page__column {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -383,9 +386,14 @@ onUnmounted(() => {
 .users-page__column:first-child {
   position: sticky;
   top: 83px;
-  max-width: 35.5%;
-  height: 100%;
-  flex-shrink: 0;
+  max-width: 600px;
+  height: auto;
+  flex: 0 1 600px;
+}
+
+.users-page__column:last-child {
+  flex: 1 1 640px;
+  max-width: 987px;
 }
 
 .users-page__list-wrapper {
@@ -419,6 +427,20 @@ onUnmounted(() => {
 
 .users-page__button-icon {
   display: flex;
+}
+
+@media (max-width: 1280px) {
+  .users-page__column:first-child {
+    position: static;
+  }
+}
+
+@media (max-width: 720px) {
+  .users-page__buttons {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    height: auto;
+  }
 }
 
 .profile-enter-active,

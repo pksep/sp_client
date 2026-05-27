@@ -409,6 +409,7 @@ onMounted(loadOperationsPageData);
   flex-direction: column;
   gap: 10px;
   border-radius: 5px;
+  max-width: 600px;
 }
 
 .operations-page__list-wrapper {
@@ -421,7 +422,7 @@ onMounted(loadOperationsPageData);
 }
 
 .operations-page__table {
-  height: calc(100vh - 290px);
+  height: calc(100vh - 331px);
 }
 
 .operations-page__th {
@@ -433,12 +434,12 @@ onMounted(loadOperationsPageData);
 }
 
 .operations-page__cell:first-child {
-  width: 56px;
+  width: 64px;
   text-align: center;
 }
 
 .operations-page__cell:nth-child(2) {
-  width: 25%;
+  width: 160px;
 }
 
 .operations-page__cell:nth-child(3) {

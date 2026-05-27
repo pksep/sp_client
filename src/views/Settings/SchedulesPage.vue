@@ -461,6 +461,7 @@ onMounted(loadData);
   flex-direction: column;
   gap: 10px;
   border-radius: 5px;
+  max-width: 600px;
 }
 
 .schedules-page__list-wrapper {
@@ -473,7 +474,7 @@ onMounted(loadData);
 }
 
 .schedules-page__table {
-  height: calc(100vh - 290px);
+  height: calc(100vh - 331px);
 }
 
 .schedules-page__th {
@@ -485,7 +486,7 @@ onMounted(loadData);
 }
 
 .schedules-page__cell:first-child {
-  width: 56px;
+  width: 64px;
   text-align: center;
 }
 

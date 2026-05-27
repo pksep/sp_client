@@ -47,11 +47,10 @@
           <div class="variable-edit-modal__label">Адрес регистра</div>
           <YInputNumber
             v-model="localForm.registerAddress"
-            class="variable-edit-modal__input"
+            class="variable-edit-modal__input minor"
             input-message=""
             :data-testid="`${dataTestidPrefix}-RegisterAddress`"
             :min="0"
-            :size="SizesEnum.small"
           />
         </div>
 
@@ -59,12 +58,11 @@
           <div class="variable-edit-modal__field">
             <div class="variable-edit-modal__label">Мин</div>
             <YInputNumber
-              class="variable-edit-modal__input"
+              class="variable-edit-modal__input minor"
               input-message=""
               :data-testid="`${dataTestidPrefix}-MinValue`"
               :max="localForm.maxValue ?? undefined"
               :model-value="localForm.minValue ?? undefined"
-              :size="SizesEnum.small"
               :step="rangeStep"
               @update:model-value="handleMinValueChange"
             />
@@ -73,12 +71,11 @@
           <div class="variable-edit-modal__field">
             <div class="variable-edit-modal__label">Макс</div>
             <YInputNumber
-              class="variable-edit-modal__input"
+              class="variable-edit-modal__input minor"
               input-message=""
               :data-testid="`${dataTestidPrefix}-MaxValue`"
               :min="localForm.minValue ?? undefined"
               :model-value="localForm.maxValue ?? undefined"
-              :size="SizesEnum.small"
               :step="rangeStep"
               @update:model-value="handleMaxValueChange"
             />
@@ -89,9 +86,9 @@
       <div
         class="variable-edit-modal__filters-row"
         :class="{
-          'variable-edit-modal__filters-row_triple':
+          'variable-edit-modal__filters-row_with-target':
             localForm.fieldType !== 'Boolean' && localForm.unit === 'tons',
-          'variable-edit-modal__filters-row_single':
+          'variable-edit-modal__filters-row_boolean':
             localForm.fieldType === 'Boolean'
         }"
       >
@@ -120,6 +117,20 @@
             is-search
             :data-testid="`${dataTestidPrefix}-Unit`"
             :options="unitOptions"
+          />
+        </div>
+
+        <div class="variable-edit-modal__filter-field">
+          <div class="variable-edit-modal__label">ПЛК:</div>
+          <YBaseFilter
+            v-model="selectedPlcKey"
+            class="variable-edit-modal__filter"
+            title="ПЛК"
+            is-search
+            :data-testid="`${dataTestidPrefix}-Plc`"
+            :default-option="selectedPlcLabel"
+            :disabled="!plcOptions.length"
+            :options="plcOptions"
           />
         </div>
 
@@ -163,18 +174,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import {
   BaseFilter as YBaseFilter,
   Button as YButton,
   ButtonTypeEnum,
   Input as YInput,
   InputNumber as YInputNumber,
-  SizesEnum,
   Textarea as YTextarea,
   TextareaTypeEnum
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
+import usePlcApi from '@/api/plc';
+import { usePlcStore } from '@/stores/plc';
 import type {
   IVariable,
   VariableFieldType,
@@ -205,6 +217,9 @@ const emit = defineEmits<{
   (e: 'save', payload: VariableForm): void;
 }>();
 
+const plcApi = usePlcApi();
+const plcStore = usePlcStore();
+
 const fieldTypeOptions: Array<{ key: VariableFieldType; value: string }> = [
   { key: 'Number', value: 'Число' },
   { key: 'Float', value: 'Число с точкой' },
@@ -228,6 +243,7 @@ const targetMechanismOptions: Array<{
 const localForm = reactive<VariableForm>({
   name: '',
   description: '',
+  plcId: null,
   registerAddress: 0,
   fieldType: 'Number',
   unit: 'none',
@@ -237,12 +253,38 @@ const localForm = reactive<VariableForm>({
 });
 
 const dataTestidPrefix = computed(() => props.dataTestidPrefix);
+const plcOptions = computed(() =>
+  plcStore.allPlcs.map(plc => ({
+    key: String(plc.id),
+    value: plc.name
+  }))
+);
+const firstPlcId = computed(() =>
+  plcOptions.value[0] ? Number(plcOptions.value[0].key) : null
+);
+const selectedPlcKey = computed({
+  get: () => (localForm.plcId ? String(localForm.plcId) : ''),
+  set: value => {
+    const nextValue = Array.isArray(value) ? value[0] : value;
+    localForm.plcId = nextValue ? Number(nextValue) : null;
+  }
+});
+const selectedPlcLabel = computed(() => {
+  if (!plcOptions.value.length) return 'Не выбрано';
+
+  const selected = plcOptions.value.find(
+    option => option.key === selectedPlcKey.value
+  );
+
+  return selected?.value ?? plcOptions.value[0].value;
+});
 const rangeStep = computed(() => (localForm.fieldType === 'Float' ? 0.1 : 1));
 const isSaveDisabled = computed(() => props.isSaving || !localForm.name.trim());
 
 const setLocalForm = (form: VariableForm) => {
   localForm.name = form.name;
   localForm.description = form.description;
+  localForm.plcId = form.plcId ?? firstPlcId.value;
   localForm.registerAddress = form.registerAddress;
   localForm.fieldType = form.fieldType;
   localForm.unit = form.unit;
@@ -294,6 +336,7 @@ const emitSave = () => {
   emit('save', {
     name: localForm.name.trim(),
     description: localForm.description,
+    plcId: localForm.plcId,
     registerAddress: localForm.registerAddress,
     fieldType: localForm.fieldType,
     unit: localForm.unit,
@@ -303,11 +346,35 @@ const emitSave = () => {
   });
 };
 
+const ensureDefaultPlc = () => {
+  if (localForm.plcId !== null) return;
+  localForm.plcId = firstPlcId.value;
+};
+
+const loadPlcs = async () => {
+  if (plcStore.allPlcs.length) {
+    ensureDefaultPlc();
+    return;
+  }
+
+  try {
+    const plcs = await plcApi.fetchPlcs();
+    plcStore.setPlcs(plcs);
+    ensureDefaultPlc();
+  } catch {
+    ensureDefaultPlc();
+  }
+};
+
+onMounted(loadPlcs);
+
 watch(
   () => props.form,
   form => setLocalForm(form),
   { immediate: true, deep: true }
 );
+
+watch(plcOptions, ensureDefaultPlc, { immediate: true });
 
 watch(
   () => localForm.fieldType,
@@ -382,16 +449,16 @@ watch(
 
 .variable-edit-modal__filters-row {
   display: grid;
-  grid-template-columns: minmax(220px, 0.9fr) minmax(300px, 1.1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 
-.variable-edit-modal__filters-row_triple {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.variable-edit-modal__filters-row_with-target {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.variable-edit-modal__filters-row_single {
-  grid-template-columns: minmax(0, 1fr);
+.variable-edit-modal__filters-row_boolean {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .variable-edit-modal__filter {

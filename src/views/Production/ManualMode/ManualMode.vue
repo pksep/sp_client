@@ -11,8 +11,8 @@
         v-model:layout="dashboardLayout"
         v-model:lower-limit-force="state.lowerLimitForce"
         v-model:lower-limit-pressure="state.lowerLimitPressure"
-        v-model:max-force="state.maxForce"
-        v-model:max-pressure="state.maxPressure"
+        v-model:max-force="maxForceModel"
+        v-model:max-pressure="maxPressureModel"
         v-model:max-pressure-support="state.maxPressureSupport"
         v-model:min-pressure-support="state.minPressureSupport"
         v-model:timer-enabled="state.timerEnabled"
@@ -32,7 +32,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
 import {
@@ -81,6 +81,35 @@ const state = reactive({
   timerTime: new Date(new Date().setHours(0, 0, 0, 0)),
   timerEnabled: false,
   timerSoundEnabled: true
+});
+
+const MAX_PRESSURE_TO_FORCE_RATIO = state.maxPressure / state.maxForce;
+
+const roundManualValue = (value: number): number =>
+  Number((Number.isFinite(value) ? value : 0).toFixed(3));
+
+const updateMaxPressure = (value: number) => {
+  const pressure = Number(value) || 0;
+
+  state.maxPressure = pressure;
+  state.maxForce = roundManualValue(pressure / MAX_PRESSURE_TO_FORCE_RATIO);
+};
+
+const updateMaxForce = (value: number) => {
+  const force = Number(value) || 0;
+
+  state.maxForce = force;
+  state.maxPressure = roundManualValue(force * MAX_PRESSURE_TO_FORCE_RATIO);
+};
+
+const maxPressureModel = computed({
+  get: () => state.maxPressure,
+  set: updateMaxPressure
+});
+
+const maxForceModel = computed({
+  get: () => state.maxForce,
+  set: updateMaxForce
 });
 
 const dashboardLayout = ref<

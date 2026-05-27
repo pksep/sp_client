@@ -1,6 +1,10 @@
 import serverApi from '@/utils/api/server-api';
 import { defineStore } from 'pinia';
 import Cookies from 'universal-cookie';
+import {
+  isAdminRole,
+  isOperatorRole
+} from '@/components/Users/constants/roles';
 
 interface ILoginAuthData {
   serviceNumber: string;
@@ -84,7 +88,9 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     getAuth: state => state._auth,
-    getSessionHistory: state => state._sessionHistory
+    getSessionHistory: state => state._sessionHistory,
+    isAdmin: state => isAdminRole(state._auth?.role),
+    isOperator: state => isOperatorRole(state._auth?.role)
   },
   actions: {
     /**
@@ -152,7 +158,12 @@ export const useAuthStore = defineStore('auth', {
         );
 
         if (res?.ok && Number(res.user?.id) === Number(auth.id)) {
-          this._auth = auth;
+          this._auth = {
+            ...auth,
+            ...res.user,
+            token: auth.token
+          };
+          localStorage.setItem('auth', JSON.stringify(this._auth));
           return true;
         }
       } catch (error) {

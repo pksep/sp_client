@@ -152,7 +152,7 @@
                       type="button"
                       @click="startSupportEdit('max')"
                     >
-                      {{ state.maxPressureSupport }} бар
+                      {{ state.maxPressureSupport }} т
                     </button>
                   </div>
                   <div class="mm-cell mm-cell--editable">
@@ -161,7 +161,7 @@
                       type="button"
                       @click="startSupportEdit('min')"
                     >
-                      {{ state.minPressureSupport }} бар
+                      {{ state.minPressureSupport }} т
                     </button>
                   </div>
                 </div>

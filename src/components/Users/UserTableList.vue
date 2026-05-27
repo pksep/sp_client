@@ -94,7 +94,7 @@
           class="table-yui-kit__td"
           data-testid="UserTableList-Tbody-JobTitle"
         >
-          {{ user.role ? user.role.name : '' }}
+          {{ getUserRoleLabel(user.role) }}
         </YTableTd>
 
         <YTableTd
@@ -137,6 +137,7 @@ import { computed, onMounted, reactive, watch } from 'vue';
 import { useUsersStore } from '@/stores/users';
 import { IUserTableListProps } from '@/components/Users/interfaces/interfaces';
 import { ModelUser } from '@pksep/zod-shared';
+import { getUserRoleLabel } from '@/components/Users/constants/roles';
 
 const usersStore = useUsersStore();
 const props = withDefaults(defineProps<IUserTableListProps>(), {

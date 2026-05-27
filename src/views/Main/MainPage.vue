@@ -5,10 +5,11 @@
     <template #default>
       <div class="main-page__content-wrapper">
         <!-- Настройки (Фильтры) - в левом верхнем углу -->
-        <div class="main-page__settings">
+        <div v-if="!authStore.isOperator" class="main-page__settings">
           <YBaseFilter
+            :key="selectedMode || 'all'"
             class="main-page__filter"
-            default-option="Все режимы"
+            :default-option="selectedModeLabel"
             title="Режим работы:"
             is-posible-to-clear
             :options="modeOptions"
@@ -28,7 +29,7 @@
         <!-- Отображаемые карточки на синем фоне -->
         <div class="main-page__sections">
           <!-- Верхний ряд (Ручной/Авто) -->
-          <div class="main-page__row">
+          <div v-if="topFilteredCards.length" class="main-page__row">
             <YCard
               v-for="(card, index) in topFilteredCards"
               :key="index"
@@ -40,7 +41,7 @@
           </div>
 
           <!-- Нижний ряд (Хранилище/Наблюдатель) -->
-          <div class="main-page__row">
+          <div v-if="bottomFilteredCards.length" class="main-page__row">
             <YCard
               v-for="(card, index) in bottomFilteredCards"
               :key="index"
@@ -59,13 +60,21 @@
 <script setup lang="ts">
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useRouter } from 'vue-router';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
+import { useAuthStore } from '@/stores/auth';
+import {
+  isWorkMode,
+  useSystemSettingsStore,
+  WorkMode
+} from '@/stores/system-settings';
 
 defineOptions({
   name: 'MainPage'
 });
 
 const router = useRouter();
+const authStore = useAuthStore();
+const systemSettingsStore = useSystemSettingsStore();
 
 // Опции для фильтров
 const modeOptions = [
@@ -79,45 +88,71 @@ const controlOptions = [
   { key: 'both', value: 'Стенд и компьютер' }
 ];
 
-const selectedMode = ref<string>('');
 const selectedControl = ref<string>('');
 
-const handleModeChange = (val: string) => {
-  selectedMode.value = val;
+const selectedMode = computed(() => systemSettingsStore.getWorkMode || '');
+
+const selectedModeLabel = computed(() => {
+  return (
+    modeOptions.find(option => option.key === selectedMode.value)?.value ||
+    'Все режимы'
+  );
+});
+
+const normalizeModeValue = (value: unknown): WorkMode | null => {
+  return isWorkMode(value) ? value : null;
 };
 
-const handleControlChange = (val: string) => {
-  selectedControl.value = val;
+const handleModeChange = async (val: string | null) => {
+  await systemSettingsStore.updateWorkMode(normalizeModeValue(val));
 };
 
-const cardsData = [
+const handleControlChange = (val: string | null) => {
+  selectedControl.value = val && val !== 'null' ? val : '';
+};
+
+interface MainPageCard {
+  title: string;
+  route: string;
+  modes: WorkMode[];
+  controls: string[];
+  position: 'top' | 'bottom';
+  workMode?: WorkMode;
+  adminOnly?: boolean;
+}
+
+const cardsData: MainPageCard[] = [
   {
     title: 'Ручной режим',
     route: '/production/manual',
     modes: ['manual'],
     controls: ['stand', 'computer', 'both'],
-    position: 'top'
+    position: 'top',
+    workMode: 'manual'
   },
   {
     title: 'Автоматический режим',
     route: '/production/auto',
     modes: ['auto'],
     controls: ['stand', 'computer', 'both'],
-    position: 'top'
+    position: 'top',
+    workMode: 'auto'
   },
   {
     title: 'Хранилище',
     route: '/storage',
     modes: ['manual', 'auto'],
     controls: ['stand', 'computer', 'both'],
-    position: 'bottom'
+    position: 'bottom',
+    adminOnly: true
   },
   {
     title: 'Режим наблюдателя',
     route: '/production/observer',
     modes: ['manual', 'auto'],
     controls: ['stand', 'computer', 'both'],
-    position: 'bottom'
+    position: 'bottom',
+    adminOnly: true
   }
 ];
 
@@ -125,6 +160,14 @@ const cardsData = [
 const getFiltered = (position: string) => {
   return cardsData.filter(card => {
     if (card.position !== position) return false;
+    if (card.adminOnly && !authStore.isAdmin) return false;
+    if (
+      selectedMode.value &&
+      card.workMode &&
+      card.workMode !== selectedMode.value
+    ) {
+      return false;
+    }
     const isModeMatch =
       !selectedMode.value || card.modes.includes(selectedMode.value);
     const isControlMatch =
@@ -141,6 +184,10 @@ const handleCardClick = (card: (typeof cardsData)[0]) => {
     router.push({ path: card.route });
   }
 };
+
+onMounted(() => {
+  systemSettingsStore.fetchCurrent();
+});
 </script>
 
 <style scoped>

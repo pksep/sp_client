@@ -7,6 +7,7 @@ import type {
 } from '@/components/Archive/interfaces/interfaces';
 import { ActionEntityTypes } from '@pksep/zod-shared';
 import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
+import { getUserRoleLabel } from '@/components/Users/constants/roles';
 
 interface IArchiveTableState extends ITable {
   open: boolean;
@@ -44,7 +45,7 @@ export const useArchiveTable = <T>(): {
       headers.forEach(header => {
         switch (header.label) {
           case 'roleName':
-            bodyItem[header.label] = item['role'].name;
+            bodyItem[header.label] = getUserRoleLabel(item['role']);
             break;
           case 'updatedAt':
             bodyItem[header.label] = getLocalDateAndTime(item['updatedAt']);

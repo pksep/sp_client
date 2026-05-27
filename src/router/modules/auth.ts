@@ -1,6 +1,10 @@
 import { useAuthStore } from '@/stores/auth';
 import { showMessage } from '@/utils';
 import { RouteLocationNormalized } from 'vue-router';
+import {
+  isWorkMode,
+  useSystemSettingsStore
+} from '@/stores/system-settings';
 
 export async function isAuth(
   to: RouteLocationNormalized,
@@ -21,6 +25,28 @@ export async function isAuth(
       }
 
       return to.path === '/' ? true : '/';
+    }
+
+    const requiresAdmin = to.matched.some(route => route.meta?.requiresAdmin);
+
+    if (requiresAdmin && !authStore.isAdmin) {
+      showMessage('', 'Недостаточно прав для доступа к разделу', 'e');
+      return '/';
+    }
+
+    const routeWorkMode = to.matched
+      .map(route => route.meta?.workMode)
+      .find(isWorkMode);
+
+    if (routeWorkMode) {
+      const systemSettingsStore = useSystemSettingsStore();
+      await systemSettingsStore.fetchCurrent({ force: true });
+
+      const selectedWorkMode = systemSettingsStore.getWorkMode;
+      if (selectedWorkMode && selectedWorkMode !== routeWorkMode) {
+        showMessage('', 'Недоступно для выбранного режима работы', 'e');
+        return '/';
+      }
     }
 
     return true;

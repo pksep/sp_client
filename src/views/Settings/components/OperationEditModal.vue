@@ -561,6 +561,7 @@ const variableEditPopup = reactive<{
   form: {
     name: '',
     description: '',
+    plcId: null,
     registerAddress: 0,
     fieldType: 'Number',
     unit: 'none',
@@ -629,6 +630,7 @@ const openVariableEditPopup = (operationVariable: IOperationVariable) => {
   variableEditPopup.editId = variable.id;
   variableEditPopup.form.name = variable.name;
   variableEditPopup.form.description = variable.description;
+  variableEditPopup.form.plcId = variable.plcId;
   variableEditPopup.form.registerAddress = variable.registerAddress;
   variableEditPopup.form.fieldType = variable.fieldType;
   variableEditPopup.form.unit = variable.unit;

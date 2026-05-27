@@ -152,6 +152,10 @@ import { reactive } from 'vue';
 import { computed, onMounted, watch } from 'vue';
 import StableContactInfo from '@/components/Users/StableContactInfo.vue';
 import RequisitsContactInfo from '@/components/Users/RequisitsContactInfo.vue';
+import {
+  normalizeUserRole,
+  USER_ROLE_OPTIONS
+} from '@/components/Users/constants/roles';
 
 defineOptions({
   name: 'UsersBlock'
@@ -197,13 +201,7 @@ const isEdit = computed(() => props.type === 'edit');
 const isShow = computed(() => props.type === 'show');
 
 const optionsRole = computed<OptionsObject[]>(() => {
-  const result: OptionsObject[] = [];
-  result.push({
-    key: 'admin',
-    value: 'Администратор'
-  });
-
-  return result;
+  return USER_ROLE_OPTIONS;
 });
 const passwordName = computed(() => {
   if (isEdit.value) return 'Новый пароль';
@@ -320,7 +318,7 @@ watch([() => props.type, () => props.user], async () => {
         initial: props.user.initial,
         login: props.user.login,
         note: props.user.note,
-        role: props.user.role || null,
+        role: normalizeUserRole(props.user.role),
         serviceNumber: props.user.serviceNumber,
         image: null,
         requisites: normalizeUserRequisites(props.user.requisites),
@@ -350,7 +348,7 @@ const setStageData = (): void => {
       login: props.user.login,
       note: props.user.note,
       serviceNumber: props.user.serviceNumber,
-      role: props.user.role || null,
+      role: normalizeUserRole(props.user.role),
       image: null,
       requisites: normalizeUserRequisites(props.user.requisites),
 
@@ -450,7 +448,9 @@ onMounted(async () => {
 
 .users-block {
   gap: 20px;
-
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 30px;
 
   background-color: var(--white);
@@ -459,11 +459,19 @@ onMounted(async () => {
 .users-block__block {
   display: flex;
   gap: 20px;
-  width: 987px;
+  width: 100%;
+  max-width: 987px;
+  min-width: 0;
 }
 
 .users-block__block:nth-child(2) {
   align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.users-block__block:nth-child(2) > * {
+  flex: 1 1 420px;
+  min-width: 0;
 }
 
 .users-block__block:nth-child(4),
@@ -520,19 +528,25 @@ onMounted(async () => {
 }
 
 .users-block__header {
+  flex: 1 1 auto;
   gap: 30px;
+  width: 100%;
+  min-width: 0;
 }
 .users-block_create .users-block__header {
   gap: 20px;
 }
 .users-block__head {
   gap: 10px;
+  width: 100%;
+  min-width: 0;
 }
 
 .users-block__name {
   color: var(--primary-color);
   font-size: 20px;
   font-weight: 700;
+  overflow-wrap: anywhere;
 }
 
 .users-block__online {
@@ -540,7 +554,9 @@ onMounted(async () => {
 }
 
 .users-block__input {
-  width: 423px;
+  width: 100%;
+  max-width: 423px;
+  min-width: 0;
   margin: 0;
 }
 
@@ -658,17 +674,11 @@ onMounted(async () => {
 
 .users-block__row-dropdown {
   position: relative;
-  --width: 13.90750499vw;
+  --width: 100%;
 }
 
 .users-block__row-dropdown :deep(.icon-yui-kit) {
   flex-shrink: 0;
-}
-
-@media (min-width: 1921px) {
-  .users-block__row-dropdown {
-    --width: 15.75750499vw;
-  }
 }
 
 .users-block__row-dropdown :deep(.select-list-yui-kit__list) {

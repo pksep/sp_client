@@ -55,6 +55,12 @@
           </Card>
         </router-link>
 
+        <router-link data-testid="SettingsPage-Link-Plc" :to="{ name: 'plc' }">
+          <Card class="setting-card" data-testid="SettingsPage-Card-Plc">
+            <template #default>ПЛК</template>
+          </Card>
+        </router-link>
+
         <router-link
           data-testid="SettingsPage-Link-Variables"
           :to="{ name: 'variables' }"

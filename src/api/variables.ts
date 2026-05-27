@@ -13,6 +13,7 @@ export interface IServerVariable {
   id: number;
   name: string;
   description?: string | null;
+  plcId?: number | null;
   registerAddress: number;
   registerCount?: number | null;
   measurementUnit?: ServerVariableMeasurementUnit | null;
@@ -24,6 +25,7 @@ export interface IServerVariable {
 type ServerVariablePayload = {
   name: string;
   description?: string;
+  plcId?: number | null;
   registerAddress: number;
   registerCount?: number;
   measurementUnit: ServerVariableMeasurementUnit;
@@ -57,6 +59,7 @@ export const mapServerVariable = (variable: IServerVariable): IVariable => ({
   id: variable.id,
   name: variable.name,
   description: variable.description ?? '',
+  plcId: variable.plcId ?? null,
   registerAddress: variable.registerAddress,
   fieldType: fieldTypeByServerVariable(variable),
   unit: unitByServerVariable(variable),
@@ -85,6 +88,7 @@ export const mapVariablePayload = (
   const payload: ServerVariablePayload = {
     name: variable.name,
     description: variable.description,
+    ...(variable.plcId !== null ? { plcId: variable.plcId } : {}),
     registerAddress: variable.registerAddress,
     registerCount: registerCountByVariable(variable),
     measurementUnit,

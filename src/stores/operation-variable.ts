@@ -7,6 +7,7 @@ const normalizeVariable = (
 ): Omit<IVariable, 'id'> => {
   const normalized: Omit<IVariable, 'id'> = {
     ...variable,
+    plcId: variable.plcId ?? null,
     fieldType: variable.fieldType ?? 'Number',
     unit: variable.unit ?? 'none',
     minValue: variable.minValue ?? null,

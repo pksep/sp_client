@@ -7,6 +7,7 @@ import {
   RequisiteUserZodType
 } from '@pksep/zod-shared';
 import { computed, ref, watch } from 'vue';
+import { UserRole } from '@/components/Users/constants/roles';
 
 const REQUIRED_REQUISITE_TYPES = [
   EnumRequisitesUserType.phone,
@@ -79,7 +80,7 @@ const useUsersForm = () => {
       initial: '',
       login: '',
       note: '',
-      role: 'admin',
+      role: UserRole.admin,
       serviceNumber: '',
       image: null,
       requisites: createDefaultRequisites(),

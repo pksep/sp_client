@@ -16,14 +16,20 @@
         </template>
 
         <template v-else>
-          <YDropdown
-            class="minor stable-contact-info__row-dropdown"
-            :class="errorClass.role"
-            :data-testid="`StableContactInfo-${state.id}-RowInfo-dropdown`"
-            :default-option="currentRole?.value"
-            :options="optionsRole"
-            @change="unmountsChangeRole"
-          />
+          <div
+            ref="roleDropdownWrapperRef"
+            class="stable-contact-info__row-dropdown-wrapper"
+            :style="roleDropdownStyle"
+          >
+            <YDropdown
+              class="minor stable-contact-info__row-dropdown"
+              :class="errorClass.role"
+              :data-testid="`StableContactInfo-${state.id}-RowInfo-dropdown`"
+              :default-option="currentRole?.value"
+              :options="optionsRole"
+              @change="unmountsChangeRole"
+            />
+          </div>
         </template>
       </template>
     </UserRowInfo>
@@ -135,7 +141,15 @@ import {
 } from '@/components/Users/interfaces/interfaces';
 import UserContactInfo from '@/components/Users/UserContactInfo.vue';
 import UserRowInfo from '@/components/Users/UserRowInfo.vue';
-import { reactive, useId } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  useId
+} from 'vue';
 
 defineOptions({
   name: 'StableContactInfo'
@@ -156,9 +170,41 @@ const state = reactive<{
   id: useId()
 });
 
+const roleDropdownWrapperRef = ref<HTMLElement | null>(null);
+const roleDropdownWidth = ref('100%');
+let roleDropdownResizeObserver: ResizeObserver | null = null;
+
+const roleDropdownStyle = computed<Record<string, string>>(() => ({
+  '--role-dropdown-list-width': roleDropdownWidth.value
+}));
+
+const updateRoleDropdownWidth = (): void => {
+  const element = roleDropdownWrapperRef.value;
+  if (!element) return;
+
+  const width = element.getBoundingClientRect().width;
+  if (width > 0) {
+    roleDropdownWidth.value = `${Math.round(width)}px`;
+  }
+};
+
 const unmountsChangeRole = (id: string): void => {
   emit('unmount-change-role', id);
 };
+
+onMounted(async () => {
+  await nextTick();
+  updateRoleDropdownWidth();
+
+  if (roleDropdownWrapperRef.value) {
+    roleDropdownResizeObserver = new ResizeObserver(updateRoleDropdownWidth);
+    roleDropdownResizeObserver.observe(roleDropdownWrapperRef.value);
+  }
+});
+
+onBeforeUnmount(() => {
+  roleDropdownResizeObserver?.disconnect();
+});
 </script>
 
 <style scoped>
@@ -169,9 +215,15 @@ const unmountsChangeRole = (id: string): void => {
   height: auto;
 }
 
+.stable-contact-info__row-dropdown-wrapper {
+  width: 100%;
+  min-width: 0;
+}
+
 .stable-contact-info__row-dropdown {
   position: relative;
-  --width: 13.90750499vw;
+  width: 100%;
+  --width: 100%;
   color: #000000;
 }
 
@@ -193,13 +245,9 @@ const unmountsChangeRole = (id: string): void => {
   padding: 0 5px;
 }
 
-@media (min-width: 1921px) {
-  .stable-contact-info__row-dropdown {
-    --width: 15.75750499vw;
-  }
-}
-
 .stable-contact-info__row-dropdown :deep(.select-list-yui-kit__list) {
+  width: var(--role-dropdown-list-width, 100%) !important;
+  max-width: var(--role-dropdown-list-width, 100%);
   max-height: 160px;
 }
 .stable-contact-info__row-dropdown :deep(.dropdown-yui-kit__text) {
