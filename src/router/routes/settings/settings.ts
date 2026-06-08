@@ -31,6 +31,14 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'manual-mode-editor',
+    name: 'manual-mode-editor',
+    component: () => import('@/views/Settings/ManualModeEditorPage.vue'),
+    meta: {
+      title: 'Конструктор ручного режима'
+    }
+  },
+  {
     path: 'sensors',
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),

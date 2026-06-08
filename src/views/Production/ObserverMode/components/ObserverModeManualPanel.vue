@@ -33,12 +33,7 @@ const airState = computed(() => ({
 
 const settingsState = computed(() => ({
   maxPressure: props.snapshot.maxPressure,
-  maxForce: props.snapshot.maxForce,
-  toleranceValue: props.snapshot.toleranceValue,
-  upperLimitPressure: props.snapshot.upperLimitPressure,
-  upperLimitForce: props.snapshot.upperLimitForce,
-  lowerLimitPressure: props.snapshot.lowerLimitPressure,
-  lowerLimitForce: props.snapshot.lowerLimitForce
+  maxForce: props.snapshot.maxForce
 }));
 </script>
 

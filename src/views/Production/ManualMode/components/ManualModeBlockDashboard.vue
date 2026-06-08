@@ -1,6 +1,10 @@
 <template>
-  <div class="mm-dashboard" data-testid="ManualModeBlockDashboard">
-    <div class="mm-dashboard__tool">
+  <div
+    class="mm-dashboard"
+    data-testid="ManualModeBlockDashboard"
+    :class="{ 'mm-dashboard--editable': editable }"
+  >
+    <div v-if="editable" class="mm-dashboard__tool">
       <YDropdown
         :key="dropdownKey"
         class="mm-dashboard__dropdown"
@@ -19,293 +23,296 @@
     </div>
 
     <div v-if="localLayout.length === 0" class="mm-dashboard__empty">
-      Нет активных блоков. Добавьте их через выпадающий список.
+      {{
+        editable
+          ? 'Нет активных блоков. Добавьте их через выпадающий список.'
+          : 'Ручной режим не настроен.'
+      }}
     </div>
 
     <div
-      v-if="localLayout.length > 0"
+      v-show="localLayout.length > 0"
       class="mm-dashboard__grid-wrap"
       :style="gridStyle"
     >
-      <GridLayout
-        v-model:layout="localLayout"
-        class="mm-dashboard__grid"
-        :col-num="colNum"
-        :is-bounded="true"
-        :is-draggable="true"
-        :is-resizable="false"
-        :margin="[GRID_GAP_X, GRID_GAP_Y]"
-        :prevent-collision="true"
-        :restore-on-drag="true"
-        :row-height="ROW_HEIGHT"
+      <div
+        ref="gridRoot"
+        class="mm-dashboard__grid grid-stack"
         :style="gridStyle"
-        :use-css-transforms="true"
-        :vertical-compact="true"
-        @layout-updated="handleLayoutUpdated"
       >
-        <GridItem
+        <div
           v-for="item in localLayout"
           :key="item.i"
-          drag-allow-from=".mm-widget__header"
-          drag-ignore-from=".mm-widget__remove,.mm-widget__action"
-          :h="item.h"
-          :i="item.i"
-          :min-h="getWidgetMeta(item.i)?.minH ?? 2"
-          :min-w="getWidgetMeta(item.i)?.cols ?? 17"
-          :w="item.w"
-          :x="item.x"
-          :y="item.y"
+          class="grid-stack-item"
+          :data-widget-id="item.i"
+          :gs-h="item.h"
+          :gs-id="item.i"
+          :gs-w="item.w"
+          :gs-x="item.x"
+          :gs-y="item.y"
         >
-          <div
-            :ref="el => setWidgetRef(item.i, el)"
-            class="mm-widget"
-            :data-widget-id="item.i"
-          >
+          <div class="grid-stack-item-content">
             <div
-              :class="[
-                'mm-widget__header',
-                {
-                  'mm-widget__header--alarm':
-                    (item.i === 'alarm' && isAlarmTriggered) ||
-                    (item.i === 'timer' && isTimerTriggered)
-                }
-              ]"
+              :ref="el => setWidgetRef(item.i, el)"
+              class="mm-widget"
+              :data-widget-id="item.i"
+              @click="emit('select-widget', item.i)"
             >
-              <div class="mm-widget__title">
-                {{ getWidgetMeta(item.i)?.label }}
+              <div
+                :class="[
+                  'mm-widget__header',
+                  {
+                    'mm-widget__header--alarm':
+                      (item.i === 'alarm' && isAlarmTriggered) ||
+                      (item.i === 'timer' && isTimerTriggered)
+                  }
+                ]"
+              >
+                <div class="mm-widget__title">
+                  {{ getWidgetTitle(item.i) }}
+                </div>
+                <button
+                  v-if="item.i === 'alarm'"
+                  class="mm-widget__action mm-alarm-sound-btn"
+                  type="button"
+                  @click.stop="
+                    emit('update:alarmSoundEnabled', !state.alarmSoundEnabled)
+                  "
+                >
+                  <span class="mm-alarm-sound-icon">{{
+                    state.alarmSoundEnabled ? '🔊' : '🔇'
+                  }}</span>
+                </button>
+                <button
+                  v-else-if="item.i === 'timer'"
+                  class="mm-widget__action mm-alarm-sound-btn"
+                  type="button"
+                  @click.stop="
+                    emit('update:timerSoundEnabled', !state.timerSoundEnabled)
+                  "
+                >
+                  <span class="mm-alarm-sound-icon">{{
+                    state.timerSoundEnabled ? '🔊' : '🔇'
+                  }}</span>
+                </button>
+                <div v-if="editable" class="mm-widget__drag">
+                  <YIcon height="18" name="move" width="18" />
+                </div>
+                <button
+                  v-if="editable"
+                  class="mm-widget__remove"
+                  type="button"
+                  @click.stop="removeWidget(item.i)"
+                >
+                  <YIcon height="24" name="delete-small" width="24" />
+                </button>
               </div>
-              <button
-                v-if="item.i === 'alarm'"
-                class="mm-widget__action mm-alarm-sound-btn"
-                type="button"
-                @click.stop="
-                  emit('update:alarmSoundEnabled', !state.alarmSoundEnabled)
-                "
-              >
-                <span class="mm-alarm-sound-icon">{{
-                  state.alarmSoundEnabled ? '🔊' : '🔇'
-                }}</span>
-              </button>
-              <button
-                v-else-if="item.i === 'timer'"
-                class="mm-widget__action mm-alarm-sound-btn"
-                type="button"
-                @click.stop="
-                  emit('update:timerSoundEnabled', !state.timerSoundEnabled)
-                "
-              >
-                <span class="mm-alarm-sound-icon">{{
-                  state.timerSoundEnabled ? '🔊' : '🔇'
-                }}</span>
-              </button>
-              <div class="mm-widget__drag">
-                <YIcon height="18" name="move" width="18" />
+
+              <div class="mm-widget__body">
+                <template v-if="item.i === 'support'">
+                  <div class="mm-grid mm-grid--2">
+                    <div class="mm-cell mm-cell--switch span2">
+                      <OnOffSwitch
+                        :model-value="state.isSupportEnabled"
+                        @update:model-value="
+                          value => emit('update:isSupportEnabled', value)
+                        "
+                      />
+                    </div>
+
+                    <div class="mm-cell mm-cell--subheader">
+                      <YTooltip
+                        hint="Значение давления, при котором система подкачки выключается"
+                        position="top-center"
+                        type="white"
+                      >
+                        <span class="mm-subheader-label"
+                          >Максимальное давление, усилие</span
+                        >
+                      </YTooltip>
+                    </div>
+                    <div class="mm-cell mm-cell--subheader">
+                      <YTooltip
+                        hint="Значение давления, при котором система подкачки включается"
+                        position="top-center"
+                        type="white"
+                      >
+                        <span class="mm-subheader-label"
+                          >Минимальное давление, усилие</span
+                        >
+                      </YTooltip>
+                    </div>
+                    <div
+                      class="mm-cell mm-cell--editable mm-cell--support-divider"
+                    >
+                      <button
+                        class="mm-pressure-link link"
+                        type="button"
+                        @click="startSupportEdit('max')"
+                      >
+                        {{ state.maxPressureSupport }} т
+                      </button>
+                    </div>
+                    <div class="mm-cell mm-cell--editable">
+                      <button
+                        class="mm-pressure-link link"
+                        type="button"
+                        @click="startSupportEdit('min')"
+                      >
+                        {{ state.minPressureSupport }} т
+                      </button>
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="item.i === 'air'">
+                  <MmAirBlock :state="airBlockState" />
+                </template>
+
+                <template v-else-if="item.i === 'settings'">
+                  <MmSettingsBlock
+                    :state="settingsBlockState"
+                    @edit="startSettingsEdit"
+                  />
+                </template>
+
+                <template v-else-if="item.i === 'control'">
+                  <MmControlBlock
+                    :state="controlBlockState"
+                    @stop="emit('stop')"
+                  />
+                </template>
+
+                <template v-else-if="item.i === 'hydraulic'">
+                  <div class="mm-grid mm-grid--4">
+                    <div class="mm-cell mm-cell--switch span4">
+                      <OnOffSwitch
+                        :model-value="state.isHydraulic"
+                        @update:model-value="
+                          value => emit('update:isHydraulic', value)
+                        "
+                      />
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="item.i === 'bath'">
+                  <div class="mm-grid mm-grid--4">
+                    <div class="mm-cell span2 mm-cell--divided">
+                      <YButton
+                        size="small"
+                        type="secondary"
+                        @click="emit('down')"
+                      >
+                        <YIcon height="14" name="arrow-down" width="14" />
+                        Вниз
+                      </YButton>
+                    </div>
+                    <div class="mm-cell span2">
+                      <YButton
+                        size="small"
+                        type="secondary"
+                        @click="emit('up')"
+                      >
+                        <YIcon height="14" name="arrow-up" width="14" />
+                        Вверх
+                      </YButton>
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="item.i === 'rod'">
+                  <div class="mm-grid mm-grid--4">
+                    <div class="mm-cell span2 mm-cell--divided">
+                      <YButton
+                        size="small"
+                        type="secondary"
+                        @click="emit('down')"
+                      >
+                        <YIcon height="14" name="arrow-down" width="14" />
+                        Вниз
+                      </YButton>
+                    </div>
+                    <div class="mm-cell span2">
+                      <YButton
+                        size="small"
+                        type="secondary"
+                        @click="emit('up')"
+                      >
+                        <YIcon height="14" name="arrow-up" width="14" />
+                        Вверх
+                      </YButton>
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="item.i === 'alarm'">
+                  <div class="mm-grid mm-grid--4">
+                    <div
+                      class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
+                    >
+                      <ManualModeClockTimePicker
+                        class="mm-time-picker"
+                        hide-clear-button
+                        :disabled="!state.alarmEnabled"
+                        :model-value="alarmTimeDate || new Date()"
+                        @update:model-value="
+                          value => emit('update:alarmTime', value)
+                        "
+                      />
+                    </div>
+                    <div class="mm-cell span2 mm-cell--alarm-toggle">
+                      <OnOffSwitch
+                        :model-value="state.alarmEnabled"
+                        @update:model-value="
+                          value => emit('update:alarmEnabled', value)
+                        "
+                      />
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="item.i === 'timer'">
+                  <div class="mm-grid mm-grid--4">
+                    <div
+                      class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
+                    >
+                      <ManualModeClockTimePicker
+                        v-if="isTimerPickerOpen"
+                        class="mm-time-picker"
+                        hide-clear-button
+                        :disabled="!state.timerEnabled"
+                        :model-value="
+                          timerTimeDate ||
+                          new Date(new Date().setHours(0, 0, 0, 0))
+                        "
+                        @update:model-value="handleTimerTimeChange"
+                      />
+                      <button
+                        v-else
+                        class="mm-timer-display"
+                        type="button"
+                        :disabled="isTimerTriggered"
+                        @click="isTimerPickerOpen = true"
+                      >
+                        {{ formattedTimerCountdown }}
+                      </button>
+                    </div>
+                    <div class="mm-cell span2 mm-cell--alarm-toggle">
+                      <OnOffSwitch
+                        :model-value="state.timerEnabled"
+                        @update:model-value="
+                          value => emit('update:timerEnabled', value)
+                        "
+                      />
+                    </div>
+                  </div>
+                </template>
               </div>
-              <button
-                class="mm-widget__remove"
-                type="button"
-                @click.stop="removeWidget(item.i)"
-              >
-                <YIcon height="24" name="delete-small" width="24" />
-              </button>
-            </div>
-
-            <div class="mm-widget__body">
-              <template v-if="item.i === 'support'">
-                <div class="mm-grid mm-grid--2">
-                  <div class="mm-cell mm-cell--switch span2">
-                    <OnOffSwitch
-                      :model-value="state.isSupportEnabled"
-                      @update:model-value="
-                        value => emit('update:isSupportEnabled', value)
-                      "
-                    />
-                  </div>
-
-                  <div class="mm-cell mm-cell--subheader">
-                    <YTooltip
-                      hint="Значение давления, при котором система подкачки выключается"
-                      position="top-center"
-                      type="white"
-                    >
-                      <span class="mm-subheader-label"
-                        >Максимальное давление, усилие</span
-                      >
-                    </YTooltip>
-                  </div>
-                  <div class="mm-cell mm-cell--subheader">
-                    <YTooltip
-                      hint="Значение давления, при котором система подкачки включается"
-                      position="top-center"
-                      type="white"
-                    >
-                      <span class="mm-subheader-label"
-                        >Минимальное давление, усилие</span
-                      >
-                    </YTooltip>
-                  </div>
-                  <div
-                    class="mm-cell mm-cell--editable mm-cell--support-divider"
-                  >
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSupportEdit('max')"
-                    >
-                      {{ state.maxPressureSupport }} т
-                    </button>
-                  </div>
-                  <div class="mm-cell mm-cell--editable">
-                    <button
-                      class="mm-pressure-link link"
-                      type="button"
-                      @click="startSupportEdit('min')"
-                    >
-                      {{ state.minPressureSupport }} т
-                    </button>
-                  </div>
-                </div>
-              </template>
-
-              <template v-else-if="item.i === 'air'">
-                <MmAirBlock :state="airBlockState" />
-              </template>
-
-              <template v-else-if="item.i === 'settings'">
-                <MmSettingsBlock
-                  :state="settingsBlockState"
-                  @edit="startSettingsEdit"
-                />
-              </template>
-
-              <template v-else-if="item.i === 'control'">
-                <MmControlBlock
-                  :state="controlBlockState"
-                  @stop="emit('stop')"
-                />
-              </template>
-
-              <template v-else-if="item.i === 'hydraulic'">
-                <div class="mm-grid mm-grid--4">
-                  <div class="mm-cell mm-cell--switch span4">
-                    <OnOffSwitch
-                      :model-value="state.isHydraulic"
-                      @update:model-value="
-                        value => emit('update:isHydraulic', value)
-                      "
-                    />
-                  </div>
-                </div>
-              </template>
-
-              <template v-else-if="item.i === 'bath'">
-                <div class="mm-grid mm-grid--4">
-                  <div class="mm-cell span2 mm-cell--divided">
-                    <YButton
-                      size="small"
-                      type="secondary"
-                      @click="emit('down')"
-                    >
-                      <YIcon height="14" name="arrow-down" width="14" />
-                      Вниз
-                    </YButton>
-                  </div>
-                  <div class="mm-cell span2">
-                    <YButton size="small" type="secondary" @click="emit('up')">
-                      <YIcon height="14" name="arrow-up" width="14" />
-                      Вверх
-                    </YButton>
-                  </div>
-                </div>
-              </template>
-
-              <template v-else-if="item.i === 'rod'">
-                <div class="mm-grid mm-grid--4">
-                  <div class="mm-cell span2 mm-cell--divided">
-                    <YButton
-                      size="small"
-                      type="secondary"
-                      @click="emit('down')"
-                    >
-                      <YIcon height="14" name="arrow-down" width="14" />
-                      Вниз
-                    </YButton>
-                  </div>
-                  <div class="mm-cell span2">
-                    <YButton size="small" type="secondary" @click="emit('up')">
-                      <YIcon height="14" name="arrow-up" width="14" />
-                      Вверх
-                    </YButton>
-                  </div>
-                </div>
-              </template>
-
-              <template v-else-if="item.i === 'alarm'">
-                <div class="mm-grid mm-grid--4">
-                  <div
-                    class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
-                  >
-                    <ManualModeClockTimePicker
-                      class="mm-time-picker"
-                      hide-clear-button
-                      :disabled="!state.alarmEnabled"
-                      :model-value="alarmTimeDate || new Date()"
-                      @update:model-value="
-                        value => emit('update:alarmTime', value)
-                      "
-                    />
-                  </div>
-                  <div class="mm-cell span2 mm-cell--alarm-toggle">
-                    <OnOffSwitch
-                      :model-value="state.alarmEnabled"
-                      @update:model-value="
-                        value => emit('update:alarmEnabled', value)
-                      "
-                    />
-                  </div>
-                </div>
-              </template>
-
-              <template v-else-if="item.i === 'timer'">
-                <div class="mm-grid mm-grid--4">
-                  <div
-                    class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
-                  >
-                    <ManualModeClockTimePicker
-                      v-if="isTimerPickerOpen"
-                      class="mm-time-picker"
-                      hide-clear-button
-                      :disabled="!state.timerEnabled"
-                      :model-value="
-                        timerTimeDate ||
-                        new Date(new Date().setHours(0, 0, 0, 0))
-                      "
-                      @update:model-value="handleTimerTimeChange"
-                    />
-                    <button
-                      v-else
-                      class="mm-timer-display"
-                      type="button"
-                      :disabled="isTimerTriggered"
-                      @click="isTimerPickerOpen = true"
-                    >
-                      {{ formattedTimerCountdown }}
-                    </button>
-                  </div>
-                  <div class="mm-cell span2 mm-cell--alarm-toggle">
-                    <OnOffSwitch
-                      :model-value="state.timerEnabled"
-                      @update:model-value="
-                        value => emit('update:timerEnabled', value)
-                      "
-                    />
-                  </div>
-                </div>
-              </template>
             </div>
           </div>
-        </GridItem>
-      </GridLayout>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -357,19 +364,7 @@
           {{
             settingsEditModal.target === 'pressure'
               ? 'Значение максимального давления'
-              : settingsEditModal.target === 'force'
-                ? 'Значение максимального усилия в тоннах'
-                : settingsEditModal.target === 'tolerance'
-                  ? 'Погрешность'
-                  : settingsEditModal.target === 'toleranceValue'
-                    ? 'Значение погрешности, %'
-                    : settingsEditModal.target === 'upperPressure'
-                      ? 'Верхний предел макс. давления'
-                      : settingsEditModal.target === 'upperForce'
-                        ? 'Верхний предел макс. усилия'
-                        : settingsEditModal.target === 'lowerPressure'
-                          ? 'Нижний предел макс. давления'
-                          : 'Нижний предел макс. усилия'
+              : 'Значение максимального усилия в тоннах'
           }}
         </div>
         <YInputNumber
@@ -389,8 +384,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { GridLayout, GridItem } from 'grid-layout-plus';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue';
+import {
+  GridStack,
+  type GridItemHTMLElement,
+  type GridStackNode,
+  type GridStackWidget
+} from 'gridstack';
+import 'gridstack/dist/gridstack.min.css';
 import {
   Button as YButton,
   Dialog as YDialog,
@@ -405,72 +414,65 @@ import MmAirBlock from './blocks/MmAirBlock.vue';
 import MmControlBlock from './blocks/MmControlBlock.vue';
 import MmSettingsBlock from './blocks/MmSettingsBlock.vue';
 import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
-
-interface LayoutItem {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  i: string;
-}
+import {
+  MANUAL_MODE_GRID,
+  MANUAL_MODE_WIDGET_COLUMNS as DEFAULT_WIDGET_COLUMNS,
+  MANUAL_MODE_WIDGET_ORDER as DEFAULT_WIDGET_ORDER,
+  MANUAL_MODE_WIDGETS,
+  getManualModeWidgetMeta,
+  type ManualModeLayoutItem as LayoutItem,
+  type ManualModeWidgetId as WidgetId
+} from '../manual-mode-layout';
 
 type SupportEditTarget = 'max' | 'min';
 
-type SettingsEditTarget =
-  | 'pressure'
-  | 'force'
-  | 'tolerance'
-  | 'toleranceValue'
-  | 'upperPressure'
-  | 'upperForce'
-  | 'lowerPressure'
-  | 'lowerForce';
+type SettingsEditTarget = 'pressure' | 'force';
 
-type WidgetId =
-  | 'support'
-  | 'air'
-  | 'settings'
-  | 'control'
-  | 'hydraulic'
-  | 'bath'
-  | 'rod'
-  | 'alarm'
-  | 'timer';
-
-const props = defineProps<{
-  state: {
-    networkPressure?: number | null;
-    pistonPressure?: number | null;
-    rodPressure?: number | null;
-    calculatedPressure?: number | null;
-    setPressure?: number | null;
-    maxPressureSupport: number;
-    minPressureSupport: number;
-    isSupportEnabled: boolean;
-    maxPressure: number;
-    maxForce: number;
-    toleranceValue: number;
-    upperLimitPressure: number;
-    upperLimitForce: number;
-    lowerLimitPressure: number;
-    lowerLimitForce: number;
-    isOnline: boolean;
-    hydraulicPressure?: number | null;
-    pressureChangeSpeed?: number | null;
-    isHydraulic: boolean;
-    alarmTime: Date | string | number;
-    alarmEnabled: boolean;
-    alarmSoundEnabled: boolean;
-    timerTime: Date | string | number;
-    timerEnabled: boolean;
-    timerSoundEnabled: boolean;
-  };
-  layout: LayoutItem[];
-}>();
+const props = withDefaults(
+  defineProps<{
+    state: {
+      networkPressure?: number | null;
+      pistonPressure?: number | null;
+      rodPressure?: number | null;
+      calculatedPressure?: number | null;
+      setPressure?: number | null;
+      maxPressureSupport: number;
+      minPressureSupport: number;
+      isSupportEnabled: boolean;
+      maxPressure: number;
+      maxForce: number;
+      toleranceValue: number;
+      upperLimitPressure: number;
+      upperLimitForce: number;
+      lowerLimitPressure: number;
+      lowerLimitForce: number;
+      isOnline: boolean;
+      hydraulicPressure?: number | null;
+      pressureChangeSpeed?: number | null;
+      isHydraulic: boolean;
+      alarmTime: Date | string | number;
+      alarmEnabled: boolean;
+      alarmSoundEnabled: boolean;
+      timerTime: Date | string | number;
+      timerEnabled: boolean;
+      timerSoundEnabled: boolean;
+    };
+    layout: LayoutItem[];
+    editable?: boolean;
+    blockTitles?: Record<string, string>;
+    selectedWidgetId?: string | null;
+  }>(),
+  {
+    editable: true,
+    blockTitles: () => ({}),
+    selectedWidgetId: null
+  }
+);
 
 const emit = defineEmits<{
   (e: 'update:layout', value: LayoutItem[]): void;
   (e: 'layout-user-change', value: LayoutItem[]): void;
+  (e: 'select-widget', value: string): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -493,9 +495,14 @@ const emit = defineEmits<{
   (e: 'update:timerSoundEnabled', value: boolean): void;
 }>();
 
+const runtimeLayout = ref<LayoutItem[]>([]);
+
 const localLayout = computed({
-  get: () => props.layout,
-  set: value => emit('update:layout', value)
+  get: () => (props.editable ? props.layout : runtimeLayout.value),
+  set: value => {
+    if (props.editable) emit('update:layout', value);
+    else runtimeLayout.value = value.map(item => ({ ...item }));
+  }
 });
 
 const airBlockState = computed(() => ({
@@ -514,109 +521,27 @@ const controlBlockState = computed(() => ({
 
 const settingsBlockState = computed(() => ({
   maxPressure: props.state.maxPressure,
-  maxForce: props.state.maxForce,
-  toleranceValue: props.state.toleranceValue,
-  upperLimitPressure: props.state.upperLimitPressure,
-  upperLimitForce: props.state.upperLimitForce,
-  lowerLimitPressure: props.state.lowerLimitPressure,
-  lowerLimitForce: props.state.lowerLimitForce
+  maxForce: props.state.maxForce
 }));
 
-const GRID_GAP_X = 8;
-const GRID_GAP_Y = 2;
-const BASE_COL_WIDTH = 10;
-const ROW_HEIGHT = 10;
-const NARROW_WIDGET_COLS = 17;
-const WIDE_WIDGET_COLS = 28;
-const FIXED_COL_NUM = 62;
-
-const widgets: Array<{
-  id: WidgetId;
-  label: string;
-  width: number;
-  cols: number;
-  minH: number;
-}> = [
-  {
-    id: 'support',
-    label: 'Режим Поддержания Давления',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 6
-  },
-  {
-    id: 'air',
-    label: 'Давление Воздуха',
-    width: 500,
-    cols: WIDE_WIDGET_COLS,
-    minH: 8
-  },
-  {
-    id: 'settings',
-    label: 'Выставление Максимального Давления',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 11
-  },
-  {
-    id: 'control',
-    label: 'Пульт Управления',
-    width: 500,
-    cols: WIDE_WIDGET_COLS,
-    minH: 11
-  },
-  {
-    id: 'hydraulic',
-    label: 'Гидравлическая Станция',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 6
-  },
-  {
-    id: 'bath',
-    label: 'Управление Ванной',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 3
-  },
-  {
-    id: 'rod',
-    label: 'Управление Штоком',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 3
-  },
-  {
-    id: 'alarm',
-    label: 'Будильник',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 4
-  },
-  {
-    id: 'timer',
-    label: 'Таймер',
-    width: 300,
-    cols: NARROW_WIDGET_COLS,
-    minH: 4
-  }
-];
-
-const DEFAULT_WIDGET_COLUMNS: WidgetId[][] = [
-  ['support', 'settings'],
-  ['air', 'control'],
-  ['hydraulic', 'bath', 'rod', 'alarm', 'timer']
-];
-
-const DEFAULT_WIDGET_ORDER = DEFAULT_WIDGET_COLUMNS.flat();
-
-const colNum = FIXED_COL_NUM;
-const gridWidthPx = FIXED_COL_NUM * (BASE_COL_WIDTH + GRID_GAP_X) - GRID_GAP_X;
+const GRID_GAP_X = MANUAL_MODE_GRID.gapX;
+const GRID_GAP_Y = MANUAL_MODE_GRID.gapY;
+const ROW_HEIGHT = MANUAL_MODE_GRID.rowHeight;
+const widgets = MANUAL_MODE_WIDGETS;
+const colNum = MANUAL_MODE_GRID.colNum;
+const gridWidthPx =
+  MANUAL_MODE_GRID.colNum * (MANUAL_MODE_GRID.baseColWidth + GRID_GAP_X) -
+  GRID_GAP_X;
 const gridStyle = {
   width: `${gridWidthPx}px`
 };
 
+const gridRoot = ref<HTMLElement | null>(null);
 const widgetElements = new Map<string, HTMLElement>();
+let grid: GridStack | null = null;
+let isSyncingGrid = false;
+let pendingProgrammaticLayout: string | null = null;
+let lastUserLayoutSerialized: string | null = null;
 
 const getMeasuredWidgetHeight = (
   element: HTMLElement,
@@ -655,9 +580,18 @@ const dropdownOptions = computed(() => [
   ...availableWidgets.value.map(widget => widget.label)
 ]);
 
-const getWidgetMeta = (id: string) => widgets.find(widget => widget.id === id);
+const getWidgetMeta = getManualModeWidgetMeta;
+const getWidgetTitle = (id: string) =>
+  props.blockTitles?.[id]?.trim() || getWidgetMeta(id)?.label;
 
-const cloneLayout = (items: LayoutItem[]) => items.map(item => ({ ...item }));
+const cloneLayout = (items: LayoutItem[]) =>
+  items.map(item => ({
+    x: item.x,
+    y: item.y,
+    w: item.w,
+    h: item.h,
+    i: item.i
+  }));
 
 const serializeLayout = (items: LayoutItem[]) =>
   JSON.stringify(
@@ -744,21 +678,20 @@ const isDefaultLayoutChanged = computed(() => {
   );
 });
 
-const pendingProgrammaticLayout = ref<string | null>(null);
-
 const emitUserLayout = (nextLayout: LayoutItem[]) => {
   const clonedLayout = cloneLayout(nextLayout);
+  lastUserLayoutSerialized = serializeLayout(clonedLayout);
   emit('update:layout', clonedLayout);
   emit('layout-user-change', clonedLayout);
 };
 
 const emitLayoutIfChanged = (nextLayout: LayoutItem[]) => {
-  const prevSerialized = JSON.stringify(props.layout);
-  const nextSerialized = JSON.stringify(nextLayout);
+  const prevSerialized = serializeLayout(props.layout);
+  const nextSerialized = serializeLayout(nextLayout);
 
   if (prevSerialized !== nextSerialized) {
-    pendingProgrammaticLayout.value = serializeLayout(nextLayout);
-    emit('update:layout', nextLayout);
+    pendingProgrammaticLayout = nextSerialized;
+    emit('update:layout', cloneLayout(nextLayout));
   }
 };
 
@@ -802,11 +735,6 @@ const hasCollision = (a: LayoutItem, b: LayoutItem) =>
     b.y + b.h <= a.y
   );
 
-const hasAnyCollision = (items: LayoutItem[]) =>
-  items.some((item, index) =>
-    items.slice(index + 1).some(other => hasCollision(item, other))
-  );
-
 const normalizeLayout = (items: LayoutItem[]) => {
   const shouldRebuild = items.some(item => {
     const meta = getWidgetMeta(item.i);
@@ -835,8 +763,6 @@ const normalizeLayout = (items: LayoutItem[]) => {
     })
     .filter((item): item is LayoutItem => Boolean(item));
 
-  const mustRebuild = shouldRebuild || hasAnyCollision(normalizedSeed);
-
   const placedItems: LayoutItem[] = [];
 
   normalizedSeed
@@ -844,7 +770,10 @@ const normalizeLayout = (items: LayoutItem[]) => {
     .forEach(item => {
       const normalizedItem: LayoutItem = { ...item };
 
-      if (mustRebuild) {
+      if (
+        shouldRebuild ||
+        placedItems.some(other => hasCollision(normalizedItem, other))
+      ) {
         const pos = findFreePosition(
           placedItems,
           normalizedItem.w,
@@ -862,23 +791,220 @@ const normalizeLayout = (items: LayoutItem[]) => {
   return placedItems;
 };
 
+const getFiniteNumber = (value: unknown, fallback: number) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+
+const getGridNodeId = (node: GridStackNode) => {
+  const id =
+    node.id ?? node.el?.getAttribute('gs-id') ?? node.el?.dataset.widgetId;
+
+  return id === undefined || id === null ? null : String(id);
+};
+
+const getGridItemElement = (id: string): GridItemHTMLElement | null => {
+  if (!gridRoot.value) return null;
+
+  const elements = Array.from(
+    gridRoot.value.querySelectorAll<HTMLElement>('.grid-stack-item')
+  );
+
+  return (
+    (elements.find(
+      element =>
+        element.getAttribute('gs-id') === id || element.dataset.widgetId === id
+    ) as GridItemHTMLElement | undefined) ?? null
+  );
+};
+
+const toGridStackWidget = (item: LayoutItem): GridStackWidget => {
+  const meta = getWidgetMeta(item.i);
+  const width = meta?.cols ?? item.w;
+
+  return {
+    id: item.i,
+    x: item.x,
+    y: item.y,
+    w: width,
+    h: item.h,
+    minW: width,
+    maxW: width,
+    minH: meta?.minH ?? 1,
+    noMove: !props.editable,
+    noResize: true
+  };
+};
+
+const gridNodeToLayoutItem = (node: GridStackNode): LayoutItem | null => {
+  const id = getGridNodeId(node);
+  if (!id) return null;
+
+  const meta = getWidgetMeta(id);
+  if (!meta) return null;
+
+  return {
+    i: id,
+    x: getFiniteNumber(node.x, 0),
+    y: getFiniteNumber(node.y, 0),
+    w: getFiniteNumber(node.w, meta.cols),
+    h: Math.max(getFiniteNumber(node.h, meta.minH), meta.minH)
+  };
+};
+
+const readLayoutFromGrid = () => {
+  if (!grid) return normalizeLayout(cloneLayout(localLayout.value));
+
+  const gridItems = grid.engine.nodes
+    .map(gridNodeToLayoutItem)
+    .filter((item): item is LayoutItem => Boolean(item));
+  const byId = new Map(gridItems.map(item => [item.i, item]));
+  const orderedItems: LayoutItem[] = [];
+  const usedIds = new Set<string>();
+
+  localLayout.value.forEach(item => {
+    const gridItem = byId.get(item.i);
+    if (!gridItem) return;
+
+    orderedItems.push(gridItem);
+    usedIds.add(item.i);
+  });
+
+  gridItems.forEach(item => {
+    if (usedIds.has(item.i)) return;
+    orderedItems.push(item);
+  });
+
+  return normalizeLayout(orderedItems);
+};
+
+const syncGridOptions = () => {
+  if (!grid) return;
+
+  grid.updateOptions({
+    disableDrag: !props.editable,
+    disableResize: true,
+    float: true
+  });
+  grid.enableMove(props.editable);
+  grid.enableResize(false);
+};
+
+const syncGridFromLayout = () => {
+  if (!grid || !gridRoot.value) return;
+
+  const nextLayout = normalizeLayout(cloneLayout(localLayout.value));
+  const nextIds = new Set(nextLayout.map(item => item.i));
+
+  syncGridOptions();
+  isSyncingGrid = true;
+  grid.batchUpdate();
+
+  try {
+    grid.engine.nodes.slice().forEach(node => {
+      const id = getGridNodeId(node);
+      if (!id || nextIds.has(id) || !node.el) return;
+
+      grid?.removeWidget(node.el, false, false);
+    });
+
+    nextLayout.forEach(item => {
+      const element = getGridItemElement(item.i);
+      if (!element) return;
+
+      const options = toGridStackWidget(item);
+
+      if (element.gridstackNode?.grid === grid) grid.update(element, options);
+      else grid.makeWidget(element, options);
+
+      grid?.movable(element, props.editable);
+      grid?.resizable(element, false);
+    });
+  } finally {
+    grid.batchUpdate(false);
+    isSyncingGrid = false;
+  }
+};
+
+const emitGridUserLayout = () => {
+  if (!props.editable || !grid || isSyncingGrid || grid.isIgnoreChangeCB()) {
+    return;
+  }
+
+  const nextLayout = readLayoutFromGrid();
+  const serializedLayout = serializeLayout(nextLayout);
+
+  if (
+    serializedLayout === serializeLayout(props.layout) ||
+    serializedLayout === lastUserLayoutSerialized
+  ) {
+    return;
+  }
+
+  emitUserLayout(nextLayout);
+};
+
+const initGrid = async () => {
+  await nextTick();
+
+  if (!gridRoot.value || grid) return;
+
+  grid = GridStack.init(
+    {
+      auto: false,
+      cellHeight: ROW_HEIGHT,
+      column: colNum,
+      disableDrag: !props.editable,
+      disableResize: true,
+      draggable: {
+        cancel:
+          '.mm-widget__remove,.mm-widget__action,button,input,textarea,select',
+        handle: '.mm-widget__header'
+      },
+      float: true,
+      handle: '.mm-widget__header',
+      margin: `${GRID_GAP_Y}px ${GRID_GAP_X}px`
+    },
+    gridRoot.value
+  );
+
+  grid.on('change', emitGridUserLayout);
+  grid.on('dragstop', emitGridUserLayout);
+  syncGridFromLayout();
+};
+
 const syncItemHeight = (id: string, measuredHeight: number) => {
+  if (!props.editable) return;
+
   const meta = getWidgetMeta(id);
   if (!meta) return;
 
   const nextH = Math.max(
     meta.minH,
-    Math.ceil((measuredHeight + GRID_GAP_Y + 2) / (ROW_HEIGHT + GRID_GAP_Y))
+    Math.ceil((measuredHeight + GRID_GAP_Y * 2 + 2) / ROW_HEIGHT)
   );
   const target = props.layout.find(item => item.i === id);
 
   if (!target || target.h === nextH) return;
 
-  emitLayoutIfChanged(
-    normalizeLayout(
-      props.layout.map(item => (item.i === id ? { ...item, h: nextH } : item))
-    )
-  );
+  const element = getGridItemElement(id);
+
+  if (!grid || !element) {
+    emitLayoutIfChanged(
+      normalizeLayout(
+        props.layout.map(item => (item.i === id ? { ...item, h: nextH } : item))
+      )
+    );
+    return;
+  }
+
+  isSyncingGrid = true;
+
+  try {
+    grid.update(element, { h: nextH });
+  } finally {
+    isSyncingGrid = false;
+  }
+
+  emitLayoutIfChanged(readLayoutFromGrid());
 };
 
 const setWidgetRef = (id: string, el: Element | null) => {
@@ -886,7 +1012,7 @@ const setWidgetRef = (id: string, el: Element | null) => {
 
   if (prev && prev !== el) widgetResizeObserver.unobserve(prev);
 
-  if (el) {
+  if (el && props.editable) {
     const element = el as HTMLElement;
     widgetElements.set(id, element);
     widgetResizeObserver.observe(element);
@@ -898,6 +1024,7 @@ const setWidgetRef = (id: string, el: Element | null) => {
 };
 
 const onDropdownChange = (selectedLabel: string) => {
+  if (!props.editable) return;
   if (selectedLabel === 'Добавить блок') return;
 
   const widget = widgets.find(item => item.label === selectedLabel);
@@ -920,30 +1047,42 @@ const onDropdownChange = (selectedLabel: string) => {
 };
 
 const restoreDefaultLayout = () => {
+  if (!props.editable) return;
   emitUserLayout(defaultLayout.value);
 };
 
-const handleLayoutUpdated = (layout: LayoutItem[]) => {
-  if (pendingProgrammaticLayout.value) return;
-  const nextLayout = cloneLayout(layout);
-  const prevSerialized = JSON.stringify(props.layout);
-  const nextSerialized = JSON.stringify(nextLayout);
-
-  if (prevSerialized !== nextSerialized) emitUserLayout(nextLayout);
-};
-
 const removeWidget = (id: string) => {
+  if (!props.editable) return;
   emitUserLayout(localLayout.value.filter(item => item.i !== id));
 };
+
+onMounted(initGrid);
+
+watch(
+  [() => props.layout, () => props.editable],
+  async ([layout, editable]) => {
+    if (!editable) runtimeLayout.value = cloneLayout(layout);
+
+    await nextTick();
+    syncGridFromLayout();
+  },
+  { deep: true, immediate: true }
+);
 
 watch(
   () => props.layout,
   layout => {
+    if (!props.editable) return;
+
     const serializedLayout = serializeLayout(layout);
 
-    if (pendingProgrammaticLayout.value) {
-      if (serializedLayout === pendingProgrammaticLayout.value) {
-        pendingProgrammaticLayout.value = null;
+    if (serializedLayout === lastUserLayoutSerialized) {
+      lastUserLayoutSerialized = null;
+    }
+
+    if (pendingProgrammaticLayout) {
+      if (serializedLayout === pendingProgrammaticLayout) {
+        pendingProgrammaticLayout = null;
       }
       return;
     }
@@ -1002,19 +1141,8 @@ const settingsEditModal = reactive({
 const startSettingsEdit = (target: SettingsEditTarget) => {
   settingsEditModal.target = target;
 
-  if (target === 'pressure') settingsEditModal.value = props.state.maxPressure;
-  else if (target === 'force') settingsEditModal.value = props.state.maxForce;
-  else if (target === 'tolerance')
-    settingsEditModal.value = props.state.toleranceValue;
-  else if (target === 'toleranceValue')
-    settingsEditModal.value = props.state.toleranceValue;
-  else if (target === 'upperPressure')
-    settingsEditModal.value = props.state.upperLimitPressure;
-  else if (target === 'upperForce')
-    settingsEditModal.value = props.state.upperLimitForce;
-  else if (target === 'lowerPressure')
-    settingsEditModal.value = props.state.lowerLimitPressure;
-  else settingsEditModal.value = props.state.lowerLimitForce;
+  settingsEditModal.value =
+    target === 'pressure' ? props.state.maxPressure : props.state.maxForce;
 
   settingsEditModal.show = true;
   setTimeout(() => {
@@ -1035,19 +1163,6 @@ const confirmSettingsEdit = () => {
     emit('update:maxPressure', settingsEditModal.value);
   else if (settingsEditModal.target === 'force')
     emit('update:maxForce', settingsEditModal.value);
-  else if (
-    settingsEditModal.target === 'tolerance' ||
-    settingsEditModal.target === 'toleranceValue'
-  )
-    emit('update:toleranceValue', settingsEditModal.value);
-  else if (settingsEditModal.target === 'upperPressure')
-    emit('update:upperLimitPressure', settingsEditModal.value);
-  else if (settingsEditModal.target === 'upperForce')
-    emit('update:upperLimitForce', settingsEditModal.value);
-  else if (settingsEditModal.target === 'lowerPressure')
-    emit('update:lowerLimitPressure', settingsEditModal.value);
-  else if (settingsEditModal.target === 'lowerForce')
-    emit('update:lowerLimitForce', settingsEditModal.value);
 
   cancelSettingsEdit();
 };
@@ -1290,18 +1405,23 @@ onBeforeUnmount(() => {
   margin-left: calc(var(--mm-grid-offset-x) * -1);
 }
 
-.mm-dashboard__grid :deep(.vgl-layout) {
-  min-height: 120px;
-}
-
-.mm-dashboard__grid :deep(.vgl-item) {
+.mm-dashboard__grid :deep(.grid-stack-item) {
   overflow: hidden;
 }
 
-.mm-dashboard__grid :deep(.vgl-item--dragging),
-.mm-dashboard__grid :deep(.vgl-item--dragging *),
-.mm-dashboard__grid :deep(.vgl-item--dragging .mm-widget),
-.mm-dashboard__grid :deep(.vgl-item--dragging .mm-widget *) {
+.mm-dashboard__grid :deep(.grid-stack-item-content) {
+  overflow: visible;
+}
+
+.mm-dashboard__grid :deep(.grid-stack-placeholder > .placeholder-content) {
+  background-color: rgba(37, 99, 235, 0.08);
+  border: 1px dashed #2563eb;
+}
+
+.mm-dashboard__grid :deep(.ui-draggable-dragging),
+.mm-dashboard__grid :deep(.ui-draggable-dragging *),
+.mm-dashboard__grid :deep(.ui-draggable-dragging .mm-widget),
+.mm-dashboard__grid :deep(.ui-draggable-dragging .mm-widget *) {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -1343,7 +1463,6 @@ onBeforeUnmount(() => {
   border: none;
 }
 
-.mm-widget__drag,
 .mm-widget__remove {
   opacity: 0;
   visibility: hidden;
@@ -1353,19 +1472,31 @@ onBeforeUnmount(() => {
     visibility 0.15s ease;
 }
 
-.mm-widget:hover .mm-widget__drag,
 .mm-widget:hover .mm-widget__remove,
-.mm-widget:focus-within .mm-widget__drag,
 .mm-widget:focus-within .mm-widget__remove {
   opacity: 1;
   visibility: visible;
 }
 
-.mm-widget:hover .mm-widget__drag,
-.mm-widget:focus-within .mm-widget__drag,
 .mm-widget:hover .mm-widget__remove,
 .mm-widget:focus-within .mm-widget__remove {
   pointer-events: auto;
+}
+
+.mm-dashboard--editable .mm-widget__header {
+  cursor: grab;
+}
+
+.mm-dashboard--editable .mm-widget,
+.mm-dashboard--editable .mm-widget *,
+.mm-dashboard--editable :deep(.grid-stack-item),
+.mm-dashboard--editable :deep(.grid-stack-item *) {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mm-dashboard--editable .mm-widget__header:active {
+  cursor: grabbing;
 }
 
 .mm-widget__drag {
@@ -1413,17 +1544,19 @@ onBeforeUnmount(() => {
   background: #fff;
 }
 
-.mm-widget__body,
-.mm-widget__body .mm-cell,
-.mm-widget__body .mm-subheader-label,
-.mm-widget__body .mm-big-title,
-.mm-widget__body .mm-big-value,
-.mm-widget__body .mm-network-status,
-.mm-widget__body .mm-manometer__value,
-.mm-widget__body .mm-speed__value,
-.mm-widget__body .mm-speed__unit,
-.mm-widget__body .mm-pressure-link,
-.mm-widget__body .mm-timer-display {
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-cell,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-subheader-label,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-big-title,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-big-value,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-network-status,
+.mm-dashboard:not(.mm-dashboard--editable)
+  .mm-widget__body
+  .mm-manometer__value,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-speed__value,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-speed__unit,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-pressure-link,
+.mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body .mm-timer-display {
   -webkit-user-select: text;
   user-select: text;
 }

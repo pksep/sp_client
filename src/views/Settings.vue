@@ -23,6 +23,18 @@
         </router-link>
 
         <router-link
+          data-testid="SettingsPage-Link-ManualModeEditor"
+          :to="{ name: 'manual-mode-editor' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-ManualModeEditor"
+          >
+            <template #default>Конструктор ручного режима</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Emploee"
           :to="{ name: 'employee' }"
         >

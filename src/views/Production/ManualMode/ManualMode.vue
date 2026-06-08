@@ -21,9 +21,10 @@
         v-model:tolerance-value="state.toleranceValue"
         v-model:upper-limit-force="state.upperLimitForce"
         v-model:upper-limit-pressure="state.upperLimitPressure"
+        :block-titles="blockTitles"
+        :editable="false"
         :state="state"
         @down="handleDown"
-        @layout-user-change="saveDashboardLayout"
         @stop="handleStop"
         @up="handleUp"
       />
@@ -39,21 +40,15 @@ import {
   useManualPublisher,
   type ManualSnapshot
 } from '@/views/Production/ObserverMode/useManualBroadcast';
+import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
+import {
+  normalizeManualModeBlockTitles,
+  normalizeSavedManualModeLayout,
+  type ManualModeLayoutItem
+} from './manual-mode-layout';
+import { showMessage } from '@/utils';
 
-const STORAGE_KEY = 'mm-block-layout-v3';
-const DEFAULT_LAYOUT = [
-  { x: 0, y: 0, w: 17, h: 8, i: 'support' },
-  { x: 0, y: 8, w: 17, h: 13, i: 'settings' },
-  { x: 17, y: 0, w: 28, h: 10, i: 'air' },
-  { x: 17, y: 10, w: 28, h: 13, i: 'control' },
-  { x: 45, y: 0, w: 17, h: 6, i: 'hydraulic' },
-  { x: 45, y: 6, w: 17, h: 5, i: 'bath' },
-  { x: 45, y: 11, w: 17, h: 5, i: 'rod' },
-  { x: 45, y: 16, w: 17, h: 6, i: 'alarm' },
-  { x: 45, y: 22, w: 17, h: 6, i: 'timer' }
-] as const;
-
-const KNOWN_WIDGETS = new Set(DEFAULT_LAYOUT.map(item => item.i));
+const manualModeBlocksStore = useManualModeBlocksStore();
 
 const state = reactive({
   networkPressure: null as number | null,
@@ -112,38 +107,29 @@ const maxForceModel = computed({
   set: updateMaxForce
 });
 
-const dashboardLayout = ref<
-  { x: number; y: number; w: number; h: number; i: string }[]
->([...DEFAULT_LAYOUT]);
+const dashboardLayout = ref<ManualModeLayoutItem[]>([]);
+const blockTitles = ref<Record<string, string>>({});
 
-onMounted(() => {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (!saved) return;
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
 
+onMounted(async () => {
   try {
-    const parsed = JSON.parse(saved);
-    if (!Array.isArray(parsed)) return;
+    const blocks = await manualModeBlocksStore.fetchBlocks();
+    const savedLayout = normalizeSavedManualModeLayout(blocks);
 
-    dashboardLayout.value = parsed.filter(
-      item =>
-        item &&
-        typeof item.x === 'number' &&
-        typeof item.y === 'number' &&
-        typeof item.w === 'number' &&
-        typeof item.h === 'number' &&
-        typeof item.i === 'string' &&
-        KNOWN_WIDGETS.has(item.i)
+    dashboardLayout.value = savedLayout;
+    blockTitles.value = normalizeManualModeBlockTitles(blocks);
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить панель ручного режима'),
+      'e'
     );
-  } catch {
-    dashboardLayout.value = [...DEFAULT_LAYOUT];
   }
 });
-
-const saveDashboardLayout = (
-  layout: { x: number; y: number; w: number; h: number; i: string }[]
-) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(layout));
-};
 
 const handleStop = () => {};
 const handleUp = () => {};
