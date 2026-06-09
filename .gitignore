@@ -30,3 +30,4 @@ pnpm-debug.log*
 !.example.env
 .playwright-mcp/
 .nanocoder
+.playwright-cli
