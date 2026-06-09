@@ -92,7 +92,7 @@ export const normalizeManualModeLayoutItemBounds = (
   };
 };
 
-export const MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
+const LEGACY_MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
   {
     id: 'support',
     label: 'Режим Поддержания Давления',
@@ -141,7 +141,20 @@ export const MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
     width: 300,
     cols: MANUAL_MODE_GRID.narrowWidgetCols,
     minH: 3
-  },
+  }
+];
+
+export const REMOVED_MANUAL_MODE_WIDGET_IDS = new Set([
+  'support',
+  'settings',
+  'air',
+  'control',
+  'hydraulic',
+  'bath',
+  'rod'
+]);
+
+export const MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
   {
     id: 'alarm',
     label: 'Будильник',
@@ -159,24 +172,12 @@ export const MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
 ];
 
 export const MANUAL_MODE_WIDGET_COLUMNS: ManualModeWidgetId[][] = [
-  ['support', 'settings'],
-  ['air', 'control'],
-  ['hydraulic', 'bath', 'rod', 'alarm', 'timer']
+  ['alarm', 'timer']
 ];
 
 export const MANUAL_MODE_WIDGET_ORDER = MANUAL_MODE_WIDGET_COLUMNS.flat();
 
-export const DEFAULT_MANUAL_MODE_LAYOUT: ManualModeLayoutItem[] = [
-  { x: 0, y: 0, w: 17, h: 8, i: 'support' },
-  { x: 0, y: 8, w: 17, h: 7, i: 'settings' },
-  { x: 17, y: 0, w: 28, h: 10, i: 'air' },
-  { x: 17, y: 10, w: 28, h: 13, i: 'control' },
-  { x: 45, y: 0, w: 17, h: 6, i: 'hydraulic' },
-  { x: 45, y: 6, w: 17, h: 5, i: 'bath' },
-  { x: 45, y: 11, w: 17, h: 5, i: 'rod' },
-  { x: 45, y: 16, w: 17, h: 6, i: 'alarm' },
-  { x: 45, y: 22, w: 17, h: 6, i: 'timer' }
-];
+export const DEFAULT_MANUAL_MODE_LAYOUT: ManualModeLayoutItem[] = [];
 
 export const MANUAL_MODE_WIDGET_LABELS = MANUAL_MODE_WIDGETS.reduce<
   Record<string, string>
@@ -204,7 +205,8 @@ export const getDefaultManualModeLayout = (): ManualModeLayoutItem[] =>
   cloneManualModeLayout(DEFAULT_MANUAL_MODE_LAYOUT);
 
 export const getManualModeWidgetMeta = (id: string) =>
-  MANUAL_MODE_WIDGETS.find(widget => widget.id === id);
+  MANUAL_MODE_WIDGETS.find(widget => widget.id === id) ??
+  LEGACY_MANUAL_MODE_WIDGETS.find(widget => widget.id === id);
 
 export const getManualModeLayoutItemMeta = (
   id: string

@@ -77,6 +77,7 @@ interface ManualModeControlBase {
 export interface ManualModeNumberInputControl extends ManualModeControlBase {
   type: 'numberInput';
   variableId?: number;
+  showUnit?: boolean;
   defaultValue?: number;
   min?: number;
   max?: number;
@@ -85,6 +86,7 @@ export interface ManualModeNumberInputControl extends ManualModeControlBase {
 export interface ManualModeWatchValueControl extends ManualModeControlBase {
   type: 'watchValue';
   variableId?: number;
+  showUnit?: boolean;
   defaultValue?: number;
 }
 

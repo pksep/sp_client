@@ -408,6 +408,7 @@
                   :system-value-units="getRuntimeSystemValueUnits(item.i)"
                   :system-watch-values="getRuntimeSystemWatchValues(item.i)"
                   :toggle-values="getRuntimeToggleValues(item.i)"
+                  :variable-units="variableUnits"
                   :watch-values="getRuntimeWatchValues(item.i)"
                   @delete-control="
                     controlId =>
@@ -687,6 +688,7 @@ const props = withDefaults(
     blockTitles?: Record<string, string>;
     blockControls?: Record<string, ManualModeControl[]>;
     controlStyleMap?: Record<number, string>;
+    variableUnits?: Record<number, string>;
     blockIds?: Record<string, number>;
     hiddenWidgetOptions?: OptionsObject[];
     excludedWidgetIds?: string[];
@@ -702,6 +704,7 @@ const props = withDefaults(
     blockTitles: () => ({}),
     blockControls: () => ({}),
     controlStyleMap: () => ({}),
+    variableUnits: () => ({}),
     blockIds: () => ({}),
     hiddenWidgetOptions: () => [],
     excludedWidgetIds: () => [],

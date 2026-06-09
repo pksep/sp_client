@@ -27,6 +27,7 @@
         :control-style-map="controlStyleMap"
         :editable="false"
         :state="state"
+        :variable-units="variableUnits"
         :workspace-columns="readonlyWorkspaceColumns"
         @down="handleDown"
         @stop="handleStop"
@@ -40,6 +41,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
+import useVariablesApi from '@/api/variables';
 import {
   useManualPublisher,
   type ManualSnapshot
@@ -47,15 +49,18 @@ import {
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
   MANUAL_MODE_GRID,
+  REMOVED_MANUAL_MODE_WIDGET_IDS,
   getManualModeBlockLayoutId,
   normalizeManualModeBlockTitles,
   normalizeSavedManualModeLayout,
   type ManualModeLayoutItem
 } from './manual-mode-layout';
 import type { ManualModeControl } from '@/api/manual-mode-blocks';
+import { getVariableUnitLabel } from '@/stores/interfaces/variable';
 import { showMessage } from '@/utils';
 
 const manualModeBlocksStore = useManualModeBlocksStore();
+const variablesApi = useVariablesApi();
 
 const state = reactive({
   networkPressure: null as number | null,
@@ -118,6 +123,7 @@ const dashboardLayout = ref<ManualModeLayoutItem[]>([]);
 const blockTitles = ref<Record<string, string>>({});
 const blockControls = ref<Record<string, ManualModeControl[]>>({});
 const blockIds = ref<Record<string, number>>({});
+const variableUnits = ref<Record<number, string>>({});
 const controlStyleMap = computed(() => manualModeBlocksStore.controlStyleMap);
 const manualModeWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 
@@ -140,8 +146,9 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 
 onMounted(async () => {
   try {
-    const [blocks] = await Promise.all([
+    const [blocks, variables] = await Promise.all([
       manualModeBlocksStore.fetchBlocks(),
+      variablesApi.fetchVariables(),
       manualModeBlocksStore.fetchControlStyles()
     ]);
     const savedLayout = normalizeSavedManualModeLayout(
@@ -149,25 +156,39 @@ onMounted(async () => {
       manualModeWorkspaceColumns
     );
 
-    dashboardLayout.value = savedLayout;
-    blockTitles.value = normalizeManualModeBlockTitles(blocks);
-    blockControls.value = blocks.reduce<Record<string, ManualModeControl[]>>(
-      (controlsByLayoutId, block) => {
-        const layoutId = getManualModeBlockLayoutId(block);
-        if (layoutId && !controlsByLayoutId[layoutId]) {
-          controlsByLayoutId[layoutId] = block.controls ?? [];
-        }
-        return controlsByLayoutId;
-      },
-      {}
+    const visibleBlocks = blocks.filter(block => {
+      const layoutId = getManualModeBlockLayoutId(block);
+      return !layoutId || !REMOVED_MANUAL_MODE_WIDGET_IDS.has(layoutId);
+    });
+
+    dashboardLayout.value = savedLayout.filter(
+      item => !REMOVED_MANUAL_MODE_WIDGET_IDS.has(item.i)
     );
-    blockIds.value = blocks.reduce<Record<string, number>>(
+    blockTitles.value = normalizeManualModeBlockTitles(visibleBlocks);
+    blockControls.value = visibleBlocks.reduce<
+      Record<string, ManualModeControl[]>
+    >((controlsByLayoutId, block) => {
+      const layoutId = getManualModeBlockLayoutId(block);
+      if (layoutId && !controlsByLayoutId[layoutId]) {
+        controlsByLayoutId[layoutId] = block.controls ?? [];
+      }
+      return controlsByLayoutId;
+    }, {});
+    blockIds.value = visibleBlocks.reduce<Record<string, number>>(
       (idsByLayoutId, block) => {
         const layoutId = getManualModeBlockLayoutId(block);
         if (layoutId && !idsByLayoutId[layoutId]) {
           idsByLayoutId[layoutId] = block.id;
         }
         return idsByLayoutId;
+      },
+      {}
+    );
+    variableUnits.value = variables.reduce<Record<number, string>>(
+      (units, variable) => {
+        const unit = getVariableUnitLabel(variable.unit);
+        if (unit) units[variable.id] = unit;
+        return units;
       },
       {}
     );

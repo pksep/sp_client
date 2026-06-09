@@ -270,6 +270,7 @@ const props = withDefaults(
     systemWatchValues?: Record<string, number | string | null | undefined>;
     systemButtonLabels?: Record<string, string>;
     systemValueUnits?: Record<string, string>;
+    variableUnits?: Record<number, string>;
     systemToggleValues?: Record<string, boolean>;
     watchValues?: Record<number, number | null>;
     toggleValues?: Record<string, boolean>;
@@ -284,6 +285,7 @@ const props = withDefaults(
     systemWatchValues: () => ({}),
     systemButtonLabels: () => ({}),
     systemValueUnits: () => ({}),
+    variableUnits: () => ({}),
     systemToggleValues: () => ({}),
     watchValues: () => ({}),
     toggleValues: () => ({}),
@@ -610,7 +612,9 @@ const getBooleanIndicatorText = (control: ManualModeBooleanIndicatorControl) =>
 const getValueUnit = (control: ValueControl) =>
   control.systemBinding
     ? props.systemValueUnits[control.systemBinding] ?? ''
-    : '';
+    : control.showUnit === true && control.variableId !== undefined
+      ? props.variableUnits[control.variableId] ?? ''
+      : '';
 
 const getValueControlText = (control: ValueControl) => {
   const valueText =

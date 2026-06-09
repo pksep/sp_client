@@ -136,7 +136,7 @@
 
         <div
           v-if="localForm.fieldType !== 'Boolean' && localForm.unit === 'tons'"
-          class="variable-edit-modal__filter-field"
+          class="variable-edit-modal__filter-field variable-edit-modal__target-field"
         >
           <div class="variable-edit-modal__label">Целевой механизм:</div>
           <YBaseFilter
@@ -454,7 +454,12 @@ watch(
 }
 
 .variable-edit-modal__filters-row_with-target {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.variable-edit-modal__filters-row_with-target
+  .variable-edit-modal__target-field {
+  grid-column: 1 / -1;
 }
 
 .variable-edit-modal__filters-row_boolean {

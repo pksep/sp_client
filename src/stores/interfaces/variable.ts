@@ -17,6 +17,27 @@ export type VariableUnit =
   | 'tons';
 export type VariableTargetMechanism = 'none' | 'bath' | 'rod';
 
+export const VARIABLE_UNIT_LABELS: Record<VariableUnit, string> = {
+  none: '',
+  mm: 'мм',
+  cm: 'см',
+  m: 'м',
+  mmps: 'мм/с',
+  mps: 'м/с',
+  bar: 'бар',
+  mpa: 'МПа',
+  celsius: '°C',
+  seconds: 'с',
+  minutes: 'мин',
+  percent: '%',
+  lpm: 'л/мин',
+  rpm: 'об/мин',
+  tons: 'т'
+};
+
+export const getVariableUnitLabel = (unit?: VariableUnit | null): string =>
+  unit ? VARIABLE_UNIT_LABELS[unit] : '';
+
 export interface IVariable {
   id: number;
   name: string;

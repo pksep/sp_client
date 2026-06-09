@@ -36,6 +36,7 @@
             :selected-control-id="selectedControlId"
             :selected-widget-id="selectedWidgetId"
             :state="state"
+            :variable-units="variableUnitMap"
             :workspace-columns="editorWorkspaceColumns"
             @create-custom-block="handleCreateCustomBlock"
             @delete-control="handleDashboardDeleteControl"
@@ -55,17 +56,20 @@
 
         <aside class="manual-builder__right">
           <template v-if="selectedDraft && selectedWidgetId">
-            <section
-              class="manual-builder__panel manual-builder__inspector-panel"
+            <YAccordion
+              :key="`block-${selectedWidgetId}-${inspectorAccordionVersion}`"
+              class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel manual-builder__block-panel"
             >
-              <div class="manual-builder__panel-head">
-                <div>
-                  <div class="manual-builder__panel-title">Блок</div>
-                  <div class="manual-builder__panel-note">
-                    {{ getWidgetBaseLabel(selectedWidgetId) }}
+              <template #summary>
+                <div class="manual-builder__panel-head">
+                  <div>
+                    <div class="manual-builder__panel-title">Блок</div>
+                    <div class="manual-builder__panel-note">
+                      {{ getWidgetBaseLabel(selectedWidgetId) }}
+                    </div>
                   </div>
                 </div>
-              </div>
+              </template>
 
               <div
                 class="manual-builder__panel-body manual-builder__panel-scroll"
@@ -89,20 +93,24 @@
                   />
                 </div>
               </div>
-            </section>
+            </YAccordion>
 
-            <section
+            <YAccordion
               v-if="!isSelectedProtectedSystemWidget"
-              class="manual-builder__panel manual-builder__inspector-panel"
+              :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
+              class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
+              :open="preferredInspectorSection === 'elements'"
             >
-              <div class="manual-builder__panel-head">
-                <div>
-                  <div class="manual-builder__panel-title">Элементы</div>
-                  <div class="manual-builder__panel-note">
-                    Порядок внутри блока
+              <template #summary>
+                <div class="manual-builder__panel-head">
+                  <div>
+                    <div class="manual-builder__panel-title">Элементы</div>
+                    <div class="manual-builder__panel-note">
+                      Порядок внутри блока
+                    </div>
                   </div>
                 </div>
-              </div>
+              </template>
 
               <div class="manual-builder__panel-body">
                 <draggable
@@ -212,24 +220,32 @@
                   </div>
                 </div>
               </div>
-            </section>
+            </YAccordion>
 
-            <section
+            <YAccordion
               v-if="!isSelectedProtectedSystemWidget"
-              class="manual-builder__panel manual-builder__inspector-panel"
+              :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
+              class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
+              :open="preferredInspectorSection === 'settings'"
             >
-              <template v-if="selectedControl">
+              <template #summary>
                 <div class="manual-builder__panel-head">
                   <div>
                     <div class="manual-builder__panel-title">
                       Настройки элемента
                     </div>
                     <div class="manual-builder__panel-note">
-                      {{ controlTypeLabels[selectedControl.type] }}
+                      {{
+                        selectedControl
+                          ? controlTypeLabels[selectedControl.type]
+                          : 'Элемент не выбран'
+                      }}
                     </div>
                   </div>
                 </div>
+              </template>
 
+              <template v-if="selectedControl">
                 <div
                   class="manual-builder__panel-body manual-builder__panel-scroll"
                 >
@@ -258,9 +274,18 @@
                     <div class="manual-builder__field">
                       <div
                         v-if="!selectedControl.systemBinding"
-                        class="manual-builder__label"
+                        class="manual-builder__label manual-builder__variable-label"
                       >
-                        Переменная
+                        <span>Переменная</span>
+                        <label
+                          class="manual-builder__check manual-builder__unit-check"
+                        >
+                          <YCheckbox
+                            v-model="selectedControl.showUnit"
+                            size="small"
+                          />
+                          <span>Показать ЕИ</span>
+                        </label>
                       </div>
                       <YBaseFilter
                         v-if="!selectedControl.systemBinding"
@@ -316,7 +341,20 @@
                       v-if="!selectedControl.systemBinding"
                       class="manual-builder__field"
                     >
-                      <div class="manual-builder__label">Переменная</div>
+                      <div
+                        class="manual-builder__label manual-builder__variable-label"
+                      >
+                        <span>Переменная</span>
+                        <label
+                          class="manual-builder__check manual-builder__unit-check"
+                        >
+                          <YCheckbox
+                            v-model="selectedControl.showUnit"
+                            size="small"
+                          />
+                          <span>Показать ЕИ</span>
+                        </label>
+                      </div>
                       <YBaseFilter
                         class="manual-builder__filter"
                         default-option="Не выбрано"
@@ -739,7 +777,7 @@
               >
                 <div class="manual-builder__empty">Выберите элемент блока</div>
               </div>
-            </section>
+            </YAccordion>
           </template>
 
           <div v-else class="manual-builder__empty">
@@ -900,6 +938,7 @@
 import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue';
 import draggable from 'vuedraggable';
 import {
+  Accordion as YAccordion,
   BaseFilter as YBaseFilter,
   Button as YButton,
   ButtonTypeEnum,
@@ -925,6 +964,7 @@ import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
   DEFAULT_MANUAL_MODE_LAYOUT,
   MANUAL_MODE_GRID,
+  REMOVED_MANUAL_MODE_WIDGET_IDS,
   getManualModeBlockLayoutId,
   getManualModeLayoutItemMeta,
   isManualModeWidgetId,
@@ -933,7 +973,10 @@ import {
   type ManualModeLayoutItem
 } from '@/views/Production/ManualMode/manual-mode-layout';
 import type { ICycle } from '@/stores/interfaces/cycle';
-import type { IVariable } from '@/stores/interfaces/variable';
+import {
+  getVariableUnitLabel,
+  type IVariable
+} from '@/stores/interfaces/variable';
 import type {
   ManualModeBlock,
   ManualModeBooleanIndicatorControl,
@@ -952,6 +995,7 @@ import { showMessage } from '@/utils';
 defineOptions({ name: 'ManualModeEditorPage' });
 
 type LayoutItem = ManualModeLayoutItem;
+type InspectorSection = 'elements' | 'settings';
 
 interface BlockDraft {
   name: string;
@@ -1188,11 +1232,11 @@ const cyclesApi = useCyclesApi();
 const editorWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 const isSaving = ref(false);
 const savedEditorSnapshot = ref('');
-const dashboardLayout = ref<LayoutItem[]>(
-  DEFAULT_MANUAL_MODE_LAYOUT.map(item => ({ ...item }))
-);
+const dashboardLayout = ref<LayoutItem[]>([]);
 const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
+const preferredInspectorSection = ref<InspectorSection>('elements');
+const inspectorAccordionVersion = ref(0);
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
 const blockDrafts = reactive<Record<string, BlockDraft>>({});
@@ -1294,6 +1338,14 @@ const variableOptions = computed(() => [
     value: variable.name
   }))
 ]);
+
+const variableUnitMap = computed<Record<number, string>>(() =>
+  variables.value.reduce<Record<number, string>>((units, variable) => {
+    const unit = getVariableUnitLabel(variable.unit);
+    if (unit) units[variable.id] = unit;
+    return units;
+  }, {})
+);
 
 const cycleOptions = computed(() => [
   { key: '', value: 'Не выбрано' },
@@ -2014,6 +2066,7 @@ const selectVisibleWidgetAt = (preferredIndex: number) => {
 
   selectedWidgetId.value = nextWidget?.i ?? null;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const syncSelectedControl = () => {
@@ -2027,6 +2080,11 @@ const syncSelectedControl = () => {
   }
 
   selectedControlId.value = selectedControlsModel.value[0]?.id ?? null;
+};
+
+const openInspectorSection = (section: InspectorSection) => {
+  preferredInspectorSection.value = section;
+  inspectorAccordionVersion.value += 1;
 };
 
 const handleLayoutUserChange = (layout: LayoutItem[]) => {
@@ -2044,11 +2102,13 @@ const handleLayoutUserChange = (layout: LayoutItem[]) => {
     dashboardLayout.value.some(item => item.i === selectedWidgetId.value)
   ) {
     syncSelectedControl();
+    openInspectorSection('elements');
     return;
   }
 
   selectedWidgetId.value = dashboardLayout.value[0]?.i ?? null;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const handleHideWidget = (widgetId: string) => {
@@ -2080,6 +2140,7 @@ const restoreHiddenWidget = (widgetId: string) => {
   ];
   selectedWidgetId.value = widgetId;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const handleDeleteWidget = (widgetId: string) => {
@@ -2110,6 +2171,7 @@ const selectWidget = (widgetId: string) => {
   ensureDraft(widgetId);
   selectedWidgetId.value = widgetId;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const handleCreateCustomBlock = (widgetId: string) => {
@@ -2118,10 +2180,12 @@ const handleCreateCustomBlock = (widgetId: string) => {
   selectedWidgetId.value = widgetId;
   selectedControlId.value = null;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const selectControl = (controlId: string) => {
   selectedControlId.value = controlId;
+  openInspectorSection('settings');
 };
 
 const isControlSpanSelected = (control: ManualModeControl, span: 1 | 2) => {
@@ -2136,6 +2200,7 @@ const isControlSpanSelected = (control: ManualModeControl, span: 1 | 2) => {
 const setControlSpan = (control: ManualModeControl, span: 1 | 2) => {
   control.span = span;
   selectedControlId.value = control.id;
+  openInspectorSection('settings');
 };
 
 const setControlStyleId = (
@@ -2260,6 +2325,7 @@ const addControl = (item: ControlPaletteItem) => {
   const control = createControl(item.type, { span: item.span });
   selectedDraft.value.controls.push(control);
   selectedControlId.value = control.id;
+  openInspectorSection('settings');
 };
 
 const removeControl = (controlId: string) => {
@@ -2291,6 +2357,7 @@ const handleDashboardSelectControl = (payload: {
   ensureDraft(payload.widgetId);
   selectedWidgetId.value = payload.widgetId;
   selectedControlId.value = payload.controlId;
+  openInspectorSection('settings');
 };
 
 const handleDashboardDeleteControl = (payload: {
@@ -2305,6 +2372,7 @@ const handleDashboardDeleteControl = (payload: {
   );
   selectedWidgetId.value = payload.widgetId;
   syncSelectedControl();
+  openInspectorSection('elements');
 };
 
 const setControlNumberField = (
@@ -2393,6 +2461,7 @@ const normalizeControlsForPayload = (
         : {};
     const systemBinding = normalizeSystemBinding(control.systemBinding);
     const systemBindingPayload = systemBinding ? { systemBinding } : {};
+    const showUnitPayload = control.showUnit === true ? { showUnit: true } : {};
 
     if (control.type === 'heading') {
       return {
@@ -2414,6 +2483,7 @@ const normalizeControlsForPayload = (
         ...stylePayload,
         ...systemBindingPayload,
         variableId: systemBinding ? undefined : control.variableId,
+        ...showUnitPayload,
         defaultValue: control.defaultValue,
         min: control.min,
         max: control.max
@@ -2429,6 +2499,7 @@ const normalizeControlsForPayload = (
         ...stylePayload,
         ...systemBindingPayload,
         variableId: systemBinding ? undefined : control.variableId,
+        ...showUnitPayload,
         defaultValue: (control as ManualModeWatchValueControl).defaultValue
       };
     }
@@ -2645,6 +2716,7 @@ const validateBlockBeforeSave = (widgetId: string, isHidden = false) => {
     showMessage('', 'Название блока не может быть пустым', 'w');
     if (isHidden) restoreHiddenWidget(widgetId);
     selectedWidgetId.value = widgetId;
+    openInspectorSection('elements');
     return false;
   }
 
@@ -2653,6 +2725,7 @@ const validateBlockBeforeSave = (widgetId: string, isHidden = false) => {
       if (isHidden) restoreHiddenWidget(widgetId);
       selectedWidgetId.value = widgetId;
       selectedControlId.value = control.id;
+      openInspectorSection('settings');
       return false;
     }
   }
@@ -2700,6 +2773,12 @@ const loadLayout = async () => {
       const layoutId = activeLayoutId ?? getEditorBlockLayoutId(block);
       if (!layoutId || blockIdByLayoutId.has(layoutId)) return;
 
+      if (REMOVED_MANUAL_MODE_WIDGET_IDS.has(layoutId)) {
+        deletedBlockIds.add(block.id);
+        deletedLayoutIds.add(layoutId);
+        return;
+      }
+
       blockIdByLayoutId.set(layoutId, block.id);
       ensureDraft(layoutId, block);
 
@@ -2719,8 +2798,10 @@ const loadLayout = async () => {
     DEFAULT_MANUAL_MODE_LAYOUT.forEach(item => ensureDraft(item.i));
 
     dashboardLayout.value = blocks.length
-      ? savedLayout.map(cloneLayoutItem)
-      : DEFAULT_MANUAL_MODE_LAYOUT.map(cloneLayoutItem);
+      ? savedLayout
+          .filter(item => !REMOVED_MANUAL_MODE_WIDGET_IDS.has(item.i))
+          .map(cloneLayoutItem)
+      : [];
     hiddenBlockIds.value = blocks.length ? nextHiddenBlockIds : [];
 
     if (blocks.length) {
@@ -2741,6 +2822,7 @@ const loadLayout = async () => {
 
     selectedWidgetId.value = dashboardLayout.value[0]?.i ?? null;
     syncSelectedControl();
+    openInspectorSection('elements');
     savedEditorSnapshot.value = createEditorPayloadSnapshot();
   } catch (error) {
     showMessage(
@@ -2942,6 +3024,58 @@ onMounted(loadLayout);
   overflow: hidden;
 }
 
+.manual-builder__block-panel,
+.manual-builder__block-panel .manual-builder__panel-body,
+.manual-builder__block-panel .manual-builder__panel-scroll {
+  flex: 0 0 auto;
+}
+
+.manual-builder__accordion-panel {
+  --background: #fff;
+  --padding: 0;
+  --padding-bottom: 0;
+
+  flex: 0 0 auto;
+}
+
+.manual-builder__accordion-panel[open] {
+  flex: 1 1 0;
+}
+
+.manual-builder__accordion-panel.manual-builder__block-panel[open] {
+  flex: 0 0 auto;
+}
+
+.manual-builder__accordion-panel :deep(summary.accordion-yui-kit__summary) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  grid-template-columns: none;
+  gap: 12px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.manual-builder__accordion-panel
+  :deep(summary.accordion-yui-kit__summary:hover) {
+  background: transparent;
+  opacity: 1;
+}
+
+.manual-builder__accordion-panel
+  :deep(summary.accordion-yui-kit__summary > svg) {
+  flex: 0 0 auto;
+  color: #64748b;
+}
+
+.manual-builder__accordion-panel
+  :deep(summary.accordion-yui-kit__summary .manual-builder__panel-head) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .manual-builder__panel-body {
   display: flex;
   flex: 1 1 0;
@@ -3061,6 +3195,19 @@ onMounted(loadLayout);
   font-size: 12px;
   font-weight: 700;
   color: #334155;
+}
+
+.manual-builder__variable-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.manual-builder__unit-check {
+  min-height: 0;
+  padding-left: 0;
+  font-weight: 400;
 }
 
 .manual-builder__textarea {
