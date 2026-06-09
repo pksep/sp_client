@@ -26,23 +26,57 @@ export interface ManualModeBlockButtonBinding {
 export type ManualModeControlType =
   | 'numberInput'
   | 'watchValue'
+  | 'booleanIndicator'
   | 'button'
-  | 'toggle';
+  | 'toggle'
+  | 'heading';
 
 export type ManualModeToggleMode =
   | 'twoCycles'
   | 'singleCycle'
   | 'writeVariable';
 
+export type ManualModeSystemBinding =
+  | 'support.enabled'
+  | 'support.maxPressure'
+  | 'support.minPressure'
+  | 'settings.maxPressure'
+  | 'settings.maxForce'
+  | 'air.networkPressure'
+  | 'air.pistonPressure'
+  | 'air.rodPressure'
+  | 'air.calculatedPressure'
+  | 'air.setPressure'
+  | 'air.quickSettings'
+  | 'control.currentTime'
+  | 'control.onlineStatus'
+  | 'control.hydraulicPressure'
+  | 'control.pressureChangeSpeed'
+  | 'control.stop'
+  | 'hydraulic.enabled'
+  | 'bath.down'
+  | 'bath.up'
+  | 'rod.down'
+  | 'rod.up'
+  | 'alarm.time'
+  | 'alarm.enabled'
+  | 'alarm.soundEnabled'
+  | 'timer.time'
+  | 'timer.enabled'
+  | 'timer.soundEnabled';
+
 interface ManualModeControlBase {
   id: string;
   type: ManualModeControlType;
   label: string;
+  span?: 1 | 2;
+  styleId?: number;
+  systemBinding?: ManualModeSystemBinding;
 }
 
 export interface ManualModeNumberInputControl extends ManualModeControlBase {
   type: 'numberInput';
-  variableId: number;
+  variableId?: number;
   defaultValue?: number;
   min?: number;
   max?: number;
@@ -50,20 +84,29 @@ export interface ManualModeNumberInputControl extends ManualModeControlBase {
 
 export interface ManualModeWatchValueControl extends ManualModeControlBase {
   type: 'watchValue';
-  variableId: number;
+  variableId?: number;
+  defaultValue?: number;
+}
+
+export interface ManualModeBooleanIndicatorControl
+  extends ManualModeControlBase {
+  type: 'booleanIndicator';
+  variableId?: number;
+  defaultValue?: boolean;
+  text?: string;
 }
 
 export interface ManualModeButtonControl extends ManualModeControlBase {
   type: 'button';
   color?: string;
   textColor?: string;
-  cycleId: number;
-  variableIds: number[];
+  cycleId?: number;
+  variableIds?: number[];
 }
 
 export interface ManualModeToggleControl extends ManualModeControlBase {
   type: 'toggle';
-  mode: ManualModeToggleMode;
+  mode?: ManualModeToggleMode;
   variableIds?: number[];
   cycleId?: number;
   onCycleId?: number;
@@ -74,11 +117,18 @@ export interface ManualModeToggleControl extends ManualModeControlBase {
   defaultValue?: boolean;
 }
 
+export interface ManualModeHeadingControl extends ManualModeControlBase {
+  type: 'heading';
+  span: 1 | 2;
+}
+
 export type ManualModeControl =
   | ManualModeNumberInputControl
   | ManualModeWatchValueControl
+  | ManualModeBooleanIndicatorControl
   | ManualModeButtonControl
-  | ManualModeToggleControl;
+  | ManualModeToggleControl
+  | ManualModeHeadingControl;
 
 export interface ManualModeBlock {
   id: number;
@@ -89,6 +139,19 @@ export interface ManualModeBlock {
   buttons: ManualModeBlockButtonBinding[];
   layout?: ManualModeBlockLayout | null;
   controls: ManualModeControl[];
+}
+
+export interface ManualModeControlStyle {
+  id: number;
+  name: string;
+  css: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ManualModeControlStylePayload {
+  name: string;
+  css: string;
 }
 
 export interface ManualModeBlockPayload {
@@ -152,6 +215,29 @@ const fallbackControlsFromLegacy = (
   )
 ];
 
+const normalizeControlSpan = (span?: number): 1 | 2 | undefined =>
+  span === 1 || span === 2 ? span : undefined;
+
+const normalizeControl = (control: ManualModeControl): ManualModeControl => {
+  const span = normalizeControlSpan(control.span);
+
+  if (control.type === 'heading') {
+    return {
+      ...control,
+      span: span ?? 2
+    };
+  }
+
+  if (control.type !== 'toggle') {
+    return span ? { ...control, span } : control;
+  }
+
+  return {
+    ...control,
+    span: span ?? 2
+  };
+};
+
 const normalizeBlock = (block: any): ManualModeBlock => ({
   id: block.id,
   name: block.name,
@@ -162,7 +248,7 @@ const normalizeBlock = (block: any): ManualModeBlock => ({
   layout: block.layout ?? null,
   controls:
     Array.isArray(block.controls) && block.controls.length
-      ? block.controls
+      ? block.controls.map(normalizeControl)
       : fallbackControlsFromLegacy({
           id: block.id,
           name: block.name,
@@ -240,6 +326,29 @@ const useManualModeBlocksApi = () => {
     });
   };
 
+  const fetchControlStyles = async (): Promise<ManualModeControlStyle[]> => {
+    return (await serverApi.get('/manual-mode/control-styles', {
+      parsed: true
+    })) as ManualModeControlStyle[];
+  };
+
+  const createControlStyle = async (
+    payload: ManualModeControlStylePayload
+  ): Promise<ManualModeControlStyle> => {
+    return (await serverApi.post('/manual-mode/control-styles', payload, {
+      parsed: true
+    })) as ManualModeControlStyle;
+  };
+
+  const updateControlStyle = async (
+    id: number,
+    payload: Partial<ManualModeControlStylePayload>
+  ): Promise<ManualModeControlStyle> => {
+    return (await serverApi.put(`/manual-mode/control-styles/${id}`, payload, {
+      parsed: true
+    })) as ManualModeControlStyle;
+  };
+
   return {
     fetchBlocks,
     createBlock,
@@ -248,7 +357,10 @@ const useManualModeBlocksApi = () => {
     fetchBlockState,
     pressButton,
     switchToggle,
-    fetchCycleOverrideVariables
+    fetchCycleOverrideVariables,
+    fetchControlStyles,
+    createControlStyle,
+    updateControlStyle
   };
 };
 

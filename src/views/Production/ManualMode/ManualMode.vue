@@ -21,9 +21,13 @@
         v-model:tolerance-value="state.toleranceValue"
         v-model:upper-limit-force="state.upperLimitForce"
         v-model:upper-limit-pressure="state.upperLimitPressure"
+        :block-controls="blockControls"
+        :block-ids="blockIds"
         :block-titles="blockTitles"
+        :control-style-map="controlStyleMap"
         :editable="false"
         :state="state"
+        :workspace-columns="readonlyWorkspaceColumns"
         @down="handleDown"
         @stop="handleStop"
         @up="handleUp"
@@ -42,10 +46,13 @@ import {
 } from '@/views/Production/ObserverMode/useManualBroadcast';
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
+  MANUAL_MODE_GRID,
+  getManualModeBlockLayoutId,
   normalizeManualModeBlockTitles,
   normalizeSavedManualModeLayout,
   type ManualModeLayoutItem
 } from './manual-mode-layout';
+import type { ManualModeControl } from '@/api/manual-mode-blocks';
 import { showMessage } from '@/utils';
 
 const manualModeBlocksStore = useManualModeBlocksStore();
@@ -109,6 +116,22 @@ const maxForceModel = computed({
 
 const dashboardLayout = ref<ManualModeLayoutItem[]>([]);
 const blockTitles = ref<Record<string, string>>({});
+const blockControls = ref<Record<string, ManualModeControl[]>>({});
+const blockIds = ref<Record<string, number>>({});
+const controlStyleMap = computed(() => manualModeBlocksStore.controlStyleMap);
+const manualModeWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
+
+const readonlyWorkspaceColumns = computed(() => {
+  const layoutRightEdge = dashboardLayout.value.reduce(
+    (rightEdge, item) => Math.max(rightEdge, item.x + item.w),
+    0
+  );
+
+  return Math.min(
+    manualModeWorkspaceColumns,
+    Math.max(MANUAL_MODE_GRID.colNum, layoutRightEdge)
+  );
+});
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error instanceof Error && error.message) return error.message;
@@ -117,11 +140,37 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 
 onMounted(async () => {
   try {
-    const blocks = await manualModeBlocksStore.fetchBlocks();
-    const savedLayout = normalizeSavedManualModeLayout(blocks);
+    const [blocks] = await Promise.all([
+      manualModeBlocksStore.fetchBlocks(),
+      manualModeBlocksStore.fetchControlStyles()
+    ]);
+    const savedLayout = normalizeSavedManualModeLayout(
+      blocks,
+      manualModeWorkspaceColumns
+    );
 
     dashboardLayout.value = savedLayout;
     blockTitles.value = normalizeManualModeBlockTitles(blocks);
+    blockControls.value = blocks.reduce<Record<string, ManualModeControl[]>>(
+      (controlsByLayoutId, block) => {
+        const layoutId = getManualModeBlockLayoutId(block);
+        if (layoutId && !controlsByLayoutId[layoutId]) {
+          controlsByLayoutId[layoutId] = block.controls ?? [];
+        }
+        return controlsByLayoutId;
+      },
+      {}
+    );
+    blockIds.value = blocks.reduce<Record<string, number>>(
+      (idsByLayoutId, block) => {
+        const layoutId = getManualModeBlockLayoutId(block);
+        if (layoutId && !idsByLayoutId[layoutId]) {
+          idsByLayoutId[layoutId] = block.id;
+        }
+        return idsByLayoutId;
+      },
+      {}
+    );
   } catch (error) {
     showMessage(
       '',
@@ -163,5 +212,7 @@ useManualPublisher(buildManualSnapshot, state);
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
 }
 </style>

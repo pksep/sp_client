@@ -4,197 +4,7 @@
 
     <template #default>
       <div class="manual-builder__layout">
-        <aside class="manual-builder__left">
-          <YAccordion
-            class="manual-builder__panel manual-builder__accordion"
-            open
-          >
-            <template #summary>
-              <div class="manual-builder__accordion-summary">
-                <div class="manual-builder__panel-title">Блоки панели</div>
-                <div class="manual-builder__panel-note">
-                  Добавление, удаление и выбор блока
-                </div>
-              </div>
-            </template>
-
-            <div class="manual-builder__accordion-content">
-              <YSearch
-                v-model="blockSearch"
-                class="manual-builder__search"
-                placeholder="Поиск блока"
-                @enter="value => (blockSearch = value)"
-              />
-
-              <div class="manual-builder__panel-scroll">
-                <div class="manual-builder__block-list">
-                  <div
-                    v-for="item in filteredLayoutItems"
-                    :key="item.i"
-                    class="manual-builder__compact-row manual-builder__block-row"
-                    role="button"
-                    tabindex="0"
-                    :class="{
-                      'manual-builder__compact-row--active':
-                        selectedWidgetId === item.i
-                    }"
-                    @click="selectWidget(item.i)"
-                    @keydown.enter="selectWidget(item.i)"
-                  >
-                    <span class="manual-builder__compact-row-text">
-                      <span class="manual-builder__compact-row-title">
-                        {{ getDraftTitle(item.i) }}
-                      </span>
-                      <span class="manual-builder__compact-row-meta">
-                        {{ getWidgetBaseLabel(item.i) }}
-                      </span>
-                    </span>
-                    <button
-                      class="manual-builder__icon-button"
-                      title="Удалить блок"
-                      type="button"
-                      @click.stop="removeWidget(item.i)"
-                    >
-                      <YIcon height="20" name="delete-small" width="20" />
-                    </button>
-                  </div>
-
-                  <div
-                    v-if="filteredLayoutItems.length === 0"
-                    class="manual-builder__empty"
-                  >
-                    Блоки не найдены
-                  </div>
-                </div>
-
-                <div
-                  v-if="availableWidgets.length > 0"
-                  class="manual-builder__palette"
-                >
-                  <div class="manual-builder__section-label">
-                    Доступные блоки
-                  </div>
-                  <button
-                    v-for="widget in availableWidgets"
-                    :key="widget.i"
-                    class="manual-builder__compact-row manual-builder__palette-button"
-                    type="button"
-                    @click="addWidget(widget.i)"
-                  >
-                    <span class="manual-builder__compact-row-text">
-                      <span class="manual-builder__compact-row-title">
-                        {{ getWidgetBaseLabel(widget.i) }}
-                      </span>
-                    </span>
-                    <YIcon height="16" name="plus16" width="16" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </YAccordion>
-
-          <YAccordion
-            class="manual-builder__panel manual-builder__panel--split manual-builder__accordion"
-            open
-          >
-            <template #summary>
-              <div class="manual-builder__panel-title">Переменные</div>
-            </template>
-
-            <div
-              class="manual-builder__accordion-content manual-builder__accordion-content--split"
-            >
-              <YSearch
-                v-model="variableSearch"
-                class="manual-builder__search"
-                placeholder="Поиск переменной"
-                @enter="value => (variableSearch = value)"
-              />
-              <div class="manual-builder__panel-scroll">
-                <button
-                  v-for="variable in filteredVariables"
-                  :key="variable.id"
-                  class="manual-builder__compact-row manual-builder__ref-row"
-                  type="button"
-                  @click="applyVariableToSelectedControl(variable.id)"
-                >
-                  <span class="manual-builder__compact-row-text">
-                    <span class="manual-builder__compact-row-title">
-                      {{ variable.name }}
-                    </span>
-                    <span class="manual-builder__compact-row-meta">
-                      Переменная #{{ variable.id }}
-                    </span>
-                  </span>
-                </button>
-                <div
-                  v-if="filteredVariables.length === 0"
-                  class="manual-builder__empty"
-                >
-                  Переменные не найдены
-                </div>
-              </div>
-            </div>
-          </YAccordion>
-
-          <YAccordion
-            class="manual-builder__panel manual-builder__panel--split manual-builder__accordion"
-            open
-          >
-            <template #summary>
-              <div class="manual-builder__panel-title">Циклы</div>
-            </template>
-
-            <div
-              class="manual-builder__accordion-content manual-builder__accordion-content--split"
-            >
-              <YSearch
-                v-model="cycleSearch"
-                class="manual-builder__search"
-                placeholder="Поиск цикла"
-                @enter="value => (cycleSearch = value)"
-              />
-              <div class="manual-builder__panel-scroll">
-                <button
-                  v-for="cycle in filteredCycles"
-                  :key="cycle.id"
-                  class="manual-builder__compact-row manual-builder__ref-row"
-                  type="button"
-                  @click="applyCycleToSelectedControl(cycle.id)"
-                >
-                  <span class="manual-builder__compact-row-text">
-                    <span class="manual-builder__compact-row-title">
-                      {{ cycle.name }}
-                    </span>
-                    <span class="manual-builder__compact-row-meta">
-                      Цикл #{{ cycle.id }}
-                    </span>
-                  </span>
-                </button>
-                <div
-                  v-if="filteredCycles.length === 0"
-                  class="manual-builder__empty"
-                >
-                  Циклы не найдены
-                </div>
-              </div>
-            </div>
-          </YAccordion>
-        </aside>
-
         <main class="manual-builder__center">
-          <div class="manual-builder__toolbar">
-            <div>
-              <div class="manual-builder__title">Рабочая панель</div>
-              <div class="manual-builder__subtitle">
-                Расстановка сохраняется автоматически из положения блоков
-              </div>
-            </div>
-            <YButton size="small" :disabled="isSaving" @click="saveLayout">
-              Сохранить
-            </YButton>
-          </div>
-
           <ManualModeBlockDashboard
             v-model:alarm-enabled="state.alarmEnabled"
             v-model:alarm-sound-enabled="state.alarmSoundEnabled"
@@ -215,14 +25,31 @@
             v-model:upper-limit-force="state.upperLimitForce"
             v-model:upper-limit-pressure="state.upperLimitPressure"
             editable
+            show-canvas-background
+            :block-controls="blockControlsMap"
             :block-titles="blockTitleMap"
+            :control-style-map="controlStyleMap"
+            :excluded-widget-ids="excludedWidgetIds"
+            :hidden-widget-options="hiddenWidgetOptions"
+            :save-disabled="isSaving"
+            :save-visible="hasUnsavedChanges"
+            :selected-control-id="selectedControlId"
             :selected-widget-id="selectedWidgetId"
             :state="state"
+            :workspace-columns="editorWorkspaceColumns"
+            @create-custom-block="handleCreateCustomBlock"
+            @delete-control="handleDashboardDeleteControl"
+            @delete-widget="handleDeleteWidget"
             @down="handleDown"
+            @hide-widget="handleHideWidget"
             @layout-user-change="handleLayoutUserChange"
+            @restore-hidden-widget="restoreHiddenWidget"
+            @save="saveLayout"
+            @select-control="handleDashboardSelectControl"
             @select-widget="selectWidget"
             @stop="handleStop"
             @up="handleUp"
+            @update-block-controls="handleUpdateBlockControls"
           />
         </main>
 
@@ -255,7 +82,7 @@
                 <div class="manual-builder__field">
                   <div class="manual-builder__label">Описание</div>
                   <YTextarea
-                    v-model="selectedDraft.description"
+                    v-model="selectedDraftDescriptionModel"
                     class="manual-builder__textarea"
                     placeholder="Описание блока"
                     type="minor"
@@ -265,6 +92,7 @@
             </section>
 
             <section
+              v-if="!isSelectedProtectedSystemWidget"
               class="manual-builder__panel manual-builder__inspector-panel"
             >
               <div class="manual-builder__panel-head">
@@ -277,17 +105,25 @@
               </div>
 
               <div class="manual-builder__panel-body">
-                <div class="manual-builder__add-row">
-                  <YButton
-                    v-for="type in controlTypes"
-                    :key="type"
-                    size="small"
-                    type="secondary"
-                    @click="addControl(type)"
-                  >
-                    {{ controlTypeLabels[type] }}
-                  </YButton>
-                </div>
+                <draggable
+                  class="manual-builder__palette"
+                  item-key="key"
+                  :clone="clonePaletteControl"
+                  :group="controlPaletteDragGroup"
+                  :list="controlPaletteItems"
+                  :sort="false"
+                >
+                  <template #item="{ element: item }">
+                    <button
+                      class="manual-builder__palette-item"
+                      type="button"
+                      @click="addControl(item)"
+                    >
+                      <YIcon height="16" name="move" width="16" />
+                      <span>{{ item.label }}</span>
+                    </button>
+                  </template>
+                </draggable>
 
                 <div class="manual-builder__panel-scroll">
                   <draggable
@@ -320,6 +156,44 @@
                           <small>{{ getControlSubtitle(control) }}</small>
                         </span>
                         <span
+                          aria-label="Ширина элемента"
+                          class="manual-builder__span-toggle"
+                          @click.stop
+                        >
+                          <YButton
+                            class="manual-builder__span-button"
+                            :class="{
+                              'manual-builder__span-button--active':
+                                isControlSpanSelected(control, 1)
+                            }"
+                            :size="SizesEnum.small"
+                            :type="
+                              isControlSpanSelected(control, 1)
+                                ? ButtonTypeEnum.secondary
+                                : ButtonTypeEnum.ghost
+                            "
+                            @click.stop="setControlSpan(control, 1)"
+                          >
+                            1
+                          </YButton>
+                          <YButton
+                            class="manual-builder__span-button"
+                            :class="{
+                              'manual-builder__span-button--active':
+                                isControlSpanSelected(control, 2)
+                            }"
+                            :size="SizesEnum.small"
+                            :type="
+                              isControlSpanSelected(control, 2)
+                                ? ButtonTypeEnum.secondary
+                                : ButtonTypeEnum.ghost
+                            "
+                            @click.stop="setControlSpan(control, 2)"
+                          >
+                            2
+                          </YButton>
+                        </span>
+                        <span
                           class="manual-builder__icon-button"
                           title="Удалить элемент"
                           @click.stop="removeControl(control.id)"
@@ -341,6 +215,7 @@
             </section>
 
             <section
+              v-if="!isSelectedProtectedSystemWidget"
               class="manual-builder__panel manual-builder__inspector-panel"
             >
               <template v-if="selectedControl">
@@ -359,18 +234,36 @@
                   class="manual-builder__panel-body manual-builder__panel-scroll"
                 >
                   <div class="manual-builder__field">
-                    <div class="manual-builder__label">Название элемента</div>
+                    <div class="manual-builder__label">
+                      {{
+                        selectedControl.type === 'heading'
+                          ? 'Текст заголовка'
+                          : 'Название элемента'
+                      }}
+                    </div>
                     <YInput
                       v-model="selectedControl.label"
                       class="minor"
-                      placeholder="Название"
+                      :placeholder="
+                        selectedControl.type === 'heading'
+                          ? 'Заголовок'
+                          : 'Название'
+                      "
                     />
                   </div>
 
-                  <template v-if="selectedControl.type === 'numberInput'">
+                  <template v-if="selectedControl.type === 'heading'" />
+
+                  <template v-else-if="selectedControl.type === 'numberInput'">
                     <div class="manual-builder__field">
-                      <div class="manual-builder__label">Переменная</div>
+                      <div
+                        v-if="!selectedControl.systemBinding"
+                        class="manual-builder__label"
+                      >
+                        Переменная
+                      </div>
                       <YBaseFilter
+                        v-if="!selectedControl.systemBinding"
                         class="manual-builder__filter"
                         default-option="Не выбрано"
                         is-search
@@ -388,11 +281,14 @@
                     </div>
 
                     <div class="manual-builder__grid-fields">
-                      <div class="manual-builder__field">
+                      <div
+                        v-if="!selectedControl.systemBinding"
+                        class="manual-builder__field"
+                      >
                         <div class="manual-builder__label">По умолчанию</div>
                         <YInputNumber
                           v-model="selectedControl.defaultValue"
-                          class="minor"
+                          class="minor manual-builder__number-input"
                           size="small"
                         />
                       </div>
@@ -400,7 +296,7 @@
                         <div class="manual-builder__label">Мин</div>
                         <YInputNumber
                           v-model="selectedControl.min"
-                          class="minor"
+                          class="minor manual-builder__number-input"
                           size="small"
                         />
                       </div>
@@ -408,7 +304,7 @@
                         <div class="manual-builder__label">Макс</div>
                         <YInputNumber
                           v-model="selectedControl.max"
-                          class="minor"
+                          class="minor manual-builder__number-input"
                           size="small"
                         />
                       </div>
@@ -416,7 +312,10 @@
                   </template>
 
                   <template v-else-if="selectedControl.type === 'watchValue'">
-                    <div class="manual-builder__field">
+                    <div
+                      v-if="!selectedControl.systemBinding"
+                      class="manual-builder__field"
+                    >
                       <div class="manual-builder__label">Переменная</div>
                       <YBaseFilter
                         class="manual-builder__filter"
@@ -434,10 +333,67 @@
                         "
                       />
                     </div>
+                    <div
+                      v-if="!selectedControl.systemBinding"
+                      class="manual-builder__field"
+                    >
+                      <div class="manual-builder__label">По умолчанию</div>
+                      <YInputNumber
+                        v-model="selectedControl.defaultValue"
+                        class="minor manual-builder__number-input"
+                        size="small"
+                      />
+                    </div>
+                  </template>
+
+                  <template
+                    v-else-if="selectedControl.type === 'booleanIndicator'"
+                  >
+                    <div
+                      v-if="!selectedControl.systemBinding"
+                      class="manual-builder__field"
+                    >
+                      <div class="manual-builder__label">Переменная</div>
+                      <YBaseFilter
+                        class="manual-builder__filter"
+                        default-option="Не выбрано"
+                        is-search
+                        :model-value="String(selectedControl.variableId || '')"
+                        :options="variableOptions"
+                        @update:model-value="
+                          value =>
+                            setControlNumberField(
+                              selectedControl,
+                              'variableId',
+                              value
+                            )
+                        "
+                      />
+                    </div>
+
+                    <div class="manual-builder__field">
+                      <div class="manual-builder__label">Текст</div>
+                      <YInput
+                        v-model="selectedControl.text"
+                        class="minor"
+                        placeholder="Опционально"
+                      />
+                    </div>
+
+                    <label class="manual-builder__check">
+                      <YCheckbox
+                        v-model="selectedControl.defaultValue"
+                        size="small"
+                      />
+                      <span>Включен по умолчанию</span>
+                    </label>
                   </template>
 
                   <template v-else-if="selectedControl.type === 'button'">
-                    <div class="manual-builder__field">
+                    <div
+                      v-if="!selectedControl.systemBinding"
+                      class="manual-builder__field"
+                    >
                       <div class="manual-builder__label">Цикл</div>
                       <YBaseFilter
                         class="manual-builder__filter"
@@ -456,26 +412,139 @@
                       />
                     </div>
 
-                    <div class="manual-builder__grid-fields">
-                      <div class="manual-builder__field">
-                        <div class="manual-builder__label">Цвет</div>
-                        <YInput
-                          v-model="selectedControl.color"
-                          class="minor"
-                          placeholder="#2563eb"
-                        />
+                    <div class="manual-builder__color-fields">
+                      <div
+                        class="manual-builder__field manual-builder__color-field"
+                      >
+                        <div class="manual-builder__label">Фон</div>
+                        <div class="manual-builder__color-control">
+                          <label
+                            class="manual-builder__color-preview"
+                            :style="{
+                              backgroundColor: getButtonColor(
+                                selectedControl,
+                                'color',
+                                defaultButtonColor
+                              )
+                            }"
+                          >
+                            <input
+                              aria-label="Выбрать цвет фона"
+                              type="color"
+                              :value="
+                                getButtonColor(
+                                  selectedControl,
+                                  'color',
+                                  defaultButtonColor
+                                )
+                              "
+                              @input="
+                                event =>
+                                  handleButtonColorInput(
+                                    selectedControl,
+                                    'color',
+                                    event
+                                  )
+                              "
+                            />
+                          </label>
+                          <YInput
+                            v-model="selectedControl.color"
+                            class="minor manual-builder__color-input"
+                            placeholder="#2563eb"
+                          />
+                        </div>
+                        <div class="manual-builder__color-presets">
+                          <button
+                            v-for="color in buttonBackgroundPalette"
+                            :key="`bg-${color}`"
+                            class="manual-builder__color-swatch"
+                            type="button"
+                            :class="{
+                              'manual-builder__color-swatch--active':
+                                getButtonColor(
+                                  selectedControl,
+                                  'color',
+                                  defaultButtonColor
+                                ) === color
+                            }"
+                            :style="{ backgroundColor: color }"
+                            @click="
+                              setButtonColor(selectedControl, 'color', color)
+                            "
+                          />
+                        </div>
                       </div>
-                      <div class="manual-builder__field">
-                        <div class="manual-builder__label">Цвет текста</div>
-                        <YInput
-                          v-model="selectedControl.textColor"
-                          class="minor"
-                          placeholder="#ffffff"
-                        />
+                      <div
+                        class="manual-builder__field manual-builder__color-field"
+                      >
+                        <div class="manual-builder__label">Текст</div>
+                        <div class="manual-builder__color-control">
+                          <label
+                            class="manual-builder__color-preview"
+                            :style="{
+                              backgroundColor: getButtonColor(
+                                selectedControl,
+                                'textColor',
+                                defaultButtonTextColor
+                              )
+                            }"
+                          >
+                            <input
+                              aria-label="Выбрать цвет текста"
+                              type="color"
+                              :value="
+                                getButtonColor(
+                                  selectedControl,
+                                  'textColor',
+                                  defaultButtonTextColor
+                                )
+                              "
+                              @input="
+                                event =>
+                                  handleButtonColorInput(
+                                    selectedControl,
+                                    'textColor',
+                                    event
+                                  )
+                              "
+                            />
+                          </label>
+                          <YInput
+                            v-model="selectedControl.textColor"
+                            class="minor manual-builder__color-input"
+                            placeholder="#ffffff"
+                          />
+                        </div>
+                        <div class="manual-builder__color-presets">
+                          <button
+                            v-for="color in buttonTextPalette"
+                            :key="`text-${color}`"
+                            class="manual-builder__color-swatch"
+                            type="button"
+                            :class="{
+                              'manual-builder__color-swatch--active':
+                                getButtonColor(
+                                  selectedControl,
+                                  'textColor',
+                                  defaultButtonTextColor
+                                ) === color
+                            }"
+                            :style="{ backgroundColor: color }"
+                            @click="
+                              setButtonColor(
+                                selectedControl,
+                                'textColor',
+                                color
+                              )
+                            "
+                          />
+                        </div>
                       </div>
                     </div>
 
                     <ControlVariablePicker
+                      v-if="!selectedControl.systemBinding"
                       :controls="numberInputControls"
                       :target="selectedControl"
                       @toggle="toggleControlVariable"
@@ -483,7 +552,10 @@
                   </template>
 
                   <template v-else-if="selectedControl.type === 'toggle'">
-                    <div class="manual-builder__field">
+                    <div
+                      v-if="!selectedControl.systemBinding"
+                      class="manual-builder__field"
+                    >
                       <div class="manual-builder__label">Режим</div>
                       <YBaseFilter
                         v-model="selectedControl.mode"
@@ -493,7 +565,12 @@
                       />
                     </div>
 
-                    <template v-if="selectedControl.mode === 'twoCycles'">
+                    <template
+                      v-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode === 'twoCycles'
+                      "
+                    >
                       <div class="manual-builder__grid-fields">
                         <div class="manual-builder__field">
                           <div class="manual-builder__label">Цикл Вкл</div>
@@ -539,7 +616,10 @@
                     </template>
 
                     <template
-                      v-else-if="selectedControl.mode === 'singleCycle'"
+                      v-else-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode === 'singleCycle'
+                      "
                     >
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Цикл</div>
@@ -561,7 +641,7 @@
                       </div>
                     </template>
 
-                    <template v-else>
+                    <template v-else-if="!selectedControl.systemBinding">
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">
                           Переменная записи
@@ -589,7 +669,7 @@
                           <div class="manual-builder__label">Вкл</div>
                           <YInputNumber
                             v-model="selectedControl.onValue"
-                            class="minor"
+                            class="minor manual-builder__number-input"
                             size="small"
                           />
                         </div>
@@ -597,7 +677,7 @@
                           <div class="manual-builder__label">Выкл</div>
                           <YInputNumber
                             v-model="selectedControl.offValue"
-                            class="minor"
+                            class="minor manual-builder__number-input"
                             size="small"
                           />
                         </div>
@@ -605,7 +685,10 @@
                     </template>
 
                     <ControlVariablePicker
-                      v-if="selectedControl.mode !== 'writeVariable'"
+                      v-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode !== 'writeVariable'
+                      "
                       :controls="numberInputControls"
                       :target="selectedControl"
                       @toggle="toggleControlVariable"
@@ -619,6 +702,34 @@
                       <span>Включен по умолчанию</span>
                     </label>
                   </template>
+
+                  <div
+                    class="manual-builder__field manual-builder__style-field"
+                  >
+                    <div class="manual-builder__label">Стиль</div>
+                    <div class="manual-builder__style-row">
+                      <YButton
+                        class="manual-builder__style-trigger"
+                        :size="SizesEnum.small"
+                        :type="ButtonTypeEnum.secondary"
+                        @click="openStyleBaseModal"
+                      >
+                        Выбрать стиль:
+                        {{ getControlStyleName(selectedControl.styleId) }}
+                        <template #right-icon>
+                          <YIcon height="16" name="chevron-down" width="16" />
+                        </template>
+                      </YButton>
+                      <YButton
+                        v-if="selectedControl.styleId"
+                        :size="SizesEnum.small"
+                        :type="ButtonTypeEnum.ghost"
+                        @click="setControlStyleId(selectedControl, '')"
+                      >
+                        Сбросить
+                      </YButton>
+                    </div>
+                  </div>
                 </div>
               </template>
 
@@ -638,31 +749,186 @@
       </div>
     </template>
   </BasePage>
+
+  <ModalRight
+    v-if="styleBaseModal.show"
+    class="manual-builder-style-modal"
+    data-testid="ManualModeStyleBaseModal"
+    :open="styleBaseModal.open"
+    @unmount-close="closeStyleBaseModal"
+  >
+    <template #title>База стилей</template>
+
+    <template #default>
+      <div class="manual-builder-style-modal__main">
+        <YTableNew
+          class="manual-builder-style-modal__table"
+          is-show-vertical-scroll
+          @unmount-scroll="() => {}"
+        >
+          <template #head>
+            <YHeadTableRowNew>
+              <YTableTh
+                class="manual-builder-style-modal__th manual-builder-style-modal__cell"
+              >
+                №
+              </YTableTh>
+              <YTableTh
+                class="manual-builder-style-modal__th manual-builder-style-modal__cell"
+              >
+                Название
+              </YTableTh>
+            </YHeadTableRowNew>
+          </template>
+
+          <template #body>
+            <YTableRowNew
+              v-for="(row, index) in styleBaseRows"
+              :key="row.key"
+              class="manual-builder-style-modal__row"
+              :class="{
+                'manual-builder-style-modal__row_active':
+                  styleBaseModal.selectedKey === row.key
+              }"
+              @click="selectStyleBaseRow(row)"
+            >
+              <YTableTd
+                class="manual-builder-style-modal__td manual-builder-style-modal__cell"
+              >
+                {{ index + 1 }}
+              </YTableTd>
+              <YTableTd
+                class="manual-builder-style-modal__td manual-builder-style-modal__cell"
+              >
+                {{ row.name }}
+              </YTableTd>
+            </YTableRowNew>
+          </template>
+        </YTableNew>
+      </div>
+    </template>
+
+    <template #bottom>
+      <div class="manual-builder-style-modal__bottom">
+        <YButton :type="ButtonTypeEnum.outline" @click="closeStyleBaseModal">
+          Отменить
+        </YButton>
+        <YButton
+          v-if="styleBaseModal.selectedKey !== null"
+          :type="ButtonTypeEnum.primary"
+          @click="confirmStyleBaseSelection"
+        >
+          Выбрать
+        </YButton>
+        <YButton
+          v-if="styleBaseModal.selectedKey === null"
+          :type="ButtonTypeEnum.primary"
+          @click="openStyleEditModal()"
+        >
+          <template #left-icon>
+            <YIcon height="16" name="plus16" width="16" />
+          </template>
+          Создать
+        </YButton>
+        <YButton
+          v-if="selectedStyleBaseUserStyle"
+          :type="ButtonTypeEnum.secondary"
+          @click="openSelectedStyleEditModal"
+        >
+          Редактировать
+        </YButton>
+      </div>
+    </template>
+  </ModalRight>
+
+  <ModalRight
+    v-if="styleEditModal.show"
+    class="manual-builder-style-modal"
+    data-testid="ManualModeStyleEditModal"
+    :open="styleEditModal.open"
+    @unmount-close="closeStyleEditModal"
+  >
+    <template #title>
+      {{
+        styleEditModal.styleId === null
+          ? 'Создать стиль'
+          : 'Редактировать стиль'
+      }}
+    </template>
+
+    <template #default>
+      <div class="manual-builder-style-modal__form">
+        <div class="manual-builder-style-modal__field">
+          <div class="manual-builder-style-modal__label">Название</div>
+          <YInput
+            v-model="styleEditModal.form.name"
+            class="minor"
+            placeholder="Название стиля"
+          />
+        </div>
+
+        <div class="manual-builder-style-modal__field">
+          <div class="manual-builder-style-modal__label">CSS</div>
+          <YTextarea
+            v-model="styleEditModal.form.css"
+            class="manual-builder-style-modal__textarea"
+            placeholder="background-color: #2563eb; color: #fff;"
+            type="minor"
+          />
+        </div>
+      </div>
+    </template>
+
+    <template #bottom>
+      <div class="manual-builder-style-modal__bottom">
+        <YButton :type="ButtonTypeEnum.outline" @click="closeStyleEditModal">
+          Отменить
+        </YButton>
+        <YButton
+          :disabled="styleEditModal.isSaving"
+          :type="ButtonTypeEnum.primary"
+          @click="saveStylePreset"
+        >
+          Сохранить
+        </YButton>
+      </div>
+    </template>
+  </ModalRight>
 </template>
 
 <script setup lang="ts">
 import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue';
 import draggable from 'vuedraggable';
 import {
-  Accordion as YAccordion,
   BaseFilter as YBaseFilter,
   Button as YButton,
+  ButtonTypeEnum,
   Checkbox as YCheckbox,
+  HeadTableRowNew as YHeadTableRowNew,
   Icon as YIcon,
   Input as YInput,
   InputNumber as YInputNumber,
-  Search as YSearch,
-  Textarea as YTextarea
+  SizesEnum,
+  TableNew as YTableNew,
+  TableRowNew as YTableRowNew,
+  TableTd as YTableTd,
+  TableTh as YTableTh,
+  Textarea as YTextarea,
+  type OptionsObject
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ModalRight from '@/UI/ModalRight.vue';
 import ManualModeBlockDashboard from '@/views/Production/ManualMode/components/ManualModeBlockDashboard.vue';
 import useCyclesApi from '@/api/cycles';
 import useVariablesApi from '@/api/variables';
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
   DEFAULT_MANUAL_MODE_LAYOUT,
-  MANUAL_MODE_WIDGET_LABELS,
-  getManualModeBlockWidgetId,
+  MANUAL_MODE_GRID,
+  getManualModeBlockLayoutId,
+  getManualModeLayoutItemMeta,
+  isManualModeWidgetId,
+  normalizeManualModeLayoutItemBounds,
   normalizeSavedManualModeLayout,
   type ManualModeLayoutItem
 } from '@/views/Production/ManualMode/manual-mode-layout';
@@ -670,12 +936,16 @@ import type { ICycle } from '@/stores/interfaces/cycle';
 import type { IVariable } from '@/stores/interfaces/variable';
 import type {
   ManualModeBlock,
+  ManualModeBooleanIndicatorControl,
   ManualModeButtonControl,
   ManualModeControl,
+  ManualModeControlStyle,
   ManualModeControlType,
   ManualModeNumberInputControl,
+  ManualModeSystemBinding,
   ManualModeToggleControl,
-  ManualModeToggleMode
+  ManualModeToggleMode,
+  ManualModeWatchValueControl
 } from '@/api/manual-mode-blocks';
 import { showMessage } from '@/utils';
 
@@ -689,24 +959,180 @@ interface BlockDraft {
   controls: ManualModeControl[];
 }
 
-const controlTypeLabels: Record<ManualModeControlType, string> = {
-  numberInput: 'Числовое поле',
-  watchValue: 'Наблюдение',
-  button: 'Кнопка',
-  toggle: 'Тумблер'
+const HIDDEN_LAYOUT_ID_PATTERN =
+  /\n?<!--manual-mode-hidden-layout-id:([^>]+)-->/;
+const HIDDEN_LAYOUT_ID_REPLACE_PATTERN =
+  /\n?<!--manual-mode-hidden-layout-id:[^>]+-->/g;
+const DEFAULT_TOGGLE_REMOVED_REPLACE_PATTERN =
+  /\n?<!--manual-mode-(?:hydraulic-)?default-toggle-removed-->/g;
+const SUPPORT_WIDGET_ID = 'support';
+const PROTECTED_SYSTEM_WIDGET_IDS = new Set(['alarm', 'timer']);
+const MANUAL_MODE_SYSTEM_BINDINGS: readonly ManualModeSystemBinding[] = [
+  'support.enabled',
+  'support.maxPressure',
+  'support.minPressure',
+  'settings.maxPressure',
+  'settings.maxForce',
+  'air.networkPressure',
+  'air.pistonPressure',
+  'air.rodPressure',
+  'air.calculatedPressure',
+  'air.setPressure',
+  'air.quickSettings',
+  'control.currentTime',
+  'control.onlineStatus',
+  'control.hydraulicPressure',
+  'control.pressureChangeSpeed',
+  'control.stop',
+  'hydraulic.enabled',
+  'bath.down',
+  'bath.up',
+  'rod.down',
+  'rod.up',
+  'alarm.time',
+  'alarm.enabled',
+  'alarm.soundEnabled',
+  'timer.time',
+  'timer.enabled',
+  'timer.soundEnabled'
+];
+
+const decodeHiddenLayoutId = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
 };
 
-const controlTypes: ManualModeControlType[] = [
-  'numberInput',
-  'watchValue',
-  'button',
-  'toggle'
+const getHiddenLayoutIdFromDescription = (description?: string | null) => {
+  const match = description?.match(HIDDEN_LAYOUT_ID_PATTERN);
+  const layoutId = match?.[1] ? decodeHiddenLayoutId(match[1]).trim() : '';
+
+  return layoutId || null;
+};
+
+const stripHiddenLayoutIdMarker = (description?: string | null) =>
+  (description ?? '').replace(HIDDEN_LAYOUT_ID_REPLACE_PATTERN, '').trim();
+
+const stripDefaultToggleRemovedMarker = (description?: string | null) =>
+  (description ?? '')
+    .replace(DEFAULT_TOGGLE_REMOVED_REPLACE_PATTERN, '')
+    .trim();
+
+const stripDescriptionMarkers = (description?: string | null) =>
+  stripDefaultToggleRemovedMarker(
+    stripHiddenLayoutIdMarker(description)
+  ).trim();
+
+const appendHiddenLayoutIdMarker = (
+  description: string | null | undefined,
+  layoutId: string
+) => {
+  const cleanDescription = stripHiddenLayoutIdMarker(description);
+  const marker = `<!--manual-mode-hidden-layout-id:${encodeURIComponent(
+    layoutId
+  )}-->`;
+
+  return cleanDescription ? `${cleanDescription}\n${marker}` : marker;
+};
+
+const getEditorBlockLayoutId = (block: ManualModeBlock) =>
+  getManualModeBlockLayoutId(block) ??
+  getHiddenLayoutIdFromDescription(block.description) ??
+  `saved-${block.id}`;
+
+const isProtectedSystemWidget = (widgetId: string) =>
+  PROTECTED_SYSTEM_WIDGET_IDS.has(widgetId);
+
+const controlTypeLabels: Record<ManualModeControlType, string> = {
+  numberInput: 'Числовое поле',
+  watchValue: 'Показатель',
+  booleanIndicator: 'Индикатор',
+  button: 'Кнопка',
+  toggle: 'Тумблер',
+  heading: 'Заголовок'
+};
+
+const CONTROL_DRAG_GROUP_NAME = 'manual-mode-controls';
+const controlPaletteDragGroup = {
+  name: CONTROL_DRAG_GROUP_NAME,
+  pull: 'clone',
+  put: false
+};
+
+interface ControlPaletteItem {
+  key: string;
+  type: ManualModeControlType;
+  label: string;
+  span?: 1 | 2;
+}
+
+interface StyleBaseRow {
+  key: string;
+  name: string;
+  isDefault: boolean;
+  style?: ManualModeControlStyle;
+}
+
+const controlPaletteItems: ControlPaletteItem[] = [
+  {
+    key: 'numberInput',
+    type: 'numberInput',
+    label: controlTypeLabels.numberInput
+  },
+  {
+    key: 'watchValue',
+    type: 'watchValue',
+    label: controlTypeLabels.watchValue
+  },
+  {
+    key: 'booleanIndicator',
+    type: 'booleanIndicator',
+    label: controlTypeLabels.booleanIndicator
+  },
+  {
+    key: 'button',
+    type: 'button',
+    label: controlTypeLabels.button
+  },
+  {
+    key: 'heading',
+    type: 'heading',
+    label: controlTypeLabels.heading,
+    span: 2
+  },
+  {
+    key: 'toggle',
+    type: 'toggle',
+    label: controlTypeLabels.toggle,
+    span: 2
+  }
 ];
 
 const toggleModeOptions: Array<{ key: ManualModeToggleMode; value: string }> = [
   { key: 'twoCycles', value: 'Два цикла' },
   { key: 'singleCycle', value: 'Один цикл' },
   { key: 'writeVariable', value: 'Запись переменной' }
+];
+
+const defaultButtonColor = '#2563eb';
+const defaultButtonTextColor = '#ffffff';
+const buttonBackgroundPalette = [
+  '#2563eb',
+  '#0f766e',
+  '#16a34a',
+  '#f59e0b',
+  '#dc2626',
+  '#475569',
+  '#111827'
+];
+const buttonTextPalette = [
+  '#ffffff',
+  '#111827',
+  '#2563eb',
+  '#0f766e',
+  '#dc2626'
 ];
 
 const ControlVariablePicker = defineComponent({
@@ -734,11 +1160,11 @@ const ControlVariablePicker = defineComponent({
                 h('label', { class: 'manual-builder__check' }, [
                   h(YCheckbox, {
                     modelValue: (props.target.variableIds ?? []).includes(
-                      control.variableId
+                      control.variableId as number
                     ),
                     size: 'small',
                     onChange: () =>
-                      emit('toggle', props.target, control.variableId)
+                      emit('toggle', props.target, control.variableId as number)
                   }),
                   h('span', control.label)
                 ])
@@ -759,18 +1185,46 @@ const blocksStore = useManualModeBlocksStore();
 const variablesApi = useVariablesApi();
 const cyclesApi = useCyclesApi();
 
+const editorWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 const isSaving = ref(false);
+const savedEditorSnapshot = ref('');
 const dashboardLayout = ref<LayoutItem[]>(
   DEFAULT_MANUAL_MODE_LAYOUT.map(item => ({ ...item }))
 );
 const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
-const blockSearch = ref('');
-const variableSearch = ref('');
-const cycleSearch = ref('');
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
 const blockDrafts = reactive<Record<string, BlockDraft>>({});
+const hiddenBlockIds = ref<string[]>([]);
+const lastLayoutByHiddenId = reactive(new Map<string, LayoutItem>());
+const deletedBlockIds = reactive(new Set<number>());
+const deletedLayoutIds = reactive(new Set<string>());
+const blockIdByLayoutId = new Map<string, number>();
+const styleBaseModal = reactive({
+  show: false,
+  open: false,
+  selectedKey: null as string | null
+});
+const styleEditModal = reactive<{
+  show: boolean;
+  open: boolean;
+  styleId: number | null;
+  isSaving: boolean;
+  form: {
+    name: string;
+    css: string;
+  };
+}>({
+  show: false,
+  open: false,
+  styleId: null,
+  isSaving: false,
+  form: {
+    name: '',
+    css: ''
+  }
+});
 
 const state = reactive({
   networkPressure: null as number | null,
@@ -827,49 +1281,11 @@ const maxForceModel = computed({
   set: updateMaxForce
 });
 
-const normalizeQuery = (value: string) => value.trim().toLowerCase();
-
 const getWidgetBaseLabel = (widgetId: string) =>
-  MANUAL_MODE_WIDGET_LABELS[widgetId] ?? widgetId;
+  getManualModeLayoutItemMeta(widgetId).label;
 
 const getDraftTitle = (widgetId: string) =>
   blockDrafts[widgetId]?.name?.trim() || getWidgetBaseLabel(widgetId);
-
-const filteredLayoutItems = computed(() => {
-  const query = normalizeQuery(blockSearch.value);
-  if (!query) return dashboardLayout.value;
-
-  return dashboardLayout.value.filter(item =>
-    `${getDraftTitle(item.i)} ${getWidgetBaseLabel(item.i)}`
-      .toLowerCase()
-      .includes(query)
-  );
-});
-
-const availableWidgets = computed(() => {
-  const activeIds = new Set(dashboardLayout.value.map(item => item.i));
-  return DEFAULT_MANUAL_MODE_LAYOUT.filter(item => !activeIds.has(item.i));
-});
-
-const filteredVariables = computed(() => {
-  const query = normalizeQuery(variableSearch.value);
-  return variables.value
-    .filter(variable =>
-      query
-        ? `${variable.name} ${variable.id}`.toLowerCase().includes(query)
-        : true
-    )
-    .slice(0, 12);
-});
-
-const filteredCycles = computed(() => {
-  const query = normalizeQuery(cycleSearch.value);
-  return cycles.value
-    .filter(cycle =>
-      query ? `${cycle.name} ${cycle.id}`.toLowerCase().includes(query) : true
-    )
-    .slice(0, 12);
-});
 
 const variableOptions = computed(() => [
   { key: '', value: 'Не выбрано' },
@@ -894,14 +1310,85 @@ const blockTitleMap = computed(() =>
   }, {})
 );
 
+const blockControlsMap = computed<Record<string, ManualModeControl[]>>(() =>
+  Object.entries(blockDrafts).reduce<Record<string, ManualModeControl[]>>(
+    (controlsByWidgetId, [widgetId, draft]) => {
+      if (isProtectedSystemWidget(widgetId)) return controlsByWidgetId;
+
+      controlsByWidgetId[widgetId] = draft.controls;
+      return controlsByWidgetId;
+    },
+    {}
+  )
+);
+
+const controlStyles = computed(() => blocksStore.controlStyles);
+const controlStyleMap = computed(() => blocksStore.controlStyleMap);
+const styleBaseRows = computed<StyleBaseRow[]>(() => [
+  {
+    key: 'default',
+    name: 'По умолчанию',
+    isDefault: true
+  },
+  ...controlStyles.value.map(style => ({
+    key: String(style.id),
+    name: style.name,
+    isDefault: false,
+    style
+  }))
+]);
+const selectedStyleBaseRow = computed(
+  () =>
+    styleBaseRows.value.find(row => row.key === styleBaseModal.selectedKey) ??
+    null
+);
+const selectedStyleBaseUserStyle = computed(() =>
+  styleBaseModal.selectedKey
+    ? controlStyles.value.find(
+        style => String(style.id) === styleBaseModal.selectedKey
+      ) ?? null
+    : null
+);
+
+const getControlStyleName = (styleId?: number) =>
+  controlStyles.value.find(style => style.id === styleId)?.name ??
+  'По умолчанию';
+
+const activeLayoutIds = computed(
+  () => new Set(dashboardLayout.value.map(item => item.i))
+);
+
+const hiddenWidgetOptions = computed<OptionsObject[]>(() =>
+  hiddenBlockIds.value
+    .filter(id => !activeLayoutIds.value.has(id))
+    .map(id => ({
+      key: id,
+      value: getDraftTitle(id)
+    }))
+);
+
+const excludedWidgetIds = computed(() =>
+  Array.from(deletedLayoutIds).filter(id => !isProtectedSystemWidget(id))
+);
+
 const selectedDraft = computed(() =>
   selectedWidgetId.value ? blockDrafts[selectedWidgetId.value] : null
 );
 
+const selectedDraftDescriptionModel = computed({
+  get: () => selectedDraft.value?.description ?? '',
+  set: value => {
+    if (!selectedDraft.value) return;
+
+    selectedDraft.value.description = stripDescriptionMarkers(value);
+  }
+});
+
 const selectedControlsModel = computed({
   get: () => selectedDraft.value?.controls ?? [],
   set: controls => {
-    if (!selectedDraft.value) return;
+    if (!selectedDraft.value || !selectedWidgetId.value) return;
+
     selectedDraft.value.controls = controls.map(cloneControl);
   }
 });
@@ -912,10 +1399,18 @@ const selectedControl = computed(() =>
   )
 );
 
+const isSelectedProtectedSystemWidget = computed(() =>
+  selectedWidgetId.value
+    ? isProtectedSystemWidget(selectedWidgetId.value)
+    : false
+);
+
 const numberInputControls = computed(() =>
   selectedControlsModel.value.filter(
     (control): control is ManualModeNumberInputControl =>
-      control.type === 'numberInput'
+      control.type === 'numberInput' &&
+      !control.systemBinding &&
+      control.variableId !== undefined
   )
 );
 
@@ -932,7 +1427,23 @@ const createControlId = (type: ManualModeControlType): string =>
 const getFirstVariableId = () => variables.value[0]?.id ?? 0;
 const getFirstCycleId = () => cycles.value[0]?.id ?? 0;
 
-const createControl = (type: ManualModeControlType): ManualModeControl => {
+const normalizeControlSpan = (span?: number): 1 | 2 | undefined =>
+  span === 1 || span === 2 ? span : undefined;
+
+const normalizeToggleSpan = (span?: number): 1 | 2 =>
+  normalizeControlSpan(span) ?? 2;
+
+const normalizeSystemBinding = (
+  binding?: string
+): ManualModeSystemBinding | undefined =>
+  MANUAL_MODE_SYSTEM_BINDINGS.includes(binding as ManualModeSystemBinding)
+    ? (binding as ManualModeSystemBinding)
+    : undefined;
+
+const createControl = (
+  type: ManualModeControlType,
+  options: { span?: 1 | 2 } = {}
+): ManualModeControl => {
   const id = createControlId(type);
 
   if (type === 'numberInput') {
@@ -940,6 +1451,7 @@ const createControl = (type: ManualModeControlType): ManualModeControl => {
       id,
       type,
       label: 'Числовое поле',
+      span: normalizeControlSpan(options.span) ?? 1,
       variableId: getFirstVariableId(),
       defaultValue: 0
     };
@@ -949,8 +1461,22 @@ const createControl = (type: ManualModeControlType): ManualModeControl => {
     return {
       id,
       type,
-      label: 'Наблюдаемое значение',
-      variableId: getFirstVariableId()
+      label: 'Показатель',
+      span: normalizeControlSpan(options.span) ?? 1,
+      variableId: getFirstVariableId(),
+      defaultValue: 0
+    };
+  }
+
+  if (type === 'booleanIndicator') {
+    return {
+      id,
+      type,
+      label: 'Индикатор',
+      span: normalizeControlSpan(options.span) ?? 1,
+      variableId: getFirstVariableId(),
+      defaultValue: false,
+      text: ''
     };
   }
 
@@ -959,8 +1485,18 @@ const createControl = (type: ManualModeControlType): ManualModeControl => {
       id,
       type,
       label: 'Запуск',
+      span: normalizeControlSpan(options.span) ?? 1,
       cycleId: getFirstCycleId(),
       variableIds: []
+    };
+  }
+
+  if (type === 'heading') {
+    return {
+      id,
+      type,
+      label: 'Заголовок',
+      span: normalizeControlSpan(options.span) ?? 2
     };
   }
 
@@ -969,12 +1505,349 @@ const createControl = (type: ManualModeControlType): ManualModeControl => {
     type,
     label: 'Тумблер',
     mode: 'twoCycles',
+    span: normalizeToggleSpan(options.span),
     onCycleId: getFirstCycleId(),
     offCycleId: getFirstCycleId(),
     variableIds: [],
     defaultValue: false
   };
 };
+
+const createSystemSupportControls = (): ManualModeControl[] => [
+  {
+    id: 'support-enabled',
+    type: 'toggle',
+    label: 'Поддержание давления',
+    mode: 'twoCycles',
+    span: 2,
+    systemBinding: 'support.enabled',
+    variableIds: [],
+    defaultValue: false
+  },
+  {
+    id: 'support-max-heading',
+    type: 'heading',
+    label: 'Максимальное давление, усилие',
+    span: 1
+  },
+  {
+    id: 'support-min-heading',
+    type: 'heading',
+    label: 'Минимальное давление, усилие',
+    span: 1
+  },
+  {
+    id: 'support-max-pressure',
+    type: 'numberInput',
+    label: 'Максимальное давление, усилие',
+    span: 1,
+    systemBinding: 'support.maxPressure',
+    defaultValue: state.maxPressureSupport,
+    min: 0
+  },
+  {
+    id: 'support-min-pressure',
+    type: 'numberInput',
+    label: 'Минимальное давление, усилие',
+    span: 1,
+    systemBinding: 'support.minPressure',
+    defaultValue: state.minPressureSupport,
+    min: 0
+  }
+];
+
+const createSystemSettingsControls = (): ManualModeControl[] => [
+  {
+    id: 'settings-max-pressure-heading',
+    type: 'heading',
+    label: 'Значение максимального давления',
+    span: 1
+  },
+  {
+    id: 'settings-max-force-heading',
+    type: 'heading',
+    label: 'Значение максимального усилия в тоннах',
+    span: 1
+  },
+  {
+    id: 'settings-max-pressure',
+    type: 'numberInput',
+    label: 'Значение максимального давления',
+    span: 1,
+    systemBinding: 'settings.maxPressure',
+    defaultValue: state.maxPressure,
+    min: 0
+  },
+  {
+    id: 'settings-max-force',
+    type: 'numberInput',
+    label: 'Значение максимального усилия в тоннах',
+    span: 1,
+    systemBinding: 'settings.maxForce',
+    defaultValue: state.maxForce,
+    min: 0
+  }
+];
+
+const createSystemAirControls = (): ManualModeControl[] => [
+  {
+    id: 'air-network-heading',
+    type: 'heading',
+    label: 'Значение давления в сети',
+    span: 2
+  },
+  {
+    id: 'air-network-pressure',
+    type: 'watchValue',
+    label: 'Значение давления в сети',
+    span: 2,
+    systemBinding: 'air.networkPressure'
+  },
+  {
+    id: 'air-regulator-heading',
+    type: 'heading',
+    label: 'Давление воздуха в рег.клапане',
+    span: 2
+  },
+  {
+    id: 'air-piston-heading',
+    type: 'heading',
+    label: 'факт. давление в поршн.полости',
+    span: 1
+  },
+  {
+    id: 'air-rod-heading',
+    type: 'heading',
+    label: 'факт. давление в штоковой полости',
+    span: 1
+  },
+  {
+    id: 'air-piston-pressure',
+    type: 'watchValue',
+    label: 'факт. давление в поршн.полости',
+    span: 1,
+    systemBinding: 'air.pistonPressure'
+  },
+  {
+    id: 'air-rod-pressure',
+    type: 'watchValue',
+    label: 'факт. давление в штоковой полости',
+    span: 1,
+    systemBinding: 'air.rodPressure'
+  },
+  {
+    id: 'air-calculated-heading',
+    type: 'heading',
+    label: 'расчетное значение',
+    span: 1
+  },
+  {
+    id: 'air-set-heading',
+    type: 'heading',
+    label: 'установленное значение',
+    span: 1
+  },
+  {
+    id: 'air-calculated-pressure',
+    type: 'watchValue',
+    label: 'расчетное значение',
+    span: 1,
+    systemBinding: 'air.calculatedPressure'
+  },
+  {
+    id: 'air-set-pressure',
+    type: 'watchValue',
+    label: 'установленное значение',
+    span: 1,
+    systemBinding: 'air.setPressure'
+  },
+  {
+    id: 'air-quick-settings',
+    type: 'button',
+    label: 'Меню быстрой настройки работы возд.кл.',
+    span: 2,
+    systemBinding: 'air.quickSettings',
+    variableIds: []
+  }
+];
+
+const createSystemControlControls = (): ManualModeControl[] => [
+  {
+    id: 'control-time-heading',
+    type: 'heading',
+    label: 'Реальное время',
+    span: 2
+  },
+  {
+    id: 'control-current-time',
+    type: 'watchValue',
+    label: 'Реальное время',
+    span: 2,
+    systemBinding: 'control.currentTime'
+  },
+  {
+    id: 'control-online-status',
+    type: 'watchValue',
+    label: 'Статус связи',
+    span: 2,
+    systemBinding: 'control.onlineStatus'
+  },
+  {
+    id: 'control-pressure-heading',
+    type: 'heading',
+    label: 'Текущее давление',
+    span: 1
+  },
+  {
+    id: 'control-speed-heading',
+    type: 'heading',
+    label: 'Текущая скорость изменения давления',
+    span: 1
+  },
+  {
+    id: 'control-hydraulic-pressure',
+    type: 'watchValue',
+    label: 'Текущее давление',
+    span: 1,
+    systemBinding: 'control.hydraulicPressure'
+  },
+  {
+    id: 'control-pressure-speed',
+    type: 'watchValue',
+    label: 'Текущая скорость изменения давления',
+    span: 1,
+    systemBinding: 'control.pressureChangeSpeed'
+  },
+  {
+    id: 'control-stop',
+    type: 'button',
+    label: 'АВАРИЯ',
+    span: 2,
+    systemBinding: 'control.stop',
+    variableIds: []
+  }
+];
+
+const createSystemHydraulicControls = (): ManualModeControl[] => [
+  {
+    id: 'hydraulic-enabled',
+    type: 'toggle',
+    label: 'Гидравлическая станция',
+    mode: 'twoCycles',
+    span: 2,
+    systemBinding: 'hydraulic.enabled',
+    variableIds: [],
+    defaultValue: false
+  }
+];
+
+const createSystemMoveControls = (
+  widgetId: 'bath' | 'rod'
+): ManualModeControl[] => {
+  const downBinding: ManualModeSystemBinding =
+    widgetId === 'bath' ? 'bath.down' : 'rod.down';
+  const upBinding: ManualModeSystemBinding =
+    widgetId === 'bath' ? 'bath.up' : 'rod.up';
+
+  return [
+    {
+      id: `${widgetId}-down`,
+      type: 'button',
+      label: 'Вниз',
+      span: 1,
+      systemBinding: downBinding,
+      variableIds: []
+    },
+    {
+      id: `${widgetId}-up`,
+      type: 'button',
+      label: 'Вверх',
+      span: 1,
+      systemBinding: upBinding,
+      variableIds: []
+    }
+  ];
+};
+
+const createSystemAlarmControls = (): ManualModeControl[] => [
+  {
+    id: 'alarm-time',
+    type: 'button',
+    label: 'Время',
+    span: 1,
+    systemBinding: 'alarm.time',
+    variableIds: []
+  },
+  {
+    id: 'alarm-enabled',
+    type: 'toggle',
+    label: 'Будильник',
+    mode: 'twoCycles',
+    span: 1,
+    systemBinding: 'alarm.enabled',
+    variableIds: [],
+    defaultValue: false
+  },
+  {
+    id: 'alarm-sound-enabled',
+    type: 'toggle',
+    label: 'Звук',
+    mode: 'twoCycles',
+    span: 2,
+    systemBinding: 'alarm.soundEnabled',
+    variableIds: [],
+    defaultValue: true
+  }
+];
+
+const createSystemTimerControls = (): ManualModeControl[] => [
+  {
+    id: 'timer-time',
+    type: 'button',
+    label: 'Время',
+    span: 1,
+    systemBinding: 'timer.time',
+    variableIds: []
+  },
+  {
+    id: 'timer-enabled',
+    type: 'toggle',
+    label: 'Таймер',
+    mode: 'twoCycles',
+    span: 1,
+    systemBinding: 'timer.enabled',
+    variableIds: [],
+    defaultValue: false
+  },
+  {
+    id: 'timer-sound-enabled',
+    type: 'toggle',
+    label: 'Звук',
+    mode: 'twoCycles',
+    span: 2,
+    systemBinding: 'timer.soundEnabled',
+    variableIds: [],
+    defaultValue: true
+  }
+];
+
+const createDefaultSystemControls = (widgetId: string): ManualModeControl[] => {
+  if (widgetId === SUPPORT_WIDGET_ID) return createSystemSupportControls();
+  if (widgetId === 'settings') return createSystemSettingsControls();
+  if (widgetId === 'air') return createSystemAirControls();
+  if (widgetId === 'control') return createSystemControlControls();
+  if (widgetId === 'hydraulic') return createSystemHydraulicControls();
+  if (widgetId === 'bath' || widgetId === 'rod') {
+    return createSystemMoveControls(widgetId);
+  }
+  if (widgetId === 'alarm') return createSystemAlarmControls();
+  if (widgetId === 'timer') return createSystemTimerControls();
+
+  return [];
+};
+
+const clonePaletteControl = (item: ControlPaletteItem): ManualModeControl =>
+  createControl(item.type, { span: item.span });
 
 const getVariableName = (variableId?: number) =>
   variables.value.find(variable => variable.id === variableId)?.name ??
@@ -985,7 +1858,15 @@ const getCycleName = (cycleId?: number) =>
   (cycleId ? `Цикл ${cycleId}` : 'Не выбрано');
 
 const getControlSubtitle = (control: ManualModeControl) => {
-  if (control.type === 'numberInput' || control.type === 'watchValue') {
+  if (control.type === 'heading') return 'Текстовый элемент';
+
+  if (control.systemBinding) return 'Системный элемент блока';
+
+  if (
+    control.type === 'numberInput' ||
+    control.type === 'watchValue' ||
+    control.type === 'booleanIndicator'
+  ) {
     return getVariableName(control.variableId);
   }
 
@@ -998,27 +1879,142 @@ const getControlSubtitle = (control: ManualModeControl) => {
   return `${getCycleName(control.onCycleId)} / ${getCycleName(control.offCycleId)}`;
 };
 
-const ensureDraft = (widgetId: string, block?: ManualModeBlock) => {
+const getDefaultBlockName = (widgetId: string) =>
+  isManualModeWidgetId(widgetId) ? getWidgetBaseLabel(widgetId) : 'Новый блок';
+
+const getDefaultBlockDescription = (widgetId: string) =>
+  isManualModeWidgetId(widgetId) ? 'Системный блок ручного режима' : '';
+
+const ensureDraft = (widgetId: string, block?: ManualModeBlock): BlockDraft => {
+  const existingDraft = blockDrafts[widgetId];
+
+  if (!block && existingDraft) {
+    if (isProtectedSystemWidget(widgetId) && existingDraft.controls.length) {
+      existingDraft.controls = [];
+    }
+
+    return existingDraft;
+  }
+
+  const blockDescription =
+    block?.description !== undefined && block.description !== null
+      ? stripDescriptionMarkers(block.description)
+      : undefined;
+  const savedControls = block?.controls ?? null;
+  const controls = isProtectedSystemWidget(widgetId)
+    ? []
+    : savedControls && savedControls.length > 0
+      ? savedControls.map(cloneControl)
+      : existingDraft?.controls
+        ? existingDraft.controls.map(cloneControl)
+        : block
+          ? []
+          : createDefaultSystemControls(widgetId).map(cloneControl);
+
   blockDrafts[widgetId] = {
-    name:
-      block?.name ??
-      blockDrafts[widgetId]?.name ??
-      getWidgetBaseLabel(widgetId),
+    name: block?.name ?? existingDraft?.name ?? getDefaultBlockName(widgetId),
     description:
-      block?.description ??
-      blockDrafts[widgetId]?.description ??
-      'Системный блок ручного режима',
-    controls: (block?.controls ?? blockDrafts[widgetId]?.controls ?? []).map(
-      cloneControl
-    )
+      blockDescription ??
+      existingDraft?.description ??
+      getDefaultBlockDescription(widgetId),
+    controls
+  };
+
+  return blockDrafts[widgetId];
+};
+
+const cloneLayoutItem = (item: LayoutItem): LayoutItem => ({
+  x: item.x,
+  y: item.y,
+  w: item.w,
+  h: item.h,
+  i: item.i
+});
+
+const hasLayoutCollision = (a: LayoutItem, b: LayoutItem) =>
+  !(
+    a.x + a.w <= b.x ||
+    b.x + b.w <= a.x ||
+    a.y + a.h <= b.y ||
+    b.y + b.h <= a.y
+  );
+
+const findFreeLayoutPosition = (
+  placedItems: LayoutItem[],
+  cols: number,
+  h: number
+): { x: number; y: number } => {
+  let y = 0;
+  const maxOccupiedRow = placedItems.reduce(
+    (max, item) => Math.max(max, item.y + item.h),
+    0
+  );
+
+  while (y <= maxOccupiedRow + h) {
+    for (let x = 0; x <= editorWorkspaceColumns - cols; x++) {
+      const candidate = { x, y, w: cols, h, i: '__candidate__' };
+      const hasCollision = placedItems.some(item =>
+        hasLayoutCollision(candidate, item)
+      );
+
+      if (!hasCollision) return { x, y };
+    }
+
+    y++;
+  }
+
+  return { x: 0, y: maxOccupiedRow + 1 };
+};
+
+const createRestoredLayoutItem = (widgetId: string): LayoutItem => {
+  const meta = getManualModeLayoutItemMeta(widgetId);
+  const lastLayout = lastLayoutByHiddenId.get(widgetId);
+  const normalizedItem = normalizeManualModeLayoutItemBounds(
+    {
+      i: widgetId,
+      x: 0,
+      y: 0,
+      w: lastLayout?.w ?? meta.cols,
+      h: lastLayout?.h ?? meta.minH
+    },
+    {
+      w: meta.cols,
+      h: meta.minH
+    },
+    editorWorkspaceColumns
+  );
+  const position = findFreeLayoutPosition(
+    dashboardLayout.value,
+    normalizedItem.w,
+    normalizedItem.h
+  );
+
+  return {
+    ...normalizedItem,
+    x: position.x,
+    y: position.y
   };
 };
 
-const isSystemBlock = (block: ManualModeBlock): boolean =>
-  Boolean(getManualModeBlockWidgetId(block));
+const addHiddenBlockId = (widgetId: string) => {
+  if (hiddenBlockIds.value.includes(widgetId)) return;
+  hiddenBlockIds.value = [...hiddenBlockIds.value, widgetId];
+};
 
-const getSystemWidgetId = (block: ManualModeBlock): string | null =>
-  getManualModeBlockWidgetId(block);
+const removeHiddenBlockId = (widgetId: string) => {
+  hiddenBlockIds.value = hiddenBlockIds.value.filter(id => id !== widgetId);
+};
+
+const selectVisibleWidgetAt = (preferredIndex: number) => {
+  const nextWidget =
+    dashboardLayout.value[preferredIndex] ??
+    dashboardLayout.value[preferredIndex - 1] ??
+    dashboardLayout.value[0] ??
+    null;
+
+  selectedWidgetId.value = nextWidget?.i ?? null;
+  syncSelectedControl();
+};
 
 const syncSelectedControl = () => {
   if (
@@ -1034,8 +2030,14 @@ const syncSelectedControl = () => {
 };
 
 const handleLayoutUserChange = (layout: LayoutItem[]) => {
-  dashboardLayout.value = layout.map(item => ({ ...item }));
-  dashboardLayout.value.forEach(item => ensureDraft(item.i));
+  dashboardLayout.value = layout.map(cloneLayoutItem);
+  dashboardLayout.value.forEach(item => {
+    ensureDraft(item.i);
+    deletedLayoutIds.delete(item.i);
+  });
+  hiddenBlockIds.value = hiddenBlockIds.value.filter(
+    id => !dashboardLayout.value.some(item => item.i === id)
+  );
 
   if (
     selectedWidgetId.value &&
@@ -1049,60 +2051,259 @@ const handleLayoutUserChange = (layout: LayoutItem[]) => {
   syncSelectedControl();
 };
 
+const handleHideWidget = (widgetId: string) => {
+  const index = dashboardLayout.value.findIndex(item => item.i === widgetId);
+  const layoutItem = dashboardLayout.value[index];
+
+  if (!layoutItem) return;
+
+  ensureDraft(widgetId);
+  lastLayoutByHiddenId.set(widgetId, cloneLayoutItem(layoutItem));
+  deletedLayoutIds.delete(widgetId);
+  dashboardLayout.value = dashboardLayout.value
+    .filter(item => item.i !== widgetId)
+    .map(cloneLayoutItem);
+  addHiddenBlockId(widgetId);
+
+  if (selectedWidgetId.value === widgetId) selectVisibleWidgetAt(index);
+};
+
+const restoreHiddenWidget = (widgetId: string) => {
+  if (!hiddenBlockIds.value.includes(widgetId)) return;
+
+  ensureDraft(widgetId);
+  deletedLayoutIds.delete(widgetId);
+  removeHiddenBlockId(widgetId);
+  dashboardLayout.value = [
+    ...dashboardLayout.value.map(cloneLayoutItem),
+    createRestoredLayoutItem(widgetId)
+  ];
+  selectedWidgetId.value = widgetId;
+  syncSelectedControl();
+};
+
+const handleDeleteWidget = (widgetId: string) => {
+  if (isProtectedSystemWidget(widgetId)) return;
+
+  const index = dashboardLayout.value.findIndex(item => item.i === widgetId);
+
+  if (index === -1) return;
+
+  const savedBlockId = blockIdByLayoutId.get(widgetId);
+  dashboardLayout.value = dashboardLayout.value
+    .filter(item => item.i !== widgetId)
+    .map(cloneLayoutItem);
+  removeHiddenBlockId(widgetId);
+  lastLayoutByHiddenId.delete(widgetId);
+  deletedLayoutIds.add(widgetId);
+  delete blockDrafts[widgetId];
+
+  if (savedBlockId) {
+    deletedBlockIds.add(savedBlockId);
+    blockIdByLayoutId.delete(widgetId);
+  }
+
+  if (selectedWidgetId.value === widgetId) selectVisibleWidgetAt(index);
+};
+
 const selectWidget = (widgetId: string) => {
   ensureDraft(widgetId);
   selectedWidgetId.value = widgetId;
   syncSelectedControl();
 };
 
-const addWidget = (widgetId: string) => {
-  if (dashboardLayout.value.some(item => item.i === widgetId)) {
-    selectWidget(widgetId);
-    return;
-  }
-
-  const baseItem = DEFAULT_MANUAL_MODE_LAYOUT.find(item => item.i === widgetId);
-  if (!baseItem) return;
-
-  const y = dashboardLayout.value.reduce(
-    (max, item) => Math.max(max, item.y + item.h),
-    0
-  );
-
-  dashboardLayout.value = [...dashboardLayout.value, { ...baseItem, y }];
+const handleCreateCustomBlock = (widgetId: string) => {
   ensureDraft(widgetId);
-  selectWidget(widgetId);
-};
-
-const removeWidget = (widgetId: string) => {
-  dashboardLayout.value = dashboardLayout.value.filter(
-    item => item.i !== widgetId
-  );
-
-  if (selectedWidgetId.value === widgetId) {
-    selectedWidgetId.value = dashboardLayout.value[0]?.i ?? null;
-    syncSelectedControl();
-  }
+  deletedLayoutIds.delete(widgetId);
+  selectedWidgetId.value = widgetId;
+  selectedControlId.value = null;
+  syncSelectedControl();
 };
 
 const selectControl = (controlId: string) => {
   selectedControlId.value = controlId;
 };
 
-const addControl = (type: ManualModeControlType) => {
-  if (!selectedDraft.value) return;
+const isControlSpanSelected = (control: ManualModeControl, span: 1 | 2) => {
+  const selectedSpan =
+    control.type === 'toggle'
+      ? normalizeToggleSpan(control.span)
+      : normalizeControlSpan(control.span);
 
-  const control = createControl(type);
+  return selectedSpan === span;
+};
+
+const setControlSpan = (control: ManualModeControl, span: 1 | 2) => {
+  control.span = span;
+  selectedControlId.value = control.id;
+};
+
+const setControlStyleId = (
+  control: ManualModeControl,
+  value: string | number
+) => {
+  const parsed = Number(value);
+
+  if (Number.isInteger(parsed) && parsed > 0) {
+    control.styleId = parsed;
+    return;
+  }
+
+  delete control.styleId;
+};
+
+const openStyleBaseModal = () => {
+  styleBaseModal.selectedKey = null;
+  styleBaseModal.show = true;
+  styleBaseModal.open = true;
+};
+
+const closeStyleBaseModal = () => {
+  styleBaseModal.open = false;
+  styleBaseModal.show = false;
+  styleBaseModal.selectedKey = null;
+};
+
+const openStyleEditModal = (style?: ManualModeControlStyle) => {
+  styleEditModal.styleId = style?.id ?? null;
+  styleEditModal.form.name = style?.name ?? '';
+  styleEditModal.form.css = style?.css ?? '';
+  styleEditModal.show = true;
+  styleEditModal.open = true;
+};
+
+const closeStyleEditModal = () => {
+  styleEditModal.open = false;
+  styleEditModal.show = false;
+  styleEditModal.isSaving = false;
+};
+
+const selectDefaultStylePreset = () => {
+  if (selectedControl.value) {
+    delete selectedControl.value.styleId;
+  }
+
+  closeStyleBaseModal();
+};
+
+const selectStylePreset = (style: ManualModeControlStyle) => {
+  if (selectedControl.value) {
+    selectedControl.value.styleId = style.id;
+  }
+
+  closeStyleBaseModal();
+};
+
+const selectStyleBaseRow = (row: StyleBaseRow) => {
+  styleBaseModal.selectedKey =
+    styleBaseModal.selectedKey === row.key ? null : row.key;
+};
+
+const confirmStyleBaseSelection = () => {
+  const row = selectedStyleBaseRow.value;
+  if (!row) return;
+
+  if (row.isDefault) {
+    selectDefaultStylePreset();
+    return;
+  }
+
+  if (row.style) selectStylePreset(row.style);
+};
+
+const openSelectedStyleEditModal = () => {
+  if (!selectedStyleBaseUserStyle.value) return;
+
+  openStyleEditModal(selectedStyleBaseUserStyle.value);
+};
+
+const saveStylePreset = async () => {
+  const name = styleEditModal.form.name.trim();
+
+  if (!name) {
+    showMessage('', 'Название стиля не может быть пустым', 'w');
+    return;
+  }
+
+  styleEditModal.isSaving = true;
+
+  try {
+    const payload = {
+      name,
+      css: styleEditModal.form.css.trim()
+    };
+    const style =
+      styleEditModal.styleId === null
+        ? await blocksStore.createControlStyle(payload)
+        : await blocksStore.updateControlStyle(styleEditModal.styleId, payload);
+
+    if (selectedControl.value && styleEditModal.styleId === null) {
+      selectedControl.value.styleId = style.id;
+    }
+
+    closeStyleEditModal();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить стиль элемента'),
+      'e'
+    );
+  } finally {
+    styleEditModal.isSaving = false;
+  }
+};
+
+const addControl = (item: ControlPaletteItem) => {
+  if (!selectedDraft.value || !selectedWidgetId.value) return;
+  if (isProtectedSystemWidget(selectedWidgetId.value)) return;
+
+  const control = createControl(item.type, { span: item.span });
   selectedDraft.value.controls.push(control);
   selectedControlId.value = control.id;
 };
 
 const removeControl = (controlId: string) => {
-  if (!selectedDraft.value) return;
+  if (!selectedDraft.value || !selectedWidgetId.value) return;
+  if (isProtectedSystemWidget(selectedWidgetId.value)) return;
 
   selectedDraft.value.controls = selectedDraft.value.controls.filter(
     control => control.id !== controlId
   );
+  syncSelectedControl();
+};
+
+const handleUpdateBlockControls = (payload: {
+  widgetId: string;
+  controls: ManualModeControl[];
+}) => {
+  if (isProtectedSystemWidget(payload.widgetId)) return;
+
+  const draft = ensureDraft(payload.widgetId);
+  draft.controls = payload.controls.map(cloneControl);
+};
+
+const handleDashboardSelectControl = (payload: {
+  widgetId: string;
+  controlId: string;
+}) => {
+  if (isProtectedSystemWidget(payload.widgetId)) return;
+
+  ensureDraft(payload.widgetId);
+  selectedWidgetId.value = payload.widgetId;
+  selectedControlId.value = payload.controlId;
+};
+
+const handleDashboardDeleteControl = (payload: {
+  widgetId: string;
+  controlId: string;
+}) => {
+  if (isProtectedSystemWidget(payload.widgetId)) return;
+
+  const draft = ensureDraft(payload.widgetId);
+  draft.controls = draft.controls.filter(
+    control => control.id !== payload.controlId
+  );
+  selectedWidgetId.value = payload.widgetId;
   syncSelectedControl();
 };
 
@@ -1130,54 +2331,89 @@ const toggleControlVariable = (
   control.variableIds = Array.from(ids);
 };
 
-const applyVariableToSelectedControl = (variableId: number) => {
-  if (!selectedControl.value) return;
+type ButtonColorField = 'color' | 'textColor';
 
-  if (
-    selectedControl.value.type === 'numberInput' ||
-    selectedControl.value.type === 'watchValue' ||
-    (selectedControl.value.type === 'toggle' &&
-      selectedControl.value.mode === 'writeVariable')
-  ) {
-    setControlNumberField(selectedControl.value, 'variableId', variableId);
-  }
+const normalizeHexColor = (value: string | undefined, fallback: string) => {
+  const color = value?.trim();
+
+  return color && /^#[0-9a-fA-F]{6}$/.test(color) ? color : fallback;
 };
 
-const applyCycleToSelectedControl = (cycleId: number) => {
-  if (!selectedControl.value) return;
+const getButtonColor = (
+  control: ManualModeButtonControl,
+  field: ButtonColorField,
+  fallback: string
+) => normalizeHexColor(control[field], fallback);
 
-  if (selectedControl.value.type === 'button') {
-    setControlNumberField(selectedControl.value, 'cycleId', cycleId);
-    return;
-  }
+const setButtonColor = (
+  control: ManualModeButtonControl,
+  field: ButtonColorField,
+  color: string
+) => {
+  control[field] = normalizeHexColor(
+    color,
+    field === 'color' ? defaultButtonColor : defaultButtonTextColor
+  );
+};
 
-  if (selectedControl.value.type !== 'toggle') return;
-
-  if (selectedControl.value.mode === 'singleCycle') {
-    setControlNumberField(selectedControl.value, 'cycleId', cycleId);
-    return;
-  }
-
-  if (selectedControl.value.mode === 'twoCycles') {
-    if (!selectedControl.value.onCycleId) {
-      setControlNumberField(selectedControl.value, 'onCycleId', cycleId);
-      return;
-    }
-
-    setControlNumberField(selectedControl.value, 'offCycleId', cycleId);
-  }
+const handleButtonColorInput = (
+  control: ManualModeButtonControl,
+  field: ButtonColorField,
+  event: Event
+) => {
+  const input = event.target as HTMLInputElement | null;
+  setButtonColor(control, field, input?.value ?? '');
 };
 
 const normalizeControlsForPayload = (
   controls: ManualModeControl[]
-): ManualModeControl[] =>
-  controls.map(control => {
+): ManualModeControl[] => {
+  const inputVariableIds = new Set(
+    controls
+      .filter(
+        (control): control is ManualModeNumberInputControl =>
+          control.type === 'numberInput' && !control.systemBinding
+      )
+      .map(control => control.variableId)
+      .filter((variableId): variableId is number => Boolean(variableId))
+  );
+  const normalizeLinkedVariableIds = (variableIds: number[] = []) =>
+    Array.from(new Set(variableIds)).filter(variableId =>
+      inputVariableIds.has(variableId)
+    );
+
+  return controls.map(control => {
+    const span = normalizeControlSpan(control.span);
+    const spanPayload = span ? { span } : {};
+    const stylePayload =
+      control.styleId &&
+      Number.isInteger(control.styleId) &&
+      control.styleId > 0
+        ? { styleId: control.styleId }
+        : {};
+    const systemBinding = normalizeSystemBinding(control.systemBinding);
+    const systemBindingPayload = systemBinding ? { systemBinding } : {};
+
+    if (control.type === 'heading') {
+      return {
+        id: control.id,
+        type: control.type,
+        label: control.label.trim(),
+        ...stylePayload,
+        ...systemBindingPayload,
+        span: normalizeControlSpan(control.span) ?? 2
+      };
+    }
+
     if (control.type === 'numberInput') {
       return {
         id: control.id,
         type: control.type,
         label: control.label.trim(),
-        variableId: control.variableId,
+        ...spanPayload,
+        ...stylePayload,
+        ...systemBindingPayload,
+        variableId: systemBinding ? undefined : control.variableId,
         defaultValue: control.defaultValue,
         min: control.min,
         max: control.max
@@ -1189,7 +2425,28 @@ const normalizeControlsForPayload = (
         id: control.id,
         type: control.type,
         label: control.label.trim(),
-        variableId: control.variableId
+        ...spanPayload,
+        ...stylePayload,
+        ...systemBindingPayload,
+        variableId: systemBinding ? undefined : control.variableId,
+        defaultValue: (control as ManualModeWatchValueControl).defaultValue
+      };
+    }
+
+    if (control.type === 'booleanIndicator') {
+      return {
+        id: control.id,
+        type: control.type,
+        label: control.label.trim(),
+        ...spanPayload,
+        ...stylePayload,
+        ...systemBindingPayload,
+        variableId: systemBinding ? undefined : control.variableId,
+        defaultValue:
+          (control as ManualModeBooleanIndicatorControl).defaultValue === true,
+        text:
+          (control as ManualModeBooleanIndicatorControl).text?.trim() ||
+          undefined
       };
     }
 
@@ -1198,10 +2455,29 @@ const normalizeControlsForPayload = (
         id: control.id,
         type: control.type,
         label: control.label.trim(),
+        ...spanPayload,
+        ...stylePayload,
+        ...systemBindingPayload,
         color: control.color?.trim() || undefined,
         textColor: control.textColor?.trim() || undefined,
-        cycleId: control.cycleId,
-        variableIds: Array.from(new Set(control.variableIds ?? []))
+        cycleId: systemBinding ? undefined : control.cycleId,
+        variableIds: systemBinding
+          ? []
+          : normalizeLinkedVariableIds(control.variableIds)
+      };
+    }
+
+    if (systemBinding) {
+      return {
+        id: control.id,
+        type: control.type,
+        label: control.label.trim(),
+        mode: control.mode ?? 'twoCycles',
+        span: normalizeToggleSpan(control.span),
+        ...stylePayload,
+        systemBinding,
+        variableIds: [],
+        defaultValue: control.defaultValue === true
       };
     }
 
@@ -1211,6 +2487,8 @@ const normalizeControlsForPayload = (
         type: control.type,
         label: control.label.trim(),
         mode: control.mode,
+        span: normalizeToggleSpan(control.span),
+        ...stylePayload,
         variableId: control.variableId,
         onValue: control.onValue ?? 1,
         offValue: control.offValue ?? 0,
@@ -1224,8 +2502,10 @@ const normalizeControlsForPayload = (
         type: control.type,
         label: control.label.trim(),
         mode: control.mode,
+        span: normalizeToggleSpan(control.span),
+        ...stylePayload,
         cycleId: control.cycleId,
-        variableIds: Array.from(new Set(control.variableIds ?? [])),
+        variableIds: normalizeLinkedVariableIds(control.variableIds),
         defaultValue: control.defaultValue === true
       };
     }
@@ -1235,12 +2515,58 @@ const normalizeControlsForPayload = (
       type: control.type,
       label: control.label.trim(),
       mode: 'twoCycles',
+      span: normalizeToggleSpan(control.span),
+      ...stylePayload,
       onCycleId: control.onCycleId,
       offCycleId: control.offCycleId,
-      variableIds: Array.from(new Set(control.variableIds ?? [])),
+      variableIds: normalizeLinkedVariableIds(control.variableIds),
       defaultValue: control.defaultValue === true
     };
   });
+};
+
+const getPayloadDescription = (draft?: BlockDraft) => {
+  const description = stripDescriptionMarkers(draft?.description).trim();
+  return description || null;
+};
+
+const createEditorPayloadSnapshot = () =>
+  JSON.stringify({
+    active: dashboardLayout.value
+      .map(item => {
+        const draft = blockDrafts[item.i];
+
+        return {
+          i: item.i,
+          name: draft?.name.trim() ?? '',
+          description: getPayloadDescription(draft),
+          layout: { ...item },
+          controls: normalizeControlsForPayload(draft?.controls ?? [])
+        };
+      })
+      .sort((a, b) => a.i.localeCompare(b.i)),
+    hidden: hiddenBlockIds.value
+      .map(widgetId => {
+        const draft = blockDrafts[widgetId];
+
+        return {
+          i: widgetId,
+          name: draft?.name.trim() ?? '',
+          description: getPayloadDescription(draft),
+          layout: null,
+          controls: normalizeControlsForPayload(draft?.controls ?? [])
+        };
+      })
+      .sort((a, b) => a.i.localeCompare(b.i)),
+    deletedBlockIds: Array.from(deletedBlockIds).sort((a, b) => a - b),
+    deletedLayoutIds: Array.from(deletedLayoutIds).sort()
+  });
+
+const hasUnsavedChanges = computed(
+  () =>
+    Boolean(savedEditorSnapshot.value) &&
+    createEditorPayloadSnapshot() !== savedEditorSnapshot.value
+);
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error instanceof Error && error.message) return error.message;
@@ -1253,8 +2579,14 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
     return false;
   }
 
+  if (control.type === 'heading') return true;
+
+  if (control.systemBinding) return true;
+
   if (
-    (control.type === 'numberInput' || control.type === 'watchValue') &&
+    (control.type === 'numberInput' ||
+      control.type === 'watchValue' ||
+      control.type === 'booleanIndicator') &&
     (!Number.isInteger(control.variableId) || control.variableId < 1)
   ) {
     showMessage('', `Выберите переменную для "${control.label}"`, 'w');
@@ -1305,24 +2637,36 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
   return true;
 };
 
-const validateBeforeSave = () => {
-  for (const item of dashboardLayout.value) {
-    const draft = blockDrafts[item.i];
-    const blockName = draft?.name?.trim();
+const validateBlockBeforeSave = (widgetId: string, isHidden = false) => {
+  const draft = ensureDraft(widgetId);
+  const blockName = draft?.name?.trim();
 
-    if (!blockName) {
-      showMessage('', 'Название блока не может быть пустым', 'w');
-      selectedWidgetId.value = item.i;
+  if (!blockName) {
+    showMessage('', 'Название блока не может быть пустым', 'w');
+    if (isHidden) restoreHiddenWidget(widgetId);
+    selectedWidgetId.value = widgetId;
+    return false;
+  }
+
+  for (const control of draft.controls) {
+    if (!validateControl(control, blockName)) {
+      if (isHidden) restoreHiddenWidget(widgetId);
+      selectedWidgetId.value = widgetId;
+      selectedControlId.value = control.id;
       return false;
     }
+  }
 
-    for (const control of draft.controls) {
-      if (!validateControl(control, blockName)) {
-        selectedWidgetId.value = item.i;
-        selectedControlId.value = control.id;
-        return false;
-      }
-    }
+  return true;
+};
+
+const validateBeforeSave = () => {
+  for (const item of dashboardLayout.value) {
+    if (!validateBlockBeforeSave(item.i)) return false;
+  }
+
+  for (const widgetId of hiddenBlockIds.value) {
+    if (!validateBlockBeforeSave(widgetId, true)) return false;
   }
 
   return true;
@@ -1333,23 +2677,71 @@ const loadLayout = async () => {
     const [blocks, variablesList, cyclesList] = await Promise.all([
       blocksStore.fetchBlocks(),
       variablesApi.fetchVariables(),
-      cyclesApi.fetchCycles()
+      cyclesApi.fetchCycles(),
+      blocksStore.fetchControlStyles()
     ]);
-    const savedLayout = normalizeSavedManualModeLayout(blocks);
+    const savedLayout = normalizeSavedManualModeLayout(
+      blocks,
+      editorWorkspaceColumns
+    );
 
     variables.value = variablesList;
     cycles.value = cyclesList;
-    blocks.filter(isSystemBlock).forEach(block => {
-      const widgetId = getSystemWidgetId(block);
-      if (widgetId) ensureDraft(widgetId, block);
+    blockIdByLayoutId.clear();
+    hiddenBlockIds.value = [];
+    lastLayoutByHiddenId.clear();
+    deletedBlockIds.clear();
+    deletedLayoutIds.clear();
+
+    const nextHiddenBlockIds: string[] = [];
+
+    blocks.forEach(block => {
+      const activeLayoutId = getManualModeBlockLayoutId(block);
+      const layoutId = activeLayoutId ?? getEditorBlockLayoutId(block);
+      if (!layoutId || blockIdByLayoutId.has(layoutId)) return;
+
+      blockIdByLayoutId.set(layoutId, block.id);
+      ensureDraft(layoutId, block);
+
+      if (block.layout && activeLayoutId) {
+        lastLayoutByHiddenId.set(activeLayoutId, {
+          x: block.layout.x,
+          y: block.layout.y,
+          w: block.layout.w,
+          h: block.layout.h,
+          i: activeLayoutId
+        });
+        return;
+      }
+
+      nextHiddenBlockIds.push(layoutId);
     });
     DEFAULT_MANUAL_MODE_LAYOUT.forEach(item => ensureDraft(item.i));
 
-    dashboardLayout.value = savedLayout.length
-      ? savedLayout
-      : DEFAULT_MANUAL_MODE_LAYOUT.map(item => ({ ...item }));
+    dashboardLayout.value = blocks.length
+      ? savedLayout.map(cloneLayoutItem)
+      : DEFAULT_MANUAL_MODE_LAYOUT.map(cloneLayoutItem);
+    hiddenBlockIds.value = blocks.length ? nextHiddenBlockIds : [];
+
+    if (blocks.length) {
+      const representedLayoutIds = new Set([
+        ...dashboardLayout.value.map(item => item.i),
+        ...hiddenBlockIds.value
+      ]);
+
+      DEFAULT_MANUAL_MODE_LAYOUT.forEach(item => {
+        if (
+          !representedLayoutIds.has(item.i) &&
+          !isProtectedSystemWidget(item.i)
+        ) {
+          deletedLayoutIds.add(item.i);
+        }
+      });
+    }
+
     selectedWidgetId.value = dashboardLayout.value[0]?.i ?? null;
     syncSelectedControl();
+    savedEditorSnapshot.value = createEditorPayloadSnapshot();
   } catch (error) {
     showMessage(
       '',
@@ -1367,25 +2759,42 @@ const saveLayout = async () => {
 
   try {
     const blocks = blocksStore.allBlocks;
-    const activeWidgetIds = new Set(dashboardLayout.value.map(item => item.i));
-    const existingByWidget = new Map<string, ManualModeBlock>();
-    const duplicateSystemBlockIds = new Set<number>();
+    const activeIds = new Set(dashboardLayout.value.map(item => item.i));
+    const existingByLayoutId = new Map<string, ManualModeBlock>();
+    const duplicateLayoutBlockIds = new Set<number>();
 
-    blocks.filter(isSystemBlock).forEach(block => {
-      const widgetId = getSystemWidgetId(block);
-      if (widgetId && !existingByWidget.has(widgetId)) {
-        existingByWidget.set(widgetId, block);
-      } else if (widgetId) {
-        duplicateSystemBlockIds.add(block.id);
+    blocks.forEach(block => {
+      if (deletedBlockIds.has(block.id)) return;
+
+      const layoutId = getEditorBlockLayoutId(block);
+      if (!layoutId) return;
+
+      const current = existingByLayoutId.get(layoutId);
+      if (!current) {
+        existingByLayoutId.set(layoutId, block);
+        return;
       }
+
+      const mappedId = blockIdByLayoutId.get(layoutId);
+      if (mappedId === block.id && current.id !== block.id) {
+        duplicateLayoutBlockIds.add(current.id);
+        existingByLayoutId.set(layoutId, block);
+        return;
+      }
+
+      duplicateLayoutBlockIds.add(block.id);
+    });
+
+    existingByLayoutId.forEach((block, layoutId) => {
+      blockIdByLayoutId.set(layoutId, block.id);
     });
 
     for (const item of dashboardLayout.value) {
-      const existing = existingByWidget.get(item.i);
-      const draft = blockDrafts[item.i];
+      const existing = existingByLayoutId.get(item.i);
+      const draft = ensureDraft(item.i);
       const payload = {
         name: draft.name.trim(),
-        description: draft.description.trim() || null,
+        description: getPayloadDescription(draft),
         layout: { ...item },
         controls: normalizeControlsForPayload(draft.controls)
       };
@@ -1393,22 +2802,52 @@ const saveLayout = async () => {
       if (existing) {
         await blocksStore.updateBlock(existing.id, payload);
       } else {
-        await blocksStore.createBlock(payload);
+        const createdBlock = await blocksStore.createBlock(payload);
+        blockIdByLayoutId.set(item.i, createdBlock.id);
       }
     }
 
-    for (const block of blocks.filter(isSystemBlock)) {
-      const widgetId = getSystemWidgetId(block);
+    for (const widgetId of hiddenBlockIds.value) {
+      if (activeIds.has(widgetId)) continue;
+
+      const existing = existingByLayoutId.get(widgetId);
+      const draft = ensureDraft(widgetId);
+      const payload = {
+        name: draft.name.trim(),
+        description: appendHiddenLayoutIdMarker(
+          getPayloadDescription(draft),
+          widgetId
+        ),
+        layout: null,
+        controls: normalizeControlsForPayload(draft.controls)
+      };
+
+      if (existing) {
+        await blocksStore.updateBlock(existing.id, payload);
+      } else {
+        const createdBlock = await blocksStore.createBlock(payload);
+        blockIdByLayoutId.set(widgetId, createdBlock.id);
+      }
+    }
+
+    for (const block of blocks) {
+      const layoutId = getEditorBlockLayoutId(block);
+      if (!layoutId) continue;
+
       if (
-        widgetId &&
-        (!activeWidgetIds.has(widgetId) ||
-          duplicateSystemBlockIds.has(block.id))
+        deletedBlockIds.has(block.id) ||
+        duplicateLayoutBlockIds.has(block.id)
       ) {
         await blocksStore.deleteBlock(block.id);
+        if (blockIdByLayoutId.get(layoutId) === block.id) {
+          blockIdByLayoutId.delete(layoutId);
+        }
       }
     }
 
     showMessage('', 'Панель ручного режима сохранена', 's');
+    deletedBlockIds.clear();
+    savedEditorSnapshot.value = createEditorPayloadSnapshot();
   } catch (error) {
     showMessage(
       '',
@@ -1434,18 +2873,16 @@ onMounted(loadLayout);
 
 .manual-builder__layout {
   display: grid;
-  grid-template-columns: 280px minmax(720px, 1fr) 420px;
+  grid-template-columns: minmax(720px, 1fr) 420px;
   gap: 12px;
   align-items: start;
 }
 
-.manual-builder__left,
 .manual-builder__center,
 .manual-builder__right {
   min-width: 0;
 }
 
-.manual-builder__left,
 .manual-builder__right,
 .manual-builder__center {
   display: flex;
@@ -1457,22 +2894,16 @@ onMounted(loadLayout);
   overflow-x: auto;
 }
 
-.manual-builder__left,
 .manual-builder__right {
   height: calc(100vh - 126px);
   max-height: calc(100vh - 126px);
 }
 
-.manual-builder__left {
-  overflow: hidden;
-}
-
 .manual-builder__right {
   overflow: hidden;
 }
 
-.manual-builder__panel,
-.manual-builder__toolbar {
+.manual-builder__panel {
   border: 1px solid #dbe4f0;
   border-radius: 6px;
   background: #fff;
@@ -1482,79 +2913,6 @@ onMounted(loadLayout);
   padding: 12px;
 }
 
-.manual-builder__panel--split {
-  overflow: hidden;
-}
-
-.manual-builder__accordion {
-  --background: #fff;
-  padding: 0;
-  background: #fff;
-}
-
-.manual-builder__left > .manual-builder__accordion {
-  flex: 0 0 auto;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.manual-builder__left > .manual-builder__accordion[open] {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.manual-builder__accordion-summary {
-  min-width: 0;
-}
-
-.manual-builder__accordion-content {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-height: 0;
-  padding: 0 12px 12px;
-  background: #fff;
-  overflow: hidden;
-}
-
-.manual-builder__accordion-content--split {
-  max-height: none;
-}
-
-.manual-builder__accordion :deep(summary.accordion-yui-kit__summary) {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px;
-  background: #fff;
-  list-style: none;
-  cursor: pointer;
-}
-
-.manual-builder__accordion :deep(summary.accordion-yui-kit__summary::marker) {
-  content: '';
-}
-
-.manual-builder__accordion
-  :deep(summary.accordion-yui-kit__summary::-webkit-details-marker) {
-  display: none;
-}
-
-.manual-builder__accordion :deep(.chevron-up),
-.manual-builder__accordion[open] :deep(.chevron-down) {
-  display: none;
-}
-
-.manual-builder__accordion[open] :deep(.chevron-up) {
-  display: block;
-}
-
-.manual-builder__toolbar,
 .manual-builder__panel-head {
   display: flex;
   flex: 0 0 auto;
@@ -1563,18 +2921,12 @@ onMounted(loadLayout);
   gap: 12px;
 }
 
-.manual-builder__toolbar {
-  padding: 14px;
-}
-
-.manual-builder__title,
 .manual-builder__panel-title {
   font-size: 15px;
   font-weight: 700;
   color: #1f2937;
 }
 
-.manual-builder__subtitle,
 .manual-builder__panel-note,
 .manual-builder__hint {
   margin-top: 4px;
@@ -1603,11 +2955,6 @@ onMounted(loadLayout);
   margin-top: 0;
 }
 
-.manual-builder__search {
-  margin-top: 10px;
-  flex: 0 0 auto;
-}
-
 .manual-builder__panel-scroll {
   flex: 1 1 0;
   min-height: 0;
@@ -1617,8 +2964,6 @@ onMounted(loadLayout);
   scrollbar-gutter: stable;
 }
 
-.manual-builder__block-list,
-.manual-builder__palette,
 .manual-builder__control-list,
 .manual-builder__checks {
   display: flex;
@@ -1666,6 +3011,7 @@ onMounted(loadLayout);
   display: flex;
   flex-direction: column;
   gap: 3px;
+  padding-left: 2px;
 }
 
 .manual-builder__control-text strong {
@@ -1679,38 +3025,29 @@ onMounted(loadLayout);
   color: #64748b;
 }
 
-.manual-builder__palette {
-  padding-top: 10px;
-  border-top: 1px solid #e5edf6;
-}
-
-.manual-builder__section-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: #334155;
-}
-
-.manual-builder__compact-row-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+.manual-builder__span-toggle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
   gap: 2px;
+  padding: 2px;
+  border: 1px solid #dbe4f0;
+  border-radius: 6px;
+  background: #f8fafc;
 }
 
-.manual-builder__compact-row-title {
-  overflow: hidden;
+.manual-builder__span-button {
+  width: 28px;
+  min-width: 28px;
+  height: 24px;
+  padding: 0;
+  border-radius: 4px;
   font-size: 12px;
-  font-weight: 700;
-  line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1;
 }
 
-.manual-builder__compact-row-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.manual-builder__span-button--active {
+  font-weight: 700;
 }
 
 .manual-builder__field {
@@ -1730,11 +3067,38 @@ onMounted(loadLayout);
   min-height: 74px;
 }
 
-.manual-builder__add-row {
+.manual-builder__palette {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 10px;
+}
+
+.manual-builder__palette-item {
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #dbe4f0;
+  border-radius: 6px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: grab;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.manual-builder__palette-item:active {
+  cursor: grabbing;
+}
+
+.manual-builder__palette-item:hover {
+  border-color: #2563eb;
+  color: #2563eb;
 }
 
 .manual-builder__drag,
@@ -1774,6 +3138,11 @@ onMounted(loadLayout);
   gap: 8px;
 }
 
+.manual-builder__grid-fields > .manual-builder__field {
+  min-width: 0;
+  margin-top: 0;
+}
+
 .manual-builder__grid-fields > .manual-builder__field:only-child {
   grid-column: 1 / -1;
 }
@@ -1782,12 +3151,123 @@ onMounted(loadLayout);
   width: 100%;
 }
 
+.manual-builder__number-input {
+  width: 128px;
+  max-width: 100%;
+}
+
+.manual-builder__field:has(.manual-builder__number-input) {
+  align-items: flex-start;
+}
+
+.manual-builder__color-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.manual-builder__color-fields > .manual-builder__field {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.manual-builder__color-field {
+  padding: 10px;
+  border: 1px solid #dbe4f0;
+  border-radius: 6px;
+  background: #f8fafc;
+}
+
+.manual-builder__color-control {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.manual-builder__color-preview {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 38px;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
+    0 1px 2px rgba(15, 23, 42, 0.08);
+  cursor: pointer;
+}
+
+.manual-builder__color-preview input {
+  position: absolute;
+  inset: -6px;
+  width: 56px;
+  height: 50px;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+}
+
+.manual-builder__color-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.manual-builder__color-swatch {
+  width: 22px;
+  height: 22px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  padding: 0;
+  cursor: pointer;
+}
+
+.manual-builder__color-swatch--active {
+  border-color: #2563eb;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 4px #bfdbfe;
+}
+
+.manual-builder__color-input {
+  width: 100%;
+  max-width: 100%;
+}
+
+.manual-builder__style-field {
+  padding-top: 12px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.manual-builder__style-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.manual-builder__style-trigger {
+  width: 100%;
+  min-width: 0;
+  justify-content: space-between;
+}
+
 .manual-builder__check {
   display: inline-flex;
   align-items: center;
+  min-height: 28px;
+  padding-left: 8px;
   gap: 8px;
   font-size: 12px;
   color: #334155;
+}
+
+.manual-builder__check span {
+  padding-left: 2px;
 }
 
 .manual-builder__empty {
@@ -1800,9 +3280,94 @@ onMounted(loadLayout);
   background: #f8fafc;
 }
 
+.manual-builder-style-modal {
+  width: 666px;
+
+  & :deep(.modal-yui-kit__modal-content) {
+    width: 666px;
+  }
+}
+
+.manual-builder-style-modal__main,
+.manual-builder-style-modal__form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.manual-builder-style-modal__table {
+  height: min(360px, calc(100vh - 230px));
+}
+
+.manual-builder-style-modal__th {
+  line-height: 100%;
+  word-wrap: break-word;
+  hyphens: auto;
+  --th-vertical-padding: 18px;
+  --th-horizontal-padding: 8px;
+}
+
+.manual-builder-style-modal__cell:first-child {
+  width: 72px;
+  text-align: center;
+}
+
+.manual-builder-style-modal__cell:nth-child(2) {
+  width: auto;
+}
+
+.manual-builder-style-modal__td {
+  hyphens: auto;
+}
+
+.manual-builder-style-modal__row {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.manual-builder-style-modal__row:hover {
+  background-color: var(--primary-hover-light-color, #f0f4ff);
+}
+
+.manual-builder-style-modal__row_active {
+  background-color: var(--primary-hover-light-color, #e8eeff) !important;
+}
+
+.manual-builder-style-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.manual-builder-style-modal__label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
+}
+
+.manual-builder-style-modal__bottom {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.manual-builder-style-modal__textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    'Liberation Mono', 'Courier New', monospace;
+}
+
+:deep(
+    fieldset.manual-builder-style-modal__textarea textarea.input-yui-kit__input
+  ) {
+  height: 110px;
+  color: #181818;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    'Liberation Mono', 'Courier New', monospace;
+}
+
 @media (max-width: 1360px) {
   .manual-builder__layout {
-    grid-template-columns: 260px minmax(680px, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .manual-builder__right {

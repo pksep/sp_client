@@ -19,8 +19,8 @@ export type ManualModeWidgetId =
   | 'alarm'
   | 'timer';
 
-export interface ManualModeWidgetMeta {
-  id: ManualModeWidgetId;
+export interface ManualModeWidgetMeta<TId extends string = ManualModeWidgetId> {
+  id: TId;
   label: string;
   width: number;
   cols: number;
@@ -36,6 +36,61 @@ export const MANUAL_MODE_GRID = {
   wideWidgetCols: 28,
   colNum: 62
 } as const;
+
+const toFiniteInteger = (value: unknown, fallback: number) => {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? Math.round(numericValue) : fallback;
+};
+
+const normalizeManualModeMaxColumns = (value?: number) =>
+  Math.max(
+    MANUAL_MODE_GRID.narrowWidgetCols,
+    toFiniteInteger(value, MANUAL_MODE_GRID.colNum)
+  );
+
+export const clampManualModeWidgetWidth = (
+  value: unknown,
+  fallback = MANUAL_MODE_GRID.narrowWidgetCols,
+  maxColumns = MANUAL_MODE_GRID.colNum
+) =>
+  Math.min(
+    normalizeManualModeMaxColumns(maxColumns),
+    Math.max(
+      MANUAL_MODE_GRID.narrowWidgetCols,
+      toFiniteInteger(value, fallback)
+    )
+  );
+
+export const clampManualModeWidgetHeight = (value: unknown, minH: number) =>
+  Math.max(toFiniteInteger(value, minH), minH);
+
+export const clampManualModeWidgetX = (
+  value: unknown,
+  width: number,
+  maxColumns = MANUAL_MODE_GRID.colNum
+) =>
+  Math.min(
+    Math.max(0, normalizeManualModeMaxColumns(maxColumns) - width),
+    Math.max(0, toFiniteInteger(value, 0))
+  );
+
+export const normalizeManualModeLayoutItemBounds = (
+  item: Omit<Partial<ManualModeLayoutItem>, 'i'> &
+    Pick<ManualModeLayoutItem, 'i'>,
+  fallback: Pick<ManualModeLayoutItem, 'w' | 'h'>,
+  maxColumns = MANUAL_MODE_GRID.colNum
+): ManualModeLayoutItem => {
+  const w = clampManualModeWidgetWidth(item.w, fallback.w, maxColumns);
+  const h = clampManualModeWidgetHeight(item.h, fallback.h);
+
+  return {
+    i: item.i,
+    x: clampManualModeWidgetX(item.x, w, maxColumns),
+    y: Math.max(0, toFiniteInteger(item.y, 0)),
+    w,
+    h
+  };
+};
 
 export const MANUAL_MODE_WIDGETS: ManualModeWidgetMeta[] = [
   {
@@ -134,6 +189,13 @@ export const MANUAL_MODE_WIDGET_IDS = new Set(
   MANUAL_MODE_WIDGETS.map(widget => widget.id)
 );
 
+export const MANUAL_MODE_CUSTOM_BLOCK_DEFAULTS = {
+  label: 'Кастомный блок',
+  width: 300,
+  cols: MANUAL_MODE_GRID.narrowWidgetCols,
+  minH: 6
+} as const;
+
 export const cloneManualModeLayout = (
   layout: ManualModeLayoutItem[]
 ): ManualModeLayoutItem[] => layout.map(item => ({ ...item }));
@@ -144,38 +206,75 @@ export const getDefaultManualModeLayout = (): ManualModeLayoutItem[] =>
 export const getManualModeWidgetMeta = (id: string) =>
   MANUAL_MODE_WIDGETS.find(widget => widget.id === id);
 
+export const getManualModeLayoutItemMeta = (
+  id: string
+): ManualModeWidgetMeta<string> =>
+  getManualModeWidgetMeta(id) ?? {
+    id,
+    label: MANUAL_MODE_CUSTOM_BLOCK_DEFAULTS.label,
+    width: MANUAL_MODE_CUSTOM_BLOCK_DEFAULTS.width,
+    cols: MANUAL_MODE_CUSTOM_BLOCK_DEFAULTS.cols,
+    minH: MANUAL_MODE_CUSTOM_BLOCK_DEFAULTS.minH
+  };
+
+export const createManualModeCustomLayoutId = (): string =>
+  `custom-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
 export const isManualModeWidgetId = (
   id?: string | null
 ): id is ManualModeWidgetId =>
   Boolean(id && MANUAL_MODE_WIDGET_IDS.has(id as ManualModeWidgetId));
 
+export const getManualModeBlockLayoutId = (
+  block: Pick<ManualModeBlock, 'layout'>
+): string | null => {
+  const layoutId = block.layout?.i;
+  if (typeof layoutId !== 'string') return null;
+
+  const normalizedId = layoutId.trim();
+  return normalizedId ? normalizedId : null;
+};
+
 export const getManualModeBlockWidgetId = (
   block: Pick<ManualModeBlock, 'layout'>
-): ManualModeWidgetId | null =>
-  isManualModeWidgetId(block.layout?.i) ? block.layout.i : null;
+): ManualModeWidgetId | null => {
+  const layoutId = getManualModeBlockLayoutId(block);
+  return isManualModeWidgetId(layoutId) ? layoutId : null;
+};
 
 export const normalizeSavedManualModeLayout = (
-  blocks: ManualModeBlock[]
+  blocks: ManualModeBlock[],
+  maxColumns = MANUAL_MODE_GRID.colNum
 ): ManualModeLayoutItem[] =>
   Array.from(
     blocks
-      .reduce((byWidget, block) => {
-        const widgetId = getManualModeBlockWidgetId(block);
-        if (!widgetId || !block.layout || byWidget.has(widgetId)) {
-          return byWidget;
+      .reduce((byLayoutId, block) => {
+        const layoutId = getManualModeBlockLayoutId(block);
+        if (!layoutId || !block.layout || byLayoutId.has(layoutId)) {
+          return byLayoutId;
         }
 
-        const meta = getManualModeWidgetMeta(widgetId);
+        const meta = getManualModeLayoutItemMeta(layoutId);
 
-        byWidget.set(widgetId, {
-          x: Number(block.layout.x) || 0,
-          y: Number(block.layout.y) || 0,
-          w: Number(block.layout.w) || meta?.cols || 17,
-          h: Number(block.layout.h) || meta?.minH || 6,
-          i: widgetId
-        });
+        byLayoutId.set(
+          layoutId,
+          normalizeManualModeLayoutItemBounds(
+            {
+              x: block.layout.x,
+              y: block.layout.y,
+              w: block.layout.w,
+              h: block.layout.h,
+              i: layoutId
+            },
+            {
+              w: meta.cols,
+              h: meta.minH
+            },
+            maxColumns
+          )
+        );
 
-        return byWidget;
+        return byLayoutId;
       }, new Map<string, ManualModeLayoutItem>())
       .values()
   );
@@ -184,9 +283,9 @@ export const normalizeManualModeBlockTitles = (
   blocks: ManualModeBlock[]
 ): Record<string, string> =>
   blocks.reduce<Record<string, string>>((titles, block) => {
-    const widgetId = getManualModeBlockWidgetId(block);
-    if (!widgetId || titles[widgetId]) return titles;
+    const layoutId = getManualModeBlockLayoutId(block);
+    if (!layoutId || titles[layoutId]) return titles;
 
-    titles[widgetId] = block.name;
+    titles[layoutId] = block.name;
     return titles;
   }, {});

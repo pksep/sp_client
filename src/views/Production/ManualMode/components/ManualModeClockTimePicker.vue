@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootRef"
     class="mm-clock-time-picker"
     v-bind="$attrs"
     @click.capture="scheduleClockOpen"
@@ -16,7 +17,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import { TimePicker as YTimePicker } from '@pksep/yui';
 
 defineOptions({
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   (e: 'update:modelValue', value: Date | string | null): void;
 }>();
 
+const rootRef = ref<HTMLElement | null>(null);
 let frameId: number | null = null;
 let timeoutId: number | null = null;
 
@@ -79,6 +81,25 @@ const scheduleClockOpen = () => {
     }, 0);
   });
 };
+
+const openClockPicker = () => {
+  scheduleClockOpen();
+  const trigger = rootRef.value?.querySelector<HTMLElement>(
+    '.time-picker-select-content'
+  );
+
+  trigger?.dispatchEvent(
+    new MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+      view: window
+    })
+  );
+};
+
+defineExpose({
+  openClockPicker
+});
 
 onBeforeUnmount(clearScheduledSwitch);
 </script>

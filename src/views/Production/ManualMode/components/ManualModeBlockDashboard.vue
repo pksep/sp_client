@@ -2,23 +2,37 @@
   <div
     class="mm-dashboard"
     data-testid="ManualModeBlockDashboard"
-    :class="{ 'mm-dashboard--editable': editable }"
+    :class="{
+      'mm-dashboard--editable': editable,
+      'mm-dashboard--canvas': showCanvasBackground
+    }"
   >
     <div v-if="editable" class="mm-dashboard__tool">
       <YDropdown
         :key="dropdownKey"
         class="mm-dashboard__dropdown"
-        :default-option="dropdownOptions[0]"
+        :default-option="addBlockOption.value"
         :options="dropdownOptions"
         @change="onDropdownChange"
       />
       <YButton
-        v-if="isDefaultLayoutChanged"
-        class="mm-dashboard__reset"
+        class="mm-dashboard__create"
         size="small"
-        @click="restoreDefaultLayout"
+        @click="createCustomBlock"
       >
-        Расставить По Умолчанию
+        <template #left-icon>
+          <YIcon height="16" name="plus16" width="16" />
+        </template>
+        Создать блок
+      </YButton>
+      <YButton
+        v-if="saveVisible"
+        class="mm-dashboard__save"
+        size="small"
+        :disabled="saveDisabled"
+        @click="emit('save')"
+      >
+        Сохранить изменения
       </YButton>
     </div>
 
@@ -33,7 +47,7 @@
     <div
       v-show="localLayout.length > 0"
       class="mm-dashboard__grid-wrap"
-      :style="gridStyle"
+      :style="gridWrapStyle"
     >
       <div
         ref="gridRoot"
@@ -55,6 +69,9 @@
             <div
               :ref="el => setWidgetRef(item.i, el)"
               class="mm-widget"
+              :class="{
+                'mm-widget--selected': editable && selectedWidgetId === item.i
+              }"
               :data-widget-id="item.i"
               @click="emit('select-widget', item.i)"
             >
@@ -72,7 +89,9 @@
                   {{ getWidgetTitle(item.i) }}
                 </div>
                 <button
-                  v-if="item.i === 'alarm'"
+                  v-if="
+                    item.i === 'alarm' && shouldRenderSystemFallback(item.i)
+                  "
                   class="mm-widget__action mm-alarm-sound-btn"
                   type="button"
                   @click.stop="
@@ -84,7 +103,9 @@
                   }}</span>
                 </button>
                 <button
-                  v-else-if="item.i === 'timer'"
+                  v-else-if="
+                    item.i === 'timer' && shouldRenderSystemFallback(item.i)
+                  "
                   class="mm-widget__action mm-alarm-sound-btn"
                   type="button"
                   @click.stop="
@@ -95,21 +116,42 @@
                     state.timerSoundEnabled ? '🔊' : '🔇'
                   }}</span>
                 </button>
-                <div v-if="editable" class="mm-widget__drag">
-                  <YIcon height="18" name="move" width="18" />
-                </div>
                 <button
                   v-if="editable"
-                  class="mm-widget__remove"
+                  class="mm-widget__hide"
+                  title="Скрыть блок"
                   type="button"
-                  @click.stop="removeWidget(item.i)"
+                  @click.stop="hideWidget(item.i)"
+                >
+                  <YIcon height="20" name="eye-off" width="20" />
+                </button>
+                <button
+                  v-if="editable && !isProtectedSystemWidget(item.i)"
+                  class="mm-widget__remove"
+                  title="Удалить блок"
+                  type="button"
+                  @click.stop="requestDeleteWidget(item.i)"
                 >
                   <YIcon height="24" name="delete-small" width="24" />
                 </button>
+                <div v-if="editable" class="mm-widget__drag">
+                  <YIcon height="18" name="move" width="18" />
+                </div>
               </div>
 
-              <div class="mm-widget__body">
-                <template v-if="item.i === 'support'">
+              <div
+                class="mm-widget__body"
+                :class="{
+                  'mm-widget__body--with-controls':
+                    !isProtectedSystemWidget(item.i) &&
+                    (editable || getBlockControls(item.i).length > 0)
+                }"
+              >
+                <template
+                  v-if="
+                    item.i === 'support' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--2">
                     <div class="mm-cell mm-cell--switch span2">
                       <OnOffSwitch
@@ -165,25 +207,41 @@
                   </div>
                 </template>
 
-                <template v-else-if="item.i === 'air'">
+                <template
+                  v-else-if="
+                    item.i === 'air' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <MmAirBlock :state="airBlockState" />
                 </template>
 
-                <template v-else-if="item.i === 'settings'">
+                <template
+                  v-else-if="
+                    item.i === 'settings' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <MmSettingsBlock
                     :state="settingsBlockState"
                     @edit="startSettingsEdit"
                   />
                 </template>
 
-                <template v-else-if="item.i === 'control'">
+                <template
+                  v-else-if="
+                    item.i === 'control' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <MmControlBlock
                     :state="controlBlockState"
                     @stop="emit('stop')"
                   />
                 </template>
 
-                <template v-else-if="item.i === 'hydraulic'">
+                <template
+                  v-else-if="
+                    item.i === 'hydraulic' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--4">
                     <div class="mm-cell mm-cell--switch span4">
                       <OnOffSwitch
@@ -196,7 +254,11 @@
                   </div>
                 </template>
 
-                <template v-else-if="item.i === 'bath'">
+                <template
+                  v-else-if="
+                    item.i === 'bath' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--4">
                     <div class="mm-cell span2 mm-cell--divided">
                       <YButton
@@ -221,7 +283,11 @@
                   </div>
                 </template>
 
-                <template v-else-if="item.i === 'rod'">
+                <template
+                  v-else-if="
+                    item.i === 'rod' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--4">
                     <div class="mm-cell span2 mm-cell--divided">
                       <YButton
@@ -246,15 +312,27 @@
                   </div>
                 </template>
 
-                <template v-else-if="item.i === 'alarm'">
+                <template
+                  v-else-if="
+                    item.i === 'alarm' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--4">
                     <div
                       class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
                     >
+                      <button
+                        class="mm-timer-display"
+                        type="button"
+                        :disabled="isAlarmTriggered"
+                        @click="openAlarmTimePicker"
+                      >
+                        {{ formattedAlarmTime }}
+                      </button>
                       <ManualModeClockTimePicker
-                        class="mm-time-picker"
+                        :ref="setAlarmTimePickerRef"
+                        class="mm-time-picker mm-time-picker--programmatic"
                         hide-clear-button
-                        :disabled="!state.alarmEnabled"
                         :model-value="alarmTimeDate || new Date()"
                         @update:model-value="
                           value => emit('update:alarmTime', value)
@@ -272,31 +350,33 @@
                   </div>
                 </template>
 
-                <template v-else-if="item.i === 'timer'">
+                <template
+                  v-else-if="
+                    item.i === 'timer' && shouldRenderSystemFallback(item.i)
+                  "
+                >
                   <div class="mm-grid mm-grid--4">
                     <div
                       class="mm-cell span2 mm-cell--time-picker mm-cell--divided"
                     >
+                      <button
+                        class="mm-timer-display"
+                        type="button"
+                        :disabled="isTimerTriggered"
+                        @click="openTimerTimePicker"
+                      >
+                        {{ formattedTimerCountdown }}
+                      </button>
                       <ManualModeClockTimePicker
-                        v-if="isTimerPickerOpen"
-                        class="mm-time-picker"
+                        :ref="setTimerTimePickerRef"
+                        class="mm-time-picker mm-time-picker--programmatic"
                         hide-clear-button
-                        :disabled="!state.timerEnabled"
                         :model-value="
                           timerTimeDate ||
                           new Date(new Date().setHours(0, 0, 0, 0))
                         "
                         @update:model-value="handleTimerTimeChange"
                       />
-                      <button
-                        v-else
-                        class="mm-timer-display"
-                        type="button"
-                        :disabled="isTimerTriggered"
-                        @click="isTimerPickerOpen = true"
-                      >
-                        {{ formattedTimerCountdown }}
-                      </button>
                     </div>
                     <div class="mm-cell span2 mm-cell--alarm-toggle">
                       <OnOffSwitch
@@ -308,6 +388,46 @@
                     </div>
                   </div>
                 </template>
+
+                <ManualModeControlRenderer
+                  v-if="
+                    !isProtectedSystemWidget(item.i) &&
+                    (editable || getBlockControls(item.i).length > 0)
+                  "
+                  :control-style-map="controlStyleMap"
+                  :controls="getBlockControls(item.i)"
+                  :editable="editable"
+                  :number-values="getRuntimeNumberValues(item.i)"
+                  :pending-control-ids="getPendingRuntimeControlIds(item.i)"
+                  :selected-control-id="
+                    selectedWidgetId === item.i ? selectedControlId : null
+                  "
+                  :system-button-labels="getRuntimeSystemButtonLabels(item.i)"
+                  :system-number-values="getRuntimeSystemNumberValues(item.i)"
+                  :system-toggle-values="getRuntimeSystemToggleValues(item.i)"
+                  :system-value-units="getRuntimeSystemValueUnits(item.i)"
+                  :system-watch-values="getRuntimeSystemWatchValues(item.i)"
+                  :toggle-values="getRuntimeToggleValues(item.i)"
+                  :watch-values="getRuntimeWatchValues(item.i)"
+                  @delete-control="
+                    controlId =>
+                      emit('delete-control', {
+                        widgetId: item.i,
+                        controlId
+                      })
+                  "
+                  @edit-value="
+                    payload => startControlValueEdit(item.i, payload.control)
+                  "
+                  @press="control => handleRuntimeButton(item.i, control)"
+                  @select-control="
+                    controlId => handleControlSelect(item.i, controlId)
+                  "
+                  @switch="payload => handleRuntimeToggle(item.i, payload)"
+                  @update:controls="
+                    controls => updateBlockControls(item.i, controls)
+                  "
+                />
               </div>
             </div>
           </div>
@@ -315,6 +435,20 @@
       </div>
     </div>
   </div>
+
+  <ModalConfirm
+    v-if="pendingDeleteWidgetId"
+    cancel-label="Отмена"
+    confirm-label="Удалить"
+    :open="Boolean(pendingDeleteWidgetId)"
+    @unmount-close="closeDeleteConfirm"
+    @unmount-confirm="confirmDeleteWidget"
+  >
+    <template #title>Удалить блок</template>
+    Вы уверены, что хотите полностью удалить блок «{{
+      pendingDeleteWidgetTitle
+    }}»?
+  </ModalConfirm>
 
   <YDialog
     v-if="supportEditModal.show"
@@ -381,6 +515,70 @@
       </div>
     </div>
   </YDialog>
+
+  <YDialog
+    v-if="controlValueEditModal.show"
+    class="operations-modal"
+    width="420px"
+    :open="controlValueEditModal.open"
+    @close="cancelControlValueEdit"
+  >
+    <div class="operations-modal__content">
+      <h3 class="operations-modal__title">Редактирование параметра</h3>
+
+      <div class="operations-modal__field">
+        <div class="operations-modal__label">
+          {{ controlValueEditModal.label }}
+        </div>
+        <YInputNumber
+          v-model="controlValueEditModal.value"
+          class="minor table-input operations-modal__value-input"
+          size="small"
+          :max="controlValueEditModal.max"
+          :min="controlValueEditModal.min"
+        />
+      </div>
+
+      <div class="operations-modal__buttons">
+        <YButton type="outline" @click="cancelControlValueEdit"
+          >Отменить</YButton
+        >
+        <YButton @click="confirmControlValueEdit">Сохранить</YButton>
+      </div>
+    </div>
+  </YDialog>
+
+  <YDialog
+    v-if="timeEditModal.show"
+    class="operations-modal"
+    width="420px"
+    :open="timeEditModal.open"
+    @close="cancelTimeEdit"
+  >
+    <div class="operations-modal__content">
+      <h3 class="operations-modal__title">Редактирование времени</h3>
+
+      <div class="operations-modal__field">
+        <div class="operations-modal__label">
+          {{ timeEditModal.target === 'alarm' ? 'Будильник' : 'Таймер' }}
+        </div>
+        <ManualModeClockTimePicker
+          class="mm-time-picker"
+          hide-clear-button
+          :disabled="timeEditDisabled"
+          :model-value="timeEditModal.value"
+          @update:model-value="value => (timeEditModal.value = value)"
+        />
+      </div>
+
+      <div class="operations-modal__buttons">
+        <YButton type="outline" @click="cancelTimeEdit">Отменить</YButton>
+        <YButton :disabled="timeEditDisabled" @click="confirmTimeEdit">
+          Сохранить
+        </YButton>
+      </div>
+    </div>
+  </YDialog>
 </template>
 
 <script setup lang="ts">
@@ -391,6 +589,7 @@ import {
   onMounted,
   reactive,
   ref,
+  type ComponentPublicInstance,
   watch
 } from 'vue';
 import {
@@ -405,28 +604,50 @@ import {
   Dialog as YDialog,
   Icon as YIcon,
   InputNumber as YInputNumber,
-  Tooltip as YTooltip
+  Tooltip as YTooltip,
+  type OptionsObject
 } from '@pksep/yui';
 import alarmClockSound from '@/assets/audio/alarm-clock.ogg';
 import timerSound from '@/assets/audio/timer.ogg';
+import ModalConfirm from '@/UI/ModalConfirm.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 import MmAirBlock from './blocks/MmAirBlock.vue';
 import MmControlBlock from './blocks/MmControlBlock.vue';
 import MmSettingsBlock from './blocks/MmSettingsBlock.vue';
 import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
+import ManualModeControlRenderer from './ManualModeControlRenderer.vue';
+import useManualModeBlocksApi from '@/api/manual-mode-blocks';
+import type {
+  ManualModeButtonControl,
+  ManualModeControl,
+  ManualModeControlValuePayload,
+  ManualModeNumberInputControl,
+  ManualModeToggleControl,
+  ManualModeWatchValueControl
+} from '@/api/manual-mode-blocks';
 import {
   MANUAL_MODE_GRID,
-  MANUAL_MODE_WIDGET_COLUMNS as DEFAULT_WIDGET_COLUMNS,
-  MANUAL_MODE_WIDGET_ORDER as DEFAULT_WIDGET_ORDER,
   MANUAL_MODE_WIDGETS,
-  getManualModeWidgetMeta,
-  type ManualModeLayoutItem as LayoutItem,
-  type ManualModeWidgetId as WidgetId
+  createManualModeCustomLayoutId,
+  getManualModeLayoutItemMeta,
+  normalizeManualModeLayoutItemBounds,
+  type ManualModeLayoutItem as LayoutItem
 } from '../manual-mode-layout';
+import { showMessage } from '@/utils';
 
 type SupportEditTarget = 'max' | 'min';
 
 type SettingsEditTarget = 'pressure' | 'force';
+
+type TimeEditTarget = 'alarm' | 'timer';
+
+type ValueEditControl =
+  | ManualModeNumberInputControl
+  | ManualModeWatchValueControl;
+
+type ManualModeClockTimePickerExpose = {
+  openClockPicker: () => void;
+};
 
 const props = withDefaults(
   defineProps<{
@@ -459,13 +680,33 @@ const props = withDefaults(
     };
     layout: LayoutItem[];
     editable?: boolean;
+    showCanvasBackground?: boolean;
+    workspaceColumns?: number;
+    saveVisible?: boolean;
+    saveDisabled?: boolean;
     blockTitles?: Record<string, string>;
+    blockControls?: Record<string, ManualModeControl[]>;
+    controlStyleMap?: Record<number, string>;
+    blockIds?: Record<string, number>;
+    hiddenWidgetOptions?: OptionsObject[];
+    excludedWidgetIds?: string[];
     selectedWidgetId?: string | null;
+    selectedControlId?: string | null;
   }>(),
   {
     editable: true,
+    showCanvasBackground: false,
+    workspaceColumns: MANUAL_MODE_GRID.colNum,
+    saveVisible: false,
+    saveDisabled: false,
     blockTitles: () => ({}),
-    selectedWidgetId: null
+    blockControls: () => ({}),
+    controlStyleMap: () => ({}),
+    blockIds: () => ({}),
+    hiddenWidgetOptions: () => [],
+    excludedWidgetIds: () => [],
+    selectedWidgetId: null,
+    selectedControlId: null
   }
 );
 
@@ -473,6 +714,17 @@ const emit = defineEmits<{
   (e: 'update:layout', value: LayoutItem[]): void;
   (e: 'layout-user-change', value: LayoutItem[]): void;
   (e: 'select-widget', value: string): void;
+  (e: 'create-custom-block', value: string): void;
+  (e: 'restore-hidden-widget', value: string): void;
+  (e: 'hide-widget', value: string): void;
+  (e: 'delete-widget', value: string): void;
+  (
+    e: 'update-block-controls',
+    value: { widgetId: string; controls: ManualModeControl[] }
+  ): void;
+  (e: 'select-control', value: { widgetId: string; controlId: string }): void;
+  (e: 'delete-control', value: { widgetId: string; controlId: string }): void;
+  (e: 'save'): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -527,14 +779,32 @@ const settingsBlockState = computed(() => ({
 const GRID_GAP_X = MANUAL_MODE_GRID.gapX;
 const GRID_GAP_Y = MANUAL_MODE_GRID.gapY;
 const ROW_HEIGHT = MANUAL_MODE_GRID.rowHeight;
+const RESIZE_HANDLES = 'e,se,s,sw,w';
 const widgets = MANUAL_MODE_WIDGETS;
-const colNum = MANUAL_MODE_GRID.colNum;
-const gridWidthPx =
-  MANUAL_MODE_GRID.colNum * (MANUAL_MODE_GRID.baseColWidth + GRID_GAP_X) -
-  GRID_GAP_X;
-const gridStyle = {
-  width: `${gridWidthPx}px`
+const normalizeWorkspaceColumns = (value?: number) => {
+  const columns = Number(value);
+
+  return Number.isFinite(columns)
+    ? Math.max(MANUAL_MODE_GRID.colNum, Math.round(columns))
+    : MANUAL_MODE_GRID.colNum;
 };
+const workspaceColumns = computed(() =>
+  normalizeWorkspaceColumns(props.workspaceColumns)
+);
+const gridWidthPx = computed(
+  () =>
+    workspaceColumns.value * (MANUAL_MODE_GRID.baseColWidth + GRID_GAP_X) -
+    GRID_GAP_X
+);
+const gridWrapStyle = computed<Record<string, string>>(() => ({
+  width: '100%',
+  minWidth: `${gridWidthPx.value}px`,
+  '--mm-canvas-step-x': `${MANUAL_MODE_GRID.baseColWidth + GRID_GAP_X}px`,
+  '--mm-canvas-step-y': `${ROW_HEIGHT + GRID_GAP_Y}px`
+}));
+const gridStyle = computed(() => ({
+  width: `${gridWidthPx.value}px`
+}));
 
 const gridRoot = ref<HTMLElement | null>(null);
 const widgetElements = new Map<string, HTMLElement>();
@@ -543,16 +813,43 @@ let isSyncingGrid = false;
 let pendingProgrammaticLayout: string | null = null;
 let lastUserLayoutSerialized: string | null = null;
 
+const getIntrinsicElementScrollHeight = (element: HTMLElement) => {
+  const { alignContent, flex, height, minHeight } = element.style;
+
+  element.style.alignContent = 'start';
+  element.style.flex = '0 0 auto';
+  element.style.height = 'auto';
+  element.style.minHeight = '0';
+
+  const measuredHeight = element.scrollHeight;
+
+  element.style.alignContent = alignContent;
+  element.style.flex = flex;
+  element.style.height = height;
+  element.style.minHeight = minHeight;
+
+  return measuredHeight;
+};
+
 const getMeasuredWidgetHeight = (
   element: HTMLElement,
   borderBoxHeight?: number
-) =>
-  Math.max(
+) => {
+  const header = element.querySelector<HTMLElement>('.mm-widget__header');
+  const body = element.querySelector<HTMLElement>('.mm-widget__body');
+  const contentHeight =
+    (header?.scrollHeight ?? 0) +
+    (body ? getIntrinsicElementScrollHeight(body) : 0);
+
+  if (contentHeight > 0) return contentHeight + 2;
+
+  return Math.max(
     borderBoxHeight ?? 0,
     element.getBoundingClientRect().height,
     element.offsetHeight,
     element.scrollHeight
   );
+};
 
 const widgetResizeObserver = new ResizeObserver(entries => {
   for (const entry of entries) {
@@ -569,20 +866,536 @@ const widgetResizeObserver = new ResizeObserver(entries => {
 });
 
 const dropdownKey = ref(0);
+const addBlockOption: OptionsObject = { key: '', value: 'Добавить блок' };
+const PROTECTED_SYSTEM_WIDGET_IDS = new Set(['alarm', 'timer']);
+
+const isProtectedSystemWidget = (id: string) =>
+  PROTECTED_SYSTEM_WIDGET_IDS.has(id);
+
+const hiddenWidgetOptionIds = computed(
+  () => new Set(props.hiddenWidgetOptions.map(option => option.key))
+);
+const excludedWidgetIds = computed(() => new Set(props.excludedWidgetIds));
 
 const availableWidgets = computed(() => {
   const usedIds = new Set(localLayout.value.map(item => item.i));
-  return widgets.filter(widget => !usedIds.has(widget.id));
+  return widgets.filter(
+    widget =>
+      !usedIds.has(widget.id) &&
+      !hiddenWidgetOptionIds.value.has(widget.id) &&
+      !excludedWidgetIds.value.has(widget.id)
+  );
 });
 
-const dropdownOptions = computed(() => [
-  'Добавить блок',
-  ...availableWidgets.value.map(widget => widget.label)
+const dropdownOptions = computed<OptionsObject[]>(() => [
+  addBlockOption,
+  ...availableWidgets.value.map(widget => ({
+    key: widget.id,
+    value: widget.label
+  })),
+  ...props.hiddenWidgetOptions
 ]);
 
-const getWidgetMeta = getManualModeWidgetMeta;
+const getWidgetMeta = getManualModeLayoutItemMeta;
 const getWidgetTitle = (id: string) =>
-  props.blockTitles?.[id]?.trim() || getWidgetMeta(id)?.label;
+  props.blockTitles?.[id]?.trim() || getWidgetMeta(id).label;
+const hasExplicitBlockControls = (id: string) =>
+  Object.prototype.hasOwnProperty.call(props.blockControls, id);
+const getBlockControls = (id: string) =>
+  isProtectedSystemWidget(id) ? [] : props.blockControls[id] ?? [];
+const shouldRenderSystemFallback = (id: string) =>
+  isProtectedSystemWidget(id) || !hasExplicitBlockControls(id);
+const pendingDeleteWidgetId = ref<string | null>(null);
+const pendingDeleteWidgetTitle = computed(() =>
+  pendingDeleteWidgetId.value ? getWidgetTitle(pendingDeleteWidgetId.value) : ''
+);
+const manualModeBlocksApi = useManualModeBlocksApi();
+const runtimeNumberValues = reactive<Record<string, Record<number, number>>>(
+  {}
+);
+const runtimeWatchValues = reactive<
+  Record<string, Record<number, number | null>>
+>({});
+const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
+  {}
+);
+const pendingRuntimeControls = ref<string[]>([]);
+let runtimeStateRefreshInterval: number | null = null;
+
+const getRuntimeControlKey = (widgetId: string, controlId: string) =>
+  `${widgetId}:${controlId}`;
+
+const setRuntimeControlPending = (
+  widgetId: string,
+  controlId: string,
+  pending: boolean
+) => {
+  const key = getRuntimeControlKey(widgetId, controlId);
+
+  if (pending) {
+    if (!pendingRuntimeControls.value.includes(key)) {
+      pendingRuntimeControls.value = [...pendingRuntimeControls.value, key];
+    }
+    return;
+  }
+
+  pendingRuntimeControls.value = pendingRuntimeControls.value.filter(
+    item => item !== key
+  );
+};
+
+const getPendingRuntimeControlIds = (widgetId: string) =>
+  pendingRuntimeControls.value
+    .filter(key => key.startsWith(`${widgetId}:`))
+    .map(key => key.slice(widgetId.length + 1));
+
+const getRuntimeNumberValues = (widgetId: string) =>
+  runtimeNumberValues[widgetId] ?? {};
+
+const getRuntimeWatchValues = (widgetId: string) =>
+  runtimeWatchValues[widgetId] ?? {};
+
+const getRuntimeToggleValues = (widgetId: string) =>
+  runtimeToggleValues[widgetId] ?? {};
+
+const getRuntimeSystemNumberValues = (
+  widgetId: string
+): Record<string, number> => {
+  if (widgetId === 'support') {
+    return {
+      'support.maxPressure': props.state.maxPressureSupport,
+      'support.minPressure': props.state.minPressureSupport
+    };
+  }
+
+  if (widgetId === 'settings') {
+    return {
+      'settings.maxPressure': props.state.maxPressure,
+      'settings.maxForce': props.state.maxForce
+    };
+  }
+
+  return {};
+};
+
+const getRuntimeSystemWatchValues = (
+  widgetId: string
+): Record<string, number | string | null> => {
+  if (widgetId === 'air') {
+    return {
+      'air.networkPressure': props.state.networkPressure ?? null,
+      'air.pistonPressure': props.state.pistonPressure ?? null,
+      'air.rodPressure': props.state.rodPressure ?? null,
+      'air.calculatedPressure': props.state.calculatedPressure ?? null,
+      'air.setPressure': props.state.setPressure ?? null
+    };
+  }
+
+  if (widgetId === 'control') {
+    return {
+      'control.currentTime': currentTime.value.toLocaleTimeString('ru-RU', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      }),
+      'control.onlineStatus': props.state.isOnline ? 'В сети' : 'Не в сети',
+      'control.hydraulicPressure': props.state.hydraulicPressure ?? null,
+      'control.pressureChangeSpeed': props.state.pressureChangeSpeed ?? null
+    };
+  }
+
+  return {};
+};
+
+const getRuntimeSystemButtonLabels = (
+  widgetId: string
+): Record<string, string> => {
+  if (widgetId === 'alarm') {
+    return {
+      'alarm.time': alarmTimeDate.value
+        ? alarmTimeDate.value.toLocaleTimeString('ru-RU', {
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        : 'Время'
+    };
+  }
+
+  if (widgetId === 'timer') {
+    return {
+      'timer.time': formattedTimerCountdown.value
+    };
+  }
+
+  return {};
+};
+
+const getRuntimeSystemValueUnits = (
+  widgetId: string
+): Record<string, string> => {
+  if (widgetId === 'support') {
+    return {
+      'support.maxPressure': 'т',
+      'support.minPressure': 'т'
+    };
+  }
+
+  if (widgetId === 'settings') {
+    return {
+      'settings.maxPressure': 'бар',
+      'settings.maxForce': 'т'
+    };
+  }
+
+  if (widgetId === 'air') {
+    return {
+      'air.pistonPressure': 'бар',
+      'air.rodPressure': 'бар',
+      'air.calculatedPressure': 'бар',
+      'air.setPressure': 'бар'
+    };
+  }
+
+  if (widgetId === 'control') {
+    return {
+      'control.hydraulicPressure': 'бар',
+      'control.pressureChangeSpeed': 'бар/сек.'
+    };
+  }
+
+  return {};
+};
+
+const getRuntimeSystemToggleValues = (
+  widgetId: string
+): Record<string, boolean> => {
+  if (widgetId === 'support') {
+    return {
+      'support.enabled': props.state.isSupportEnabled
+    };
+  }
+
+  if (widgetId === 'hydraulic') {
+    return {
+      'hydraulic.enabled': props.state.isHydraulic
+    };
+  }
+
+  if (widgetId === 'alarm') {
+    return {
+      'alarm.enabled': props.state.alarmEnabled,
+      'alarm.soundEnabled': props.state.alarmSoundEnabled
+    };
+  }
+
+  if (widgetId === 'timer') {
+    return {
+      'timer.enabled': props.state.timerEnabled,
+      'timer.soundEnabled': props.state.timerSoundEnabled
+    };
+  }
+
+  return {};
+};
+
+const ensureRuntimeNumberValues = (widgetId: string) => {
+  if (!runtimeNumberValues[widgetId]) runtimeNumberValues[widgetId] = {};
+  return runtimeNumberValues[widgetId];
+};
+
+const ensureRuntimeToggleValues = (widgetId: string) => {
+  if (!runtimeToggleValues[widgetId]) runtimeToggleValues[widgetId] = {};
+  return runtimeToggleValues[widgetId];
+};
+
+const ensureRuntimeControlValues = () => {
+  Object.entries(props.blockControls).forEach(([widgetId, controls]) => {
+    const numberValues = ensureRuntimeNumberValues(widgetId);
+    const toggleValues = ensureRuntimeToggleValues(widgetId);
+
+    controls.forEach(control => {
+      if (
+        control.type === 'numberInput' &&
+        !control.systemBinding &&
+        control.variableId !== undefined &&
+        numberValues[control.variableId] === undefined
+      ) {
+        numberValues[control.variableId] = control.defaultValue ?? 0;
+      }
+
+      if (
+        control.type === 'toggle' &&
+        !control.systemBinding &&
+        toggleValues[control.id] === undefined
+      ) {
+        toggleValues[control.id] = control.defaultValue === true;
+      }
+    });
+  });
+};
+
+const getRuntimeErrorMessage = (error: unknown, fallback: string) => {
+  if (error instanceof Error && error.message) return error.message;
+  return fallback;
+};
+
+const updateBlockControls = (
+  widgetId: string,
+  controls: ManualModeControl[]
+) => {
+  emit('update-block-controls', { widgetId, controls });
+};
+
+const handleControlSelect = (widgetId: string, controlId: string) => {
+  emit('select-widget', widgetId);
+  emit('select-control', { widgetId, controlId });
+};
+
+const buildRuntimeVariableValues = (
+  widgetId: string,
+  variableIds: number[] = []
+): ManualModeControlValuePayload[] => {
+  const numberValues = getRuntimeNumberValues(widgetId);
+
+  return Array.from(new Set(variableIds))
+    .map(variableId => ({
+      variableId,
+      value: Number(numberValues[variableId])
+    }))
+    .filter(item => Number.isFinite(item.value));
+};
+
+const getRuntimeBlockId = (widgetId: string) =>
+  props.blockIds[widgetId] ?? null;
+
+const handleMissingRuntimeBlock = () => {
+  showMessage('', 'Сохраните блок перед выполнением элемента', 'w');
+};
+
+const handleRuntimeSystemButton = (
+  control: ManualModeButtonControl
+): boolean => {
+  if (!control.systemBinding) return false;
+
+  if (control.systemBinding === 'air.quickSettings') {
+    showMessage('', 'Меню быстрой настройки пока недоступно', 'w');
+    return true;
+  }
+
+  if (control.systemBinding === 'control.stop') {
+    emit('stop');
+    return true;
+  }
+
+  if (
+    control.systemBinding === 'bath.down' ||
+    control.systemBinding === 'rod.down'
+  ) {
+    emit('down');
+    return true;
+  }
+
+  if (
+    control.systemBinding === 'bath.up' ||
+    control.systemBinding === 'rod.up'
+  ) {
+    emit('up');
+    return true;
+  }
+
+  if (control.systemBinding === 'alarm.time') {
+    openAlarmTimePicker();
+    return true;
+  }
+
+  if (control.systemBinding === 'timer.time') {
+    openTimerTimePicker();
+    return true;
+  }
+
+  return false;
+};
+
+const handleRuntimeButton = async (
+  widgetId: string,
+  control: ManualModeButtonControl
+) => {
+  if (props.editable) return;
+
+  if (handleRuntimeSystemButton(control)) return;
+
+  const blockId = getRuntimeBlockId(widgetId);
+  if (!blockId) {
+    handleMissingRuntimeBlock();
+    return;
+  }
+
+  setRuntimeControlPending(widgetId, control.id, true);
+
+  try {
+    await manualModeBlocksApi.pressButton(
+      blockId,
+      control.id,
+      buildRuntimeVariableValues(widgetId, control.variableIds)
+    );
+    showMessage('', `Команда "${control.label}" отправлена`, 's');
+  } catch (error) {
+    showMessage(
+      '',
+      getRuntimeErrorMessage(error, `Не удалось выполнить "${control.label}"`),
+      'e'
+    );
+  } finally {
+    setRuntimeControlPending(widgetId, control.id, false);
+  }
+};
+
+const getRuntimeToggleValue = (
+  widgetId: string,
+  control: ManualModeToggleControl
+) =>
+  control.systemBinding &&
+  getRuntimeSystemToggleValues(widgetId)[control.systemBinding] !== undefined
+    ? getRuntimeSystemToggleValues(widgetId)[control.systemBinding]
+    : getRuntimeToggleValues(widgetId)[control.id] !== undefined
+      ? getRuntimeToggleValues(widgetId)[control.id]
+      : control.defaultValue === true;
+
+const setRuntimeToggleValue = (
+  widgetId: string,
+  controlId: string,
+  enabled: boolean
+) => {
+  const toggleValues = ensureRuntimeToggleValues(widgetId);
+  toggleValues[controlId] = enabled;
+};
+
+const handleRuntimeToggle = async (
+  widgetId: string,
+  payload: { control: ManualModeToggleControl; enabled: boolean }
+) => {
+  if (props.editable) return;
+
+  if (payload.control.systemBinding === 'support.enabled') {
+    emit('update:isSupportEnabled', payload.enabled);
+    return;
+  }
+
+  if (payload.control.systemBinding === 'hydraulic.enabled') {
+    emit('update:isHydraulic', payload.enabled);
+    return;
+  }
+
+  if (payload.control.systemBinding === 'alarm.enabled') {
+    emit('update:alarmEnabled', payload.enabled);
+    return;
+  }
+
+  if (payload.control.systemBinding === 'alarm.soundEnabled') {
+    emit('update:alarmSoundEnabled', payload.enabled);
+    return;
+  }
+
+  if (payload.control.systemBinding === 'timer.enabled') {
+    emit('update:timerEnabled', payload.enabled);
+    return;
+  }
+
+  if (payload.control.systemBinding === 'timer.soundEnabled') {
+    emit('update:timerSoundEnabled', payload.enabled);
+    return;
+  }
+
+  const blockId = getRuntimeBlockId(widgetId);
+  if (!blockId) {
+    handleMissingRuntimeBlock();
+    return;
+  }
+
+  const previousValue = getRuntimeToggleValue(widgetId, payload.control);
+  setRuntimeToggleValue(widgetId, payload.control.id, payload.enabled);
+  setRuntimeControlPending(widgetId, payload.control.id, true);
+
+  try {
+    await manualModeBlocksApi.switchToggle(
+      blockId,
+      payload.control.id,
+      payload.enabled,
+      buildRuntimeVariableValues(widgetId, payload.control.variableIds ?? [])
+    );
+    showMessage('', `Тумблер "${payload.control.label}" переключен`, 's');
+  } catch (error) {
+    setRuntimeToggleValue(widgetId, payload.control.id, previousValue);
+    showMessage(
+      '',
+      getRuntimeErrorMessage(
+        error,
+        `Не удалось переключить "${payload.control.label}"`
+      ),
+      'e'
+    );
+  } finally {
+    setRuntimeControlPending(widgetId, payload.control.id, false);
+  }
+};
+
+const refreshRuntimeBlockState = async (widgetId: string) => {
+  if (props.editable) return;
+
+  const controls = getBlockControls(widgetId);
+  if (
+    !controls.some(
+      control =>
+        control.type === 'watchValue' || control.type === 'booleanIndicator'
+    )
+  ) {
+    return;
+  }
+
+  const blockId = getRuntimeBlockId(widgetId);
+  if (!blockId) return;
+
+  try {
+    const state = await manualModeBlocksApi.fetchBlockState(blockId);
+    runtimeWatchValues[widgetId] = state.values.reduce<
+      Record<number, number | null>
+    >((values, item) => {
+      values[item.variableId] = item.value;
+      return values;
+    }, {});
+  } catch (error) {
+    console.error('Failed to refresh manual mode block state', error);
+  }
+};
+
+const refreshRuntimeState = async () => {
+  if (props.editable) return;
+
+  await Promise.all(
+    Object.keys(props.blockControls).map(widgetId =>
+      refreshRuntimeBlockState(widgetId)
+    )
+  );
+};
+
+const stopRuntimeStateRefresh = () => {
+  if (runtimeStateRefreshInterval === null) return;
+
+  window.clearInterval(runtimeStateRefreshInterval);
+  runtimeStateRefreshInterval = null;
+};
+
+const restartRuntimeStateRefresh = () => {
+  stopRuntimeStateRefresh();
+  ensureRuntimeControlValues();
+
+  if (props.editable) return;
+
+  void refreshRuntimeState();
+  runtimeStateRefreshInterval = window.setInterval(() => {
+    void refreshRuntimeState();
+  }, 2000);
+};
 
 const cloneLayout = (items: LayoutItem[]) =>
   items.map(item => ({
@@ -603,80 +1416,6 @@ const serializeLayout = (items: LayoutItem[]) =>
       h: item.h
     }))
   );
-
-const createDefaultLayout = (
-  ids: string[],
-  { preserveHeights = false }: { preserveHeights?: boolean } = {}
-) => {
-  const activeIds = new Set(ids);
-  const currentItems = new Map(props.layout.map(item => [item.i, item]));
-  const defaultLayout: LayoutItem[] = [];
-
-  let x = 0;
-
-  DEFAULT_WIDGET_COLUMNS.forEach(column => {
-    let y = 0;
-
-    column.forEach(id => {
-      if (!activeIds.has(id)) return;
-
-      const meta = getWidgetMeta(id);
-      if (!meta) return;
-
-      const currentItem = currentItems.get(id);
-      const height = preserveHeights
-        ? Math.max(currentItem?.h ?? 0, meta.minH)
-        : meta.minH;
-
-      defaultLayout.push({
-        i: id,
-        x,
-        y,
-        w: meta.cols,
-        h: height
-      });
-
-      y += height;
-    });
-
-    const columnWidth = column.reduce(
-      (maxWidth, id) => Math.max(maxWidth, getWidgetMeta(id)?.cols ?? 0),
-      0
-    );
-
-    x += columnWidth;
-  });
-
-  ids.forEach(id => {
-    if (DEFAULT_WIDGET_ORDER.includes(id as WidgetId)) return;
-
-    const meta = getWidgetMeta(id);
-    if (!meta) return;
-
-    defaultLayout.push({
-      i: id,
-      x: 0,
-      y: 0,
-      w: meta.cols,
-      h: preserveHeights
-        ? Math.max(currentItems.get(id)?.h ?? 0, meta.minH)
-        : meta.minH
-    });
-  });
-
-  return normalizeLayout(defaultLayout);
-};
-
-const defaultLayoutIds = computed(() => widgets.map(widget => widget.id));
-const defaultLayout = computed(() =>
-  createDefaultLayout(defaultLayoutIds.value, { preserveHeights: true })
-);
-
-const isDefaultLayoutChanged = computed(() => {
-  return (
-    serializeLayout(localLayout.value) !== serializeLayout(defaultLayout.value)
-  );
-});
 
 const emitUserLayout = (nextLayout: LayoutItem[]) => {
   const clonedLayout = cloneLayout(nextLayout);
@@ -707,7 +1446,7 @@ const findFreePosition = (
   );
 
   while (y <= maxOccupiedRow + h) {
-    for (let x = 0; x <= colNum - cols; x++) {
+    for (let x = 0; x <= workspaceColumns.value - cols; x++) {
       const hasCollision = placedItems.some(
         item =>
           !(
@@ -736,30 +1475,18 @@ const hasCollision = (a: LayoutItem, b: LayoutItem) =>
   );
 
 const normalizeLayout = (items: LayoutItem[]) => {
-  const shouldRebuild = items.some(item => {
-    const meta = getWidgetMeta(item.i);
-    return (
-      !meta ||
-      item.w <= 0 ||
-      item.h <= 0 ||
-      item.x < 0 ||
-      item.y < 0 ||
-      item.w !== meta.cols
-    );
-  });
-
   const normalizedSeed = items
     .map(item => {
       const meta = getWidgetMeta(item.i);
-      if (!meta) return null;
 
-      return {
-        ...item,
-        w: meta.cols,
-        h: Math.max(item.h || 0, meta.minH),
-        x:
-          item.x + meta.cols > colNum ? Math.max(0, colNum - meta.cols) : item.x
-      } as LayoutItem;
+      return normalizeManualModeLayoutItemBounds(
+        item,
+        {
+          w: meta.cols,
+          h: meta.minH
+        },
+        workspaceColumns.value
+      );
     })
     .filter((item): item is LayoutItem => Boolean(item));
 
@@ -770,10 +1497,7 @@ const normalizeLayout = (items: LayoutItem[]) => {
     .forEach(item => {
       const normalizedItem: LayoutItem = { ...item };
 
-      if (
-        shouldRebuild ||
-        placedItems.some(other => hasCollision(normalizedItem, other))
-      ) {
+      if (placedItems.some(other => hasCollision(normalizedItem, other))) {
         const pos = findFreePosition(
           placedItems,
           normalizedItem.w,
@@ -781,8 +1505,6 @@ const normalizeLayout = (items: LayoutItem[]) => {
         );
         normalizedItem.x = pos.x;
         normalizedItem.y = pos.y;
-      } else if (normalizedItem.x + normalizedItem.w > colNum) {
-        normalizedItem.x = Math.max(0, colNum - normalizedItem.w);
       }
 
       placedItems.push(normalizedItem);
@@ -818,19 +1540,26 @@ const getGridItemElement = (id: string): GridItemHTMLElement | null => {
 
 const toGridStackWidget = (item: LayoutItem): GridStackWidget => {
   const meta = getWidgetMeta(item.i);
-  const width = meta?.cols ?? item.w;
+  const normalizedItem = normalizeManualModeLayoutItemBounds(
+    item,
+    {
+      w: meta?.cols ?? MANUAL_MODE_GRID.narrowWidgetCols,
+      h: meta?.minH ?? 1
+    },
+    workspaceColumns.value
+  );
 
   return {
     id: item.i,
-    x: item.x,
-    y: item.y,
-    w: width,
-    h: item.h,
-    minW: width,
-    maxW: width,
+    x: normalizedItem.x,
+    y: normalizedItem.y,
+    w: normalizedItem.w,
+    h: normalizedItem.h,
+    minW: MANUAL_MODE_GRID.narrowWidgetCols,
+    maxW: workspaceColumns.value,
     minH: meta?.minH ?? 1,
     noMove: !props.editable,
-    noResize: true
+    noResize: !props.editable
   };
 };
 
@@ -839,15 +1568,21 @@ const gridNodeToLayoutItem = (node: GridStackNode): LayoutItem | null => {
   if (!id) return null;
 
   const meta = getWidgetMeta(id);
-  if (!meta) return null;
 
-  return {
-    i: id,
-    x: getFiniteNumber(node.x, 0),
-    y: getFiniteNumber(node.y, 0),
-    w: getFiniteNumber(node.w, meta.cols),
-    h: Math.max(getFiniteNumber(node.h, meta.minH), meta.minH)
-  };
+  return normalizeManualModeLayoutItemBounds(
+    {
+      i: id,
+      x: getFiniteNumber(node.x, 0),
+      y: getFiniteNumber(node.y, 0),
+      w: getFiniteNumber(node.w, meta.cols),
+      h: getFiniteNumber(node.h, meta.minH)
+    },
+    {
+      w: meta.cols,
+      h: meta.minH
+    },
+    workspaceColumns.value
+  );
 };
 
 const readLayoutFromGrid = () => {
@@ -879,13 +1614,19 @@ const readLayoutFromGrid = () => {
 const syncGridOptions = () => {
   if (!grid) return;
 
+  if (grid.getColumn() !== workspaceColumns.value) {
+    grid.column(workspaceColumns.value, 'none');
+  }
   grid.updateOptions({
     disableDrag: !props.editable,
-    disableResize: true,
-    float: true
+    disableResize: !props.editable,
+    float: true,
+    resizable: {
+      handles: RESIZE_HANDLES
+    }
   });
   grid.enableMove(props.editable);
-  grid.enableResize(false);
+  grid.enableResize(props.editable);
 };
 
 const syncGridFromLayout = () => {
@@ -916,7 +1657,7 @@ const syncGridFromLayout = () => {
       else grid.makeWidget(element, options);
 
       grid?.movable(element, props.editable);
-      grid?.resizable(element, false);
+      grid?.resizable(element, props.editable);
     });
   } finally {
     grid.batchUpdate(false);
@@ -951,23 +1692,27 @@ const initGrid = async () => {
     {
       auto: false,
       cellHeight: ROW_HEIGHT,
-      column: colNum,
+      column: workspaceColumns.value,
       disableDrag: !props.editable,
-      disableResize: true,
+      disableResize: !props.editable,
       draggable: {
         cancel:
-          '.mm-widget__remove,.mm-widget__action,button,input,textarea,select',
+          '.ui-resizable-handle,.mm-widget__hide,.mm-widget__remove,.mm-widget__action,.mm-custom-controls,.mm-custom-controls *,[data-manual-control-zone],button,input,textarea,select',
         handle: '.mm-widget__header'
       },
       float: true,
       handle: '.mm-widget__header',
-      margin: `${GRID_GAP_Y}px ${GRID_GAP_X}px`
+      margin: `${GRID_GAP_Y}px ${GRID_GAP_X}px`,
+      resizable: {
+        handles: RESIZE_HANDLES
+      }
     },
     gridRoot.value
   );
 
   grid.on('change', emitGridUserLayout);
   grid.on('dragstop', emitGridUserLayout);
+  grid.on('resizestop', emitGridUserLayout);
   syncGridFromLayout();
 };
 
@@ -983,7 +1728,7 @@ const syncItemHeight = (id: string, measuredHeight: number) => {
   );
   const target = props.layout.find(item => item.i === id);
 
-  if (!target || target.h === nextH) return;
+  if (!target || target.h >= nextH) return;
 
   const element = getGridItemElement(id);
 
@@ -1023,11 +1768,17 @@ const setWidgetRef = (id: string, el: Element | null) => {
   }
 };
 
-const onDropdownChange = (selectedLabel: string) => {
+const onDropdownChange = (selectedKey: string) => {
   if (!props.editable) return;
-  if (selectedLabel === 'Добавить блок') return;
+  if (!selectedKey) return;
 
-  const widget = widgets.find(item => item.label === selectedLabel);
+  if (hiddenWidgetOptionIds.value.has(selectedKey)) {
+    emit('restore-hidden-widget', selectedKey);
+    dropdownKey.value++;
+    return;
+  }
+
+  const widget = widgets.find(item => item.id === selectedKey);
   if (!widget) return;
 
   const nextLayout = cloneLayout(props.layout);
@@ -1046,20 +1797,54 @@ const onDropdownChange = (selectedLabel: string) => {
   dropdownKey.value++;
 };
 
-const restoreDefaultLayout = () => {
+const createCustomBlock = () => {
   if (!props.editable) return;
-  emitUserLayout(defaultLayout.value);
+
+  const id = createManualModeCustomLayoutId();
+  const meta = getWidgetMeta(id);
+  const nextLayout = cloneLayout(props.layout);
+  const position = findFreePosition(nextLayout, meta.cols, meta.minH);
+
+  emitUserLayout([
+    ...nextLayout,
+    {
+      x: position.x,
+      y: position.y,
+      w: meta.cols,
+      h: meta.minH,
+      i: id
+    }
+  ]);
+  emit('create-custom-block', id);
 };
 
-const removeWidget = (id: string) => {
+const hideWidget = (id: string) => {
   if (!props.editable) return;
-  emitUserLayout(localLayout.value.filter(item => item.i !== id));
+  emit('hide-widget', id);
+};
+
+const requestDeleteWidget = (id: string) => {
+  if (!props.editable) return;
+  if (isProtectedSystemWidget(id)) return;
+
+  pendingDeleteWidgetId.value = id;
+};
+
+const closeDeleteConfirm = () => {
+  pendingDeleteWidgetId.value = null;
+};
+
+const confirmDeleteWidget = () => {
+  if (!props.editable || !pendingDeleteWidgetId.value) return;
+
+  emit('delete-widget', pendingDeleteWidgetId.value);
+  pendingDeleteWidgetId.value = null;
 };
 
 onMounted(initGrid);
 
 watch(
-  [() => props.layout, () => props.editable],
+  [() => props.layout, () => props.editable, () => workspaceColumns.value],
   async ([layout, editable]) => {
     if (!editable) runtimeLayout.value = cloneLayout(layout);
 
@@ -1093,6 +1878,12 @@ watch(
       emitLayoutIfChanged(normalizedLayout);
     }
   },
+  { deep: true, immediate: true }
+);
+
+watch(
+  [() => props.blockControls, () => props.blockIds, () => props.editable],
+  restartRuntimeStateRefresh,
   { deep: true, immediate: true }
 );
 
@@ -1167,6 +1958,125 @@ const confirmSettingsEdit = () => {
   cancelSettingsEdit();
 };
 
+const controlValueEditModal = reactive({
+  show: false,
+  open: false,
+  widgetId: null as string | null,
+  controlId: null as string | null,
+  controlType: null as ValueEditControl['type'] | null,
+  systemBinding: null as string | null,
+  label: '',
+  value: 0,
+  min: undefined as number | undefined,
+  max: undefined as number | undefined
+});
+
+const getRuntimeNumberControlValue = (
+  widgetId: string,
+  control: ManualModeNumberInputControl
+) => {
+  if (control.systemBinding) {
+    const systemValues = getRuntimeSystemNumberValues(widgetId);
+    return systemValues[control.systemBinding] ?? control.defaultValue ?? 0;
+  }
+
+  const numberValues = getRuntimeNumberValues(widgetId);
+
+  return control.variableId !== undefined &&
+    numberValues[control.variableId] !== undefined
+    ? numberValues[control.variableId]
+    : control.defaultValue ?? 0;
+};
+
+const updateControlDefaultValue = (
+  widgetId: string,
+  controlId: string,
+  value: number
+) => {
+  const controls = getBlockControls(widgetId).map(control => {
+    if (
+      control.id !== controlId ||
+      (control.type !== 'numberInput' && control.type !== 'watchValue')
+    ) {
+      return control;
+    }
+
+    return {
+      ...control,
+      defaultValue: value
+    };
+  });
+
+  updateBlockControls(widgetId, controls);
+};
+
+const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
+  if (!props.editable && control.type !== 'numberInput') return;
+
+  controlValueEditModal.widgetId = widgetId;
+  controlValueEditModal.controlId = control.id;
+  controlValueEditModal.controlType = control.type;
+  controlValueEditModal.systemBinding = control.systemBinding ?? null;
+  controlValueEditModal.label = control.label;
+  controlValueEditModal.value =
+    props.editable || control.type === 'watchValue'
+      ? control.defaultValue ?? 0
+      : getRuntimeNumberControlValue(widgetId, control);
+  controlValueEditModal.min =
+    control.type === 'numberInput' ? control.min : undefined;
+  controlValueEditModal.max =
+    control.type === 'numberInput' ? control.max : undefined;
+  controlValueEditModal.show = true;
+  setTimeout(() => {
+    controlValueEditModal.open = true;
+  }, 10);
+};
+
+const cancelControlValueEdit = () => {
+  controlValueEditModal.open = false;
+  setTimeout(() => {
+    controlValueEditModal.show = false;
+    controlValueEditModal.widgetId = null;
+    controlValueEditModal.controlId = null;
+    controlValueEditModal.controlType = null;
+    controlValueEditModal.systemBinding = null;
+    controlValueEditModal.label = '';
+  }, 300);
+};
+
+const confirmControlValueEdit = () => {
+  const widgetId = controlValueEditModal.widgetId;
+  const controlId = controlValueEditModal.controlId;
+  const value = Number(controlValueEditModal.value) || 0;
+
+  if (!widgetId || !controlId) return;
+
+  if (controlValueEditModal.systemBinding === 'support.maxPressure') {
+    emit('update:maxPressureSupport', value);
+  } else if (controlValueEditModal.systemBinding === 'support.minPressure') {
+    emit('update:minPressureSupport', value);
+  } else if (controlValueEditModal.systemBinding === 'settings.maxPressure') {
+    emit('update:maxPressure', value);
+  } else if (controlValueEditModal.systemBinding === 'settings.maxForce') {
+    emit('update:maxForce', value);
+  } else if (props.editable) {
+    updateControlDefaultValue(widgetId, controlId, value);
+  } else if (controlValueEditModal.controlType === 'numberInput') {
+    const control = getBlockControls(widgetId).find(
+      item => item.id === controlId && item.type === 'numberInput'
+    ) as ManualModeNumberInputControl | undefined;
+
+    if (control) {
+      const numberValues = ensureRuntimeNumberValues(widgetId);
+      if (control.variableId !== undefined) {
+        numberValues[control.variableId] = value;
+      }
+    }
+  }
+
+  cancelControlValueEdit();
+};
+
 const currentTime = ref(new Date());
 const currentTimeInterval = window.setInterval(() => {
   currentTime.value = new Date();
@@ -1183,6 +2093,81 @@ const normalizeTime = (value: Date | string | number): Date | null => {
 
 const alarmTimeDate = computed(() => normalizeTime(props.state.alarmTime));
 const timerTimeDate = computed(() => normalizeTime(props.state.timerTime));
+const formattedAlarmTime = computed(() =>
+  (alarmTimeDate.value ?? new Date()).toLocaleTimeString('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+);
+const alarmTimePickerRef = ref<ManualModeClockTimePickerExpose | null>(null);
+const timerTimePickerRef = ref<ManualModeClockTimePickerExpose | null>(null);
+
+const setAlarmTimePickerRef = (
+  el: Element | ComponentPublicInstance | null
+) => {
+  alarmTimePickerRef.value = el as ManualModeClockTimePickerExpose | null;
+};
+
+const setTimerTimePickerRef = (
+  el: Element | ComponentPublicInstance | null
+) => {
+  timerTimePickerRef.value = el as ManualModeClockTimePickerExpose | null;
+};
+
+const timeEditModal = reactive({
+  show: false,
+  open: false,
+  target: null as TimeEditTarget | null,
+  value: new Date()
+});
+
+const timeEditDisabled = computed(() =>
+  timeEditModal.target === 'alarm'
+    ? !props.state.alarmEnabled
+    : timeEditModal.target === 'timer'
+      ? false
+      : true
+);
+
+const openAlarmTimePicker = () => {
+  if (alarmTimePickerRef.value) {
+    alarmTimePickerRef.value.openClockPicker();
+    return;
+  }
+
+  void nextTick(() => {
+    alarmTimePickerRef.value?.openClockPicker();
+  });
+};
+
+const openTimerTimePicker = () => {
+  if (timerTimePickerRef.value) {
+    timerTimePickerRef.value.openClockPicker();
+    return;
+  }
+
+  void nextTick(() => {
+    timerTimePickerRef.value?.openClockPicker();
+  });
+};
+
+const cancelTimeEdit = () => {
+  timeEditModal.open = false;
+  setTimeout(() => {
+    timeEditModal.show = false;
+    timeEditModal.target = null;
+  }, 300);
+};
+
+const confirmTimeEdit = () => {
+  if (timeEditModal.target === 'alarm') {
+    emit('update:alarmTime', timeEditModal.value);
+  } else if (timeEditModal.target === 'timer') {
+    handleTimerTimeChange(timeEditModal.value);
+  }
+
+  cancelTimeEdit();
+};
 
 const currentMinuteKey = computed(
   () =>
@@ -1230,7 +2215,6 @@ const timerDurationMs = computed(() => {
   );
 });
 
-const isTimerPickerOpen = ref(false);
 const timerStartedAt = ref<number | null>(
   props.state.timerEnabled ? currentTime.value.getTime() : null
 );
@@ -1245,7 +2229,6 @@ watch(
 
     timerStartedAt.value = null;
     emit('update:timerTime', new Date(new Date().setHours(0, 0, 0, 0)));
-    isTimerPickerOpen.value = false;
   }
 );
 
@@ -1257,7 +2240,6 @@ watch(timerDurationMs, () => {
 const handleTimerTimeChange = (value: Date | string | number) => {
   emit('update:timerTime', value);
   timerStartedAt.value = currentTime.value.getTime();
-  isTimerPickerOpen.value = false;
 };
 
 const timerRemainingMs = computed(() => {
@@ -1338,6 +2320,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  stopRuntimeStateRefresh();
   widgetResizeObserver.disconnect();
   window.clearInterval(currentTimeInterval);
   stopAudio(alarmAudio);
@@ -1358,15 +2341,19 @@ onBeforeUnmount(() => {
   display: flex;
   gap: 12px;
   align-items: stretch;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: max-content;
 }
 
-.mm-dashboard__reset {
+.mm-dashboard__create,
+.mm-dashboard__save {
   flex: 0 0 auto;
 }
 
-.mm-dashboard__reset :deep(button.button-yui-kit),
-.mm-dashboard__reset :deep(button.button-yui-kit.medium) {
+.mm-dashboard__create :deep(button.button-yui-kit),
+.mm-dashboard__create :deep(button.button-yui-kit.medium),
+.mm-dashboard__save :deep(button.button-yui-kit),
+.mm-dashboard__save :deep(button.button-yui-kit.medium) {
   height: var(--mm-toolbar-control-height) !important;
   min-height: var(--mm-toolbar-control-height) !important;
   padding: 0 12px !important;
@@ -1400,9 +2387,32 @@ onBeforeUnmount(() => {
   min-height: 120px;
 }
 
+.mm-dashboard--canvas .mm-dashboard__grid-wrap {
+  position: relative;
+  background: #f5f7fa;
+}
+
+.mm-dashboard--canvas .mm-dashboard__grid-wrap::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle,
+    rgba(100, 116, 139, 0.34) 1px,
+    transparent 1.25px
+  );
+  background-size: var(--mm-canvas-step-x) var(--mm-canvas-step-y);
+}
+
 .mm-dashboard__grid {
   min-height: 120px;
   margin-left: calc(var(--mm-grid-offset-x) * -1);
+}
+
+.mm-dashboard--canvas .mm-dashboard__grid {
+  position: relative;
+  z-index: 1;
 }
 
 .mm-dashboard__grid :deep(.grid-stack-item) {
@@ -1411,6 +2421,8 @@ onBeforeUnmount(() => {
 
 .mm-dashboard__grid :deep(.grid-stack-item-content) {
   overflow: visible;
+  display: flex;
+  flex-direction: column;
 }
 
 .mm-dashboard__grid :deep(.grid-stack-placeholder > .placeholder-content) {
@@ -1428,11 +2440,21 @@ onBeforeUnmount(() => {
 
 .mm-widget {
   width: 100%;
+  height: 100%;
+  min-height: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   border: 1px solid #cfd8e3;
   background: linear-gradient(180deg, #ffffff, #f8fafc);
+}
+
+.mm-dashboard--editable .mm-widget--selected {
+  border-color: #2563eb;
+  background: linear-gradient(180deg, #ffffff, #f8fbff);
+  box-shadow:
+    0 0 0 2px #bfdbfe,
+    0 10px 24px rgba(37, 99, 235, 0.14);
 }
 
 .mm-widget__header {
@@ -1445,12 +2467,19 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid #dbe4f0;
 }
 
+.mm-dashboard--editable .mm-widget--selected .mm-widget__header {
+  color: #1d4ed8;
+  background: #dbeafe;
+  border-bottom-color: #bfdbfe;
+}
+
 .mm-widget__header--alarm {
   animation: mm-alarm-blink 1s steps(1, end) infinite;
 }
 
 .mm-widget__drag,
 .mm-widget__action,
+.mm-widget__hide,
 .mm-widget__remove {
   width: 28px;
   height: 28px;
@@ -1463,6 +2492,7 @@ onBeforeUnmount(() => {
   border: none;
 }
 
+.mm-widget__hide,
 .mm-widget__remove {
   opacity: 0;
   visibility: hidden;
@@ -1472,12 +2502,16 @@ onBeforeUnmount(() => {
     visibility 0.15s ease;
 }
 
+.mm-widget:hover .mm-widget__hide,
+.mm-widget:focus-within .mm-widget__hide,
 .mm-widget:hover .mm-widget__remove,
 .mm-widget:focus-within .mm-widget__remove {
   opacity: 1;
   visibility: visible;
 }
 
+.mm-widget:hover .mm-widget__hide,
+.mm-widget:focus-within .mm-widget__hide,
 .mm-widget:hover .mm-widget__remove,
 .mm-widget:focus-within .mm-widget__remove {
   pointer-events: auto;
@@ -1515,9 +2549,15 @@ onBeforeUnmount(() => {
   color: #2563eb;
 }
 
+.mm-widget__hide,
 .mm-widget__remove {
   cursor: pointer;
   margin-left: -4px;
+  transform: translateX(8px);
+}
+
+.mm-widget__hide:hover {
+  color: #2563eb;
 }
 
 .mm-widget__remove:hover {
@@ -1526,6 +2566,7 @@ onBeforeUnmount(() => {
 
 .mm-widget__header--alarm .mm-widget__drag,
 .mm-widget__header--alarm .mm-widget__action,
+.mm-widget__header--alarm .mm-widget__hide,
 .mm-widget__header--alarm .mm-widget__remove,
 .mm-widget__header--alarm .mm-widget__title {
   color: inherit;
@@ -1541,7 +2582,22 @@ onBeforeUnmount(() => {
 }
 
 .mm-widget__body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   background: #fff;
+}
+
+.mm-widget__body > .mm-grid {
+  flex: 1;
+  min-height: 100%;
+  align-content: stretch;
+}
+
+.mm-widget__body--with-controls > .mm-grid {
+  flex: 0 0 auto;
+  min-height: auto;
 }
 
 .mm-dashboard:not(.mm-dashboard--editable) .mm-widget__body,
@@ -1844,6 +2900,7 @@ onBeforeUnmount(() => {
 }
 
 .mm-cell--time-picker {
+  position: relative;
   padding: 8px;
 }
 
@@ -1853,6 +2910,23 @@ onBeforeUnmount(() => {
 
 .mm-time-picker {
   width: 100%;
+}
+
+.mm-time-picker--programmatic {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.mm-time-picker--programmatic :deep(.time-picker-select) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .operations-modal {
@@ -1916,17 +2990,5 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 20px;
   margin-top: 4px;
-}
-
-@media (max-width: 1050px) {
-  .mm-dashboard__tool {
-    align-items: stretch;
-  }
-
-  .mm-dashboard__reset,
-  .mm-dashboard__dropdown {
-    width: 100%;
-    --width: 100%;
-  }
 }
 </style>
