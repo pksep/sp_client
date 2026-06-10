@@ -2708,10 +2708,7 @@ const normalizeFiniteNumber = (value: unknown): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
-const setButtonMode = (
-  control: ManualModeControl,
-  value: string | number
-) => {
+const setButtonMode = (control: ManualModeControl, value: string | number) => {
   if (control.type !== 'button') return;
 
   const mode = value as ManualModeButtonMode;
