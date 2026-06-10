@@ -118,6 +118,15 @@
                 </button>
                 <button
                   v-if="editable"
+                  class="mm-widget__copy"
+                  title="Копировать блок"
+                  type="button"
+                  @click.stop="duplicateWidget(item.i)"
+                >
+                  <YIcon height="20" name="copy" width="20" />
+                </button>
+                <button
+                  v-if="editable"
                   class="mm-widget__hide"
                   title="Скрыть блок"
                   type="button"
@@ -717,6 +726,7 @@ const emit = defineEmits<{
   (e: 'create-custom-block', value: string): void;
   (e: 'restore-hidden-widget', value: string): void;
   (e: 'hide-widget', value: string): void;
+  (e: 'duplicate-widget', value: string): void;
   (e: 'delete-widget', value: string): void;
   (
     e: 'update-block-controls',
@@ -1710,7 +1720,7 @@ const initGrid = async () => {
       disableResize: !props.editable,
       draggable: {
         cancel:
-          '.ui-resizable-handle,.mm-widget__hide,.mm-widget__remove,.mm-widget__action,.mm-custom-controls,.mm-custom-controls *,[data-manual-control-zone],button,input,textarea,select',
+          '.ui-resizable-handle,.mm-widget__copy,.mm-widget__hide,.mm-widget__remove,.mm-widget__action,.mm-custom-controls,.mm-custom-controls *,[data-manual-control-zone],button,input,textarea,select',
         handle: '.mm-widget__header'
       },
       float: true,
@@ -1834,6 +1844,11 @@ const createCustomBlock = () => {
 const hideWidget = (id: string) => {
   if (!props.editable) return;
   emit('hide-widget', id);
+};
+
+const duplicateWidget = (id: string) => {
+  if (!props.editable) return;
+  emit('duplicate-widget', id);
 };
 
 const requestDeleteWidget = (id: string) => {
@@ -2492,6 +2507,7 @@ onBeforeUnmount(() => {
 
 .mm-widget__drag,
 .mm-widget__action,
+.mm-widget__copy,
 .mm-widget__hide,
 .mm-widget__remove {
   width: 28px;
@@ -2505,6 +2521,7 @@ onBeforeUnmount(() => {
   border: none;
 }
 
+.mm-widget__copy,
 .mm-widget__hide,
 .mm-widget__remove {
   opacity: 0;
@@ -2517,6 +2534,8 @@ onBeforeUnmount(() => {
 
 .mm-widget:hover .mm-widget__hide,
 .mm-widget:focus-within .mm-widget__hide,
+.mm-widget:hover .mm-widget__copy,
+.mm-widget:focus-within .mm-widget__copy,
 .mm-widget:hover .mm-widget__remove,
 .mm-widget:focus-within .mm-widget__remove {
   opacity: 1;
@@ -2525,6 +2544,8 @@ onBeforeUnmount(() => {
 
 .mm-widget:hover .mm-widget__hide,
 .mm-widget:focus-within .mm-widget__hide,
+.mm-widget:hover .mm-widget__copy,
+.mm-widget:focus-within .mm-widget__copy,
 .mm-widget:hover .mm-widget__remove,
 .mm-widget:focus-within .mm-widget__remove {
   pointer-events: auto;
@@ -2562,6 +2583,7 @@ onBeforeUnmount(() => {
   color: #2563eb;
 }
 
+.mm-widget__copy,
 .mm-widget__hide,
 .mm-widget__remove {
   cursor: pointer;
@@ -2569,6 +2591,7 @@ onBeforeUnmount(() => {
   transform: translateX(8px);
 }
 
+.mm-widget__copy:hover,
 .mm-widget__hide:hover {
   color: #2563eb;
 }
@@ -2579,6 +2602,7 @@ onBeforeUnmount(() => {
 
 .mm-widget__header--alarm .mm-widget__drag,
 .mm-widget__header--alarm .mm-widget__action,
+.mm-widget__header--alarm .mm-widget__copy,
 .mm-widget__header--alarm .mm-widget__hide,
 .mm-widget__header--alarm .mm-widget__remove,
 .mm-widget__header--alarm .mm-widget__title {

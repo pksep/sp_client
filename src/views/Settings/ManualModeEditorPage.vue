@@ -42,6 +42,7 @@
             @delete-control="handleDashboardDeleteControl"
             @delete-widget="handleDeleteWidget"
             @down="handleDown"
+            @duplicate-widget="handleDuplicateWidget"
             @hide-widget="handleHideWidget"
             @layout-user-change="handleLayoutUserChange"
             @restore-hidden-widget="restoreHiddenWidget"
@@ -63,9 +64,8 @@
               <template #summary>
                 <div class="manual-builder__panel-head">
                   <div>
-                    <div class="manual-builder__panel-title">Блок</div>
-                    <div class="manual-builder__panel-note">
-                      {{ getWidgetBaseLabel(selectedWidgetId) }}
+                    <div class="manual-builder__panel-title">
+                      Кастомный блок
                     </div>
                   </div>
                 </div>
@@ -97,12 +97,11 @@
 
             <section
               v-if="!isSelectedProtectedSystemWidget"
-              class="manual-builder__panel manual-builder__inspector-panel"
+              class="manual-builder__panel manual-builder__inspector-panel manual-builder__elements-panel"
             >
               <div class="manual-builder__panel-head">
                 <div>
-                  <div class="manual-builder__panel-title">Элементы</div>
-                  <div class="manual-builder__panel-note">
+                  <div class="manual-builder__panel-title">
                     Порядок внутри блока
                   </div>
                 </div>
@@ -218,31 +217,28 @@
               </div>
             </section>
 
-            <YAccordion
+            <section
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
-              class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
-              :open="isSettingsAccordionOpen"
+              class="manual-builder__panel manual-builder__inspector-panel manual-builder__settings-panel"
             >
-              <template #summary>
-                <div class="manual-builder__panel-head">
-                  <div>
-                    <div class="manual-builder__panel-title">
-                      Настройки элемента
-                    </div>
-                    <div class="manual-builder__panel-note">
-                      {{
-                        selectedControl
-                          ? controlTypeLabels[selectedControl.type]
-                          : 'Элемент не выбран'
-                      }}
-                    </div>
+              <div class="manual-builder__panel-head">
+                <div>
+                  <div class="manual-builder__panel-title">
+                    Настройки элемента
+                  </div>
+                  <div class="manual-builder__panel-note">
+                    {{
+                      selectedControl
+                        ? controlTypeLabels[selectedControl.type]
+                        : 'Элемент не выбран'
+                    }}
                   </div>
                 </div>
-              </template>
+              </div>
 
               <template v-if="selectedControl">
                 <div
-                  class="manual-builder__panel-body manual-builder__panel-scroll"
+                  class="manual-builder__panel-body manual-builder__panel-scroll manual-builder__settings-scroll"
                 >
                   <div class="manual-builder__field">
                     <div class="manual-builder__label">
@@ -865,7 +861,7 @@
               >
                 <div class="manual-builder__empty">Выберите элемент блока</div>
               </div>
-            </YAccordion>
+            </section>
           </template>
 
           <div v-else class="manual-builder__empty">
@@ -1023,7 +1019,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue';
 import draggable from 'vuedraggable';
 import {
   Accordion as YAccordion,
@@ -1054,6 +1060,7 @@ import {
   DEFAULT_MANUAL_MODE_LAYOUT,
   MANUAL_MODE_GRID,
   REMOVED_MANUAL_MODE_WIDGET_IDS,
+  createManualModeCustomLayoutId,
   getManualModeBlockLayoutId,
   getManualModeLayoutItemMeta,
   isManualModeWidgetId,
@@ -1188,18 +1195,26 @@ const isLegacyTimeSystemControl = (
 ) =>
   isLegacyTimeWidget(widgetId) &&
   Boolean(control.systemBinding?.startsWith(`${widgetId}.`));
-const getEditableControls = (widgetId: string, controls: ManualModeControl[]) =>
-  controls.filter(control => !isLegacyTimeSystemControl(widgetId, control));
+const getEditableControls = (
+  widgetId: string,
+  controls: ManualModeControl[]
+) =>
+  isLegacyTimeWidget(widgetId)
+    ? controls.filter(control => !isLegacyTimeSystemControl(widgetId, control))
+    : controls;
 const replaceEditableControls = (
   widgetId: string,
   currentControls: ManualModeControl[],
   nextControls: ManualModeControl[]
-) => [
-  ...currentControls.filter(control =>
-    isLegacyTimeSystemControl(widgetId, control)
-  ),
-  ...nextControls.map(cloneControl)
-];
+) =>
+  isLegacyTimeWidget(widgetId)
+    ? [
+        ...currentControls.filter(control =>
+          isLegacyTimeSystemControl(widgetId, control)
+        ),
+        ...nextControls.map(cloneControl)
+      ]
+    : nextControls.map(cloneControl);
 
 const controlTypeLabels: Record<ManualModeControlType, string> = {
   numberInput: 'Числовое поле',
@@ -1357,9 +1372,6 @@ const selectedControlId = ref<string | null>(null);
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
 
-const isSettingsAccordionOpen = computed(
-  () => preferredInspectorSection.value === 'settings'
-);
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
 const operations = ref<IOperation[]>([]);
@@ -1369,6 +1381,11 @@ const lastLayoutByHiddenId = reactive(new Map<string, LayoutItem>());
 const deletedBlockIds = reactive(new Set<number>());
 const deletedLayoutIds = reactive(new Set<string>());
 const blockIdByLayoutId = new Map<string, number>();
+const UNDO_HISTORY_LIMIT = 10;
+const undoHistory = ref<string[]>([]);
+const lastUndoSnapshot = ref('');
+const isUndoTrackingPaused = ref(false);
+const isRestoringUndo = ref(false);
 const styleBaseModal = reactive({
   show: false,
   open: false,
@@ -2062,6 +2079,115 @@ const cloneLayoutItem = (item: LayoutItem): LayoutItem => ({
   i: item.i
 });
 
+const cloneBlockDraft = (draft: BlockDraft): BlockDraft => ({
+  name: draft.name,
+  description: draft.description,
+  controls: draft.controls.map(cloneControl)
+});
+
+const cloneControlAsDuplicate = (
+  control: ManualModeControl
+): ManualModeControl => ({
+  ...cloneControl(control),
+  id: createControlId(control.type)
+});
+
+const createEditorUndoSnapshot = () =>
+  JSON.stringify({
+    dashboardLayout: dashboardLayout.value.map(cloneLayoutItem),
+    blockDrafts: Object.fromEntries(
+      Object.entries(blockDrafts).map(([widgetId, draft]) => [
+        widgetId,
+        cloneBlockDraft(draft)
+      ])
+    ),
+    hiddenBlockIds: [...hiddenBlockIds.value],
+    lastLayoutByHiddenId: Array.from(lastLayoutByHiddenId.entries()).map(
+      ([widgetId, item]) => [widgetId, cloneLayoutItem(item)]
+    ),
+    deletedBlockIds: Array.from(deletedBlockIds),
+    deletedLayoutIds: Array.from(deletedLayoutIds),
+    blockIdByLayoutId: Array.from(blockIdByLayoutId.entries()),
+    selectedWidgetId: selectedWidgetId.value,
+    selectedControlId: selectedControlId.value,
+    preferredInspectorSection: preferredInspectorSection.value
+  });
+
+const clearUndoHistory = () => {
+  undoHistory.value = [];
+  lastUndoSnapshot.value = createEditorUndoSnapshot();
+};
+
+const restoreEditorUndoSnapshot = (snapshot: string) => {
+  const parsed = JSON.parse(snapshot) as {
+    dashboardLayout: LayoutItem[];
+    blockDrafts: Record<string, BlockDraft>;
+    hiddenBlockIds: string[];
+    lastLayoutByHiddenId: Array<[string, LayoutItem]>;
+    deletedBlockIds: number[];
+    deletedLayoutIds: string[];
+    blockIdByLayoutId: Array<[string, number]>;
+    selectedWidgetId: string | null;
+    selectedControlId: string | null;
+    preferredInspectorSection: InspectorSection;
+  };
+
+  dashboardLayout.value = parsed.dashboardLayout.map(cloneLayoutItem);
+
+  Object.keys(blockDrafts).forEach(widgetId => {
+    delete blockDrafts[widgetId];
+  });
+  Object.entries(parsed.blockDrafts).forEach(([widgetId, draft]) => {
+    blockDrafts[widgetId] = cloneBlockDraft(draft);
+  });
+
+  hiddenBlockIds.value = [...parsed.hiddenBlockIds];
+
+  lastLayoutByHiddenId.clear();
+  parsed.lastLayoutByHiddenId.forEach(([widgetId, item]) => {
+    lastLayoutByHiddenId.set(widgetId, cloneLayoutItem(item));
+  });
+
+  deletedBlockIds.clear();
+  parsed.deletedBlockIds.forEach(blockId => deletedBlockIds.add(blockId));
+
+  deletedLayoutIds.clear();
+  parsed.deletedLayoutIds.forEach(layoutId => deletedLayoutIds.add(layoutId));
+
+  blockIdByLayoutId.clear();
+  parsed.blockIdByLayoutId.forEach(([layoutId, blockId]) => {
+    blockIdByLayoutId.set(layoutId, blockId);
+  });
+
+  selectedWidgetId.value = parsed.selectedWidgetId;
+  selectedControlId.value = parsed.selectedControlId;
+  preferredInspectorSection.value = parsed.preferredInspectorSection;
+  syncSelectedControl();
+  inspectorAccordionVersion.value += 1;
+};
+
+watch(
+  createEditorUndoSnapshot,
+  nextSnapshot => {
+    if (isUndoTrackingPaused.value || isRestoringUndo.value) {
+      lastUndoSnapshot.value = nextSnapshot;
+      return;
+    }
+
+    const previousSnapshot = lastUndoSnapshot.value;
+    if (!previousSnapshot || previousSnapshot === nextSnapshot) {
+      lastUndoSnapshot.value = nextSnapshot;
+      return;
+    }
+
+    undoHistory.value = [...undoHistory.value, previousSnapshot].slice(
+      -UNDO_HISTORY_LIMIT
+    );
+    lastUndoSnapshot.value = nextSnapshot;
+  },
+  { flush: 'post' }
+);
+
 const normalizeEditorLayoutItem = (item: LayoutItem): LayoutItem => {
   const meta = getManualModeLayoutItemMeta(item.i);
 
@@ -2209,6 +2335,44 @@ const openInspectorSection = (section: InspectorSection) => {
   inspectorAccordionVersion.value += 1;
 };
 
+const findDuplicateBlockPosition = (
+  placedItems: LayoutItem[],
+  sourceItem: LayoutItem
+) => {
+  const candidatePositions = [
+    { x: sourceItem.x + sourceItem.w, y: sourceItem.y },
+    { x: sourceItem.x, y: sourceItem.y + sourceItem.h }
+  ];
+
+  const availableCandidate = candidatePositions.find(position => {
+    const candidate = { ...sourceItem, ...position };
+
+    return (
+      candidate.x + candidate.w <= editorWorkspaceColumns &&
+      !placedItems.some(item => hasLayoutCollision(candidate, item))
+    );
+  });
+
+  if (availableCandidate) return availableCandidate;
+
+  return findFreeLayoutPosition(placedItems, sourceItem.w, sourceItem.h);
+};
+
+const getDuplicateBlockName = (sourceName: string) => {
+  const baseName = sourceName.trim() || 'Кастомный блок';
+  const copyName = `${baseName} копия`;
+  const existingNames = new Set(
+    Object.values(blockDrafts).map(draft => draft.name.trim())
+  );
+
+  if (!existingNames.has(copyName)) return copyName;
+
+  let index = 2;
+  while (existingNames.has(`${copyName} ${index}`)) index++;
+
+  return `${copyName} ${index}`;
+};
+
 const handleLayoutUserChange = (layout: LayoutItem[]) => {
   dashboardLayout.value = layout.map(cloneLayoutItem);
   dashboardLayout.value.forEach(item => {
@@ -2302,6 +2466,37 @@ const handleCreateCustomBlock = (widgetId: string) => {
   selectedWidgetId.value = widgetId;
   selectedControlId.value = null;
   syncSelectedControl();
+  openInspectorSection('elements');
+};
+
+const handleDuplicateWidget = (widgetId: string) => {
+  const sourceItem = dashboardLayout.value.find(item => item.i === widgetId);
+  if (!sourceItem) return;
+
+  const sourceDraft = ensureDraft(widgetId);
+  const duplicatedWidgetId = createManualModeCustomLayoutId();
+  const position = findDuplicateBlockPosition(
+    dashboardLayout.value.map(cloneLayoutItem),
+    sourceItem
+  );
+  const duplicatedControls = sourceDraft.controls.map(cloneControlAsDuplicate);
+
+  blockDrafts[duplicatedWidgetId] = {
+    name: getDuplicateBlockName(sourceDraft.name),
+    description: sourceDraft.description,
+    controls: duplicatedControls
+  };
+  deletedLayoutIds.delete(duplicatedWidgetId);
+  dashboardLayout.value = [
+    ...dashboardLayout.value.map(cloneLayoutItem),
+    {
+      ...cloneLayoutItem(sourceItem),
+      ...position,
+      i: duplicatedWidgetId
+    }
+  ];
+  selectedWidgetId.value = duplicatedWidgetId;
+  selectedControlId.value = duplicatedControls[0]?.id ?? null;
   openInspectorSection('elements');
 };
 
@@ -2990,6 +3185,8 @@ const validateBeforeSave = () => {
 };
 
 const loadLayout = async () => {
+  isUndoTrackingPaused.value = true;
+
   try {
     const [blocks, variablesList, cyclesList, operationsList] =
       await Promise.all([
@@ -3071,12 +3268,16 @@ const loadLayout = async () => {
     syncSelectedControl();
     openInspectorSection('elements');
     savedEditorSnapshot.value = createEditorPayloadSnapshot();
+    clearUndoHistory();
   } catch (error) {
     showMessage(
       '',
       getErrorMessage(error, 'Не удалось загрузить блоки ручного режима'),
       'e'
     );
+  } finally {
+    await nextTick();
+    isUndoTrackingPaused.value = false;
   }
 };
 
@@ -3085,6 +3286,7 @@ const saveLayout = async () => {
   if (!validateBeforeSave()) return;
 
   isSaving.value = true;
+  isUndoTrackingPaused.value = true;
 
   try {
     const blocks = blocksStore.allBlocks;
@@ -3177,6 +3379,7 @@ const saveLayout = async () => {
     showMessage('', 'Панель ручного режима сохранена', 's');
     deletedBlockIds.clear();
     savedEditorSnapshot.value = createEditorPayloadSnapshot();
+    clearUndoHistory();
   } catch (error) {
     showMessage(
       '',
@@ -3185,14 +3388,70 @@ const saveLayout = async () => {
     );
   } finally {
     isSaving.value = false;
+    await nextTick();
+    isUndoTrackingPaused.value = false;
   }
+};
+
+const isEditableTextShortcutTarget = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+
+  return Boolean(
+    target.closest(
+      'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
+    )
+  );
+};
+
+const undoEditorChange = async () => {
+  const snapshot = undoHistory.value[undoHistory.value.length - 1];
+  if (!snapshot) return;
+
+  undoHistory.value = undoHistory.value.slice(0, -1);
+  isRestoringUndo.value = true;
+
+  try {
+    restoreEditorUndoSnapshot(snapshot);
+    lastUndoSnapshot.value = createEditorUndoSnapshot();
+  } finally {
+    await nextTick();
+    isRestoringUndo.value = false;
+  }
+};
+
+const handleEditorKeyboardShortcut = (event: KeyboardEvent) => {
+  if (event.defaultPrevented) return;
+  if (!event.ctrlKey && !event.metaKey) return;
+
+  const key = event.key.toLowerCase();
+
+  if (key === 's') {
+    event.preventDefault();
+
+    if (!hasUnsavedChanges.value || isSaving.value) return;
+    void saveLayout();
+    return;
+  }
+
+  if (key !== 'z' || event.shiftKey) return;
+  if (isEditableTextShortcutTarget(event.target)) return;
+
+  event.preventDefault();
+  void undoEditorChange();
 };
 
 const handleStop = () => {};
 const handleUp = () => {};
 const handleDown = () => {};
 
-onMounted(loadLayout);
+onMounted(() => {
+  window.addEventListener('keydown', handleEditorKeyboardShortcut);
+  void loadLayout();
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleEditorKeyboardShortcut);
+});
 </script>
 
 <style scoped>
@@ -3216,7 +3475,7 @@ onMounted(loadLayout);
 .manual-builder__center {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--manual-builder-sidebar-gap, 12px);
 }
 
 .manual-builder__center {
@@ -3233,6 +3492,7 @@ onMounted(loadLayout);
 }
 
 .manual-builder__panel {
+  box-sizing: border-box;
   border: 1px solid #dbe4f0;
   border-radius: 6px;
   background: #fff;
@@ -3265,10 +3525,14 @@ onMounted(loadLayout);
 
 .manual-builder__inspector-panel {
   display: flex;
-  flex: 0 1 30%;
+  flex: 0 0 auto;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
+}
+
+.manual-builder__elements-panel {
+  flex: 0 0 calc(40% - 9.6px);
 }
 
 .manual-builder__accordion-panel {
@@ -3276,15 +3540,57 @@ onMounted(loadLayout);
   --padding: 0;
   --padding-bottom: 0;
 
-  flex: 0 1 30%;
+  flex: 0 0 auto;
 }
 
 .manual-builder__accordion-panel[open] {
-  flex: 0 1 30%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 0 0 calc(30% - 7.2px);
+  height: calc(30% - 7.2px);
+  max-height: calc(30% - 7.2px);
+  min-height: 0;
 }
 
 .manual-builder__accordion-panel.manual-builder__block-panel[open] {
-  flex: 0 1 30%;
+  flex: 0 0 calc(30% - 7.2px);
+  height: calc(30% - 7.2px);
+  max-height: calc(30% - 7.2px);
+}
+
+.manual-builder__settings-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex: 0 0 calc(30% - 7.2px);
+  height: calc(30% - 7.2px);
+  max-height: calc(30% - 7.2px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.manual-builder__right:has(.manual-builder__block-panel:not([open]))
+  .manual-builder__elements-panel,
+.manual-builder__right:has(.manual-builder__block-panel:not([open]))
+  .manual-builder__settings-panel {
+  flex: 1 1 0;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+}
+
+.manual-builder__accordion-panel[open]
+  > .manual-builder__panel-body.manual-builder__panel-scroll {
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.manual-builder__settings-panel .manual-builder__settings-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .manual-builder__accordion-panel :deep(summary.accordion-yui-kit__summary) {
@@ -3765,15 +4071,9 @@ onMounted(loadLayout);
     overflow: visible;
   }
 
-  .manual-builder__right .manual-builder__inspector-panel,
-  .manual-builder__right .manual-builder__panel-body {
-    flex: 0 1 auto;
-  }
-
-  .manual-builder__right .manual-builder__panel-scroll {
-    flex: 0 1 auto;
-    min-height: auto;
-    overflow: visible;
+  .manual-builder__settings-panel {
+    height: min(640px, calc(100vh - 160px));
+    max-height: min(640px, calc(100vh - 160px));
   }
 }
 </style>
