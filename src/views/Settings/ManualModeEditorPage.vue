@@ -527,10 +527,13 @@
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Значение записи</div>
                         <YInputNumber
-                          v-model="selectedControl.value"
                           class="minor manual-builder__number-input"
                           input-message=""
+                          :model-value="selectedControl.value ?? 0"
                           :size="SizesEnum.small"
+                          @update:model-value="
+                            value => setButtonWriteValue(selectedControl, value)
+                          "
                         />
                       </div>
                     </template>
@@ -2469,6 +2472,13 @@ const setControlNumberField = (
     : 0;
 };
 
+const normalizeFiniteNumber = (value: unknown): number | undefined => {
+  if (value === '' || value === null || value === undefined) return undefined;
+
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 const setButtonMode = (
   control: ManualModeControl,
   value: string | number
@@ -2490,9 +2500,18 @@ const setButtonMode = (
 
   if (control.mode === 'writeVariable') {
     if (!control.variableId) control.variableId = getFirstVariableId();
-    if (!Number.isFinite(control.value)) control.value = 0;
+    control.value = normalizeFiniteNumber(control.value) ?? 0;
     control.variableIds = [];
   }
+};
+
+const setButtonWriteValue = (
+  control: ManualModeControl,
+  value: string | number
+) => {
+  if (control.type !== 'button') return;
+
+  control.value = normalizeFiniteNumber(value);
 };
 
 const toggleControlVariable = (
@@ -2671,7 +2690,7 @@ const normalizeControlsForPayload = (
           textColor: control.textColor?.trim() || undefined,
           mode,
           variableId: control.variableId,
-          value: control.value,
+          value: normalizeFiniteNumber(control.value),
           variableIds: []
         };
       }
@@ -2847,7 +2866,9 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
       return false;
     }
 
-    if (mode === 'writeVariable' && !Number.isFinite(control.value)) {
+    const writeValue = normalizeFiniteNumber(control.value);
+
+    if (mode === 'writeVariable' && writeValue === undefined) {
       showMessage(
         '',
         `Укажите значение записи для кнопки "${control.label}"`,
@@ -2855,6 +2876,8 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
       );
       return false;
     }
+
+    if (mode === 'writeVariable') control.value = writeValue;
 
     return true;
   }
