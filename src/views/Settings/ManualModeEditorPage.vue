@@ -430,10 +430,31 @@
                       v-if="!selectedControl.systemBinding"
                       class="manual-builder__field"
                     >
+                      <div class="manual-builder__label">Действие кнопки</div>
+                      <YBaseFilter
+                        class="manual-builder__filter"
+                        default-option="Цикл"
+                        title="Действие кнопки"
+                        :model-value="selectedControl.mode || 'cycle'"
+                        :options="buttonModeOptions"
+                        @update:model-value="
+                          value => setButtonMode(selectedControl, value)
+                        "
+                      />
+                    </div>
+
+                    <div
+                      v-if="
+                        !selectedControl.systemBinding &&
+                        (selectedControl.mode ?? 'cycle') === 'cycle'
+                      "
+                      class="manual-builder__field"
+                    >
                       <div class="manual-builder__label">Цикл</div>
                       <YBaseFilter
                         class="manual-builder__filter"
                         default-option="Не выбрано"
+                        title="Цикл"
                         is-search
                         :model-value="String(selectedControl.cycleId || '')"
                         :options="cycleOptions"
@@ -447,6 +468,72 @@
                         "
                       />
                     </div>
+
+                    <div
+                      v-else-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode === 'operation'
+                      "
+                      class="manual-builder__field"
+                    >
+                      <div class="manual-builder__label">Действие</div>
+                      <YBaseFilter
+                        class="manual-builder__filter"
+                        default-option="Не выбрано"
+                        title="Действие"
+                        is-search
+                        :model-value="String(selectedControl.operationId || '')"
+                        :options="operationOptions"
+                        @update:model-value="
+                          value =>
+                            setControlNumberField(
+                              selectedControl,
+                              'operationId',
+                              value
+                            )
+                        "
+                      />
+                    </div>
+
+                    <template
+                      v-else-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode === 'writeVariable'
+                      "
+                    >
+                      <div class="manual-builder__field">
+                        <div class="manual-builder__label">
+                          Переменная записи
+                        </div>
+                        <YBaseFilter
+                          class="manual-builder__filter"
+                          default-option="Не выбрано"
+                          title="Переменная записи"
+                          is-search
+                          :model-value="
+                            String(selectedControl.variableId || '')
+                          "
+                          :options="variableOptions"
+                          @update:model-value="
+                            value =>
+                              setControlNumberField(
+                                selectedControl,
+                                'variableId',
+                                value
+                              )
+                          "
+                        />
+                      </div>
+                      <div class="manual-builder__field">
+                        <div class="manual-builder__label">Значение записи</div>
+                        <YInputNumber
+                          v-model="selectedControl.value"
+                          class="minor manual-builder__number-input"
+                          input-message=""
+                          :size="SizesEnum.small"
+                        />
+                      </div>
+                    </template>
 
                     <div class="manual-builder__color-fields">
                       <div
@@ -580,7 +667,10 @@
                     </div>
 
                     <ControlVariablePicker
-                      v-if="!selectedControl.systemBinding"
+                      v-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode !== 'writeVariable'
+                      "
                       :controls="numberInputControls"
                       :target="selectedControl"
                       @toggle="toggleControlVariable"
@@ -957,6 +1047,7 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalRight from '@/UI/ModalRight.vue';
 import ManualModeBlockDashboard from '@/views/Production/ManualMode/components/ManualModeBlockDashboard.vue';
 import useCyclesApi from '@/api/cycles';
+import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
@@ -971,6 +1062,7 @@ import {
   type ManualModeLayoutItem
 } from '@/views/Production/ManualMode/manual-mode-layout';
 import type { ICycle } from '@/stores/interfaces/cycle';
+import type { IOperation } from '@/stores/interfaces/operation';
 import {
   getVariableUnitLabel,
   type IVariable
@@ -978,6 +1070,7 @@ import {
 import type {
   ManualModeBlock,
   ManualModeBooleanIndicatorControl,
+  ManualModeButtonMode,
   ManualModeButtonControl,
   ManualModeControl,
   ManualModeControlStyle,
@@ -1179,6 +1272,12 @@ const toggleModeOptions: Array<{ key: ManualModeToggleMode; value: string }> = [
   { key: 'writeVariable', value: 'Запись переменной' }
 ];
 
+const buttonModeOptions: Array<{ key: ManualModeButtonMode; value: string }> = [
+  { key: 'cycle', value: 'Цикл' },
+  { key: 'operation', value: 'Действие' },
+  { key: 'writeVariable', value: 'Запись переменной' }
+];
+
 const defaultButtonColor = '#2563eb';
 const defaultButtonTextColor = '#ffffff';
 const buttonBackgroundPalette = [
@@ -1236,7 +1335,7 @@ const ControlVariablePicker = defineComponent({
                 h(
                   'span',
                   { class: 'manual-builder__hint' },
-                  'Добавьте числовое поле, если циклу нужны значения'
+                  'Добавьте числовое поле, если команде нужны значения'
                 )
               ]
         )
@@ -1247,6 +1346,7 @@ const ControlVariablePicker = defineComponent({
 const blocksStore = useManualModeBlocksStore();
 const variablesApi = useVariablesApi();
 const cyclesApi = useCyclesApi();
+const operationsApi = useOperationsApi();
 
 const editorWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 const isSaving = ref(false);
@@ -1268,6 +1368,7 @@ const isSettingsAccordionOpen = computed(
 );
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
+const operations = ref<IOperation[]>([]);
 const blockDrafts = reactive<Record<string, BlockDraft>>({});
 const hiddenBlockIds = ref<string[]>([]);
 const lastLayoutByHiddenId = reactive(new Map<string, LayoutItem>());
@@ -1381,6 +1482,14 @@ const cycleOptions = computed(() => [
   ...cycles.value.map(cycle => ({
     key: String(cycle.id),
     value: cycle.name
+  }))
+]);
+
+const operationOptions = computed(() => [
+  { key: '', value: 'Не выбрано' },
+  ...operations.value.map(operation => ({
+    key: String(operation.id),
+    value: operation.name
   }))
 ]);
 
@@ -1512,6 +1621,7 @@ const createControlId = (type: ManualModeControlType): string =>
 
 const getFirstVariableId = () => variables.value[0]?.id ?? 0;
 const getFirstCycleId = () => cycles.value[0]?.id ?? 0;
+const getFirstOperationId = () => operations.value[0]?.id ?? 0;
 
 const normalizeControlSpan = (span?: number): 1 | 2 | undefined =>
   span === 1 || span === 2 ? span : undefined;
@@ -1571,6 +1681,7 @@ const createControl = (
       id,
       type,
       label: 'Запуск',
+      mode: 'cycle',
       span: normalizeControlSpan(options.span) ?? 1,
       cycleId: getFirstCycleId(),
       variableIds: []
@@ -1879,6 +1990,10 @@ const getCycleName = (cycleId?: number) =>
   cycles.value.find(cycle => cycle.id === cycleId)?.name ??
   (cycleId ? `Цикл ${cycleId}` : 'Не выбрано');
 
+const getOperationName = (operationId?: number) =>
+  operations.value.find(operation => operation.id === operationId)?.name ??
+  (operationId ? `Действие ${operationId}` : 'Не выбрано');
+
 const getControlSubtitle = (control: ManualModeControl) => {
   if (control.type === 'heading') return 'Текстовый элемент';
 
@@ -1892,7 +2007,13 @@ const getControlSubtitle = (control: ManualModeControl) => {
     return getVariableName(control.variableId);
   }
 
-  if (control.type === 'button') return getCycleName(control.cycleId);
+  if (control.type === 'button') {
+    if (control.mode === 'operation')
+      return getOperationName(control.operationId);
+    if (control.mode === 'writeVariable')
+      return `${getVariableName(control.variableId)} = ${control.value ?? 0}`;
+    return getCycleName(control.cycleId);
+  }
 
   if (control.mode === 'writeVariable')
     return getVariableName(control.variableId);
@@ -2337,7 +2458,7 @@ const handleDashboardDeleteControl = (payload: {
 
 const setControlNumberField = (
   control: ManualModeControl,
-  field: 'variableId' | 'cycleId' | 'onCycleId' | 'offCycleId',
+  field: 'variableId' | 'cycleId' | 'operationId' | 'onCycleId' | 'offCycleId',
   value: string | number
 ) => {
   const parsed = Number(value);
@@ -2346,6 +2467,32 @@ const setControlNumberField = (
   )
     ? parsed
     : 0;
+};
+
+const setButtonMode = (
+  control: ManualModeControl,
+  value: string | number
+) => {
+  if (control.type !== 'button') return;
+
+  const mode = value as ManualModeButtonMode;
+  control.mode = buttonModeOptions.some(option => option.key === mode)
+    ? mode
+    : 'cycle';
+
+  if (control.mode === 'cycle' && !control.cycleId) {
+    control.cycleId = getFirstCycleId();
+  }
+
+  if (control.mode === 'operation' && !control.operationId) {
+    control.operationId = getFirstOperationId();
+  }
+
+  if (control.mode === 'writeVariable') {
+    if (!control.variableId) control.variableId = getFirstVariableId();
+    if (!Number.isFinite(control.value)) control.value = 0;
+    control.variableIds = [];
+  }
 };
 
 const toggleControlVariable = (
@@ -2482,19 +2629,64 @@ const normalizeControlsForPayload = (
     }
 
     if (control.type === 'button') {
+      const mode = control.mode ?? 'cycle';
+
+      if (systemBinding) {
+        return {
+          id: control.id,
+          type: control.type,
+          label: control.label.trim(),
+          ...spanPayload,
+          ...stylePayload,
+          ...systemBindingPayload,
+          color: control.color?.trim() || undefined,
+          textColor: control.textColor?.trim() || undefined,
+          variableIds: []
+        };
+      }
+
+      if (mode === 'operation') {
+        return {
+          id: control.id,
+          type: control.type,
+          label: control.label.trim(),
+          ...spanPayload,
+          ...stylePayload,
+          color: control.color?.trim() || undefined,
+          textColor: control.textColor?.trim() || undefined,
+          mode,
+          operationId: control.operationId,
+          variableIds: normalizeLinkedVariableIds(control.variableIds)
+        };
+      }
+
+      if (mode === 'writeVariable') {
+        return {
+          id: control.id,
+          type: control.type,
+          label: control.label.trim(),
+          ...spanPayload,
+          ...stylePayload,
+          color: control.color?.trim() || undefined,
+          textColor: control.textColor?.trim() || undefined,
+          mode,
+          variableId: control.variableId,
+          value: control.value,
+          variableIds: []
+        };
+      }
+
       return {
         id: control.id,
         type: control.type,
         label: control.label.trim(),
         ...spanPayload,
         ...stylePayload,
-        ...systemBindingPayload,
         color: control.color?.trim() || undefined,
         textColor: control.textColor?.trim() || undefined,
-        cycleId: systemBinding ? undefined : control.cycleId,
-        variableIds: systemBinding
-          ? []
-          : normalizeLinkedVariableIds(control.variableIds)
+        mode: 'cycle',
+        cycleId: control.cycleId,
+        variableIds: normalizeLinkedVariableIds(control.variableIds)
       };
     }
 
@@ -2624,12 +2816,47 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
     return false;
   }
 
-  if (
-    control.type === 'button' &&
-    (!Number.isInteger(control.cycleId) || control.cycleId < 1)
-  ) {
-    showMessage('', `Выберите цикл для кнопки "${control.label}"`, 'w');
-    return false;
+  if (control.type === 'button') {
+    const mode = control.mode ?? 'cycle';
+
+    if (
+      mode === 'cycle' &&
+      (!Number.isInteger(control.cycleId) || control.cycleId < 1)
+    ) {
+      showMessage('', `Выберите цикл для кнопки "${control.label}"`, 'w');
+      return false;
+    }
+
+    if (
+      mode === 'operation' &&
+      (!Number.isInteger(control.operationId) || control.operationId < 1)
+    ) {
+      showMessage('', `Выберите действие для кнопки "${control.label}"`, 'w');
+      return false;
+    }
+
+    if (
+      mode === 'writeVariable' &&
+      (!Number.isInteger(control.variableId) || control.variableId < 1)
+    ) {
+      showMessage(
+        '',
+        `Выберите переменную записи для кнопки "${control.label}"`,
+        'w'
+      );
+      return false;
+    }
+
+    if (mode === 'writeVariable' && !Number.isFinite(control.value)) {
+      showMessage(
+        '',
+        `Укажите значение записи для кнопки "${control.label}"`,
+        'w'
+      );
+      return false;
+    }
+
+    return true;
   }
 
   if (control.type !== 'toggle') return true;
@@ -2707,12 +2934,14 @@ const validateBeforeSave = () => {
 
 const loadLayout = async () => {
   try {
-    const [blocks, variablesList, cyclesList] = await Promise.all([
-      blocksStore.fetchBlocks(),
-      variablesApi.fetchVariables(),
-      cyclesApi.fetchCycles(),
-      blocksStore.fetchControlStyles()
-    ]);
+    const [blocks, variablesList, cyclesList, operationsList] =
+      await Promise.all([
+        blocksStore.fetchBlocks(),
+        variablesApi.fetchVariables(),
+        cyclesApi.fetchCycles(),
+        operationsApi.fetchOperations(),
+        blocksStore.fetchControlStyles()
+      ]);
     const savedLayout = normalizeSavedManualModeLayout(
       blocks,
       editorWorkspaceColumns
@@ -2720,6 +2949,7 @@ const loadLayout = async () => {
 
     variables.value = variablesList;
     cycles.value = cyclesList;
+    operations.value = operationsList;
     blockIdByLayoutId.clear();
     hiddenBlockIds.value = [];
     lastLayoutByHiddenId.clear();

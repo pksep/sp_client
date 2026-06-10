@@ -14,12 +14,18 @@ export interface ManualModeBlockVariableBinding {
   defaultValue?: number;
 }
 
+export type ManualModeButtonMode = 'cycle' | 'operation' | 'writeVariable';
+
 export interface ManualModeBlockButtonBinding {
   id: string;
   label: string;
   color?: string;
   textColor?: string;
-  cycleId: number;
+  mode?: ManualModeButtonMode;
+  cycleId?: number;
+  operationId?: number;
+  variableId?: number;
+  value?: number;
   variableIds: number[];
 }
 
@@ -90,8 +96,7 @@ export interface ManualModeWatchValueControl extends ManualModeControlBase {
   defaultValue?: number;
 }
 
-export interface ManualModeBooleanIndicatorControl
-  extends ManualModeControlBase {
+export interface ManualModeBooleanIndicatorControl extends ManualModeControlBase {
   type: 'booleanIndicator';
   variableId?: number;
   defaultValue?: boolean;
@@ -102,7 +107,11 @@ export interface ManualModeButtonControl extends ManualModeControlBase {
   type: 'button';
   color?: string;
   textColor?: string;
+  mode?: ManualModeButtonMode;
   cycleId?: number;
+  operationId?: number;
+  variableId?: number;
+  value?: number;
   variableIds?: number[];
 }
 
@@ -211,7 +220,11 @@ const fallbackControlsFromLegacy = (
       label: button.label,
       color: button.color,
       textColor: button.textColor,
+      mode: button.mode ?? 'cycle',
       cycleId: button.cycleId,
+      operationId: button.operationId,
+      variableId: button.variableId,
+      value: button.value,
       variableIds: button.variableIds
     })
   )
@@ -227,6 +240,14 @@ const normalizeControl = (control: ManualModeControl): ManualModeControl => {
     return {
       ...control,
       span: span ?? 2
+    };
+  }
+
+  if (control.type === 'button') {
+    return {
+      ...control,
+      mode: control.mode ?? 'cycle',
+      ...(span ? { span } : {})
     };
   }
 
@@ -328,6 +349,15 @@ const useManualModeBlocksApi = () => {
     });
   };
 
+  const fetchOperationOverrideVariables = async (operationId: number) => {
+    return serverApi.get(
+      `${basePath}/operations/${operationId}/override-variables`,
+      {
+        parsed: true
+      }
+    );
+  };
+
   const fetchControlStyles = async (): Promise<ManualModeControlStyle[]> => {
     return (await serverApi.get('/manual-mode/control-styles', {
       parsed: true
@@ -360,6 +390,7 @@ const useManualModeBlocksApi = () => {
     pressButton,
     switchToggle,
     fetchCycleOverrideVariables,
+    fetchOperationOverrideVariables,
     fetchControlStyles,
     createControlStyle,
     updateControlStyle
