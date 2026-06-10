@@ -166,9 +166,8 @@ const chartSamples = ref<Record<number, ChartSample[]>>({});
 let variablesSocket: Socket | null = null;
 
 const scheduleGauges = computed<GaugeItem[]>(() =>
-  supportedScheduleTypes
-    .map(type => schedulesStore.allSchedules.find(item => item.type === type))
-    .filter((schedule): schedule is ISchedule => Boolean(schedule))
+  schedulesStore.allSchedules
+    .filter(schedule => supportedScheduleTypes.includes(schedule.type))
     .map(schedule => ({
       id: `schedule:${schedule.id}`,
       label: schedule.name,
