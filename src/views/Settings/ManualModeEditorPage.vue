@@ -95,21 +95,18 @@
               </div>
             </YAccordion>
 
-            <YAccordion
-              :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
-              class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
-              :open="isElementsAccordionOpen"
+            <section
+              v-if="!isSelectedProtectedSystemWidget"
+              class="manual-builder__panel manual-builder__inspector-panel"
             >
-              <template #summary>
-                <div class="manual-builder__panel-head">
-                  <div>
-                    <div class="manual-builder__panel-title">Элементы</div>
-                    <div class="manual-builder__panel-note">
-                      Порядок внутри блока
-                    </div>
+              <div class="manual-builder__panel-head">
+                <div>
+                  <div class="manual-builder__panel-title">Элементы</div>
+                  <div class="manual-builder__panel-note">
+                    Порядок внутри блока
                   </div>
                 </div>
-              </template>
+              </div>
 
               <div class="manual-builder__panel-body">
                 <draggable
@@ -219,7 +216,7 @@
                   </div>
                 </div>
               </div>
-            </YAccordion>
+            </section>
 
             <YAccordion
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
@@ -1357,12 +1354,6 @@ const selectedControlId = ref<string | null>(null);
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
 
-const isElementsAccordionOpen = computed(
-  () =>
-    preferredInspectorSection.value === 'elements' ||
-    preferredInspectorSection.value === 'settings'
-);
-
 const isSettingsAccordionOpen = computed(
   () => preferredInspectorSection.value === 'settings'
 );
@@ -2068,6 +2059,19 @@ const cloneLayoutItem = (item: LayoutItem): LayoutItem => ({
   i: item.i
 });
 
+const normalizeEditorLayoutItem = (item: LayoutItem): LayoutItem => {
+  const meta = getManualModeLayoutItemMeta(item.i);
+
+  return normalizeManualModeLayoutItemBounds(
+    item,
+    {
+      w: meta.cols,
+      h: meta.minH
+    },
+    editorWorkspaceColumns
+  );
+};
+
 const hasLayoutCollision = (a: LayoutItem, b: LayoutItem) =>
   !(
     a.x + a.w <= b.x ||
@@ -2075,6 +2079,36 @@ const hasLayoutCollision = (a: LayoutItem, b: LayoutItem) =>
     a.y + a.h <= b.y ||
     b.y + b.h <= a.y
   );
+
+const compactLayoutVertically = (items: LayoutItem[]): LayoutItem[] => {
+  const placedItems: LayoutItem[] = [];
+  const compactedById = new Map<string, LayoutItem>();
+
+  items
+    .map(normalizeEditorLayoutItem)
+    .sort((a, b) => a.y - b.y || a.x - b.x || a.i.localeCompare(b.i))
+    .forEach(item => {
+      const compactedItem = cloneLayoutItem(item);
+
+      while (compactedItem.y > 0) {
+        const candidate = {
+          ...compactedItem,
+          y: compactedItem.y - 1
+        };
+        const hasCollision = placedItems.some(placedItem =>
+          hasLayoutCollision(candidate, placedItem)
+        );
+
+        if (hasCollision) break;
+        compactedItem.y = candidate.y;
+      }
+
+      placedItems.push(compactedItem);
+      compactedById.set(compactedItem.i, compactedItem);
+    });
+
+  return items.map(item => compactedById.get(item.i) ?? cloneLayoutItem(item));
+};
 
 const findFreeLayoutPosition = (
   placedItems: LayoutItem[],
@@ -2205,9 +2239,9 @@ const handleHideWidget = (widgetId: string) => {
   ensureDraft(widgetId);
   lastLayoutByHiddenId.set(widgetId, cloneLayoutItem(layoutItem));
   deletedLayoutIds.delete(widgetId);
-  dashboardLayout.value = dashboardLayout.value
-    .filter(item => item.i !== widgetId)
-    .map(cloneLayoutItem);
+  dashboardLayout.value = compactLayoutVertically(
+    dashboardLayout.value.filter(item => item.i !== widgetId)
+  );
   addHiddenBlockId(widgetId);
 
   if (selectedWidgetId.value === widgetId) selectVisibleWidgetAt(index);
@@ -3208,16 +3242,10 @@ onMounted(loadLayout);
 
 .manual-builder__inspector-panel {
   display: flex;
-  flex: 1 1 0;
+  flex: 0 1 30%;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-}
-
-.manual-builder__block-panel,
-.manual-builder__block-panel .manual-builder__panel-body,
-.manual-builder__block-panel .manual-builder__panel-scroll {
-  flex: 0 0 auto;
 }
 
 .manual-builder__accordion-panel {
@@ -3225,15 +3253,15 @@ onMounted(loadLayout);
   --padding: 0;
   --padding-bottom: 0;
 
-  flex: 0 0 auto;
+  flex: 0 1 30%;
 }
 
 .manual-builder__accordion-panel[open] {
-  flex: 1 1 0;
+  flex: 0 1 30%;
 }
 
 .manual-builder__accordion-panel.manual-builder__block-panel[open] {
-  flex: 0 0 auto;
+  flex: 0 1 30%;
 }
 
 .manual-builder__accordion-panel :deep(summary.accordion-yui-kit__summary) {
