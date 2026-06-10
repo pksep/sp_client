@@ -99,7 +99,7 @@
               v-if="!isSelectedProtectedSystemWidget"
               :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
-              :open="preferredInspectorSection === 'elements'"
+              :open="isElementsAccordionOpen"
             >
               <template #summary>
                 <div class="manual-builder__panel-head">
@@ -226,7 +226,7 @@
               v-if="!isSelectedProtectedSystemWidget"
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
-              :open="preferredInspectorSection === 'settings'"
+              :open="isSettingsAccordionOpen"
             >
               <template #summary>
                 <div class="manual-builder__panel-head">
@@ -1237,6 +1237,16 @@ const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
+
+const isElementsAccordionOpen = computed(
+  () =>
+    preferredInspectorSection.value === 'elements' ||
+    preferredInspectorSection.value === 'settings'
+);
+
+const isSettingsAccordionOpen = computed(
+  () => preferredInspectorSection.value === 'settings'
+);
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
 const blockDrafts = reactive<Record<string, BlockDraft>>({});
