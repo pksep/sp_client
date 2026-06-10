@@ -96,7 +96,6 @@
             </YAccordion>
 
             <YAccordion
-              v-if="!isSelectedLegacyTimeWidget"
               :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isElementsAccordionOpen"
@@ -223,7 +222,6 @@
             </YAccordion>
 
             <YAccordion
-              v-if="!isSelectedLegacyTimeWidget"
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isSettingsAccordionOpen"
@@ -1091,6 +1089,24 @@ const isProtectedSystemWidget = (widgetId: string) =>
   PROTECTED_SYSTEM_WIDGET_IDS.has(widgetId);
 const isLegacyTimeWidget = (widgetId: string) =>
   LEGACY_TIME_WIDGET_IDS.has(widgetId);
+const isLegacyTimeSystemControl = (
+  widgetId: string,
+  control: ManualModeControl
+) =>
+  isLegacyTimeWidget(widgetId) &&
+  Boolean(control.systemBinding?.startsWith(`${widgetId}.`));
+const getEditableControls = (widgetId: string, controls: ManualModeControl[]) =>
+  controls.filter(control => !isLegacyTimeSystemControl(widgetId, control));
+const replaceEditableControls = (
+  widgetId: string,
+  currentControls: ManualModeControl[],
+  nextControls: ManualModeControl[]
+) => [
+  ...currentControls.filter(control =>
+    isLegacyTimeSystemControl(widgetId, control)
+  ),
+  ...nextControls.map(cloneControl)
+];
 
 const controlTypeLabels: Record<ManualModeControlType, string> = {
   numberInput: 'Числовое поле',
@@ -1378,9 +1394,10 @@ const blockTitleMap = computed(() =>
 const blockControlsMap = computed<Record<string, ManualModeControl[]>>(() =>
   Object.entries(blockDrafts).reduce<Record<string, ManualModeControl[]>>(
     (controlsByWidgetId, [widgetId, draft]) => {
-      if (isLegacyTimeWidget(widgetId)) return controlsByWidgetId;
-
-      controlsByWidgetId[widgetId] = draft.controls;
+      controlsByWidgetId[widgetId] = getEditableControls(
+        widgetId,
+        draft.controls
+      );
       return controlsByWidgetId;
     },
     {}
@@ -1439,11 +1456,6 @@ const excludedWidgetIds = computed(() =>
 const selectedDraft = computed(() =>
   selectedWidgetId.value ? blockDrafts[selectedWidgetId.value] : null
 );
-const isSelectedLegacyTimeWidget = computed(
-  () =>
-    selectedWidgetId.value !== null &&
-    isLegacyTimeWidget(selectedWidgetId.value)
-);
 
 const selectedDraftDescriptionModel = computed({
   get: () => selectedDraft.value?.description ?? '',
@@ -1455,11 +1467,21 @@ const selectedDraftDescriptionModel = computed({
 });
 
 const selectedControlsModel = computed({
-  get: () => selectedDraft.value?.controls ?? [],
+  get: () =>
+    selectedDraft.value && selectedWidgetId.value
+      ? getEditableControls(
+          selectedWidgetId.value,
+          selectedDraft.value.controls
+        )
+      : [],
   set: controls => {
     if (!selectedDraft.value || !selectedWidgetId.value) return;
 
-    selectedDraft.value.controls = controls.map(cloneControl);
+    selectedDraft.value.controls = replaceEditableControls(
+      selectedWidgetId.value,
+      selectedDraft.value.controls,
+      controls
+    );
   }
 });
 
@@ -2283,7 +2305,11 @@ const handleUpdateBlockControls = (payload: {
   controls: ManualModeControl[];
 }) => {
   const draft = ensureDraft(payload.widgetId);
-  draft.controls = payload.controls.map(cloneControl);
+  draft.controls = replaceEditableControls(
+    payload.widgetId,
+    draft.controls,
+    payload.controls
+  );
 };
 
 const handleDashboardSelectControl = (payload: {

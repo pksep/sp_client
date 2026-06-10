@@ -901,16 +901,23 @@ const getWidgetTitle = (id: string) =>
   props.blockTitles?.[id]?.trim() || getWidgetMeta(id).label;
 const LEGACY_TIME_WIDGET_IDS = new Set(['alarm', 'timer']);
 const isLegacyTimeWidget = (id: string) => LEGACY_TIME_WIDGET_IDS.has(id);
+const isLegacyTimeSystemControl = (
+  widgetId: string,
+  control: ManualModeControl
+) =>
+  isLegacyTimeWidget(widgetId) &&
+  Boolean(control.systemBinding?.startsWith(`${widgetId}.`));
 const hasExplicitBlockControls = (id: string) =>
   !isLegacyTimeWidget(id) &&
   Object.prototype.hasOwnProperty.call(props.blockControls, id);
 const getBlockControls = (id: string) =>
-  isLegacyTimeWidget(id) ? [] : props.blockControls[id] ?? [];
+  (props.blockControls[id] ?? []).filter(
+    control => !isLegacyTimeSystemControl(id, control)
+  );
 const shouldRenderSystemFallback = (id: string) =>
   !hasExplicitBlockControls(id);
 const shouldRenderControlRenderer = (id: string) =>
-  !isLegacyTimeWidget(id) &&
-  (props.editable || getBlockControls(id).length > 0);
+  props.editable || getBlockControls(id).length > 0;
 const pendingDeleteWidgetId = ref<string | null>(null);
 const pendingDeleteWidgetTitle = computed(() =>
   pendingDeleteWidgetId.value ? getWidgetTitle(pendingDeleteWidgetId.value) : ''
