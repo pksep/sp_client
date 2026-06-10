@@ -143,8 +143,7 @@
                 class="mm-widget__body"
                 :class="{
                   'mm-widget__body--with-controls':
-                    !isProtectedSystemWidget(item.i) &&
-                    (editable || getBlockControls(item.i).length > 0)
+                    editable || getBlockControls(item.i).length > 0
                 }"
               >
                 <template
@@ -390,10 +389,7 @@
                 </template>
 
                 <ManualModeControlRenderer
-                  v-if="
-                    !isProtectedSystemWidget(item.i) &&
-                    (editable || getBlockControls(item.i).length > 0)
-                  "
+                  v-if="editable || getBlockControls(item.i).length > 0"
                   :control-style-map="controlStyleMap"
                   :controls="getBlockControls(item.i)"
                   :editable="editable"
@@ -904,10 +900,9 @@ const getWidgetTitle = (id: string) =>
   props.blockTitles?.[id]?.trim() || getWidgetMeta(id).label;
 const hasExplicitBlockControls = (id: string) =>
   Object.prototype.hasOwnProperty.call(props.blockControls, id);
-const getBlockControls = (id: string) =>
-  isProtectedSystemWidget(id) ? [] : props.blockControls[id] ?? [];
+const getBlockControls = (id: string) => props.blockControls[id] ?? [];
 const shouldRenderSystemFallback = (id: string) =>
-  isProtectedSystemWidget(id) || !hasExplicitBlockControls(id);
+  !hasExplicitBlockControls(id);
 const pendingDeleteWidgetId = ref<string | null>(null);
 const pendingDeleteWidgetTitle = computed(() =>
   pendingDeleteWidgetId.value ? getWidgetTitle(pendingDeleteWidgetId.value) : ''

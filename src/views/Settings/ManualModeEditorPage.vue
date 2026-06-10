@@ -96,7 +96,6 @@
             </YAccordion>
 
             <YAccordion
-              v-if="!isSelectedProtectedSystemWidget"
               :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isElementsAccordionOpen"
@@ -223,7 +222,6 @@
             </YAccordion>
 
             <YAccordion
-              v-if="!isSelectedProtectedSystemWidget"
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isSettingsAccordionOpen"
@@ -1375,8 +1373,6 @@ const blockTitleMap = computed(() =>
 const blockControlsMap = computed<Record<string, ManualModeControl[]>>(() =>
   Object.entries(blockDrafts).reduce<Record<string, ManualModeControl[]>>(
     (controlsByWidgetId, [widgetId, draft]) => {
-      if (isProtectedSystemWidget(widgetId)) return controlsByWidgetId;
-
       controlsByWidgetId[widgetId] = draft.controls;
       return controlsByWidgetId;
     },
@@ -1459,12 +1455,6 @@ const selectedControl = computed(() =>
   selectedControlsModel.value.find(
     control => control.id === selectedControlId.value
   )
-);
-
-const isSelectedProtectedSystemWidget = computed(() =>
-  selectedWidgetId.value
-    ? isProtectedSystemWidget(selectedWidgetId.value)
-    : false
 );
 
 const numberInputControls = computed(() =>
@@ -1950,28 +1940,22 @@ const getDefaultBlockDescription = (widgetId: string) =>
 const ensureDraft = (widgetId: string, block?: ManualModeBlock): BlockDraft => {
   const existingDraft = blockDrafts[widgetId];
 
-  if (!block && existingDraft) {
-    if (isProtectedSystemWidget(widgetId) && existingDraft.controls.length) {
-      existingDraft.controls = [];
-    }
-
-    return existingDraft;
-  }
+  if (!block && existingDraft) return existingDraft;
 
   const blockDescription =
     block?.description !== undefined && block.description !== null
       ? stripDescriptionMarkers(block.description)
       : undefined;
   const savedControls = block?.controls ?? null;
-  const controls = isProtectedSystemWidget(widgetId)
-    ? []
-    : savedControls && savedControls.length > 0
+  const defaultControls = createDefaultSystemControls(widgetId);
+  const controls =
+    savedControls && savedControls.length > 0
       ? savedControls.map(cloneControl)
       : existingDraft?.controls
         ? existingDraft.controls.map(cloneControl)
-        : block
-          ? []
-          : createDefaultSystemControls(widgetId).map(cloneControl);
+        : defaultControls.length > 0
+          ? defaultControls.map(cloneControl)
+          : [];
 
   blockDrafts[widgetId] = {
     name: block?.name ?? existingDraft?.name ?? getDefaultBlockName(widgetId),
@@ -2330,7 +2314,6 @@ const saveStylePreset = async () => {
 
 const addControl = (item: ControlPaletteItem) => {
   if (!selectedDraft.value || !selectedWidgetId.value) return;
-  if (isProtectedSystemWidget(selectedWidgetId.value)) return;
 
   const control = createControl(item.type, { span: item.span });
   selectedDraft.value.controls.push(control);
@@ -2340,7 +2323,6 @@ const addControl = (item: ControlPaletteItem) => {
 
 const removeControl = (controlId: string) => {
   if (!selectedDraft.value || !selectedWidgetId.value) return;
-  if (isProtectedSystemWidget(selectedWidgetId.value)) return;
 
   selectedDraft.value.controls = selectedDraft.value.controls.filter(
     control => control.id !== controlId
@@ -2352,8 +2334,6 @@ const handleUpdateBlockControls = (payload: {
   widgetId: string;
   controls: ManualModeControl[];
 }) => {
-  if (isProtectedSystemWidget(payload.widgetId)) return;
-
   const draft = ensureDraft(payload.widgetId);
   draft.controls = payload.controls.map(cloneControl);
 };
@@ -2362,8 +2342,6 @@ const handleDashboardSelectControl = (payload: {
   widgetId: string;
   controlId: string;
 }) => {
-  if (isProtectedSystemWidget(payload.widgetId)) return;
-
   ensureDraft(payload.widgetId);
   selectedWidgetId.value = payload.widgetId;
   selectedControlId.value = payload.controlId;
@@ -2374,8 +2352,6 @@ const handleDashboardDeleteControl = (payload: {
   widgetId: string;
   controlId: string;
 }) => {
-  if (isProtectedSystemWidget(payload.widgetId)) return;
-
   const draft = ensureDraft(payload.widgetId);
   draft.controls = draft.controls.filter(
     control => control.id !== payload.controlId
