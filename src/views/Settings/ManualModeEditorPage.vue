@@ -96,6 +96,7 @@
             </YAccordion>
 
             <YAccordion
+              v-if="!isSelectedLegacyTimeWidget"
               :key="`elements-${selectedWidgetId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isElementsAccordionOpen"
@@ -222,6 +223,7 @@
             </YAccordion>
 
             <YAccordion
+              v-if="!isSelectedLegacyTimeWidget"
               :key="`settings-${selectedWidgetId}-${selectedControlId}-${inspectorAccordionVersion}`"
               class="manual-builder__panel manual-builder__inspector-panel manual-builder__accordion-panel"
               :open="isSettingsAccordionOpen"
@@ -1009,6 +1011,7 @@ const DEFAULT_TOGGLE_REMOVED_REPLACE_PATTERN =
   /\n?<!--manual-mode-(?:hydraulic-)?default-toggle-removed-->/g;
 const SUPPORT_WIDGET_ID = 'support';
 const PROTECTED_SYSTEM_WIDGET_IDS = new Set(['alarm', 'timer']);
+const LEGACY_TIME_WIDGET_IDS = new Set(['alarm', 'timer']);
 const MANUAL_MODE_SYSTEM_BINDINGS: readonly ManualModeSystemBinding[] = [
   'support.enabled',
   'support.maxPressure',
@@ -1086,6 +1089,8 @@ const getEditorBlockLayoutId = (block: ManualModeBlock) =>
 
 const isProtectedSystemWidget = (widgetId: string) =>
   PROTECTED_SYSTEM_WIDGET_IDS.has(widgetId);
+const isLegacyTimeWidget = (widgetId: string) =>
+  LEGACY_TIME_WIDGET_IDS.has(widgetId);
 
 const controlTypeLabels: Record<ManualModeControlType, string> = {
   numberInput: 'Числовое поле',
@@ -1373,6 +1378,8 @@ const blockTitleMap = computed(() =>
 const blockControlsMap = computed<Record<string, ManualModeControl[]>>(() =>
   Object.entries(blockDrafts).reduce<Record<string, ManualModeControl[]>>(
     (controlsByWidgetId, [widgetId, draft]) => {
+      if (isLegacyTimeWidget(widgetId)) return controlsByWidgetId;
+
       controlsByWidgetId[widgetId] = draft.controls;
       return controlsByWidgetId;
     },
@@ -1431,6 +1438,11 @@ const excludedWidgetIds = computed(() =>
 
 const selectedDraft = computed(() =>
   selectedWidgetId.value ? blockDrafts[selectedWidgetId.value] : null
+);
+const isSelectedLegacyTimeWidget = computed(
+  () =>
+    selectedWidgetId.value !== null &&
+    isLegacyTimeWidget(selectedWidgetId.value)
 );
 
 const selectedDraftDescriptionModel = computed({
@@ -1821,68 +1833,6 @@ const createSystemMoveControls = (
   ];
 };
 
-const createSystemAlarmControls = (): ManualModeControl[] => [
-  {
-    id: 'alarm-time',
-    type: 'button',
-    label: 'Время',
-    span: 1,
-    systemBinding: 'alarm.time',
-    variableIds: []
-  },
-  {
-    id: 'alarm-enabled',
-    type: 'toggle',
-    label: 'Будильник',
-    mode: 'twoCycles',
-    span: 1,
-    systemBinding: 'alarm.enabled',
-    variableIds: [],
-    defaultValue: false
-  },
-  {
-    id: 'alarm-sound-enabled',
-    type: 'toggle',
-    label: 'Звук',
-    mode: 'twoCycles',
-    span: 2,
-    systemBinding: 'alarm.soundEnabled',
-    variableIds: [],
-    defaultValue: true
-  }
-];
-
-const createSystemTimerControls = (): ManualModeControl[] => [
-  {
-    id: 'timer-time',
-    type: 'button',
-    label: 'Время',
-    span: 1,
-    systemBinding: 'timer.time',
-    variableIds: []
-  },
-  {
-    id: 'timer-enabled',
-    type: 'toggle',
-    label: 'Таймер',
-    mode: 'twoCycles',
-    span: 1,
-    systemBinding: 'timer.enabled',
-    variableIds: [],
-    defaultValue: false
-  },
-  {
-    id: 'timer-sound-enabled',
-    type: 'toggle',
-    label: 'Звук',
-    mode: 'twoCycles',
-    span: 2,
-    systemBinding: 'timer.soundEnabled',
-    variableIds: [],
-    defaultValue: true
-  }
-];
-
 const createDefaultSystemControls = (widgetId: string): ManualModeControl[] => {
   if (widgetId === SUPPORT_WIDGET_ID) return createSystemSupportControls();
   if (widgetId === 'settings') return createSystemSettingsControls();
@@ -1892,8 +1842,6 @@ const createDefaultSystemControls = (widgetId: string): ManualModeControl[] => {
   if (widgetId === 'bath' || widgetId === 'rod') {
     return createSystemMoveControls(widgetId);
   }
-  if (widgetId === 'alarm') return createSystemAlarmControls();
-  if (widgetId === 'timer') return createSystemTimerControls();
 
   return [];
 };

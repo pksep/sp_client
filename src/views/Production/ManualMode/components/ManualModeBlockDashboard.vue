@@ -142,8 +142,9 @@
               <div
                 class="mm-widget__body"
                 :class="{
-                  'mm-widget__body--with-controls':
-                    editable || getBlockControls(item.i).length > 0
+                  'mm-widget__body--with-controls': shouldRenderControlRenderer(
+                    item.i
+                  )
                 }"
               >
                 <template
@@ -389,7 +390,7 @@
                 </template>
 
                 <ManualModeControlRenderer
-                  v-if="editable || getBlockControls(item.i).length > 0"
+                  v-if="shouldRenderControlRenderer(item.i)"
                   :control-style-map="controlStyleMap"
                   :controls="getBlockControls(item.i)"
                   :editable="editable"
@@ -898,11 +899,18 @@ const dropdownOptions = computed<OptionsObject[]>(() => [
 const getWidgetMeta = getManualModeLayoutItemMeta;
 const getWidgetTitle = (id: string) =>
   props.blockTitles?.[id]?.trim() || getWidgetMeta(id).label;
+const LEGACY_TIME_WIDGET_IDS = new Set(['alarm', 'timer']);
+const isLegacyTimeWidget = (id: string) => LEGACY_TIME_WIDGET_IDS.has(id);
 const hasExplicitBlockControls = (id: string) =>
+  !isLegacyTimeWidget(id) &&
   Object.prototype.hasOwnProperty.call(props.blockControls, id);
-const getBlockControls = (id: string) => props.blockControls[id] ?? [];
+const getBlockControls = (id: string) =>
+  isLegacyTimeWidget(id) ? [] : props.blockControls[id] ?? [];
 const shouldRenderSystemFallback = (id: string) =>
   !hasExplicitBlockControls(id);
+const shouldRenderControlRenderer = (id: string) =>
+  !isLegacyTimeWidget(id) &&
+  (props.editable || getBlockControls(id).length > 0);
 const pendingDeleteWidgetId = ref<string | null>(null);
 const pendingDeleteWidgetTitle = computed(() =>
   pendingDeleteWidgetId.value ? getWidgetTitle(pendingDeleteWidgetId.value) : ''
