@@ -2503,10 +2503,7 @@ const setControlNumberField = (
     : 0;
 };
 
-const setButtonMode = (
-  control: ManualModeControl,
-  value: string | number
-) => {
+const setButtonMode = (control: ManualModeControl, value: string | number) => {
   if (control.type !== 'button') return;
 
   const mode = value as ManualModeButtonMode;

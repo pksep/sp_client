@@ -96,7 +96,8 @@ export interface ManualModeWatchValueControl extends ManualModeControlBase {
   defaultValue?: number;
 }
 
-export interface ManualModeBooleanIndicatorControl extends ManualModeControlBase {
+export interface ManualModeBooleanIndicatorControl
+  extends ManualModeControlBase {
   type: 'booleanIndicator';
   variableId?: number;
   defaultValue?: boolean;
