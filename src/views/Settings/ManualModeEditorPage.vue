@@ -790,17 +790,33 @@
                         <div class="manual-builder__field">
                           <div class="manual-builder__label">Вкл</div>
                           <YInputNumber
-                            v-model="selectedControl.onValue"
                             class="minor manual-builder__number-input"
                             size="small"
+                            :model-value="selectedControl.onValue"
+                            @update:model-value="
+                              value =>
+                                setToggleWriteValue(
+                                  selectedControl,
+                                  'onValue',
+                                  value
+                                )
+                            "
                           />
                         </div>
                         <div class="manual-builder__field">
                           <div class="manual-builder__label">Выкл</div>
                           <YInputNumber
-                            v-model="selectedControl.offValue"
                             class="minor manual-builder__number-input"
                             size="small"
+                            :model-value="selectedControl.offValue"
+                            @update:model-value="
+                              value =>
+                                setToggleWriteValue(
+                                  selectedControl,
+                                  'offValue',
+                                  value
+                                )
+                            "
                           />
                         </div>
                       </div>
@@ -2740,6 +2756,16 @@ const setButtonWriteValue = (
   control.value = normalizeFiniteNumber(value);
 };
 
+const setToggleWriteValue = (
+  control: ManualModeControl,
+  field: 'onValue' | 'offValue',
+  value: string | number
+) => {
+  if (control.type !== 'toggle') return;
+
+  control[field] = normalizeFiniteNumber(value);
+};
+
 const toggleControlVariable = (
   control: ManualModeButtonControl | ManualModeToggleControl,
   variableId: number
@@ -2950,6 +2976,9 @@ const normalizeControlsForPayload = (
     }
 
     if (control.mode === 'writeVariable') {
+      const onValue = normalizeFiniteNumber(control.onValue) ?? 1;
+      const offValue = normalizeFiniteNumber(control.offValue) ?? 0;
+
       return {
         id: control.id,
         type: control.type,
@@ -2958,8 +2987,8 @@ const normalizeControlsForPayload = (
         span: normalizeToggleSpan(control.span),
         ...stylePayload,
         variableId: control.variableId,
-        onValue: control.onValue ?? 1,
-        offValue: control.offValue ?? 0,
+        onValue,
+        offValue,
         defaultValue: control.defaultValue === true
       };
     }
@@ -3139,6 +3168,23 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
       'w'
     );
     return false;
+  }
+
+  if (control.mode === 'writeVariable') {
+    const onValue = normalizeFiniteNumber(control.onValue);
+    const offValue = normalizeFiniteNumber(control.offValue);
+
+    if (onValue === undefined || offValue === undefined) {
+      showMessage(
+        '',
+        `Укажите значения записи для тумблера "${control.label}"`,
+        'w'
+      );
+      return false;
+    }
+
+    control.onValue = onValue;
+    control.offValue = offValue;
   }
 
   return true;
