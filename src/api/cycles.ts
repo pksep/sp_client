@@ -58,7 +58,10 @@ export const mapServerCycle = (
   cycle: IServerCycle,
   operationsById = new Map<number, IOperation>()
 ): ICycle => {
-  console.log('[mapServerCycle] raw actionData from server:', JSON.stringify(cycle.actionData));
+  console.log(
+    '[mapServerCycle] raw actionData from server:',
+    JSON.stringify(cycle.actionData)
+  );
 
   const actionDataByOperationId = new Map<
     number,

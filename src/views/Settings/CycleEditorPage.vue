@@ -782,6 +782,18 @@ const getEditableVariableValues = (
     ...op.characteristicVariables.filter(v => v.editable)
   ];
 
+  console.log(
+    '[getEditableVariableValues] operationId:',
+    operationId,
+    'editable variables:',
+    variables.map(v => ({
+      variableId: v.variableId,
+      value: v.value,
+      editable: v.editable,
+      compareValueSource: v.compareValueSource
+    }))
+  );
+
   if (!variables.length) return undefined;
 
   const overrides = variables
@@ -790,6 +802,11 @@ const getEditableVariableValues = (
       variableId: v.variableId as number,
       value: v.value
     }));
+
+  console.log(
+    '[getEditableVariableValues] overrides:',
+    JSON.stringify(overrides)
+  );
 
   return overrides.length ? overrides : undefined;
 };
