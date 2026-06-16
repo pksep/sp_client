@@ -826,6 +826,16 @@ const saveCycle = async () => {
       actions: buildCycleActions()
     };
 
+    console.log(
+      '[saveCycle] payload.actions:',
+      JSON.stringify(
+        payload.actions?.map(a => ({
+          operationId: a.operationId,
+          variableValues: a.variableValues
+        }))
+      )
+    );
+
     if (editId) {
       const cycle = await cyclesApi.updateCycle(
         editId,
@@ -838,6 +848,19 @@ const saveCycle = async () => {
       const refreshed = await cyclesApi.fetchCycle(
         editId,
         opVarStore.allOperations
+      );
+      console.log(
+        '[saveCycle] refreshed actionData from server:',
+        JSON.stringify((refreshed as any).actionData)
+      );
+      console.log(
+        '[saveCycle] refreshed actions variableValues:',
+        JSON.stringify(
+          refreshed.actions?.map(a => ({
+            operationId: a.operationId,
+            variableValues: a.variableValues
+          }))
+        )
       );
       cycleStore.upsertCycle(refreshed);
       loadCycleForEdit(refreshed.id);
