@@ -529,6 +529,77 @@
                           "
                         />
                       </div>
+                      <label class="manual-builder__check">
+                        <YCheckbox
+                          :model-value="isButtonDelayEnabled(selectedControl)"
+                          size="small"
+                          @update:model-value="
+                            value =>
+                              setButtonDelayEnabled(selectedControl, Boolean(value))
+                          "
+                        />
+                        <span>Задержка</span>
+                      </label>
+                      <template v-if="isButtonDelayEnabled(selectedControl)">
+                        <div class="manual-builder__grid-fields">
+                          <div class="manual-builder__field">
+                            <div class="manual-builder__label">Задержка ДО, с</div>
+                            <YInputNumber
+                              class="minor manual-builder__number-input"
+                              input-message=""
+                              :model-value="selectedControl.delayBefore ?? 0"
+                              :min="0"
+                              :size="SizesEnum.small"
+                              @update:model-value="
+                                value =>
+                                  setButtonDelayField(
+                                    selectedControl,
+                                    'delayBefore',
+                                    value
+                                  )
+                              "
+                            />
+                          </div>
+                          <div class="manual-builder__field">
+                            <div class="manual-builder__label">
+                              Задержка ПОСЛЕ, с
+                            </div>
+                            <YInputNumber
+                              class="minor manual-builder__number-input"
+                              input-message=""
+                              :model-value="selectedControl.delayAfter ?? 0"
+                              :min="0"
+                              :size="SizesEnum.small"
+                              @update:model-value="
+                                value =>
+                                  setButtonDelayField(
+                                    selectedControl,
+                                    'delayAfter',
+                                    value
+                                  )
+                              "
+                            />
+                          </div>
+                        </div>
+                        <div
+                          v-if="(selectedControl.delayAfter ?? 0) > 0"
+                          class="manual-builder__field"
+                        >
+                          <div class="manual-builder__label">
+                            Установить после загрузки
+                          </div>
+                          <YInputNumber
+                            class="minor manual-builder__number-input"
+                            input-message=""
+                            :model-value="selectedControl.valueAfterDelay ?? 0"
+                            :size="SizesEnum.small"
+                            @update:model-value="
+                              value =>
+                                setButtonDelayValueAfter(selectedControl, value)
+                            "
+                          />
+                        </div>
+                      </template>
                     </template>
 
                     <div class="manual-builder__color-fields">
@@ -1385,6 +1456,7 @@ const savedEditorSnapshot = ref('');
 const dashboardLayout = ref<LayoutItem[]>([]);
 const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
+const delayExpandedIds = ref(new Set<string>());
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
 
@@ -2182,6 +2254,19 @@ const restoreEditorUndoSnapshot = (snapshot: string) => {
   inspectorAccordionVersion.value += 1;
 };
 
+watch(selectedControlId, id => {
+  if (!id) return;
+  const control = selectedControlsModel.value.find(c => c.id === id);
+  if (
+    control?.type === 'button' &&
+    ((control.delayBefore ?? 0) > 0 || (control.delayAfter ?? 0) > 0)
+  ) {
+    delayExpandedIds.value.add(id);
+  } else if (control?.type === 'button') {
+    delayExpandedIds.value.delete(id);
+  }
+});
+
 watch(
   createEditorUndoSnapshot,
   nextSnapshot => {
@@ -2744,6 +2829,9 @@ const setButtonMode = (control: ManualModeControl, value: string | number) => {
     if (!control.variableId) control.variableId = getFirstVariableId();
     control.value = normalizeFiniteNumber(control.value) ?? 0;
     control.variableIds = [];
+    control.delayBefore ??= 0;
+    control.delayAfter ??= 0;
+    control.valueAfterDelay ??= 0;
   }
 };
 
@@ -2754,6 +2842,44 @@ const setButtonWriteValue = (
   if (control.type !== 'button') return;
 
   control.value = normalizeFiniteNumber(value);
+};
+
+const isButtonDelayEnabled = (control: ManualModeControl): boolean =>
+  control.type === 'button' && delayExpandedIds.value.has(control.id);
+
+const setButtonDelayEnabled = (control: ManualModeControl, enabled: boolean) => {
+  if (control.type !== 'button') return;
+
+  if (!enabled) {
+    delayExpandedIds.value.delete(control.id);
+    control.delayBefore = 0;
+    control.delayAfter = 0;
+    control.valueAfterDelay = 0;
+  } else {
+    delayExpandedIds.value.add(control.id);
+    control.delayBefore ??= 0;
+    control.delayAfter ??= 0;
+    control.valueAfterDelay ??= 0;
+  }
+};
+
+const setButtonDelayField = (
+  control: ManualModeControl,
+  field: 'delayBefore' | 'delayAfter',
+  value: string | number
+) => {
+  if (control.type !== 'button') return;
+
+  control[field] = Math.max(normalizeFiniteNumber(value) ?? 0, 0);
+};
+
+const setButtonDelayValueAfter = (
+  control: ManualModeControl,
+  value: string | number
+) => {
+  if (control.type !== 'button') return;
+
+  control.valueAfterDelay = normalizeFiniteNumber(value);
 };
 
 const setToggleWriteValue = (
@@ -3133,6 +3259,28 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
     }
 
     if (mode === 'writeVariable') control.value = writeValue;
+
+    const delayAfter = normalizeFiniteNumber(control.delayAfter);
+    control.delayAfter = Math.max(delayAfter ?? 0, 0);
+    control.delayBefore = Math.max(
+      normalizeFiniteNumber(control.delayBefore) ?? 0,
+      0
+    );
+
+    if (control.delayAfter > 0) {
+      const valueAfterDelay = normalizeFiniteNumber(control.valueAfterDelay);
+      if (valueAfterDelay === undefined) {
+        showMessage(
+          '',
+          `Укажите значение «Установить после загрузки» для кнопки "${control.label}"`,
+          'w'
+        );
+        return false;
+      }
+      control.valueAfterDelay = valueAfterDelay;
+    } else {
+      control.valueAfterDelay = 0;
+    }
 
     return true;
   }

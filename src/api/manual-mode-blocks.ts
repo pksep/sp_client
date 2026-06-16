@@ -114,6 +114,9 @@ export interface ManualModeButtonControl extends ManualModeControlBase {
   variableId?: number;
   value?: number;
   variableIds?: number[];
+  delayBefore?: number;
+  delayAfter?: number;
+  valueAfterDelay?: number;
 }
 
 export interface ManualModeToggleControl extends ManualModeControlBase {
