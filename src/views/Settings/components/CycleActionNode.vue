@@ -69,7 +69,19 @@
               <span class="cycle-action-node__result-operator">
                 {{ getResultOperator(variable) }}
               </span>
+              <YInputNumber
+                v-if="
+                  variable.editable &&
+                  (variable.compareValueSource ?? 'write') === 'write'
+                "
+                v-model="variable.value"
+                class="cycle-action-node__result-input"
+                size="small"
+                :min="0"
+                @click.stop
+              />
               <span
+                v-else
                 class="cycle-action-node__result-value"
                 :class="{
                   link:
@@ -498,6 +510,11 @@ onUnmounted(() => {
 .cycle-action-node__var-value {
   flex-shrink: 0;
   margin-top: 2px;
+}
+
+.cycle-action-node__result-input {
+  --background: #eef4ff;
+  width: 80px;
 }
 
 .cycle-action-node__var-input {
