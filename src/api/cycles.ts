@@ -1,18 +1,29 @@
 import serverApi from '@/utils/api/server-api';
-import type { ICycle, ICycleAction } from '@/stores/interfaces/cycle';
+import type {
+  ICycle,
+  ICycleAction,
+  ICycleActionVariableOverride
+} from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
+
+interface IServerCycleActionData {
+  operationId: number;
+  variableValues?: { variableId: number; value: number }[];
+}
 
 interface IServerCycle {
   id: number;
   name: string;
   description?: string | null;
   actionIds?: number[] | null;
+  actionData?: IServerCycleActionData[] | null;
 }
 
 interface ICyclePayload {
   name: string;
   description: string;
   actionIds: number[];
+  actionData?: IServerCycleActionData[];
 }
 
 interface ICycleCommandResponse {
@@ -47,6 +58,16 @@ export const mapServerCycle = (
   cycle: IServerCycle,
   operationsById = new Map<number, IOperation>()
 ): ICycle => {
+  const actionDataByOperationId = new Map<
+    number,
+    ICycleActionVariableOverride[]
+  >();
+  (cycle.actionData ?? []).forEach(item => {
+    if (item.variableValues?.length) {
+      actionDataByOperationId.set(item.operationId, item.variableValues);
+    }
+  });
+
   const operationActions = (cycle.actionIds ?? []).map(
     (operationId, index): ICycleAction => {
       const operation = operationsById.get(operationId);
@@ -56,7 +77,8 @@ export const mapServerCycle = (
         title: operation?.name ?? `Действие ${operationId}`,
         description: operation?.description ?? '',
         duration: DEFAULT_OPERATION_DURATION,
-        operationId
+        operationId,
+        variableValues: actionDataByOperationId.get(operationId)
       };
     }
   );
@@ -80,13 +102,23 @@ export const mapServerCycle = (
   };
 };
 
-export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => ({
-  name: cycle.name,
-  description: cycle.description,
-  actionIds: cycle.actions
-    .map(action => action.operationId)
-    .filter((operationId): operationId is number => Boolean(operationId))
-});
+export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => {
+  const actionData = cycle.actions
+    .filter(action => action.operationId && action.variableValues?.length)
+    .map(action => ({
+      operationId: action.operationId as number,
+      variableValues: action.variableValues
+    }));
+
+  return {
+    name: cycle.name,
+    description: cycle.description,
+    actionIds: cycle.actions
+      .map(action => action.operationId)
+      .filter((operationId): operationId is number => Boolean(operationId)),
+    actionData: actionData.length ? actionData : undefined
+  };
+};
 
 const useCyclesApi = () => {
   const basePath = '/automatic-mode';

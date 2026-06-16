@@ -223,7 +223,10 @@ import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { showMessage } from '@/utils';
-import type { ICycleAction } from '@/stores/interfaces/cycle';
+import type {
+  ICycleAction,
+  ICycleActionVariableOverride
+} from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 import type { IVariable } from '@/stores/interfaces/variable';
@@ -355,6 +358,23 @@ const loadCycleForEdit = (cycleId: number) => {
         style: { stroke: '#4d7cfe', strokeWidth: 2 }
       });
     }
+  });
+
+  cycle.actions.forEach(action => {
+    if (!action.operationId || !action.variableValues?.length) return;
+
+    const op = opVarStore.getOperationById(action.operationId);
+    if (!op) return;
+
+    const allVariables = [...op.resultVariables, ...op.characteristicVariables];
+    action.variableValues.forEach(override => {
+      const variable = allVariables.find(
+        v => v.variableId === override.variableId
+      );
+      if (variable) {
+        variable.value = override.value;
+      }
+    });
   });
 };
 
@@ -749,16 +769,44 @@ const getOrderedNodes = () => {
   return orderedNodes;
 };
 
-const buildCycleActions = (): ICycleAction[] => {
-  return getOrderedNodes().map((node, index) => ({
-    id: index + 1,
-    title: String(node.data.title ?? ''),
-    description: String(node.data.description ?? ''),
-    duration: Number(node.data.duration) || (node.data.operationId ? 10 : 5),
-    operationId: node.data.operationId
-      ? Number(node.data.operationId)
-      : undefined
+const getEditableVariableValues = (
+  operationId: number
+): ICycleActionVariableOverride[] | undefined => {
+  const op = opVarStore.getOperationById(operationId);
+  if (!op) return undefined;
+
+  const variables = [
+    ...op.resultVariables.filter(
+      v => v.editable && (v.compareValueSource ?? 'write') === 'write'
+    ),
+    ...op.characteristicVariables.filter(v => v.editable)
+  ];
+
+  if (!variables.length) return undefined;
+
+  return variables.map(v => ({
+    variableId: v.variableId ?? 0,
+    value: v.value
   }));
+};
+
+const buildCycleActions = (): ICycleAction[] => {
+  return getOrderedNodes().map((node, index) => {
+    const operationId = node.data.operationId
+      ? Number(node.data.operationId)
+      : undefined;
+
+    return {
+      id: index + 1,
+      title: String(node.data.title ?? ''),
+      description: String(node.data.description ?? ''),
+      duration: Number(node.data.duration) || (operationId ? 10 : 5),
+      operationId,
+      variableValues: operationId
+        ? getEditableVariableValues(operationId)
+        : undefined
+    };
+  });
 };
 
 const saveCycle = async () => {
