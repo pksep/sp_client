@@ -784,10 +784,14 @@ const getEditableVariableValues = (
 
   if (!variables.length) return undefined;
 
-  return variables.map(v => ({
-    variableId: v.variableId ?? 0,
-    value: v.value
-  }));
+  const overrides = variables
+    .filter(v => v.variableId != null && Number.isFinite(v.value))
+    .map(v => ({
+      variableId: v.variableId as number,
+      value: v.value
+    }));
+
+  return overrides.length ? overrides : undefined;
 };
 
 const buildCycleActions = (): ICycleAction[] => {
