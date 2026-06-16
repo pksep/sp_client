@@ -781,7 +781,14 @@ const saveCycle = async () => {
         opVarStore.allOperations
       );
       cycleStore.upsertCycle(cycle);
-      showMessage('', 'Цикл обновлен', 's');
+      showMessage('', 'Изменения сохранены', 's');
+
+      const refreshed = await cyclesApi.fetchCycle(
+        editId,
+        opVarStore.allOperations
+      );
+      cycleStore.upsertCycle(refreshed);
+      loadCycleForEdit(refreshed.id);
     } else {
       const cycle = await cyclesApi.createCycle(
         payload,
@@ -789,9 +796,8 @@ const saveCycle = async () => {
       );
       cycleStore.upsertCycle(cycle);
       showMessage('', 'Цикл создан', 's');
+      goBack();
     }
-
-    goBack();
   } catch (error) {
     showMessage('', getErrorMessage(error, 'Не удалось сохранить цикл'), 'e');
   } finally {
