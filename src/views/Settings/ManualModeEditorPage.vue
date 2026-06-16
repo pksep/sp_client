@@ -531,11 +531,14 @@
                       </div>
                       <label class="manual-builder__check">
                         <YCheckbox
-                          :model-value="isButtonDelayEnabled(selectedControl)"
                           size="small"
+                          :model-value="isButtonDelayEnabled(selectedControl)"
                           @update:model-value="
                             value =>
-                              setButtonDelayEnabled(selectedControl, Boolean(value))
+                              setButtonDelayEnabled(
+                                selectedControl,
+                                Boolean(value)
+                              )
                           "
                         />
                         <span>Задержка</span>
@@ -543,12 +546,14 @@
                       <template v-if="isButtonDelayEnabled(selectedControl)">
                         <div class="manual-builder__grid-fields">
                           <div class="manual-builder__field">
-                            <div class="manual-builder__label">Задержка ДО, с</div>
+                            <div class="manual-builder__label">
+                              Задержка ДО, с
+                            </div>
                             <YInputNumber
                               class="minor manual-builder__number-input"
                               input-message=""
-                              :model-value="selectedControl.delayBefore ?? 0"
                               :min="0"
+                              :model-value="selectedControl.delayBefore ?? 0"
                               :size="SizesEnum.small"
                               @update:model-value="
                                 value =>
@@ -567,8 +572,8 @@
                             <YInputNumber
                               class="minor manual-builder__number-input"
                               input-message=""
-                              :model-value="selectedControl.delayAfter ?? 0"
                               :min="0"
+                              :model-value="selectedControl.delayAfter ?? 0"
                               :size="SizesEnum.small"
                               @update:model-value="
                                 value =>
@@ -2847,7 +2852,10 @@ const setButtonWriteValue = (
 const isButtonDelayEnabled = (control: ManualModeControl): boolean =>
   control.type === 'button' && delayExpandedIds.value.has(control.id);
 
-const setButtonDelayEnabled = (control: ManualModeControl, enabled: boolean) => {
+const setButtonDelayEnabled = (
+  control: ManualModeControl,
+  enabled: boolean
+) => {
   if (control.type !== 'button') return;
 
   if (!enabled) {
