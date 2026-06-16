@@ -243,6 +243,16 @@ const isVariableSaving = ref(false);
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
+const variablesByRegisterAddress = computed(
+  () =>
+    new Map(
+      opVarStore.allVariables.map(variable => [
+        variable.registerAddress,
+        variable.id
+      ])
+    )
+);
+
 // ─── Типы нод ──────────────────────────────────────────────────────────────
 const nodeTypes = {
   cycleAction: markRaw(CycleActionNode)
@@ -417,7 +427,7 @@ const closeEditPopup = () => {
   editPopup.show = false;
 };
 
-const confirmEditAction = (data: {
+const confirmEditAction = async (data: {
   name: string;
   description: string;
   resultVariables: IOperationVariable[];
@@ -439,6 +449,29 @@ const confirmEditAction = (data: {
       op.characteristicVariables = data.characteristicVariables.map(v => ({
         ...v
       }));
+
+      try {
+        const { id, ...operationData } = op;
+        const payload = {
+          ...operationData,
+          name: data.name.trim(),
+          description: data.description
+        };
+        const updated = await operationsApi.updateOperation(
+          id,
+          payload,
+          variablesByRegisterAddress.value
+        );
+        opVarStore.upsertOperation(updated);
+      } catch (error) {
+        showMessage(
+          '',
+          error instanceof Error
+            ? error.message
+            : 'Не удалось сохранить действие',
+          'e'
+        );
+      }
     }
   }
 
