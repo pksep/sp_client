@@ -74,11 +74,15 @@
                   variable.editable &&
                   (variable.compareValueSource ?? 'write') === 'write'
                 "
-                v-model="variable.value"
                 class="cycle-action-node__result-input"
                 size="small"
-                :min="0"
+                :max="getVariableMax(variable)"
+                :min="getVariableMin(variable)"
+                :model-value="getDisplayValue(variable)"
                 @click.stop
+                @update:model-value="
+                  (val: number | string) => updateOverride(variable, val)
+                "
               />
               <span
                 v-else
@@ -106,10 +110,14 @@
           >
             <YInputNumber
               v-if="variable.editable"
-              v-model="variable.value"
               class="cycle-action-node__var-input"
               size="small"
-              :min="0"
+              :max="getVariableMax(variable)"
+              :min="getVariableMin(variable)"
+              :model-value="getDisplayValue(variable)"
+              @update:model-value="
+                (val: number | string) => updateOverride(variable, val)
+              "
             />
             <span v-else class="cycle-action-node__var-readonly">
               {{ variable.value }}
@@ -137,6 +145,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
 import { InputNumber as YInputNumber } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import { useCycleNodeOverrides } from '../composables/useCycleNodeOverrides';
 import type {
   IOperation,
   IOperationVariable,
@@ -156,6 +165,7 @@ const props = defineProps<{
 }>();
 
 const opVarStore = useOperationVariableStore();
+const nodeOverrides = useCycleNodeOverrides();
 const menuOpen = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
 
@@ -163,6 +173,45 @@ const operation = computed<IOperation | null>(() => {
   if (!props.data.operationId) return null;
   return opVarStore.getOperationById(props.data.operationId);
 });
+
+// ─── Overrides (общий реактивный стор, не мутирует opVarStore) ───────────────
+const getDisplayValue = (variable: IOperationVariable): number => {
+  if (variable.variableId != null) {
+    const override = nodeOverrides.getOverride(
+      props.data.nodeId,
+      variable.variableId
+    );
+    if (override !== undefined) return override;
+  }
+  return variable.value;
+};
+
+const updateOverride = (
+  variable: IOperationVariable,
+  newValue: number | string
+) => {
+  if (variable.variableId == null) return;
+  const parsed = Number(newValue);
+  if (!Number.isNaN(parsed)) {
+    nodeOverrides.setOverride(props.data.nodeId, variable.variableId, parsed);
+  }
+};
+
+const getVariableMin = (variable: IOperationVariable): number => {
+  if (variable.variableId == null) return 0;
+  const sourceVar = opVarStore.allVariables.find(
+    v => v.id === variable.variableId
+  );
+  return sourceVar?.minValue ?? 0;
+};
+
+const getVariableMax = (variable: IOperationVariable): number | undefined => {
+  if (variable.variableId == null) return undefined;
+  const sourceVar = opVarStore.allVariables.find(
+    v => v.id === variable.variableId
+  );
+  return sourceVar?.maxValue ?? undefined;
+};
 
 const variableUnitLabels: Record<VariableUnit, string> = {
   none: '',

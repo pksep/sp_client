@@ -219,6 +219,7 @@ import OperationEditModal from './components/OperationEditModal.vue';
 import VariableEditModal from './components/VariableEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
+import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
@@ -237,6 +238,7 @@ const router = useRouter();
 const route = useRoute();
 const cycleStore = useCycleStore();
 const opVarStore = useOperationVariableStore();
+const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
@@ -319,6 +321,7 @@ const createDefaultNodes = () => {
 };
 
 const loadCycleForEdit = (cycleId: number) => {
+  nodeOverrides.clear();
   const cycle = cycleStore.allCycles.find(c => c.id === cycleId);
   if (!cycle) return createDefaultNodes();
 
@@ -332,6 +335,13 @@ const loadCycleForEdit = (cycleId: number) => {
     const id = generateNodeId();
     const isFirst = index === 0;
     const isLast = index === cycle.actions.length - 1;
+
+    // Собираем overrides из actionData в nodeOverrides
+    const variableOverrides: Record<number, number> = {};
+    (action.variableValues ?? []).forEach(ov => {
+      variableOverrides[ov.variableId] = ov.value;
+    });
+    nodeOverrides.setNodeOverrides(id, variableOverrides);
 
     nodes.value.push({
       id,
@@ -358,23 +368,6 @@ const loadCycleForEdit = (cycleId: number) => {
         style: { stroke: '#4d7cfe', strokeWidth: 2 }
       });
     }
-  });
-
-  cycle.actions.forEach(action => {
-    if (!action.operationId || !action.variableValues?.length) return;
-
-    const op = opVarStore.getOperationById(action.operationId);
-    if (!op) return;
-
-    const allVariables = [...op.resultVariables, ...op.characteristicVariables];
-    action.variableValues.forEach(override => {
-      const variable = allVariables.find(
-        v => v.variableId === override.variableId
-      );
-      if (variable) {
-        variable.value = override.value;
-      }
-    });
   });
 };
 
@@ -770,7 +763,8 @@ const getOrderedNodes = () => {
 };
 
 const getEditableVariableValues = (
-  operationId: number
+  operationId: number,
+  node: Node
 ): ICycleActionVariableOverride[] | undefined => {
   const op = opVarStore.getOperationById(operationId);
   if (!op) return undefined;
@@ -782,31 +776,20 @@ const getEditableVariableValues = (
     ...op.characteristicVariables.filter(v => v.editable)
   ];
 
-  console.log(
-    '[getEditableVariableValues] operationId:',
-    operationId,
-    'editable variables:',
-    variables.map(v => ({
-      variableId: v.variableId,
-      value: v.value,
-      editable: v.editable,
-      compareValueSource: v.compareValueSource
-    }))
-  );
-
   if (!variables.length) return undefined;
 
+  const nodeOverridesObj = nodeOverrides.getNodeOverrides(node.id) || {};
+
   const overrides = variables
-    .filter(v => v.variableId != null && Number.isFinite(v.value))
+    .filter(v => v.variableId != null)
     .map(v => ({
       variableId: v.variableId as number,
-      value: v.value
-    }));
-
-  console.log(
-    '[getEditableVariableValues] overrides:',
-    JSON.stringify(overrides)
-  );
+      value:
+        v.variableId! in nodeOverridesObj
+          ? nodeOverridesObj[v.variableId!]
+          : v.value
+    }))
+    .filter(v => Number.isFinite(v.value));
 
   return overrides.length ? overrides : undefined;
 };
@@ -824,7 +807,7 @@ const buildCycleActions = (): ICycleAction[] => {
       duration: Number(node.data.duration) || (operationId ? 10 : 5),
       operationId,
       variableValues: operationId
-        ? getEditableVariableValues(operationId)
+        ? getEditableVariableValues(operationId, node)
         : undefined
     };
   });
@@ -843,16 +826,6 @@ const saveCycle = async () => {
       actions: buildCycleActions()
     };
 
-    console.log(
-      '[saveCycle] payload.actions:',
-      JSON.stringify(
-        payload.actions?.map(a => ({
-          operationId: a.operationId,
-          variableValues: a.variableValues
-        }))
-      )
-    );
-
     if (editId) {
       const cycle = await cyclesApi.updateCycle(
         editId,
@@ -865,19 +838,6 @@ const saveCycle = async () => {
       const refreshed = await cyclesApi.fetchCycle(
         editId,
         opVarStore.allOperations
-      );
-      console.log(
-        '[saveCycle] refreshed actionData from server:',
-        JSON.stringify((refreshed as any).actionData)
-      );
-      console.log(
-        '[saveCycle] refreshed actions variableValues:',
-        JSON.stringify(
-          refreshed.actions?.map(a => ({
-            operationId: a.operationId,
-            variableValues: a.variableValues
-          }))
-        )
       );
       cycleStore.upsertCycle(refreshed);
       loadCycleForEdit(refreshed.id);

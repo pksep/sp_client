@@ -58,11 +58,6 @@ export const mapServerCycle = (
   cycle: IServerCycle,
   operationsById = new Map<number, IOperation>()
 ): ICycle => {
-  console.log(
-    '[mapServerCycle] raw actionData from server:',
-    JSON.stringify(cycle.actionData)
-  );
-
   const actionDataByOperationId = new Map<
     number,
     ICycleActionVariableOverride[]
@@ -115,15 +110,13 @@ export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => {
       variableValues: action.variableValues
     }));
 
-  console.log('[mapCyclePayload] actionData:', JSON.stringify(actionData));
-
   return {
     name: cycle.name,
     description: cycle.description,
     actionIds: cycle.actions
       .map(action => action.operationId)
       .filter((operationId): operationId is number => Boolean(operationId)),
-    actionData: actionData.length ? actionData : undefined
+    actionData
   };
 };
 
