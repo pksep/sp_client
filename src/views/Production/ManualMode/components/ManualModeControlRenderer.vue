@@ -526,7 +526,7 @@ const selectControl = (controlId: string) => {
 
 const editControlValue = (control: ValueControl) => {
   selectControl(control.id);
-  if (props.editable) return;
+  if (props.editable && control.type !== 'numberInput') return;
 
   emit('edit-value', { control });
 };

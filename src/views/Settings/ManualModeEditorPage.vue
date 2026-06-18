@@ -303,25 +303,40 @@
                       >
                         <div class="manual-builder__label">По умолчанию</div>
                         <YInputNumber
-                          v-model="selectedControl.defaultValue"
                           class="minor manual-builder__number-input"
                           size="small"
+                          :model-value="selectedControl.defaultValue ?? 0"
+                          @update:model-value="
+                            value =>
+                              setValueControlDefaultValue(
+                                selectedControl,
+                                value
+                              )
+                          "
                         />
                       </div>
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Мин</div>
                         <YInputNumber
-                          v-model="selectedControl.min"
                           class="minor manual-builder__number-input"
                           size="small"
+                          :model-value="selectedControl.min"
+                          @update:model-value="
+                            value =>
+                              setNumberInputLimit(selectedControl, 'min', value)
+                          "
                         />
                       </div>
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Макс</div>
                         <YInputNumber
-                          v-model="selectedControl.max"
                           class="minor manual-builder__number-input"
                           size="small"
+                          :model-value="selectedControl.max"
+                          @update:model-value="
+                            value =>
+                              setNumberInputLimit(selectedControl, 'max', value)
+                          "
                         />
                       </div>
                     </div>
@@ -368,9 +383,13 @@
                     >
                       <div class="manual-builder__label">По умолчанию</div>
                       <YInputNumber
-                        v-model="selectedControl.defaultValue"
                         class="minor manual-builder__number-input"
                         size="small"
+                        :model-value="selectedControl.defaultValue ?? 0"
+                        @update:model-value="
+                          value =>
+                            setValueControlDefaultValue(selectedControl, value)
+                        "
                       />
                     </div>
                   </template>
@@ -1462,6 +1481,14 @@ const dashboardLayout = ref<LayoutItem[]>([]);
 const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
 const delayExpandedIds = ref(new Set<string>());
+const setDelayExpanded = (controlId: string, expanded: boolean) => {
+  const nextIds = new Set(delayExpandedIds.value);
+
+  if (expanded) nextIds.add(controlId);
+  else nextIds.delete(controlId);
+
+  delayExpandedIds.value = nextIds;
+};
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
 
@@ -2201,6 +2228,7 @@ const createEditorUndoSnapshot = () =>
     deletedBlockIds: Array.from(deletedBlockIds),
     deletedLayoutIds: Array.from(deletedLayoutIds),
     blockIdByLayoutId: Array.from(blockIdByLayoutId.entries()),
+    delayExpandedIds: Array.from(delayExpandedIds.value).sort(),
     selectedWidgetId: selectedWidgetId.value,
     selectedControlId: selectedControlId.value,
     preferredInspectorSection: preferredInspectorSection.value
@@ -2220,6 +2248,7 @@ const restoreEditorUndoSnapshot = (snapshot: string) => {
     deletedBlockIds: number[];
     deletedLayoutIds: string[];
     blockIdByLayoutId: Array<[string, number]>;
+    delayExpandedIds?: string[];
     selectedWidgetId: string | null;
     selectedControlId: string | null;
     preferredInspectorSection: InspectorSection;
@@ -2252,6 +2281,7 @@ const restoreEditorUndoSnapshot = (snapshot: string) => {
     blockIdByLayoutId.set(layoutId, blockId);
   });
 
+  delayExpandedIds.value = new Set(parsed.delayExpandedIds ?? []);
   selectedWidgetId.value = parsed.selectedWidgetId;
   selectedControlId.value = parsed.selectedControlId;
   preferredInspectorSection.value = parsed.preferredInspectorSection;
@@ -2266,9 +2296,7 @@ watch(selectedControlId, id => {
     control?.type === 'button' &&
     ((control.delayBefore ?? 0) > 0 || (control.delayAfter ?? 0) > 0)
   ) {
-    delayExpandedIds.value.add(id);
-  } else if (control?.type === 'button') {
-    delayExpandedIds.value.delete(id);
+    setDelayExpanded(id, true);
   }
 });
 
@@ -2814,6 +2842,31 @@ const normalizeFiniteNumber = (value: unknown): number | undefined => {
   return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+const setValueControlDefaultValue = (
+  control: ManualModeControl,
+  value: string | number
+) => {
+  if (control.type !== 'numberInput' && control.type !== 'watchValue') return;
+
+  control.defaultValue = normalizeFiniteNumber(value) ?? 0;
+};
+
+const setNumberInputLimit = (
+  control: ManualModeControl,
+  field: 'min' | 'max',
+  value: string | number
+) => {
+  if (control.type !== 'numberInput') return;
+
+  const numericValue = normalizeFiniteNumber(value);
+  if (numericValue === undefined) {
+    delete control[field];
+    return;
+  }
+
+  control[field] = numericValue;
+};
+
 const setButtonMode = (control: ManualModeControl, value: string | number) => {
   if (control.type !== 'button') return;
 
@@ -2850,7 +2903,10 @@ const setButtonWriteValue = (
 };
 
 const isButtonDelayEnabled = (control: ManualModeControl): boolean =>
-  control.type === 'button' && delayExpandedIds.value.has(control.id);
+  control.type === 'button' &&
+  (delayExpandedIds.value.has(control.id) ||
+    (normalizeFiniteNumber(control.delayBefore) ?? 0) > 0 ||
+    (normalizeFiniteNumber(control.delayAfter) ?? 0) > 0);
 
 const setButtonDelayEnabled = (
   control: ManualModeControl,
@@ -2859,12 +2915,12 @@ const setButtonDelayEnabled = (
   if (control.type !== 'button') return;
 
   if (!enabled) {
-    delayExpandedIds.value.delete(control.id);
+    setDelayExpanded(control.id, false);
     control.delayBefore = 0;
     control.delayAfter = 0;
     control.valueAfterDelay = 0;
   } else {
-    delayExpandedIds.value.add(control.id);
+    setDelayExpanded(control.id, true);
     control.delayBefore ??= 0;
     control.delayAfter ??= 0;
     control.valueAfterDelay ??= 0;
@@ -2945,6 +3001,25 @@ const handleButtonColorInput = (
   setButtonColor(control, field, input?.value ?? '');
 };
 
+const getButtonDelayPayload = (control: ManualModeButtonControl) => {
+  const delayBefore = Math.max(
+    normalizeFiniteNumber(control.delayBefore) ?? 0,
+    0
+  );
+  const delayAfter = Math.max(
+    normalizeFiniteNumber(control.delayAfter) ?? 0,
+    0
+  );
+  const valueAfterDelay =
+    delayAfter > 0 ? normalizeFiniteNumber(control.valueAfterDelay) : 0;
+
+  return {
+    delayBefore,
+    delayAfter,
+    valueAfterDelay: valueAfterDelay ?? 0
+  };
+};
+
 const normalizeControlsForPayload = (
   controls: ManualModeControl[]
 ): ManualModeControl[] => {
@@ -2987,6 +3062,10 @@ const normalizeControlsForPayload = (
     }
 
     if (control.type === 'numberInput') {
+      const defaultValue = normalizeFiniteNumber(control.defaultValue) ?? 0;
+      const min = normalizeFiniteNumber(control.min);
+      const max = normalizeFiniteNumber(control.max);
+
       return {
         id: control.id,
         type: control.type,
@@ -2996,13 +3075,17 @@ const normalizeControlsForPayload = (
         ...systemBindingPayload,
         variableId: systemBinding ? undefined : control.variableId,
         ...showUnitPayload,
-        defaultValue: control.defaultValue,
-        min: control.min,
-        max: control.max
+        defaultValue,
+        min,
+        max
       };
     }
 
     if (control.type === 'watchValue') {
+      const defaultValue = normalizeFiniteNumber(
+        (control as ManualModeWatchValueControl).defaultValue
+      );
+
       return {
         id: control.id,
         type: control.type,
@@ -3012,7 +3095,7 @@ const normalizeControlsForPayload = (
         ...systemBindingPayload,
         variableId: systemBinding ? undefined : control.variableId,
         ...showUnitPayload,
-        defaultValue: (control as ManualModeWatchValueControl).defaultValue
+        defaultValue
       };
     }
 
@@ -3077,6 +3160,7 @@ const normalizeControlsForPayload = (
           mode,
           variableId: control.variableId,
           value: normalizeFiniteNumber(control.value),
+          ...getButtonDelayPayload(control),
           variableIds: []
         };
       }
@@ -3193,10 +3277,16 @@ const createEditorPayloadSnapshot = () =>
     deletedLayoutIds: Array.from(deletedLayoutIds).sort()
   });
 
+const createEditorDirtySnapshot = () =>
+  JSON.stringify({
+    payload: createEditorPayloadSnapshot(),
+    delayExpandedIds: Array.from(delayExpandedIds.value).sort()
+  });
+
 const hasUnsavedChanges = computed(
   () =>
     Boolean(savedEditorSnapshot.value) &&
-    createEditorPayloadSnapshot() !== savedEditorSnapshot.value
+    createEditorDirtySnapshot() !== savedEditorSnapshot.value
 );
 
 const getErrorMessage = (error: unknown, fallback: string) => {
@@ -3466,7 +3556,7 @@ const loadLayout = async () => {
     selectedWidgetId.value = dashboardLayout.value[0]?.i ?? null;
     syncSelectedControl();
     openInspectorSection('elements');
-    savedEditorSnapshot.value = createEditorPayloadSnapshot();
+    savedEditorSnapshot.value = createEditorDirtySnapshot();
     clearUndoHistory();
   } catch (error) {
     showMessage(
@@ -3577,7 +3667,7 @@ const saveLayout = async () => {
 
     showMessage('', 'Панель ручного режима сохранена', 's');
     deletedBlockIds.clear();
-    savedEditorSnapshot.value = createEditorPayloadSnapshot();
+    savedEditorSnapshot.value = createEditorDirtySnapshot();
     clearUndoHistory();
   } catch (error) {
     showMessage(
@@ -3601,6 +3691,12 @@ const isEditableTextShortcutTarget = (target: EventTarget | null) => {
       'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
     )
   );
+};
+
+const isManualBuilderShortcutTarget = (target: EventTarget | null) => {
+  if (!(target instanceof HTMLElement)) return false;
+
+  return Boolean(target.closest('.manual-builder__layout'));
 };
 
 const undoEditorChange = async () => {
@@ -3634,7 +3730,12 @@ const handleEditorKeyboardShortcut = (event: KeyboardEvent) => {
   }
 
   if (key !== 'z' || event.shiftKey) return;
-  if (isEditableTextShortcutTarget(event.target)) return;
+  if (
+    !isManualBuilderShortcutTarget(event.target) ||
+    isEditableTextShortcutTarget(event.target)
+  ) {
+    return;
+  }
 
   event.preventDefault();
   void undoEditorChange();
@@ -3786,10 +3887,21 @@ onBeforeUnmount(() => {
 
 .manual-builder__settings-panel .manual-builder__settings-scroll {
   flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
+}
+
+.manual-builder__settings-scroll > .manual-builder__field,
+.manual-builder__settings-scroll > .manual-builder__grid-fields,
+.manual-builder__settings-scroll > .manual-builder__check,
+.manual-builder__settings-scroll > .manual-builder__color-fields,
+.manual-builder__settings-scroll > .manual-builder__style-field {
+  margin-top: 0;
 }
 
 .manual-builder__accordion-panel :deep(summary.accordion-yui-kit__summary) {
@@ -4028,7 +4140,7 @@ onBeforeUnmount(() => {
 .manual-builder__grid-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 10px 12px;
 }
 
 .manual-builder__grid-fields > .manual-builder__field {
@@ -4159,8 +4271,16 @@ onBeforeUnmount(() => {
   color: #334155;
 }
 
+.manual-builder__settings-scroll .manual-builder__check {
+  padding-left: 0;
+}
+
 .manual-builder__check span {
   padding-left: 2px;
+}
+
+.manual-builder__settings-scroll .manual-builder__check span {
+  padding-left: 0;
 }
 
 .manual-builder__empty {
