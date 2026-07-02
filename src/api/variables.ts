@@ -22,6 +22,15 @@ export interface IServerVariable {
   maxValue?: number | null;
 }
 
+export interface IVariableValueResult {
+  variableId: number;
+  plcId: number | null;
+  registerAddress: number;
+  registerCount: number;
+  value: number;
+  rawValue?: number;
+}
+
 type ServerVariablePayload = {
   name: string;
   description?: string;
@@ -138,11 +147,23 @@ const useVariablesApi = () => {
     await serverApi.delete(`/variables/${id}`, { parsed: true });
   };
 
+  const writeVariableValue = async (
+    id: number,
+    value: number
+  ): Promise<IVariableValueResult> => {
+    return (await serverApi.post(
+      `/variables/${id}/value`,
+      { value },
+      { parsed: true }
+    )) as IVariableValueResult;
+  };
+
   return {
     fetchVariables,
     createVariable,
     updateVariable,
-    deleteVariable
+    deleteVariable,
+    writeVariableValue
   };
 };
 

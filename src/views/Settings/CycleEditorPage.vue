@@ -166,6 +166,45 @@
         </div>
       </YModal>
 
+      <!-- ═══════════ Модальное окно добавления задержки ═══════════ -->
+      <YDialog
+        v-if="delayPopup.show"
+        class="operations-modal"
+        data-testid="CycleEditor-DelayModal"
+        width="420px"
+        :open="delayPopup.open"
+        @close="closeDelayPopup"
+      >
+        <div class="operations-modal__content">
+          <h3 class="operations-modal__title">Добавить задержку</h3>
+          <div class="operations-modal__field">
+            <div class="operations-modal__label">Время задержки, сек</div>
+            <YInputNumber
+              v-model="delayPopup.seconds"
+              class="minor table-input operations-modal__value-input"
+              data-testid="CycleEditor-DelaySeconds"
+              size="small"
+              :min="0.1"
+            />
+          </div>
+          <div class="operations-modal__buttons">
+            <YButton
+              data-testid="CycleEditor-DelayCancel"
+              type="outline"
+              @click="closeDelayPopup"
+            >
+              Отменить
+            </YButton>
+            <YButton
+              data-testid="CycleEditor-DelayConfirm"
+              @click="confirmAddDelay"
+            >
+              Добавить
+            </YButton>
+          </div>
+        </div>
+      </YDialog>
+
       <!-- ═══════════ Модальное окно редактирования действия ═══════════ -->
       <OperationEditModal
         v-if="editPopup.show"
@@ -208,7 +247,9 @@ import {
   TableTd as YTableTd,
   Search as YSearch,
   Modal as YModal,
+  Dialog as YDialog,
   Input as YInput,
+  InputNumber as YInputNumber,
   Textarea as YTextarea
 } from '@pksep/yui';
 
@@ -343,17 +384,27 @@ const loadCycleForEdit = (cycleId: number) => {
     });
     nodeOverrides.setNodeOverrides(id, variableOverrides);
 
+    const op = action.operationId
+      ? opVarStore.getOperationById(action.operationId)
+      : null;
+    const isDelay = !!op && !isFirst && !isLast && isDelayOperation(op);
+    const delaySeconds = isDelay
+      ? (op?.waitAssignments?.[0]?.waitMs ?? 0) / 1000
+      : undefined;
+
     nodes.value.push({
       id,
       type: 'cycleAction',
       position: { x: 50 + index * 360, y: 120 },
       data: {
         nodeId: id,
-        title: action.title,
+        title: isDelay ? 'Задержка' : action.title,
         description: action.description,
         operationId: action.operationId,
         isFixed: isFirst || isLast,
-        isLast
+        isLast,
+        isDelay,
+        delaySeconds
       }
     });
 
@@ -371,10 +422,17 @@ const loadCycleForEdit = (cycleId: number) => {
   });
 };
 
+// Операция-задержка = только wait-шаг(и), без записи/сравнения.
+const isDelayOperation = (op: IOperation): boolean =>
+  (op.waitAssignments?.length ?? 0) > 0 &&
+  (op.resultVariables?.length ?? 0) === 0 &&
+  (op.compareAssignments?.length ?? 0) === 0;
+
 // ─── Список операций (для popup) ───────────────────────────────────────────
 const filteredOperations = computed(() => {
   const q = addPopup.search.toLowerCase().trim();
-  const ops = opVarStore.allOperations;
+  // Задержки добавляются отдельной кнопкой «+ Задержка», в пикере действий их не показываем.
+  const ops = opVarStore.allOperations.filter(op => !isDelayOperation(op));
   if (!q) return ops;
   return ops.filter(
     op =>
@@ -396,8 +454,90 @@ const confirmAddAction = () => {
   if (!addPopup.selectedId) return;
   const op = opVarStore.getOperationById(addPopup.selectedId);
   if (!op) return;
-  insertAction(op);
+  insertAction(op, addPopup.afterNodeId);
   closeAddPopup();
+};
+
+// ─── Модалка добавления задержки ───────────────────────────────────────────
+const delayPopup = reactive({
+  show: false,
+  open: false,
+  afterNodeId: '',
+  seconds: 5 as number | string
+});
+
+const handleAddDelay = (afterNodeId: string) => {
+  delayPopup.afterNodeId = afterNodeId;
+  delayPopup.seconds = 5;
+  delayPopup.show = true;
+  setTimeout(() => {
+    delayPopup.open = true;
+  }, 10);
+};
+
+const closeDelayPopup = () => {
+  delayPopup.open = false;
+  delayPopup.show = false;
+};
+
+// «Задержка» = операция из одного wait-шага. Реюзаем существующую с тем же
+// временем, иначе создаём новую (бэкенд исполняет wait-шаг в авто-режиме).
+const resolveDelayOperation = async (
+  seconds: number
+): Promise<IOperation | null> => {
+  const waitMs = Math.round(seconds * 1000);
+  if (waitMs < 100) return null;
+
+  const existing = opVarStore.allOperations.find(
+    candidate =>
+      isDelayOperation(candidate) &&
+      candidate.waitAssignments?.[0]?.waitMs === waitMs
+  );
+  if (existing) return existing;
+
+  const created = await operationsApi.createOperation(
+    {
+      name: `Задержка ${seconds} с`,
+      description: '',
+      resultVariables: [],
+      characteristicVariables: [],
+      compareAssignments: [],
+      waitAssignments: [{ stepType: 'wait', waitMs, sortOrder: 0 }]
+    },
+    variablesByRegisterAddress.value
+  );
+  opVarStore.upsertOperation(created);
+  return created;
+};
+
+const confirmAddDelay = async () => {
+  const seconds = Number(delayPopup.seconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    showMessage('', 'Введите время задержки в секундах', 'w');
+    return;
+  }
+  if (Math.round(seconds * 1000) < 100) {
+    showMessage('', 'Минимальная задержка — 0.1 секунды', 'w');
+    return;
+  }
+  const afterNodeId = delayPopup.afterNodeId;
+
+  let op: IOperation | null;
+  try {
+    op = await resolveDelayOperation(seconds);
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось создать задержку'), 'e');
+    return;
+  }
+
+  if (!op) return;
+  insertAction(op, afterNodeId, {
+    isDelay: true,
+    title: 'Задержка',
+    delaySeconds: seconds,
+    duration: seconds
+  });
+  closeDelayPopup();
 };
 
 // ─── Модалка редактирования ────────────────────────────────────────────────
@@ -412,9 +552,15 @@ const editPopup = reactive({
   }
 });
 
-const handleEditNode = (nodeId: string) => {
+const handleUpdateDelay = (nodeId: string, seconds: number) => {
   const node = nodes.value.find(n => n.id === nodeId);
   if (!node) return;
+  node.data = { ...node.data, delaySeconds: seconds, duration: seconds };
+};
+
+const handleEditNode = (nodeId: string) => {
+  const node = nodes.value.find(n => n.id === nodeId);
+  if (!node || node.data.isDelay) return;
 
   editPopup.nodeId = nodeId;
   editPopup.form.name = node.data.title as string;
@@ -621,8 +767,11 @@ const closeAddPopup = () => {
   }, 300);
 };
 
-const insertAction = (op: IOperation) => {
-  const afterNodeId = addPopup.afterNodeId;
+const insertAction = (
+  op: IOperation,
+  afterNodeId: string,
+  extraData: Record<string, unknown> = {}
+) => {
   const afterNode = nodes.value.find(n => n.id === afterNodeId);
   if (!afterNode) return;
 
@@ -643,7 +792,8 @@ const insertAction = (op: IOperation) => {
       description: op.description,
       operationId: op.id,
       isFixed: false,
-      isLast: false
+      isLast: false,
+      ...extraData
     }
   };
 
@@ -674,7 +824,6 @@ const insertAction = (op: IOperation) => {
     shiftNodesRight(nextNodeId, 360);
   }
 
-  closeAddPopup();
   updateLastFlags();
 };
 
@@ -794,23 +943,41 @@ const getEditableVariableValues = (
   return overrides.length ? overrides : undefined;
 };
 
-const buildCycleActions = (): ICycleAction[] => {
-  return getOrderedNodes().map((node, index) => {
-    const operationId = node.data.operationId
+const buildCycleActions = async (): Promise<ICycleAction[]> => {
+  const ordered = getOrderedNodes();
+  const actions: ICycleAction[] = [];
+
+  for (let index = 0; index < ordered.length; index++) {
+    const node = ordered[index];
+    let operationId = node.data.operationId
       ? Number(node.data.operationId)
       : undefined;
 
-    return {
+    // Задержка: операция определяется по текущему (возможно отредактированному
+    // прямо в ноде) времени — find-or-create wait-операции.
+    if (node.data.isDelay) {
+      const seconds = Number(node.data.delaySeconds);
+      const delayOp =
+        Number.isFinite(seconds) && seconds > 0
+          ? await resolveDelayOperation(seconds)
+          : null;
+      operationId = delayOp?.id ?? operationId;
+    }
+
+    actions.push({
       id: index + 1,
       title: String(node.data.title ?? ''),
       description: String(node.data.description ?? ''),
       duration: Number(node.data.duration) || (operationId ? 10 : 5),
       operationId,
-      variableValues: operationId
-        ? getEditableVariableValues(operationId, node)
-        : undefined
-    };
-  });
+      variableValues:
+        operationId && !node.data.isDelay
+          ? getEditableVariableValues(operationId, node)
+          : undefined
+    });
+  }
+
+  return actions;
 };
 
 const saveCycle = async () => {
@@ -823,7 +990,7 @@ const saveCycle = async () => {
     const payload = {
       name: form.name.trim(),
       description: form.description,
-      actions: buildCycleActions()
+      actions: await buildCycleActions()
     };
 
     if (editId) {
@@ -864,11 +1031,19 @@ const onNodeEvent = (event: CustomEvent) => {
     case 'add-node':
       handleAddNode(nodeId);
       break;
+    case 'add-delay':
+      handleAddDelay(nodeId);
+      break;
     case 'delete-node':
       handleDeleteNode(nodeId);
       break;
     case 'edit-node':
       handleEditNode(nodeId);
+      break;
+    case 'update-delay':
+      if (typeof event.detail.value === 'number') {
+        handleUpdateDelay(nodeId, event.detail.value);
+      }
       break;
     case 'edit-variable':
       if (typeof variableId === 'number') {
@@ -1021,10 +1196,12 @@ onUnmounted(() => {
 }
 
 /* ═══════ Модалка добавления действия ═══════ */
+/* Канвас vue-flow создаёт стек-контекст; поднимаем модалку поверх нод. */
 .cycle-add-modal {
   overflow-y: auto;
   width: 700px;
   height: 100%;
+  z-index: 1100;
 }
 
 .cycle-add-modal__content {
@@ -1104,5 +1281,68 @@ onUnmounted(() => {
   padding: 15px;
   gap: 20px;
   border-radius: 5px;
+}
+
+/* ═══════ Модалка задержки (копия «Редактирование параметра») ═══════ */
+.operations-modal {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  background: #fff;
+}
+
+.operations-modal__content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.operations-modal__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
+}
+
+.operations-modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.operations-modal__label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-color, #181818);
+}
+
+.operations-modal__value-input {
+  width: 261px;
+  max-width: 100%;
+  height: 32px !important;
+  margin-left: 0;
+  font-size: 14px;
+  --background: var(--background-light-color) !important;
+}
+
+.operations-modal__value-input :deep(.input-yui-kit__input) {
+  font-size: 14px !important;
+}
+
+:deep(fieldset.input-yui-kit.small.operations-modal__value-input) {
+  height: 32px !important;
+}
+
+:deep(
+    fieldset.input-yui-kit.small.operations-modal__value-input
+      input.input-yui-kit__input
+  ) {
+  padding: 6.5px !important;
+  padding-right: 0 !important;
+}
+
+.operations-modal__buttons {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
 }
 </style>

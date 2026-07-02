@@ -74,18 +74,25 @@
               v-if="!getGaugeIsChart(g.i)"
               class="sensor-dashboard__gauge-inner"
             >
-              <VueUiGauge
-                style="width: 100%; height: 100%"
-                :config="makeGaugeCfg(getGaugeUnit(g.i))"
-                :dataset="makeGaugeDs(getGaugeVal(g.i), getGaugeRange(g.i))"
+              <VChart
+                class="sensor-dashboard__echart"
+                autoresize
+                :option="
+                  makeGaugeOption(
+                    getGaugeVal(g.i),
+                    getGaugeRange(g.i),
+                    getGaugeUnit(g.i)
+                  )
+                "
               />
             </div>
             <!-- Chart -->
             <div v-else class="sensor-dashboard__chart-inner">
               <div class="sensor-dashboard__chart-body">
-                <VueUiStackline
-                  :config="makeStackCfg(g.i)"
-                  :dataset="makeStackDs(g.i)"
+                <VChart
+                  class="sensor-dashboard__echart"
+                  autoresize
+                  :option="makeLineOption(g.i)"
                 />
               </div>
             </div>
@@ -98,8 +105,14 @@
 
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue';
-import { VueUiGauge, VueUiStackline } from 'vue-data-ui';
+import VChart from 'vue-echarts';
+import { use } from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
+import { GaugeChart, LineChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent } from 'echarts/components';
 import { GridLayout, GridItem } from 'grid-layout-plus';
+
+use([CanvasRenderer, GaugeChart, LineChart, GridComponent, TooltipComponent]);
 import type { Socket } from 'socket.io-client';
 import useSchedulesApi from '@/api/schedules';
 import {
@@ -143,11 +156,12 @@ interface ChartSample {
 
 const schedulesApi = useSchedulesApi();
 const schedulesStore = useSchedulesStore();
-const localLayout = computed({
-  get: () => normalizeLayout(removeUnavailableWidgets(props.layout)),
-  set: val =>
-    emit('update:layout', normalizeLayout(removeUnavailableWidgets(val)))
-});
+// Грид-лейаут держим в локальном ref. НЕЛЬЗЯ биндить v-model:layout на computed,
+// который пересоздаёт массив при каждом ре-рендере: значения датчиков стримятся
+// по сокету раз в секунду, и свежий массив, прилетающий в GridLayout, сбрасывал
+// бы текущий ресайз обратно к размеру из props.layout. Синхронизируем с
+// родителем только при реальном изменении состава/координат/размеров (watch ниже).
+const localLayout = ref<LayoutItem[]>([]);
 
 const dropdownKey = ref(0);
 const CHART_DEFAULT_WIDTH = 12;
@@ -274,43 +288,67 @@ const normalizeLayout = (layout: LayoutItem[]) =>
     h: Math.max(item.h, getGaugeMinHeight(item.i))
   }));
 
-const makeGaugeDs = (value: number, range: number) => ({
-  value,
-  series: [
-    { from: -range, to: 0, color: '#f87171' },
-    { from: 0, to: range, color: '#4ade80' }
-  ]
-});
+const roundOneDecimal = (value: number) => Math.round(value * 10) / 10;
 
-const makeGaugeCfg = (unit: string) => ({
-  userOptions: { show: false },
-  style: {
-    chart: {
-      color: '#CCCCCC',
-      animation: { use: true, speed: 1, acceleration: 1 },
-      layout: {
-        markers: { color: '#CCCCCC', fontSizeRatio: 1.2 },
-        pointer: {
-          stroke: '#2A2A2A',
-          circle: { color: '#6A6A6A' }
+const makeGaugeOption = (value: number, range: number, unit: string) => ({
+  // Анимация выключена: данные обновляются раз/сек, и при включённой анимации
+  // график анимируется непрерывно (60fps) — это и грузило CPU до ~70%.
+  animation: false,
+  series: [
+    {
+      type: 'gauge',
+      min: -range,
+      max: range,
+      splitNumber: 2,
+      radius: '92%',
+      center: ['50%', '56%'],
+      progress: { show: false },
+      axisLine: {
+        lineStyle: {
+          width: 12,
+          color: [
+            [0.5, '#f87171'],
+            [1, '#4ade80']
+          ] as Array<[number, string]>
         }
       },
-      legend: {
-        show: true,
-        fontSize: 76,
-        bold: true,
-        suffix: unit ? ` ${unit}` : '',
-        roundingValue: 1
+      axisTick: {
+        splitNumber: 5,
+        lineStyle: { color: '#CCCCCC', width: 1 }
       },
-      title: {
-        text: '',
-        color: '#CCCCCC',
-        fontSize: 12,
-        bold: true,
-        textAlign: 'center' as const
-      }
+      splitLine: {
+        length: 12,
+        lineStyle: { color: '#CCCCCC', width: 2 }
+      },
+      axisLabel: {
+        distance: 14,
+        color: '#9CA3AF',
+        fontSize: 10,
+        formatter: (tick: number) => String(roundOneDecimal(tick))
+      },
+      pointer: {
+        length: '62%',
+        width: 5,
+        itemStyle: { color: '#2A2A2A' }
+      },
+      anchor: {
+        show: true,
+        size: 14,
+        itemStyle: { color: '#6A6A6A' }
+      },
+      title: { show: false },
+      detail: {
+        valueAnimation: false,
+        offsetCenter: [0, '74%'],
+        color: '#374151',
+        fontSize: 22,
+        fontWeight: 'bold' as const,
+        formatter: (current: number) =>
+          `${roundOneDecimal(current)}${unit ? ` ${unit}` : ''}`
+      },
+      data: [{ value }]
     }
-  }
+  ]
 });
 
 // ─── Stackline chart ──────────────────────────────────────────────────────────
@@ -460,120 +498,82 @@ const getChartScale = (id: string) => {
   };
 };
 
-const makeStackDs = (id: string) => {
+const makeLineOption = (id: string) => {
   const gauge = getGauge(id);
   const schedule = gauge?.schedule;
+  const color = schedule ? scheduleTypeColors[schedule.type] : '#6366f1';
+  const labels = getChartLabels(id);
+  const series = getChartSeries(id);
+  const scale = getChartScale(id);
+  const lastIndex = labels.length - 1;
 
-  return [
-    {
-      name: gauge?.label || 'График',
-      series: getChartSeries(id),
-      color: schedule ? scheduleTypeColors[schedule.type] : '#6366f1'
-    }
-  ];
-};
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const makeStackCfg = (id: string): any => ({
-  userOptions: { show: false },
-  responsive: true,
-  style: {
-    chart: {
-      color: '#1f2937',
-      backgroundColor: '#ffffff',
-      padding: {
-        top: 10,
-        right: 14,
-        bottom: 16,
-        left: 48
+  return {
+    // Без анимации: живые данные раз/сек иначе держат график в непрерывной
+    // перерисовке (60fps) и грузят CPU.
+    animation: false,
+    grid: { top: 14, right: 16, bottom: 30, left: 54 },
+    tooltip: {
+      trigger: 'axis' as const,
+      valueFormatter: (value: number | string) =>
+        `${Number(value).toFixed(1)} бар/сек.`
+    },
+    xAxis: {
+      type: 'category' as const,
+      data: labels,
+      boundaryGap: false,
+      name: 'с',
+      nameLocation: 'middle' as const,
+      nameGap: 20,
+      nameTextStyle: {
+        color: '#475569',
+        fontWeight: 'bold' as const,
+        fontSize: 13
       },
-      zoom: { show: false },
-      lines: {
-        strokeWidth: 3,
-        dot: {
-          radius: 4
-        },
-        dataLabels: {
-          show: false,
-          fontSize: 18,
-          bold: true,
-          color: '#1f2937',
-          suffix: ' бар/сек.',
-          rounding: 1,
-          hideEmptyValues: false
-        }
+      axisLine: { lineStyle: { color: '#94a3b8' } },
+      axisTick: { show: false },
+      axisLabel: {
+        color: '#475569',
+        fontWeight: 'bold' as const,
+        fontSize: 12,
+        interval: (index: number) => index === 0 || index === lastIndex
       },
-      grid: {
-        scale: {
-          ticks: 5,
-          scaleMin: getChartScale(id).min,
-          scaleMax: getChartScale(id).max
-        },
-        x: {
-          showAxis: true,
-          showHorizontalLines: true,
-          linesColor: '#e2e8f0',
-          axisColor: '#94a3b8',
-          axisName: {
-            show: true,
-            text: 'с',
-            fontSize: 14,
-            color: '#475569',
-            bold: true,
-            offsetY: 6
-          },
-          timeLabels: {
-            show: true,
-            values: getChartLabels(id),
-            fontSize: 14,
-            color: '#475569',
-            bold: true,
-            rotation: 0,
-            autoRotate: {
-              enable: false
-            },
-            showOnlyFirstAndLast: true
-          }
-        },
-        y: {
-          showAxis: true,
-          showVerticalLines: true,
-          linesColor: '#e2e8f0',
-          axisColor: '#94a3b8',
-          axisName: {
-            show: true,
-            text: 'бар/сек.',
-            fontSize: 14,
-            color: '#475569',
-            bold: true,
-            offsetX: 14
-          },
-          axisLabels: {
-            show: true,
-            fontSize: 18,
-            color: '#475569',
-            bold: true,
-            rounding: 1,
-            formatter: ({ value }: { value: number }) => value.toFixed(1)
-          }
-        }
+      splitLine: { show: true, lineStyle: { color: '#e2e8f0' } }
+    },
+    yAxis: {
+      type: 'value' as const,
+      min: scale.min,
+      max: scale.max,
+      name: 'бар/сек.',
+      nameTextStyle: {
+        color: '#475569',
+        fontWeight: 'bold' as const,
+        fontSize: 13,
+        align: 'left' as const
       },
-      tooltip: {
-        show: true,
-        showValue: true,
-        roundingValue: 1
+      axisLine: { show: true, lineStyle: { color: '#94a3b8' } },
+      axisLabel: {
+        color: '#475569',
+        fontWeight: 'bold' as const,
+        fontSize: 12,
+        formatter: (value: number) => value.toFixed(1)
+      },
+      splitLine: { lineStyle: { color: '#e2e8f0' } }
+    },
+    series: [
+      {
+        name: gauge?.label || 'График',
+        type: 'line' as const,
+        data: series,
+        showSymbol: true,
+        symbol: 'circle',
+        symbolSize: 8,
+        smooth: false,
+        lineStyle: { width: 3, color },
+        itemStyle: { color }
       }
-    }
-  },
-  customPalette: [
-    getGauge(id)?.schedule
-      ? scheduleTypeColors[getGauge(id)?.schedule?.type ?? 'linear']
-      : '#6366f1'
-  ],
-  useCssAnimation: true,
-  table: { show: false },
-  legend: { show: false }
-});
+    ]
+  };
+};
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error instanceof Error && error.message) return error.message;
@@ -675,6 +675,38 @@ const disconnectVariablesSocket = () => {
   variablesSocket = null;
 };
 
+const isSameLayout = (a: LayoutItem[], b: LayoutItem[]) =>
+  a.length === b.length &&
+  a.every(
+    (item, index) =>
+      item.i === b[index].i &&
+      item.x === b[index].x &&
+      item.y === b[index].y &&
+      item.w === b[index].w &&
+      item.h === b[index].h
+  );
+
+// Родитель → грид: обновляем локальный лейаут ТОЛЬКО когда реально изменился
+// состав/координаты/размеры. Ре-рендеры от стриминга значений не трогают сетку.
+watch(
+  () => normalizeLayout(removeUnavailableWidgets(props.layout)),
+  next => {
+    if (!isSameLayout(next, localLayout.value)) localLayout.value = next;
+  },
+  { deep: true, immediate: true }
+);
+
+// Грид → родитель: пользователь перетащил/сменил размер — отдаём наверх.
+watch(
+  localLayout,
+  next => {
+    const normalized = normalizeLayout(removeUnavailableWidgets(next));
+    const fromProps = normalizeLayout(removeUnavailableWidgets(props.layout));
+    if (!isSameLayout(normalized, fromProps)) emit('update:layout', normalized);
+  },
+  { deep: true }
+);
+
 onMounted(loadSchedules);
 
 watch(
@@ -692,6 +724,11 @@ onBeforeUnmount(disconnectVariablesSocket);
   --sensor-grid-offset-x: 8px;
   flex: 1;
   min-width: 0;
+  min-height: 0;
+  /* Растягиваемся на всю высоту контейнера (родитель — flex со
+     align-items: flex-start), чтобы сетка снизу могла скроллиться, а не
+     обрезаться по нижнему краю. */
+  align-self: stretch;
   width: stretch;
   display: flex;
   flex-direction: column;
@@ -708,6 +745,7 @@ onBeforeUnmount(disconnectVariablesSocket);
 /* ══════════════════════════ GAUGE GRID DRAGGABLE ════════════════════════════ */
 .sensor-dashboard__tool {
   display: flex;
+  flex: 0 0 auto;
   gap: 12px;
   align-items: center;
   margin-bottom: 8px;
@@ -735,7 +773,12 @@ onBeforeUnmount(disconnectVariablesSocket);
 }
 
 .sensor-dashboard__grid {
-  min-height: 100px;
+  /* Сетка занимает оставшуюся высоту и скроллится вертикально, когда виджеты
+     растянуты ниже видимой области (вместо обрезки нижним краем контейнера). */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
   margin-left: calc(var(--sensor-grid-offset-x) * -1);
 }
 
@@ -879,23 +922,10 @@ onBeforeUnmount(disconnectVariablesSocket);
   padding: 2px;
 }
 
-.sensor-dashboard__chart-body :deep(svg) {
-  overflow: visible;
-}
-
-/* Hide auxiliary vue-data-ui controls below charts */
-.sensor-dashboard__chart-body :deep(details),
-.sensor-dashboard__chart-body :deep(.vue-data-ui-table-data),
-.sensor-dashboard__chart-body :deep([class*='vue-ui-accordion']),
-.sensor-dashboard__chart-body :deep([class*='vue-data-ui-legend']),
-.sensor-dashboard__chart-body :deep([class*='legend']) {
-  display: none !important;
-}
-
-/* Hide zoom slider */
-.sensor-dashboard__chart-body :deep([class*='vue-ui-zoom']),
-.sensor-dashboard__chart-body :deep([class*='zoom-bar']) {
-  display: none !important;
+/* ECharts canvas fills its grid cell */
+.sensor-dashboard__echart {
+  width: 100%;
+  height: 100%;
 }
 
 /* ══════════════════════════ RESPONSIVE ══════════════════════════════════════ */

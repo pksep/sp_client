@@ -90,6 +90,18 @@
             <template #default>Графики</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-ActionHistory"
+          :to="{ name: 'action-history' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-ActionHistory"
+          >
+            <template #default>История действий</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

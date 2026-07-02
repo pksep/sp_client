@@ -200,6 +200,14 @@ const settingsChildren: RouteRecordRaw[] = [
     meta: {
       title: 'Графики'
     }
+  },
+  {
+    path: 'action-history',
+    name: 'action-history',
+    component: () => import('@/views/Settings/ActionHistoryPage.vue'),
+    meta: {
+      title: 'История действий'
+    }
   }
 ];
 

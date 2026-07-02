@@ -624,6 +624,7 @@ import MmSettingsBlock from './blocks/MmSettingsBlock.vue';
 import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
 import ManualModeControlRenderer from './ManualModeControlRenderer.vue';
 import useManualModeBlocksApi from '@/api/manual-mode-blocks';
+import useVariablesApi from '@/api/variables';
 import type {
   ManualModeButtonControl,
   ManualModeControl,
@@ -933,6 +934,7 @@ const pendingDeleteWidgetTitle = computed(() =>
   pendingDeleteWidgetId.value ? getWidgetTitle(pendingDeleteWidgetId.value) : ''
 );
 const manualModeBlocksApi = useManualModeBlocksApi();
+const variablesApi = useVariablesApi();
 const runtimeNumberValues = reactive<Record<string, Record<number, number>>>(
   {}
 );
@@ -2072,12 +2074,16 @@ const cancelControlValueEdit = () => {
   }, 300);
 };
 
-const confirmControlValueEdit = () => {
+const confirmControlValueEdit = async () => {
   const widgetId = controlValueEditModal.widgetId;
   const controlId = controlValueEditModal.controlId;
-  const value = Number(controlValueEditModal.value) || 0;
+  const value = Number(controlValueEditModal.value);
 
   if (!widgetId || !controlId) return;
+  if (!Number.isFinite(value)) {
+    showMessage('', 'Введите числовое значение', 'w');
+    return;
+  }
 
   if (controlValueEditModal.systemBinding === 'support.maxPressure') {
     emit('update:maxPressureSupport', value);
@@ -2094,11 +2100,30 @@ const confirmControlValueEdit = () => {
       item => item.id === controlId && item.type === 'numberInput'
     ) as ManualModeNumberInputControl | undefined;
 
-    if (control) {
-      const numberValues = ensureRuntimeNumberValues(widgetId);
-      if (control.variableId !== undefined) {
-        numberValues[control.variableId] = value;
-      }
+    if (
+      !control ||
+      !Number.isInteger(control.variableId) ||
+      control.variableId < 1
+    ) {
+      showMessage('', 'Для числового поля не выбрана переменная', 'w');
+      return;
+    }
+
+    setRuntimeControlPending(widgetId, control.id, true);
+
+    try {
+      await variablesApi.writeVariableValue(control.variableId, value);
+      ensureRuntimeNumberValues(widgetId)[control.variableId] = value;
+      showMessage('', `Значение "${control.label}" записано`, 's');
+    } catch (error) {
+      showMessage(
+        '',
+        getRuntimeErrorMessage(error, `Не удалось записать "${control.label}"`),
+        'e'
+      );
+      return;
+    } finally {
+      setRuntimeControlPending(widgetId, control.id, false);
     }
   }
 
