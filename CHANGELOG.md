@@ -1,3 +1,27 @@
+# [1.9.0](https://github.com/pksep/sp_client/compare/v1.8.0...v1.9.0) (2026-07-02)
+
+
+### Bug Fixes
+
+* **cycles:** decouple overrides to node state and fix value format parsing ([4ef0eec](https://github.com/pksep/sp_client/commit/4ef0eecb80e10cc3eb8954c0c56ebedc83860b89))
+* delay checkbox - use Set for expanded state tracking ([506b697](https://github.com/pksep/sp_client/commit/506b697a9c64d4d789baa72c6870885428d449cd))
+* delay section not appearing when checkbox toggled on writeVariable button ([a7a27a4](https://github.com/pksep/sp_client/commit/a7a27a497479f495e2ddc5ddc36e17702c84cfed))
+* filter out NaN/null values in variable overrides before sending to backend ([1c89f9d](https://github.com/pksep/sp_client/commit/1c89f9da651b2f54b7a1da51d9ba2511f4e711bb))
+* **manual-mode:** preserve custom number input values ([ffcab38](https://github.com/pksep/sp_client/commit/ffcab381cffc0df82c142f29824129d912f659ea))
+* persist operation result variable changes when saving from cycle editor ([c9c7301](https://github.com/pksep/sp_client/commit/c9c7301eb590a17c050e3666d020273a24ead595))
+* show YInputNumber for editable result variables in cycle action node ([08bc6e6](https://github.com/pksep/sp_client/commit/08bc6e63018bd28c5e08d7ed3585dfb2c0f5e574))
+* stay on cycle editor page after save, show notification instead of redirect ([fc0611a](https://github.com/pksep/sp_client/commit/fc0611a3f9aba13a531d8e82e04c646ea3d0abed))
+
+
+### Features
+
+* add action history UI and cycle editor delay nodes ([8a1c637](https://github.com/pksep/sp_client/commit/8a1c63785799da7eebf0d2d09a87d0cb101ba24f))
+* add auto mode run-until selection ([e5a4a10](https://github.com/pksep/sp_client/commit/e5a4a10b5f367731811a9d352c723c4bba273162))
+* add manual mode constructor ([0ec2664](https://github.com/pksep/sp_client/commit/0ec2664073c9179530d8c907e848a0830124a79c))
+* persist per-cycle variable overrides in actionData ([33915dd](https://github.com/pksep/sp_client/commit/33915ddddf59a1d998bc2f2bbb9325ba536df287))
+* update manual mode constructor ([5c89aee](https://github.com/pksep/sp_client/commit/5c89aee9a1fb325802f0034539fcc4cbf4ff30fb))
+* Правил верстку/добавил страницу с плк ([c1dc899](https://github.com/pksep/sp_client/commit/c1dc8999db5073dde695de49ecf511af31315906))
+
 # [1.8.0](https://github.com/pksep/sp_client/compare/v1.7.2...v1.8.0) (2026-05-08)
 
 
