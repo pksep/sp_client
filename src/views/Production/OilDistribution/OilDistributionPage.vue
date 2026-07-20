@@ -17,8 +17,13 @@
 
       <div v-if="openAlarms.length" class="oil-page__alarms" role="alert">
         <div class="oil-page__alarms-title">
-          <strong>Активные предупреждения: {{ openAlarms.length }}</strong>
-          <span>Interlock остановил небезопасное действие</span>
+          <YIcon :height="18" :name="IconNameEnum.alertTriangle" :width="18" />
+          <strong>Активные предупреждения</strong>
+          <YBadges
+            disabled
+            :text="String(openAlarms.length)"
+            :type="BadgesTypeEnum.red"
+          />
         </div>
         <div
           v-for="alarm in openAlarms.slice(0, 3)"
@@ -26,83 +31,75 @@
           class="oil-page__alarm"
           :class="`oil-page__alarm_${alarm.severity}`"
         >
-          <span>{{ alarm.message }}</span>
+          <YBadges
+            disabled
+            :text="alarmSeverityLabel(alarm.severity)"
+            :type="alarmBadgeType(alarm.severity)"
+          />
+          <span class="oil-page__alarm-message">{{ alarm.message }}</span>
           <small>{{ formatDate(alarm.triggeredAt) }}</small>
-          <YButton
-            v-if="alarm.status === 'active'"
-            :size="SizesEnum.small"
-            :type="ButtonTypeEnum.outline"
-            @click="acknowledgeAlarm(alarm.id)"
-          >
-            Квитировать
-          </YButton>
-          <YButton
-            :size="SizesEnum.small"
-            :type="ButtonTypeEnum.outline"
-            @click="clearAlarm(alarm.id)"
-          >
-            Сбросить
-          </YButton>
+          <div class="oil-page__alarm-actions">
+            <YButton
+              v-if="alarm.status === 'active'"
+              :size="SizesEnum.little"
+              :type="ButtonTypeEnum.outline"
+              @click="acknowledgeAlarm(alarm.id)"
+            >
+              Квитировать
+            </YButton>
+            <YButton
+              :size="SizesEnum.little"
+              :type="ButtonTypeEnum.outline"
+              @click="clearAlarm(alarm.id)"
+            >
+              Сбросить
+            </YButton>
+          </div>
         </div>
       </div>
 
       <header class="oil-page__toolbar">
-        <nav aria-label="Разделы системы маслораздачи" class="oil-page__tabs">
-          <YButton
-            v-for="item in tabs"
-            :key="item.key"
-            :size="SizesEnum.small"
-            :type="
-              tab === item.key ? ButtonTypeEnum.primary : ButtonTypeEnum.outline
-            "
-            @click="tab = item.key"
-          >
-            {{ item.label }}
-          </YButton>
-        </nav>
+        <YTabs
+          class="oil-page__tabs"
+          :default-active-tab-id="activeTabId"
+          :tab-count="tabs.length"
+          @unmount-tab="onTabChange"
+        >
+          <template #header1>Задания</template>
+          <template #header2>Резервуары</template>
+          <template #header3>Материалы и точки</template>
+          <template #header4>Журнал</template>
+        </YTabs>
         <YButton
+          class="oil-page__control"
           :disabled="loading"
           :size="SizesEnum.small"
           :type="ButtonTypeEnum.outline"
           @click="refreshAll"
         >
-          Обновить
+          <template #left-icon>
+            <YIcon :height="16" :name="IconNameEnum.reset" :width="16" />
+          </template>
+          {{ loading ? 'Обновление…' : 'Обновить' }}
         </YButton>
       </header>
 
       <section v-if="tab === 'orders'" class="oil-page__section">
         <div class="oil-page__section-heading">
-          <div>
-            <h2>Задания на выдачу</h2>
-            <p>
-              Бизнес-учёт находится в приложении; выполнение делегируется
-              опубликованным процессам Core.
-            </p>
-          </div>
-          <YButton :size="SizesEnum.small" @click="openDialog('order')">
+          <h2>Задания на выдачу</h2>
+          <YButton
+            class="oil-page__control"
+            :size="SizesEnum.small"
+            @click="openDialog('order')"
+          >
+            <template #left-icon>
+              <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+            </template>
             Новое задание
           </YButton>
         </div>
 
-        <div class="oil-page__filters">
-          <YSearch
-            v-model="orderSearch"
-            placeholder="Номер, материал или линия"
-            @enter="value => (orderSearch = value)"
-          />
-          <YBaseFilter
-            v-model="statusFilter"
-            default-option="Все статусы"
-            title="Статус"
-            is-posible-to-clear
-            :options="statusOptions"
-          />
-        </div>
-
-        <div v-if="!filteredOrders.length" class="oil-page__empty">
-          {{ loading ? 'Загрузка заданий…' : 'Заданий пока нет' }}
-        </div>
-        <YTableNew v-else class="oil-page__table">
+        <YTableNew class="oil-page__table">
           <template #head>
             <YHeadTableRowNew>
               <YTableTh>Задание</YTableTh>
@@ -113,6 +110,25 @@
               <YTableTh>Статус</YTableTh>
               <YTableTh>Действия</YTableTh>
             </YHeadTableRowNew>
+          </template>
+          <template #search>
+            <div class="oil-page__filters">
+              <YSearch
+                v-model="orderSearch"
+                class="oil-page__search"
+                placeholder="Поиск по номеру, материалу или линии"
+                show-history
+                @enter="value => (orderSearch = value)"
+              />
+              <YBaseFilter
+                v-model="statusFilter"
+                class="oil-page__status-filter"
+                default-option="Все статусы"
+                title="Статус"
+                is-posible-to-clear
+                :options="statusOptions"
+              />
+            </div>
           </template>
           <template #body>
             <YTableRowNew
@@ -151,12 +167,11 @@
               </YTableTd>
               <YTableTd>{{ order.priority }}</YTableTd>
               <YTableTd>
-                <span
-                  class="oil-page__status"
-                  :class="`oil-page__status_${order.status}`"
-                >
-                  {{ statusLabel(order.status) }}
-                </span>
+                <YBadges
+                  disabled
+                  :text="statusLabel(order.status)"
+                  :type="orderStatusBadgeType(order.status)"
+                />
               </YTableTd>
               <YTableTd>
                 <div class="oil-page__row-actions">
@@ -218,34 +233,46 @@
             </YTableRowNew>
           </template>
         </YTableNew>
+        <div v-if="!filteredOrders.length" class="oil-page__empty">
+          {{ loading ? 'Загрузка заданий…' : 'Заданий пока нет' }}
+        </div>
       </section>
 
       <section v-else-if="tab === 'tanks'" class="oil-page__section">
         <div class="oil-page__section-heading">
-          <div>
-            <h2>Резервуары и модель потоков</h2>
-            <p>
-              Здесь только физическая модель: вместимость, текущий объём,
-              скорость и направление потока.
-            </p>
-          </div>
+          <h2>Резервуары и потоки</h2>
           <div class="oil-page__heading-actions">
             <YButton
+              class="oil-page__control"
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
               @click="openDialog('interlock')"
             >
-              Новый interlock
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
+              Защитное правило
             </YButton>
             <YButton
+              class="oil-page__control"
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
               @click="openDialog('transfer')"
             >
-              Новый поток
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
+              Поток
             </YButton>
-            <YButton :size="SizesEnum.small" @click="openDialog('tank')">
-              Новый резервуар
+            <YButton
+              class="oil-page__control"
+              :size="SizesEnum.small"
+              @click="openDialog('tank')"
+            >
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
+              Резервуар
             </YButton>
           </div>
         </div>
@@ -253,7 +280,12 @@
         <div class="oil-page__tank-grid">
           <YCard v-for="tank in tanks" :key="tank.id" class="oil-page__tank">
             <div class="oil-page__tank-top">
-              <span class="oil-page__tank-icon">◉</span>
+              <YIcon
+                class="oil-page__tank-icon"
+                :height="22"
+                :name="IconNameEnum.warehouse"
+                :width="22"
+              />
               <div>
                 <strong>{{ tank.name }}</strong>
                 <small>{{ tank.equipmentInstanceId }}</small>
@@ -297,12 +329,11 @@
                 {{ number(transfer.flowRate) }} л/с
               </span>
             </div>
-            <span
-              class="oil-page__status"
-              :class="`oil-page__status_${transfer.status}`"
-            >
-              {{ transferStatusLabel(transfer.status) }}
-            </span>
+            <YBadges
+              disabled
+              :text="transferStatusLabel(transfer.status)"
+              :type="transferStatusBadgeType(transfer.status)"
+            />
             <div class="oil-page__row-actions">
               <YButton
                 v-if="transfer.status === 'running'"
@@ -338,7 +369,7 @@
           </YCard>
         </div>
 
-        <h3 class="oil-page__subheading">Защитные interlock-правила</h3>
+        <h3 class="oil-page__subheading">Защитные правила</h3>
         <div class="oil-page__point-list">
           <YCard
             v-for="rule in interlocks"
@@ -363,29 +394,38 @@
 
       <section v-else-if="tab === 'inventory'" class="oil-page__section">
         <div class="oil-page__section-heading">
-          <div>
-            <h2>Материалы, партии и точки выдачи</h2>
-            <p>
-              Эта конфигурация принадлежит приложению маслораздачи и не
-              добавляет складские обязанности операциям Smart Press.
-            </p>
-          </div>
+          <h2>Материалы, партии и точки выдачи</h2>
           <div class="oil-page__heading-actions">
             <YButton
+              class="oil-page__control"
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
               @click="openDialog('material')"
             >
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
               Материал
             </YButton>
             <YButton
+              class="oil-page__control"
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
               @click="openDialog('lot')"
             >
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
               Партия
             </YButton>
-            <YButton :size="SizesEnum.small" @click="openDialog('point')">
+            <YButton
+              class="oil-page__control"
+              :size="SizesEnum.small"
+              @click="openDialog('point')"
+            >
+              <template #left-icon>
+                <YIcon :height="16" :name="IconNameEnum.plus" :width="16" />
+              </template>
               Точка выдачи
             </YButton>
           </div>
@@ -442,10 +482,7 @@
 
       <section v-else class="oil-page__section">
         <div class="oil-page__section-heading">
-          <div>
-            <h2>Журнал движения</h2>
-            <p>Неизменяемая история резервов, выдач и возврата резерва.</p>
-          </div>
+          <h2>Журнал движения</h2>
         </div>
         <YTableNew v-if="transactions.length" class="oil-page__table">
           <template #head>
@@ -478,258 +515,346 @@
         <div v-else class="oil-page__empty">Журнал пока пуст</div>
       </section>
 
-      <YDialog
+      <ModalRight
         v-if="dialog"
-        width="520px"
+        class="oil-page__drawer"
+        data-testid="OilDistributionDrawer"
         :open="Boolean(dialog)"
-        @close="dialog = null"
+        @unmount-close="closeDialog"
       >
-        <form class="oil-page__dialog" @submit.prevent="submitDialog">
-          <h3>{{ dialogTitle }}</h3>
+        <template #title>{{ dialogTitle }}</template>
 
-          <template v-if="dialog === 'order'">
-            <label class="oil-page__field">
-              <span>Номер задания</span>
-              <YInput v-model="orderForm.number" class="minor" />
-            </label>
-            <YBaseFilter
-              v-model="orderForm.lotId"
-              default-option="Выберите партию"
-              title="Партия"
-              :options="lotOptions"
-            />
-            <YBaseFilter
-              v-model="orderForm.pointId"
-              default-option="Выберите точку"
-              title="Точка выдачи"
-              :options="pointOptions"
-            />
-            <div class="oil-page__form-row">
+        <template #default>
+          <form
+            id="oil-distribution-form"
+            class="oil-page__dialog"
+            @submit.prevent="submitDialog"
+          >
+            <template v-if="dialog === 'order'">
               <label class="oil-page__field">
-                <span>План, л</span>
+                <span>Номер задания</span>
+                <YInput
+                  v-model="orderForm.number"
+                  class="minor"
+                  placeholder="Введите номер задания"
+                />
+              </label>
+              <div class="oil-page__field">
+                <span>Партия</span>
+                <YBaseFilter
+                  v-model="orderForm.lotId"
+                  default-option="Выберите партию"
+                  title="Партия"
+                  :options="lotOptions"
+                />
+              </div>
+              <div class="oil-page__field">
+                <span>Точка выдачи</span>
+                <YBaseFilter
+                  v-model="orderForm.pointId"
+                  default-option="Выберите точку"
+                  title="Точка выдачи"
+                  :options="pointOptions"
+                />
+              </div>
+              <div class="oil-page__form-row">
+                <label class="oil-page__field">
+                  <span>План, л</span>
+                  <YInputNumber
+                    v-model="orderForm.quantity"
+                    class="minor"
+                    input-message=""
+                    :min="0.001"
+                  />
+                </label>
+                <label class="oil-page__field">
+                  <span>Приоритет</span>
+                  <YInputNumber
+                    v-model="orderForm.priority"
+                    class="minor"
+                    input-message=""
+                    :max="100"
+                    :min="0"
+                  />
+                </label>
+              </div>
+            </template>
+
+            <template v-else-if="dialog === 'tank'">
+              <label class="oil-page__field">
+                <span>Название</span>
+                <YInput
+                  v-model="tankForm.name"
+                  class="minor"
+                  placeholder="Введите название"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>ID экземпляра на схеме</span>
+                <YInput
+                  v-model="tankForm.equipmentInstanceId"
+                  class="minor"
+                  placeholder="Например, tank-01"
+                />
+              </label>
+              <div class="oil-page__form-row">
+                <label class="oil-page__field">
+                  <span>Вместимость, л</span>
+                  <YInputNumber
+                    v-model="tankForm.capacity"
+                    class="minor"
+                    input-message=""
+                    :min="0.001"
+                  />
+                </label>
+                <label class="oil-page__field">
+                  <span>Текущий объём, л</span>
+                  <YInputNumber
+                    v-model="tankForm.currentVolume"
+                    class="minor"
+                    input-message=""
+                    :min="0"
+                  />
+                </label>
+              </div>
+            </template>
+
+            <template v-else-if="dialog === 'transfer'">
+              <div class="oil-page__field">
+                <span>Источник</span>
+                <YBaseFilter
+                  v-model="transferForm.sourceTankId"
+                  default-option="Выберите источник"
+                  title="Источник"
+                  :options="tankOptions"
+                />
+              </div>
+              <div class="oil-page__field">
+                <span>Приёмник</span>
+                <YBaseFilter
+                  v-model="transferForm.targetTankId"
+                  default-option="Выдача наружу"
+                  title="Приёмник"
+                  is-posible-to-clear
+                  :options="targetTankOptions"
+                />
+              </div>
+              <div class="oil-page__form-row">
+                <label class="oil-page__field">
+                  <span>Объём, л</span>
+                  <YInputNumber
+                    v-model="transferForm.volume"
+                    class="minor"
+                    input-message=""
+                    :min="0.001"
+                  />
+                </label>
+                <label class="oil-page__field">
+                  <span>Скорость, л/с</span>
+                  <YInputNumber
+                    v-model="transferForm.flowRate"
+                    class="minor"
+                    input-message=""
+                    :min="0.001"
+                  />
+                </label>
+              </div>
+            </template>
+
+            <template v-else-if="dialog === 'material'">
+              <label class="oil-page__field">
+                <span>Код</span>
+                <YInput
+                  v-model="materialForm.code"
+                  class="minor"
+                  placeholder="Введите код"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>Название</span>
+                <YInput
+                  v-model="materialForm.name"
+                  class="minor"
+                  placeholder="Введите название"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>Плотность, кг/л</span>
                 <YInputNumber
-                  v-model="orderForm.quantity"
+                  v-model="materialForm.density"
                   class="minor"
                   input-message=""
                   :min="0.001"
                 />
               </label>
+            </template>
+
+            <template v-else-if="dialog === 'lot'">
+              <div class="oil-page__field">
+                <span>Материал</span>
+                <YBaseFilter
+                  v-model="lotForm.materialId"
+                  default-option="Выберите материал"
+                  title="Материал"
+                  :options="materialOptions"
+                />
+              </div>
+              <div class="oil-page__field">
+                <span>Резервуар</span>
+                <YBaseFilter
+                  v-model="lotForm.tankId"
+                  default-option="Выберите резервуар"
+                  title="Резервуар"
+                  :options="tankOptions"
+                />
+              </div>
               <label class="oil-page__field">
-                <span>Приоритет</span>
+                <span>Номер партии</span>
+                <YInput
+                  v-model="lotForm.batch"
+                  class="minor"
+                  placeholder="Введите номер партии"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>Количество, л</span>
                 <YInputNumber
-                  v-model="orderForm.priority"
+                  v-model="lotForm.quantity"
                   class="minor"
                   input-message=""
-                  :max="100"
+                  :min="0.001"
+                />
+              </label>
+            </template>
+
+            <template v-else-if="dialog === 'point'">
+              <label class="oil-page__field">
+                <span>Код</span>
+                <YInput
+                  v-model="pointForm.code"
+                  class="minor"
+                  placeholder="Введите код"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>Название</span>
+                <YInput
+                  v-model="pointForm.name"
+                  class="minor"
+                  placeholder="Введите название"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>ID экземпляра на схеме</span>
+                <YInput
+                  v-model="pointForm.equipmentInstanceId"
+                  class="minor"
+                  placeholder="Например, point-01"
+                />
+              </label>
+              <div class="oil-page__field">
+                <span>Технологический процесс</span>
+                <YBaseFilter
+                  v-model="pointForm.workflowId"
+                  default-option="Выберите опубликованный процесс"
+                  title="Технологический процесс"
+                  :options="workflowOptions"
+                />
+              </div>
+              <label class="oil-page__field">
+                <span>Ключ физического ресурса</span>
+                <YInput
+                  v-model="pointForm.resourceKey"
+                  class="minor"
+                  placeholder="Например, line:01"
+                />
+              </label>
+            </template>
+
+            <template v-else-if="dialog === 'interlock'">
+              <label class="oil-page__field">
+                <span>Код правила</span>
+                <YInput
+                  v-model="interlockForm.code"
+                  class="minor"
+                  placeholder="Введите код"
+                />
+              </label>
+              <label class="oil-page__field">
+                <span>Название</span>
+                <YInput
+                  v-model="interlockForm.name"
+                  class="minor"
+                  placeholder="Введите название"
+                />
+              </label>
+              <div class="oil-page__field">
+                <span>Резервуар</span>
+                <YBaseFilter
+                  v-model="interlockForm.tankId"
+                  default-option="Выберите резервуар"
+                  title="Резервуар"
+                  :options="tankOptions"
+                />
+              </div>
+              <div class="oil-page__field">
+                <span>Условие</span>
+                <YBaseFilter
+                  v-model="interlockForm.conditionType"
+                  default-option="Выберите условие"
+                  title="Условие"
+                  :options="interlockConditionOptions"
+                />
+              </div>
+              <label class="oil-page__field">
+                <span>Порог, л</span>
+                <YInputNumber
+                  v-model="interlockForm.threshold"
+                  class="minor"
+                  input-message=""
                   :min="0"
                 />
               </label>
-            </div>
-          </template>
-
-          <template v-else-if="dialog === 'tank'">
-            <label class="oil-page__field">
-              <span>Название</span>
-              <YInput v-model="tankForm.name" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>ID экземпляра на схеме</span>
-              <YInput v-model="tankForm.equipmentInstanceId" class="minor" />
-            </label>
-            <div class="oil-page__form-row">
               <label class="oil-page__field">
-                <span>Вместимость, л</span>
-                <YInputNumber
-                  v-model="tankForm.capacity"
+                <span>Сообщение оператору</span>
+                <YInput
+                  v-model="interlockForm.message"
                   class="minor"
-                  input-message=""
-                  :min="0.001"
+                  placeholder="Введите сообщение"
                 />
               </label>
+            </template>
+
+            <template v-else-if="dialog === 'complete'">
+              <p>
+                Задание <strong>{{ selectedOrder?.number }}</strong
+                >, план {{ number(selectedOrder?.plannedQuantity) }} л.
+              </p>
               <label class="oil-page__field">
-                <span>Текущий объём, л</span>
+                <span>Фактически выдано, л</span>
                 <YInputNumber
-                  v-model="tankForm.currentVolume"
+                  v-model="completeForm.actualQuantity"
                   class="minor"
                   input-message=""
+                  :max="number(selectedOrder?.plannedQuantity)"
                   :min="0"
                 />
               </label>
-            </div>
-          </template>
+            </template>
+          </form>
+        </template>
 
-          <template v-else-if="dialog === 'transfer'">
-            <YBaseFilter
-              v-model="transferForm.sourceTankId"
-              default-option="Выберите источник"
-              title="Источник"
-              :options="tankOptions"
-            />
-            <YBaseFilter
-              v-model="transferForm.targetTankId"
-              default-option="Выдача наружу"
-              title="Приёмник"
-              is-posible-to-clear
-              :options="targetTankOptions"
-            />
-            <div class="oil-page__form-row">
-              <label class="oil-page__field">
-                <span>Объём, л</span>
-                <YInputNumber
-                  v-model="transferForm.volume"
-                  class="minor"
-                  input-message=""
-                  :min="0.001"
-                />
-              </label>
-              <label class="oil-page__field">
-                <span>Скорость, л/с</span>
-                <YInputNumber
-                  v-model="transferForm.flowRate"
-                  class="minor"
-                  input-message=""
-                  :min="0.001"
-                />
-              </label>
-            </div>
-          </template>
-
-          <template v-else-if="dialog === 'material'">
-            <label class="oil-page__field">
-              <span>Код</span>
-              <YInput v-model="materialForm.code" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>Название</span>
-              <YInput v-model="materialForm.name" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>Плотность, кг/л</span>
-              <YInputNumber
-                v-model="materialForm.density"
-                class="minor"
-                input-message=""
-                :min="0.001"
-              />
-            </label>
-          </template>
-
-          <template v-else-if="dialog === 'lot'">
-            <YBaseFilter
-              v-model="lotForm.materialId"
-              default-option="Выберите материал"
-              title="Материал"
-              :options="materialOptions"
-            />
-            <YBaseFilter
-              v-model="lotForm.tankId"
-              default-option="Выберите резервуар"
-              title="Резервуар"
-              :options="tankOptions"
-            />
-            <label class="oil-page__field">
-              <span>Номер партии</span>
-              <YInput v-model="lotForm.batch" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>Количество, л</span>
-              <YInputNumber
-                v-model="lotForm.quantity"
-                class="minor"
-                input-message=""
-                :min="0.001"
-              />
-            </label>
-          </template>
-
-          <template v-else-if="dialog === 'point'">
-            <label class="oil-page__field">
-              <span>Код</span>
-              <YInput v-model="pointForm.code" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>Название</span>
-              <YInput v-model="pointForm.name" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>ID экземпляра на схеме</span>
-              <YInput v-model="pointForm.equipmentInstanceId" class="minor" />
-            </label>
-            <YBaseFilter
-              v-model="pointForm.workflowId"
-              default-option="Выберите опубликованный процесс"
-              title="Технологический процесс"
-              :options="workflowOptions"
-            />
-            <label class="oil-page__field">
-              <span>Ключ физического ресурса</span>
-              <YInput v-model="pointForm.resourceKey" class="minor" />
-            </label>
-          </template>
-
-          <template v-else-if="dialog === 'interlock'">
-            <label class="oil-page__field">
-              <span>Код правила</span>
-              <YInput v-model="interlockForm.code" class="minor" />
-            </label>
-            <label class="oil-page__field">
-              <span>Название</span>
-              <YInput v-model="interlockForm.name" class="minor" />
-            </label>
-            <YBaseFilter
-              v-model="interlockForm.tankId"
-              default-option="Выберите резервуар"
-              title="Резервуар"
-              :options="tankOptions"
-            />
-            <YBaseFilter
-              v-model="interlockForm.conditionType"
-              default-option="Выберите условие"
-              title="Условие"
-              :options="interlockConditionOptions"
-            />
-            <label class="oil-page__field">
-              <span>Порог, л</span>
-              <YInputNumber
-                v-model="interlockForm.threshold"
-                class="minor"
-                input-message=""
-                :min="0"
-              />
-            </label>
-            <label class="oil-page__field">
-              <span>Сообщение оператору</span>
-              <YInput v-model="interlockForm.message" class="minor" />
-            </label>
-          </template>
-
-          <template v-else-if="dialog === 'complete'">
-            <p>
-              Задание <strong>{{ selectedOrder?.number }}</strong
-              >, план {{ number(selectedOrder?.plannedQuantity) }} л.
-            </p>
-            <label class="oil-page__field">
-              <span>Фактически выдано, л</span>
-              <YInputNumber
-                v-model="completeForm.actualQuantity"
-                class="minor"
-                input-message=""
-                :max="number(selectedOrder?.plannedQuantity)"
-                :min="0"
-              />
-            </label>
-          </template>
-
+        <template #bottom>
           <div class="oil-page__dialog-actions">
-            <YButton :type="ButtonTypeEnum.outline" @click="dialog = null">
-              Отмена
+            <YButton :type="ButtonTypeEnum.outline" @click="closeDialog">
+              Отменить
             </YButton>
             <YButton :disabled="saving || !dialogValid" @click="submitDialog">
               {{ saving ? 'Сохранение…' : 'Сохранить' }}
             </YButton>
           </div>
-        </form>
-      </YDialog>
+        </template>
+      </ModalRight>
     </template>
   </BasePage>
 </template>
@@ -737,12 +862,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import {
+  Badges as YBadges,
+  BadgesTypeEnum,
   BaseFilter as YBaseFilter,
   Button as YButton,
   ButtonTypeEnum,
   Card as YCard,
-  Dialog as YDialog,
   HeadTableRowNew as YHeadTableRowNew,
+  Icon as YIcon,
+  IconNameEnum,
   Input as YInput,
   InputNumber as YInputNumber,
   Search as YSearch,
@@ -750,9 +878,11 @@ import {
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
-  TableTh as YTableTh
+  TableTh as YTableTh,
+  Tabs as YTabs
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ModalRight from '@/UI/ModalRight.vue';
 import useOilDistributionApi, {
   type LiquidTank,
   type LiquidTransfer,
@@ -810,6 +940,13 @@ const tabs: { key: Tab; label: string }[] = [
   { key: 'inventory', label: 'Материалы и точки' },
   { key: 'journal', label: 'Журнал' }
 ];
+const activeTabId = computed(
+  () => tabs.findIndex(item => item.key === tab.value) + 1
+);
+const onTabChange = (id: number) => {
+  const nextTab = tabs[id - 1];
+  if (nextTab) tab.value = nextTab.key;
+};
 
 const orderForm = reactive({
   number: '',
@@ -1041,6 +1178,18 @@ const orderProgress = (order: OilTransferOrder) =>
     )
   );
 const statusLabel = (status: OilOrderStatus) => statusLabels[status] || status;
+const orderStatusBadgeType = (status: OilOrderStatus): BadgesTypeEnum =>
+  ({
+    draft: BadgesTypeEnum.default,
+    reserved: BadgesTypeEnum.orange,
+    starting: BadgesTypeEnum.blue,
+    running: BadgesTypeEnum.blue,
+    paused: BadgesTypeEnum.yellow,
+    awaiting_confirmation: BadgesTypeEnum.orange,
+    completed: BadgesTypeEnum.green,
+    cancelled: BadgesTypeEnum.red,
+    failed: BadgesTypeEnum.red
+  })[status];
 const transferStatusLabel = (status: LiquidTransfer['status']) =>
   ({
     running: 'Идёт',
@@ -1048,6 +1197,27 @@ const transferStatusLabel = (status: LiquidTransfer['status']) =>
     completed: 'Завершён',
     cancelled: 'Остановлен'
   })[status];
+const transferStatusBadgeType = (
+  status: LiquidTransfer['status']
+): BadgesTypeEnum =>
+  ({
+    running: BadgesTypeEnum.blue,
+    paused: BadgesTypeEnum.yellow,
+    completed: BadgesTypeEnum.green,
+    cancelled: BadgesTypeEnum.red
+  })[status];
+const alarmSeverityLabel = (severity: ScadaAlarm['severity']) =>
+  ({
+    info: 'Информация',
+    warning: 'Предупреждение',
+    critical: 'Авария'
+  })[severity] || severity;
+const alarmBadgeType = (severity: ScadaAlarm['severity']): BadgesTypeEnum =>
+  ({
+    info: BadgesTypeEnum.blue,
+    warning: BadgesTypeEnum.orange,
+    critical: BadgesTypeEnum.red
+  })[severity] || BadgesTypeEnum.default;
 const transactionTypeLabel = (type: OilInventoryTransaction['type']) =>
   ({
     receipt: 'Приход партии',
@@ -1125,6 +1295,10 @@ const openCompleteDialog = (order: OilTransferOrder) => {
   completeForm.actualQuantity =
     number(order.actualQuantity) || number(order.plannedQuantity);
   dialog.value = 'complete';
+};
+const closeDialog = () => {
+  dialog.value = null;
+  selectedOrder.value = null;
 };
 
 const submitDialog = async () => {
@@ -1205,7 +1379,7 @@ const submitDialog = async () => {
         }
         break;
     }
-    dialog.value = null;
+    closeDialog();
     showMessage('', 'Данные сохранены', 's');
     await refreshAll();
   } catch (error) {
@@ -1289,25 +1463,26 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .oil-page {
-  --oil-border: #dce3ee;
-  --oil-muted: #64748b;
+  --oil-muted: var(--text-neutral-color, #757d8a);
+  --oil-panel-radius: 5px;
 }
 
 .oil-page__summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(170px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .oil-page__summary-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-height: 108px;
-  padding: 16px;
-  border: 1px solid var(--oil-border);
-  box-shadow: none;
+  justify-content: center;
+  gap: 8px;
+  min-height: 96px;
+  padding: 15px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--white);
 }
 
 .oil-page__summary-card span,
@@ -1318,55 +1493,52 @@ onBeforeUnmount(() => {
 
 .oil-page__summary-card strong {
   font-size: 24px;
+  line-height: 1;
 }
 
 .oil-page__toolbar,
 .oil-page__section-heading,
 .oil-page__heading-actions,
-.oil-page__tabs,
 .oil-page__filters,
-.oil-page__row-actions {
+.oil-page__row-actions,
+.oil-page__alarm-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .oil-page__alarms {
   display: grid;
-  gap: 8px;
-  margin-bottom: 14px;
-  padding: 12px;
-  border: 1px solid #f59e0b;
-  border-radius: 8px;
-  background: #fffbeb;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 15px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--ava-color);
 }
 
 .oil-page__alarms-title {
   display: flex;
-  justify-content: space-between;
-  color: #92400e;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-color, #181818);
 }
 
 .oil-page__alarm {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) auto auto auto;
+  grid-template-columns: auto minmax(200px, 1fr) auto auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #fff;
+  padding: 10px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--white);
 }
 
 .oil-page__alarm small {
   color: var(--oil-muted);
 }
 
-.oil-page__alarm_critical {
-  border-left: 4px solid #dc2626;
-}
-
-.oil-page__alarm_warning {
-  border-left: 4px solid #f59e0b;
+.oil-page__alarm-message {
+  min-width: 0;
 }
 
 .oil-page__toolbar,
@@ -1375,49 +1547,79 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__toolbar {
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--oil-border);
+  min-height: 50px;
+  padding: 0 15px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--white);
+}
+
+.oil-page__tabs {
+  min-width: 0;
+}
+
+.oil-page__tabs :deep(.tabs__navigation-content) {
+  display: none;
+}
+
+.oil-page__tabs :deep(.tabs__navigation) {
+  margin: 0;
+}
+
+.oil-page__control {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .oil-page__section {
-  padding-top: 18px;
+  margin-top: 10px;
+  padding: 15px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--white);
 }
 
 .oil-page__section-heading {
-  align-items: flex-start;
-  margin-bottom: 16px;
+  min-height: 40px;
+  margin-bottom: 15px;
 }
 
 .oil-page__section-heading h2,
 .oil-page__subheading {
-  margin: 0 0 6px;
-  font-size: 18px;
-}
-
-.oil-page__section-heading p {
-  max-width: 700px;
   margin: 0;
-  color: var(--oil-muted);
+  color: var(--text-color, #181818);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
 }
 
 .oil-page__filters {
-  max-width: 620px;
-  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) 220px;
+  width: min(100%, 720px);
 }
 
-.oil-page__filters > * {
-  flex: 1;
+.oil-page__search {
+  max-height: 40px;
+}
+
+.oil-page__status-filter,
+.oil-page__status-filter :deep(.base-filter-yui-kit) {
+  width: 100%;
+}
+
+.oil-page__table :deep(.table__search-th) {
+  --th-vertical-padding: 4.5px;
 }
 
 .oil-page__table {
-  color: #181818;
+  width: 100%;
+  color: var(--text-color, #181818);
 }
 
 .oil-page__row {
-  background: #fff;
+  background-color: var(--white);
 }
 
-.oil-page__row td {
+.oil-page__row :deep(td) {
   vertical-align: middle;
 }
 
@@ -1429,7 +1631,12 @@ onBeforeUnmount(() => {
 
 .oil-page__row-actions {
   flex-wrap: wrap;
-  min-width: 190px;
+  min-width: 210px;
+}
+
+.oil-page__row-actions :deep(button) {
+  min-height: 32px;
+  white-space: nowrap;
 }
 
 .oil-page__volume {
@@ -1440,60 +1647,29 @@ onBeforeUnmount(() => {
   height: 6px;
   margin-top: 6px;
   overflow: hidden;
-  border-radius: 999px;
-  background: #e8edf4;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--background-primary-color);
 }
 
 .oil-page__progress i {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #2f80ed;
-}
-
-.oil-page__status {
-  display: inline-flex;
-  padding: 4px 8px;
-  border-radius: 999px;
-  color: #475569;
-  background: #eef2f7;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.oil-page__status_running,
-.oil-page__status_starting {
-  color: #075985;
-  background: #e0f2fe;
-}
-
-.oil-page__status_completed {
-  color: #166534;
-  background: #dcfce7;
-}
-
-.oil-page__status_reserved,
-.oil-page__status_awaiting_confirmation {
-  color: #92400e;
-  background: #fef3c7;
-}
-
-.oil-page__status_failed,
-.oil-page__status_cancelled {
-  color: #991b1b;
-  background: #fee2e2;
+  background-color: var(--primary-color);
 }
 
 .oil-page__tank-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .oil-page__tank,
 .oil-page__transfer,
 .oil-page__point {
-  border: 1px solid var(--oil-border);
+  border: 1px solid var(--border-color);
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--white);
   box-shadow: none;
 }
 
@@ -1524,17 +1700,17 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__tank-icon {
-  color: #2f80ed;
-  font-size: 24px;
+  flex: 0 0 auto;
+  color: var(--link-color);
 }
 
 .oil-page__tank-level {
   position: relative;
   height: 88px;
   overflow: hidden;
-  border: 2px solid #64748b;
-  border-radius: 12px 12px 8px 8px;
-  background: #f8fafc;
+  border: 1px solid var(--border-primary-color);
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--background-light-color);
 }
 
 .oil-page__tank-level i {
@@ -1542,7 +1718,7 @@ onBeforeUnmount(() => {
   right: 0;
   bottom: 0;
   left: 0;
-  background: linear-gradient(#60a5fa, #2563eb);
+  background-color: var(--primary-color);
 }
 
 .oil-page__tank-volume {
@@ -1551,7 +1727,8 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__subheading {
-  margin-top: 22px;
+  margin-top: 20px;
+  margin-bottom: 10px;
 }
 
 .oil-page__transfer-list,
@@ -1581,50 +1758,67 @@ onBeforeUnmount(() => {
   gap: 20px;
 }
 
+.oil-page__inventory-grid .oil-page__subheading {
+  margin-top: 0;
+}
+
 .oil-page__point {
   padding: 12px;
 }
 
 .oil-page__empty {
-  padding: 32px;
-  border: 1px dashed #cbd5e1;
-  border-radius: 8px;
+  margin-top: 10px;
+  padding: 24px;
+  border-radius: var(--oil-panel-radius);
+  background-color: var(--background-light-color);
   color: var(--oil-muted);
   text-align: center;
 }
 
-.oil-page__dialog {
-  display: grid;
-  gap: 14px;
-  padding: 4px;
+.oil-page__drawer {
+  width: 666px;
 }
 
-.oil-page__dialog h3,
+.oil-page__drawer :deep(.modal-yui-kit__modal-content) {
+  width: 666px;
+}
+
+.oil-page__dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
 .oil-page__dialog p {
   margin: 0;
 }
 
 .oil-page__field {
-  display: grid;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .oil-page__field > span {
-  color: #475569;
-  font-size: 13px;
+  color: var(--text-color, #181818);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .oil-page__form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 16px;
+}
+
+.oil-page__dialog :deep(.base-filter-yui-kit) {
+  width: 100%;
 }
 
 .oil-page__dialog-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 6px;
+  justify-content: center;
+  gap: 20px;
 }
 
 @media (max-width: 1100px) {
@@ -1648,19 +1842,31 @@ onBeforeUnmount(() => {
 
   .oil-page__toolbar,
   .oil-page__section-heading,
-  .oil-page__tabs,
   .oil-page__heading-actions {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .oil-page__toolbar {
+    padding-block: 10px;
   }
 
   .oil-page__alarm {
     grid-template-columns: 1fr;
   }
 
+  .oil-page__alarm-actions {
+    justify-content: flex-end;
+  }
+
   .oil-page__filters,
   .oil-page__form-row {
     grid-template-columns: 1fr;
+  }
+
+  .oil-page__drawer,
+  .oil-page__drawer :deep(.modal-yui-kit__modal-content) {
+    width: min(100dvw, 666px);
   }
 }
 </style>
