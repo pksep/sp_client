@@ -20,6 +20,14 @@ const productionChildren: RouteRecordRaw[] = [
     name: 'observer-mode',
     component: () => import('@/views/Production/ObserverMode/ObserverMode.vue'),
     meta: { title: 'Режим наблюдателя', requiresAdmin: true }
+  },
+
+  {
+    path: 'oil-distribution',
+    name: 'oil-distribution',
+    component: () =>
+      import('@/views/Production/OilDistribution/OilDistributionPage.vue'),
+    meta: { title: 'Система маслораздачи' }
   }
 ];
 

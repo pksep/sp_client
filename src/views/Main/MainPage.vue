@@ -153,6 +153,13 @@ const cardsData: MainPageCard[] = [
     controls: ['stand', 'computer', 'both'],
     position: 'bottom',
     adminOnly: true
+  },
+  {
+    title: 'Система маслораздачи',
+    route: '/production/oil-distribution',
+    modes: ['manual', 'auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'bottom'
   }
 ];
 
