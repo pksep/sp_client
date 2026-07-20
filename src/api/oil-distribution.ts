@@ -113,6 +113,31 @@ export interface OilDashboard {
   completedOrders: number;
 }
 
+export interface ScadaAlarm {
+  id: number;
+  code: string;
+  severity: 'info' | 'warning' | 'critical';
+  sourceType: string;
+  sourceId: string | null;
+  message: string;
+  status: 'active' | 'acknowledged' | 'cleared';
+  details: Record<string, unknown>;
+  triggeredAt: string;
+}
+
+export interface ScadaInterlockRule {
+  id: number;
+  code: string;
+  name: string;
+  enabled: boolean;
+  conditionType: 'tank-min-volume' | 'tank-max-volume';
+  tankId: number;
+  threshold: string;
+  message: string;
+  severity: ScadaAlarm['severity'];
+  tank?: LiquidTank;
+}
+
 const parsed = { parsed: true };
 const oilPath = '/apps/oil-distribution';
 const simulationPath = '/core/simulation';
@@ -225,7 +250,28 @@ const useOilDistributionApi = () => ({
   resumeTransfer: (id: number) =>
     serverApi.post(`${simulationPath}/transfers/${id}/resume`, {}, parsed),
   cancelTransfer: (id: number) =>
-    serverApi.post(`${simulationPath}/transfers/${id}/cancel`, {}, parsed)
+    serverApi.post(`${simulationPath}/transfers/${id}/cancel`, {}, parsed),
+  getAlarms: async () =>
+    (await serverApi.get('/core/alarms', parsed)) as unknown as ScadaAlarm[],
+  acknowledgeAlarm: (id: number) =>
+    serverApi.post(`/core/alarms/${id}/acknowledge`, {}, parsed),
+  clearAlarm: (id: number) =>
+    serverApi.post(`/core/alarms/${id}/clear`, {}, parsed),
+  getInterlocks: async () =>
+    (await serverApi.get(
+      '/core/interlocks',
+      parsed
+    )) as unknown as ScadaInterlockRule[],
+  createInterlock: (payload: {
+    code: string;
+    name: string;
+    enabled?: boolean;
+    conditionType: ScadaInterlockRule['conditionType'];
+    tankId: number;
+    threshold: number;
+    message: string;
+    severity?: ScadaAlarm['severity'];
+  }) => serverApi.post('/core/interlocks', payload, parsed)
 });
 
 export default useOilDistributionApi;

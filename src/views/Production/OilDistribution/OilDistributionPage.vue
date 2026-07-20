@@ -15,6 +15,37 @@
         </YCard>
       </div>
 
+      <div v-if="openAlarms.length" class="oil-page__alarms" role="alert">
+        <div class="oil-page__alarms-title">
+          <strong>Активные предупреждения: {{ openAlarms.length }}</strong>
+          <span>Interlock остановил небезопасное действие</span>
+        </div>
+        <div
+          v-for="alarm in openAlarms.slice(0, 3)"
+          :key="alarm.id"
+          class="oil-page__alarm"
+          :class="`oil-page__alarm_${alarm.severity}`"
+        >
+          <span>{{ alarm.message }}</span>
+          <small>{{ formatDate(alarm.triggeredAt) }}</small>
+          <YButton
+            v-if="alarm.status === 'active'"
+            :size="SizesEnum.small"
+            :type="ButtonTypeEnum.outline"
+            @click="acknowledgeAlarm(alarm.id)"
+          >
+            Квитировать
+          </YButton>
+          <YButton
+            :size="SizesEnum.small"
+            :type="ButtonTypeEnum.outline"
+            @click="clearAlarm(alarm.id)"
+          >
+            Сбросить
+          </YButton>
+        </div>
+      </div>
+
       <header class="oil-page__toolbar">
         <nav aria-label="Разделы системы маслораздачи" class="oil-page__tabs">
           <YButton
@@ -202,6 +233,13 @@
             <YButton
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
+              @click="openDialog('interlock')"
+            >
+              Новый interlock
+            </YButton>
+            <YButton
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.outline"
               @click="openDialog('transfer')"
             >
               Новый поток
@@ -298,6 +336,28 @@
               </YButton>
             </div>
           </YCard>
+        </div>
+
+        <h3 class="oil-page__subheading">Защитные interlock-правила</h3>
+        <div class="oil-page__point-list">
+          <YCard
+            v-for="rule in interlocks"
+            :key="rule.id"
+            class="oil-page__point"
+          >
+            <strong>{{ rule.name }}</strong>
+            <span>
+              {{ rule.tank?.name || `Резервуар #${rule.tankId}` }} ·
+              {{
+                rule.conditionType === 'tank-min-volume' ? 'не ниже' : 'не выше'
+              }}
+              {{ number(rule.threshold) }} л
+            </span>
+            <small>{{ rule.enabled ? 'Включено' : 'Отключено' }}</small>
+          </YCard>
+          <div v-if="!interlocks.length" class="oil-page__empty">
+            Защитные правила пока не настроены
+          </div>
         </div>
       </section>
 
@@ -607,6 +667,42 @@
             </label>
           </template>
 
+          <template v-else-if="dialog === 'interlock'">
+            <label class="oil-page__field">
+              <span>Код правила</span>
+              <YInput v-model="interlockForm.code" class="minor" />
+            </label>
+            <label class="oil-page__field">
+              <span>Название</span>
+              <YInput v-model="interlockForm.name" class="minor" />
+            </label>
+            <YBaseFilter
+              v-model="interlockForm.tankId"
+              default-option="Выберите резервуар"
+              title="Резервуар"
+              :options="tankOptions"
+            />
+            <YBaseFilter
+              v-model="interlockForm.conditionType"
+              default-option="Выберите условие"
+              title="Условие"
+              :options="interlockConditionOptions"
+            />
+            <label class="oil-page__field">
+              <span>Порог, л</span>
+              <YInputNumber
+                v-model="interlockForm.threshold"
+                class="minor"
+                input-message=""
+                :min="0"
+              />
+            </label>
+            <label class="oil-page__field">
+              <span>Сообщение оператору</span>
+              <YInput v-model="interlockForm.message" class="minor" />
+            </label>
+          </template>
+
           <template v-else-if="dialog === 'complete'">
             <p>
               Задание <strong>{{ selectedOrder?.number }}</strong
@@ -666,7 +762,9 @@ import useOilDistributionApi, {
   type OilInventoryTransaction,
   type OilMaterial,
   type OilOrderStatus,
-  type OilTransferOrder
+  type OilTransferOrder,
+  type ScadaAlarm,
+  type ScadaInterlockRule
 } from '@/api/oil-distribution';
 import useScadaCoreApi, { type WorkflowDocument } from '@/api/scada-core';
 import type { CoreDefinition } from '@/api/scada-core';
@@ -681,6 +779,7 @@ type Dialog =
   | 'material'
   | 'lot'
   | 'point'
+  | 'interlock'
   | 'complete';
 
 const api = useOilDistributionApi();
@@ -702,6 +801,8 @@ const points = ref<OilDispensingPoint[]>([]);
 const orders = ref<OilTransferOrder[]>([]);
 const transactions = ref<OilInventoryTransaction[]>([]);
 const workflows = ref<CoreDefinition<WorkflowDocument>[]>([]);
+const alarms = ref<ScadaAlarm[]>([]);
+const interlocks = ref<ScadaInterlockRule[]>([]);
 
 const tabs: { key: Tab; label: string }[] = [
   { key: 'orders', label: 'Задания' },
@@ -743,7 +844,19 @@ const pointForm = reactive({
   workflowId: '',
   resourceKey: ''
 });
+const interlockForm = reactive({
+  code: '',
+  name: '',
+  tankId: '',
+  conditionType: '' as '' | ScadaInterlockRule['conditionType'],
+  threshold: 0,
+  message: ''
+});
 const completeForm = reactive({ actualQuantity: 0 });
+const interlockConditionOptions = [
+  { key: 'tank-min-volume', value: 'Минимальный объём' },
+  { key: 'tank-max-volume', value: 'Максимальный объём' }
+];
 
 const statusLabels: Record<OilOrderStatus, string> = {
   draft: 'Черновик',
@@ -782,6 +895,9 @@ const summaryItems = computed(() => [
     hint: `${transfers.value.filter(item => item.status === 'running').length} потоков`
   }
 ]);
+const openAlarms = computed(() =>
+  alarms.value.filter(item => item.status !== 'cleared')
+);
 
 const option = (key: number, value: string) => ({
   key: String(key),
@@ -840,6 +956,7 @@ const dialogTitle = computed(
       material: 'Новый материал',
       lot: 'Новая партия',
       point: 'Новая точка выдачи',
+      interlock: 'Новое защитное правило',
       complete: 'Подтверждение фактической выдачи'
     })[dialog.value || 'order']
 );
@@ -882,6 +999,15 @@ const dialogValid = computed(() => {
           pointForm.equipmentInstanceId.trim() &&
           pointForm.workflowId &&
           pointForm.resourceKey.trim()
+      );
+    case 'interlock':
+      return Boolean(
+        interlockForm.code.trim() &&
+          interlockForm.name.trim() &&
+          interlockForm.tankId &&
+          interlockForm.conditionType &&
+          interlockForm.threshold >= 0 &&
+          interlockForm.message.trim()
       );
     case 'complete':
       return (
@@ -953,7 +1079,9 @@ const refreshAll = async () => {
       api.getPoints(),
       api.getOrders(),
       api.getTransactions(),
-      coreApi.getWorkflows()
+      coreApi.getWorkflows(),
+      api.getAlarms(),
+      api.getInterlocks()
     ]);
     [
       dashboard.value,
@@ -964,7 +1092,9 @@ const refreshAll = async () => {
       points.value,
       orders.value,
       transactions.value,
-      workflows.value
+      workflows.value,
+      alarms.value,
+      interlocks.value
     ] = result;
   } catch (error) {
     showMessage(
@@ -1054,6 +1184,18 @@ const submitDialog = async () => {
           resourceKey: pointForm.resourceKey.trim()
         });
         break;
+      case 'interlock':
+        await api.createInterlock({
+          code: interlockForm.code.trim(),
+          name: interlockForm.name.trim(),
+          tankId: Number(interlockForm.tankId),
+          conditionType:
+            interlockForm.conditionType as ScadaInterlockRule['conditionType'],
+          threshold: interlockForm.threshold,
+          message: interlockForm.message.trim(),
+          severity: 'critical'
+        });
+        break;
       case 'complete':
         if (selectedOrder.value) {
           await api.completeOrder(selectedOrder.value.id, {
@@ -1070,6 +1212,23 @@ const submitDialog = async () => {
     showMessage('', errorMessage(error, 'Не удалось сохранить данные'), 'e');
   } finally {
     saving.value = false;
+  }
+};
+
+const acknowledgeAlarm = async (id: number) => {
+  try {
+    await api.acknowledgeAlarm(id);
+    alarms.value = await api.getAlarms();
+  } catch (error) {
+    showMessage('', errorMessage(error, 'Не удалось квитировать аварию'), 'e');
+  }
+};
+const clearAlarm = async (id: number) => {
+  try {
+    await api.clearAlarm(id);
+    alarms.value = await api.getAlarms();
+  } catch (error) {
+    showMessage('', errorMessage(error, 'Не удалось сбросить аварию'), 'e');
   }
 };
 
@@ -1170,6 +1329,44 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.oil-page__alarms {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
+}
+
+.oil-page__alarms-title {
+  display: flex;
+  justify-content: space-between;
+  color: #92400e;
+}
+
+.oil-page__alarm {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) auto auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.oil-page__alarm small {
+  color: var(--oil-muted);
+}
+
+.oil-page__alarm_critical {
+  border-left: 4px solid #dc2626;
+}
+
+.oil-page__alarm_warning {
+  border-left: 4px solid #f59e0b;
 }
 
 .oil-page__toolbar,
@@ -1455,6 +1652,10 @@ onBeforeUnmount(() => {
   .oil-page__heading-actions {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .oil-page__alarm {
+    grid-template-columns: 1fr;
   }
 
   .oil-page__filters,

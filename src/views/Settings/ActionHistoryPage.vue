@@ -19,6 +19,7 @@
               class="action-history-page__filter"
               data-testid="ActionHistory-EventFilter"
               default-option="Все события"
+              title="Событие"
               :options="eventFilterOptions"
             />
           </div>
@@ -82,8 +83,8 @@
             <YButton
               class="action-history-page__button"
               data-testid="ActionHistory-Refresh"
-              size="small"
-              type="outline"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.outline"
               @click="reload"
             >
               Обновить
@@ -106,6 +107,8 @@ import {
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
+  ButtonTypeEnum,
+  SizesEnum,
   type IRangeForDatePicker
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
@@ -133,7 +136,13 @@ const EVENT_LABELS: Record<string, string> = {
   auto_mode_stop: 'Остановка автоматического режима',
   manual_mode_start: 'Запуск ручного режима',
   manual_mode_stop: 'Остановка ручного режима',
-  manual_mode_action: 'Действие в ручном режиме'
+  manual_mode_action: 'Действие в ручном режиме',
+  scada_scheme_publish: 'Публикация технологической схемы',
+  scada_workflow_publish: 'Публикация технологического процесса',
+  scada_workflow_start: 'Запуск технологического процесса',
+  scada_workflow_cancel: 'Остановка технологического процесса',
+  scada_cycle_run_start: 'Запуск цикла через SCADA Core',
+  scada_cycle_run_cancel: 'Остановка цикла через SCADA Core'
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -143,7 +152,11 @@ const ENTITY_LABELS: Record<string, string> = {
   schedule: 'График',
   user: 'Сотрудник',
   manual_mode: 'Ручной режим',
-  work_mode: 'Режим работы'
+  work_mode: 'Режим работы',
+  'scada-engineering-scheme': 'Технологическая схема',
+  'scada-workflow': 'Технологический процесс',
+  'scada-workflow-run': 'Запуск технологического процесса',
+  'scada-cycle-run': 'Запуск цикла через SCADA Core'
 };
 
 const records = ref<IActionHistoryRecord[]>([]);
