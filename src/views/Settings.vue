@@ -35,6 +35,18 @@
         </router-link>
 
         <router-link
+          data-testid="SettingsPage-Link-ScadaEngineering"
+          :to="{ name: 'scada-engineering' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-ScadaEngineering"
+          >
+            <template #default>Инженерный редактор SCADA</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Emploee"
           :to="{ name: 'employee' }"
         >

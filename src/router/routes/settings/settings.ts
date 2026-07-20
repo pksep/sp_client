@@ -39,6 +39,14 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'scada-engineering',
+    name: 'scada-engineering',
+    component: () => import('@/views/Settings/ScadaEngineeringPage.vue'),
+    meta: {
+      title: 'Инженерный редактор'
+    }
+  },
+  {
     path: 'sensors',
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),
