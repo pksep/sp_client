@@ -268,7 +268,11 @@
               v-if="isWorkflowContainer(selectedWorkflowNode)"
               class="scada-workspace__hint scada-workspace__hint_spaced"
             >
-              Новые элементы добавляются внутрь выбранной группы.
+              {{
+                selectedWorkflowNode.children?.length
+                  ? 'Новые элементы добавляются внутрь выбранной группы.'
+                  : 'Группа пуста. Выберите цикл или элемент логики слева.'
+              }}
             </div>
 
             <YButton
@@ -1005,8 +1009,131 @@ const saveDraft = async () => {
     showMessage('', errorMessage(error, 'Не удалось сохранить черновик'), 'e');
   }
 };
+const validateWorkflowForPublish = (
+  root: WorkflowNode | null
+): { nodeId: string | null; message: string } | null => {
+  if (!root) {
+    return {
+      nodeId: null,
+      message: 'Технологический процесс пуст. Добавьте цикл или элемент логики.'
+    };
+  }
+
+  const nodeIds = new Set<string>();
+  const visit = (
+    node: WorkflowNode
+  ): { nodeId: string; message: string } | null => {
+    const nodeName = node.name?.trim() || workflowTypeLabel[node.type];
+    if (!node.id?.trim() || nodeIds.has(node.id)) {
+      return {
+        nodeId: node.id,
+        message: `Узел «${nodeName}» имеет некорректный идентификатор.`
+      };
+    }
+    nodeIds.add(node.id);
+
+    if (isWorkflowContainer(node)) {
+      if (!node.children?.length) {
+        return {
+          nodeId: node.id,
+          message:
+            node.id === root.id
+              ? 'Технологический процесс пуст. Выберите основную последовательность и добавьте цикл или элемент логики слева.'
+              : `Группа «${nodeName}» пуста. Выберите её и добавьте цикл или элемент логики.`
+        };
+      }
+      for (const child of node.children) {
+        const problem = visit(child);
+        if (problem) return problem;
+      }
+    }
+
+    if (node.type === 'runCycle') {
+      if (!Number.isInteger(node.cycleId) || Number(node.cycleId) < 1) {
+        return {
+          nodeId: node.id,
+          message: `В узле «${nodeName}» не выбран цикл.`
+        };
+      }
+      if (
+        !Number.isInteger(node.iterationCount ?? 1) ||
+        Number(node.iterationCount ?? 1) < 1
+      ) {
+        return {
+          nodeId: node.id,
+          message: `В узле «${nodeName}» указано некорректное число повторов.`
+        };
+      }
+      const invalidResource = node.resources?.find(
+        resource =>
+          !resource.key?.trim() ||
+          !resourceModeOptions.some(option => option.key === resource.mode)
+      );
+      if (invalidResource) {
+        return {
+          nodeId: node.id,
+          message: `В узле «${nodeName}» некорректно настроен ресурс.`
+        };
+      }
+    }
+
+    if (
+      node.type === 'wait' &&
+      (!Number.isInteger(node.durationMs) || Number(node.durationMs) < 0)
+    ) {
+      return {
+        nodeId: node.id,
+        message: `В узле «${nodeName}» указано некорректное время ожидания.`
+      };
+    }
+
+    if (node.type === 'condition') {
+      if (!Number.isInteger(node.variableId) || Number(node.variableId) < 1) {
+        return {
+          nodeId: node.id,
+          message: `В условии «${nodeName}» не выбрана переменная.`
+        };
+      }
+      if (!Number.isFinite(node.value)) {
+        return {
+          nodeId: node.id,
+          message: `В условии «${nodeName}» указано некорректное значение.`
+        };
+      }
+      if (
+        !conditionOperatorOptions.some(option => option.key === node.operator)
+      ) {
+        return {
+          nodeId: node.id,
+          message: `В условии «${nodeName}» не выбран оператор сравнения.`
+        };
+      }
+      if (!node.then) {
+        return {
+          nodeId: node.id,
+          message: `В условии «${nodeName}» отсутствует ветка «Да».`
+        };
+      }
+      const thenProblem = visit(node.then);
+      if (thenProblem) return thenProblem;
+      if (node.else) return visit(node.else);
+    }
+
+    return null;
+  };
+
+  return visit(root);
+};
 const publish = async () => {
   try {
+    if (mode.value === 'workflow') {
+      const problem = validateWorkflowForPublish(workflowRoot.value);
+      if (problem) {
+        selectedNodeId.value = problem.nodeId;
+        showMessage('', problem.message, 'e');
+        return;
+      }
+    }
     await saveDraft();
     if (!selectedDefinition.value || !activeVersion.value) return;
     const draft = selectedDefinition.value.versions.find(
