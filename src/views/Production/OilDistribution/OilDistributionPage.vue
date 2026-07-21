@@ -82,7 +82,17 @@
 
       <section v-if="tab === 'orders'" class="oil-page__section">
         <div class="oil-page__section-heading">
-          <h2>Задания на выдачу</h2>
+          <div class="oil-page__heading-title">
+            <h2>Задания на выдачу</h2>
+            <YBaseFilter
+              v-model="statusFilter"
+              class="oil-page__status-filter"
+              default-option="Все статусы"
+              title="Статус"
+              is-posible-to-clear
+              :options="statusOptions"
+            />
+          </div>
           <YButton
             class="oil-page__control"
             :size="SizesEnum.small"
@@ -115,14 +125,6 @@
                 placeholder="Поиск по номеру, материалу или линии"
                 show-history
                 @enter="value => (orderSearch = value)"
-              />
-              <YBaseFilter
-                v-model="statusFilter"
-                class="oil-page__status-filter"
-                default-option="Все статусы"
-                title="Статус"
-                is-posible-to-clear
-                :options="statusOptions"
               />
             </div>
           </template>
@@ -536,23 +538,31 @@
                   placeholder="Введите номер задания"
                 />
               </label>
-              <div class="oil-page__field">
-                <span>Партия</span>
-                <YBaseFilter
-                  v-model="orderForm.lotId"
-                  default-option="Выберите партию"
-                  title="Партия"
-                  :options="lotOptions"
-                />
-              </div>
-              <div class="oil-page__field">
-                <span>Точка выдачи</span>
-                <YBaseFilter
-                  v-model="orderForm.pointId"
-                  default-option="Выберите точку"
-                  title="Точка выдачи"
-                  :options="pointOptions"
-                />
+              <div class="oil-page__form-row">
+                <div class="oil-page__field">
+                  <span>Партия</span>
+                  <YBaseFilter
+                    v-model="orderForm.lotId"
+                    title="Партия"
+                    :default-option="
+                      lotOptions.length ? 'Выберите партию' : 'Нет партий'
+                    "
+                    :disabled="!lotOptions.length"
+                    :options="lotOptions"
+                  />
+                </div>
+                <div class="oil-page__field">
+                  <span>Точка выдачи</span>
+                  <YBaseFilter
+                    v-model="orderForm.pointId"
+                    title="Точка выдачи"
+                    :default-option="
+                      pointOptions.length ? 'Выберите точку' : 'Нет точек'
+                    "
+                    :disabled="!pointOptions.length"
+                    :options="pointOptions"
+                  />
+                </div>
               </div>
               <div class="oil-page__form-row">
                 <label class="oil-page__field">
@@ -617,24 +627,32 @@
             </template>
 
             <template v-else-if="dialog === 'transfer'">
-              <div class="oil-page__field">
-                <span>Источник</span>
-                <YBaseFilter
-                  v-model="transferForm.sourceTankId"
-                  default-option="Выберите источник"
-                  title="Источник"
-                  :options="tankOptions"
-                />
-              </div>
-              <div class="oil-page__field">
-                <span>Приёмник</span>
-                <YBaseFilter
-                  v-model="transferForm.targetTankId"
-                  default-option="Выдача наружу"
-                  title="Приёмник"
-                  is-posible-to-clear
-                  :options="targetTankOptions"
-                />
+              <div class="oil-page__form-row">
+                <div class="oil-page__field">
+                  <span>Источник</span>
+                  <YBaseFilter
+                    v-model="transferForm.sourceTankId"
+                    title="Источник"
+                    :default-option="
+                      tankOptions.length
+                        ? 'Выберите источник'
+                        : 'Нет резервуаров'
+                    "
+                    :disabled="!tankOptions.length"
+                    :options="tankOptions"
+                  />
+                </div>
+                <div class="oil-page__field">
+                  <span>Приёмник</span>
+                  <YBaseFilter
+                    v-model="transferForm.targetTankId"
+                    default-option="Выдача наружу"
+                    title="Приёмник"
+                    is-posible-to-clear
+                    :disabled="!targetTankOptions.length"
+                    :options="targetTankOptions"
+                  />
+                </div>
               </div>
               <div class="oil-page__form-row">
                 <label class="oil-page__field">
@@ -1522,6 +1540,7 @@ onBeforeUnmount(() => {
 
 .oil-page__toolbar,
 .oil-page__section-heading,
+.oil-page__heading-title,
 .oil-page__heading-actions,
 .oil-page__filters,
 .oil-page__row-actions,
@@ -1606,6 +1625,10 @@ onBeforeUnmount(() => {
   line-height: 100%;
 }
 
+.oil-page__heading-title {
+  min-width: 0;
+}
+
 .oil-page__subheading {
   margin: 0;
   color: var(--text-color, #181818);
@@ -1615,9 +1638,7 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__filters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 280px));
-  width: fit-content;
+  width: 420px;
 }
 
 .oil-page__filters > * {
@@ -1626,11 +1647,11 @@ onBeforeUnmount(() => {
 
 .oil-page__search {
   max-height: 40px;
-  width: 280px;
+  width: 420px;
 }
 
 .oil-page__status-filter {
-  width: 280px;
+  width: 180px;
 }
 
 .oil-page__status-filter :deep(.select-list-yui-kit__current),
