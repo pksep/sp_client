@@ -59,17 +59,13 @@
       </div>
 
       <header class="oil-page__toolbar">
-        <YTabs
-          class="oil-page__tabs"
-          :default-active-tab-id="activeTabId"
-          :tab-count="tabs.length"
-          @unmount-tab="onTabChange"
-        >
-          <template #header1>Задания</template>
-          <template #header2>Резервуары</template>
-          <template #header3>Материалы и точки</template>
-          <template #header4>Журнал</template>
-        </YTabs>
+        <YSwitch
+          aria-label="Раздел маслораздачи"
+          class="oil-page__switch"
+          :default-value="activeTabLabel"
+          :items="tabLabels"
+          @change="onTabChange"
+        />
         <YButton
           class="oil-page__control"
           :disabled="loading"
@@ -888,11 +884,11 @@ import {
   InputNumber as YInputNumber,
   Search as YSearch,
   SizesEnum,
+  Switch as YSwitch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
-  Tabs as YTabs,
   Textarea as YTextarea,
   TextareaTypeEnum
 } from '@pksep/yui';
@@ -956,11 +952,12 @@ const tabs: { key: Tab; label: string }[] = [
   { key: 'inventory', label: 'Материалы и точки' },
   { key: 'journal', label: 'Журнал' }
 ];
-const activeTabId = computed(
-  () => tabs.findIndex(item => item.key === tab.value) + 1
+const tabLabels = tabs.map(item => item.label);
+const activeTabLabel = computed(
+  () => tabs.find(item => item.key === tab.value)?.label ?? tabLabels[0]
 );
-const onTabChange = (id: number) => {
-  const nextTab = tabs[id - 1];
+const onTabChange = ({ index }: { index: number }) => {
+  const nextTab = tabs[index];
   if (nextTab) tab.value = nextTab.key;
 };
 
@@ -1580,19 +1577,8 @@ onBeforeUnmount(() => {
   background-color: var(--white);
 }
 
-.oil-page__tabs {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 640px;
-  width: 100%;
-}
-
-.oil-page__tabs :deep(.tabs__navigation-content) {
-  display: none;
-}
-
-.oil-page__tabs :deep(.tabs__navigation) {
-  margin: 0;
+.oil-page__switch {
+  width: max-content;
 }
 
 .oil-page__control {
