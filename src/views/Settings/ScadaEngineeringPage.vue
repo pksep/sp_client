@@ -20,9 +20,6 @@
             :disabled="!definitionOptions.length"
             :options="definitionOptions"
           />
-          <span v-if="activeVersion" class="scada-workspace__status">
-            v{{ activeVersion.version }} · {{ statusLabel }}
-          </span>
         </div>
 
         <div class="scada-workspace__actions">
@@ -140,10 +137,12 @@
                 class="scada-workspace__field"
               >
                 <span>Цикл</span>
-                <YDropdown
-                  :default-option="selectedCycleLabel"
+                <YBaseFilter
+                  v-model="selectedCycleKey"
+                  class="scada-workspace__cycle-filter"
+                  default-option="Выберите цикл"
+                  title="Цикл"
                   :options="cycleOptions"
-                  @change="updateSelectedCycle"
                 />
               </label>
               <label
@@ -308,7 +307,7 @@ const edgeOptions = {
 const definitions = computed<Definition[]>(() =>
   mode.value === 'scheme' ? schemes.value : workflows.value
 );
-const modeItems = ['Технологическая схема', 'Технологический процесс'];
+const modeItems = ['Схема', 'Процесс'];
 const modeLabel = computed(() =>
   mode.value === 'scheme' ? modeItems[0] : modeItems[1]
 );
@@ -325,12 +324,6 @@ const activeVersion = computed<Version<any> | null>(() => {
     null
   );
 });
-const statusLabel = computed(
-  () =>
-    ({ draft: 'черновик', published: 'опубликовано', archived: 'архив' })[
-      activeVersion.value?.status ?? 'draft'
-    ]
-);
 const definitionOptions = computed(() =>
   definitions.value.map(item => ({ key: String(item.id), value: item.name }))
 );
@@ -356,12 +349,15 @@ const variableOptions = computed(() => [
   'Не привязано',
   ...variables.value.map(item => item.name)
 ]);
-const cycleOptions = computed(() => cycles.value.map(item => item.name));
-const selectedCycleLabel = computed(
-  () =>
-    cycles.value.find(item => item.id === selectedNode.value?.data.cycleId)
-      ?.name ?? 'Выберите цикл'
+const cycleOptions = computed(() =>
+  cycles.value.map(item => ({ key: String(item.id), value: item.name }))
 );
+const selectedCycleKey = computed({
+  get: () => String(selectedNode.value?.data.cycleId ?? ''),
+  set: value => {
+    if (selectedNode.value) selectedNode.value.data.cycleId = Number(value);
+  }
+});
 const paletteItems = computed(() => {
   const items =
     mode.value === 'scheme'
@@ -545,12 +541,6 @@ const updateBinding = (signalKey: string, variableName: string) => {
   );
   if (variable) bindings.push({ signalKey, variableId: variable.id });
   selectedNode.value.data.bindings = bindings;
-};
-const updateSelectedCycle = (name: string) => {
-  if (!selectedNode.value) return;
-  selectedNode.value.data.cycleId = cycles.value.find(
-    item => item.name === name
-  )?.id;
 };
 const schemeDocument = (): SchemeDocument => ({
   instances: nodes.value.map(node => ({
@@ -744,19 +734,16 @@ onMounted(async () => {
   min-inline-size: 0;
 }
 .scada-workspace__definition-filter {
-  width: 214px;
+  width: 180px;
 }
 .scada-workspace__definition-filter :deep(.select-list-yui-kit__current),
-.scada-workspace__definition-filter :deep(.filter__header) {
+.scada-workspace__definition-filter :deep(.filter__header),
+.scada-workspace__definition-filter :deep(.select-list-yui-kit__list) {
   width: 100%;
+  max-width: 180px;
 }
 .scada-workspace__actions {
   margin-inline-start: auto;
-}
-.scada-workspace__status {
-  color: var(--scada-muted);
-  font-size: 12px;
-  white-space: nowrap;
 }
 .scada-workspace__layout {
   display: grid;
@@ -834,6 +821,20 @@ onMounted(async () => {
   color: #d97706;
   font-size: 10px;
   font-style: normal;
+}
+.scada-workspace__cycle-filter,
+.scada-workspace__cycle-filter :deep(.select-list-yui-kit),
+.scada-workspace__cycle-filter :deep(.select-list-yui-kit__current),
+.scada-workspace__cycle-filter :deep(.filter__header),
+.scada-workspace__cycle-filter :deep(.select-list-yui-kit__list) {
+  width: 100%;
+  max-width: 100%;
+}
+.scada-workspace__cycle-filter :deep(.select-list-yui-kit__item) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .scada-workspace__section-title {
   margin-block: 20px 10px;
