@@ -710,8 +710,13 @@
                   <span>Материал</span>
                   <YBaseFilter
                     v-model="lotForm.materialId"
-                    default-option="Выберите материал"
                     title="Материал"
+                    :default-option="
+                      materialOptions.length
+                        ? 'Выберите материал'
+                        : 'Нет материалов'
+                    "
+                    :disabled="!materialOptions.length"
                     :options="materialOptions"
                   />
                 </div>
@@ -719,8 +724,13 @@
                   <span>Резервуар</span>
                   <YBaseFilter
                     v-model="lotForm.tankId"
-                    default-option="Выберите резервуар"
                     title="Резервуар"
+                    :default-option="
+                      tankOptions.length
+                        ? 'Выберите резервуар'
+                        : 'Нет резервуаров'
+                    "
+                    :disabled="!tankOptions.length"
                     :options="tankOptions"
                   />
                 </div>
@@ -773,8 +783,13 @@
                 <span>Технологический процесс</span>
                 <YBaseFilter
                   v-model="pointForm.workflowId"
-                  default-option="Выберите опубликованный процесс"
                   title="Технологический процесс"
+                  :default-option="
+                    workflowOptions.length
+                      ? 'Выберите опубликованный процесс'
+                      : 'Нет опубликованных процессов'
+                  "
+                  :disabled="!workflowOptions.length"
                   :options="workflowOptions"
                 />
               </div>
@@ -810,8 +825,13 @@
                   <span>Резервуар</span>
                   <YBaseFilter
                     v-model="interlockForm.tankId"
-                    default-option="Выберите резервуар"
                     title="Резервуар"
+                    :default-option="
+                      tankOptions.length
+                        ? 'Выберите резервуар'
+                        : 'Нет резервуаров'
+                    "
+                    :disabled="!tankOptions.length"
                     :options="tankOptions"
                   />
                 </div>
@@ -869,7 +889,7 @@
             <YButton :type="ButtonTypeEnum.outline" @click="closeDialog">
               Отменить
             </YButton>
-            <YButton :disabled="saving || !dialogValid" @click="submitDialog">
+            <YButton :disabled="saving" @click="submitDialog">
               {{ saving ? 'Сохранение…' : 'Сохранить' }}
             </YButton>
           </div>
@@ -1187,6 +1207,82 @@ const dialogValid = computed(() => {
       return false;
   }
 });
+const dialogValidationMessage = computed(() => {
+  switch (dialog.value) {
+    case 'order':
+      if (!orderForm.number.trim()) return 'Введите номер задания';
+      if (!lotOptions.value.length) return 'Сначала создайте партию';
+      if (!orderForm.lotId) return 'Выберите партию';
+      if (!pointOptions.value.length) return 'Сначала создайте точку выдачи';
+      if (!orderForm.pointId) return 'Выберите точку выдачи';
+      if (orderForm.quantity <= 0) return 'Укажите плановый объём';
+      break;
+    case 'tank':
+      if (!tankForm.name.trim()) return 'Введите название резервуара';
+      if (!tankForm.equipmentInstanceId.trim()) {
+        return 'Укажите ID экземпляра на схеме';
+      }
+      if (tankForm.capacity <= 0) return 'Укажите вместимость резервуара';
+      if (tankForm.currentVolume < 0)
+        return 'Текущий объём не может быть меньше нуля';
+      if (tankForm.currentVolume > tankForm.capacity) {
+        return 'Текущий объём не может превышать вместимость';
+      }
+      break;
+    case 'transfer':
+      if (!tankOptions.value.length) return 'Сначала создайте резервуар';
+      if (!transferForm.sourceTankId) return 'Выберите источник';
+      if (transferForm.volume <= 0) return 'Укажите объём потока';
+      if (transferForm.flowRate <= 0) return 'Укажите скорость потока';
+      break;
+    case 'material':
+      if (!materialForm.code.trim()) return 'Введите код материала';
+      if (!materialForm.name.trim()) return 'Введите название материала';
+      break;
+    case 'lot':
+      if (!materialOptions.value.length) return 'Сначала создайте материал';
+      if (!lotForm.materialId) return 'Выберите материал';
+      if (!tankOptions.value.length) return 'Сначала создайте резервуар';
+      if (!lotForm.tankId) return 'Выберите резервуар';
+      if (!lotForm.batch.trim()) return 'Введите номер партии';
+      if (lotForm.quantity <= 0) return 'Укажите количество';
+      break;
+    case 'point':
+      if (!pointForm.code.trim()) return 'Введите код точки выдачи';
+      if (!pointForm.name.trim()) return 'Введите название точки выдачи';
+      if (!pointForm.equipmentInstanceId.trim()) {
+        return 'Укажите ID экземпляра на схеме';
+      }
+      if (!workflowOptions.value.length) {
+        return 'Сначала опубликуйте технологический процесс';
+      }
+      if (!pointForm.workflowId) return 'Выберите технологический процесс';
+      if (!pointForm.resourceKey.trim())
+        return 'Укажите ключ физического ресурса';
+      break;
+    case 'interlock':
+      if (!interlockForm.code.trim()) return 'Введите код правила';
+      if (!interlockForm.name.trim()) return 'Введите название правила';
+      if (!tankOptions.value.length) return 'Сначала создайте резервуар';
+      if (!interlockForm.tankId) return 'Выберите резервуар';
+      if (!interlockForm.conditionType) return 'Выберите условие';
+      if (interlockForm.threshold < 0) return 'Порог не может быть меньше нуля';
+      if (!interlockForm.message.trim()) return 'Введите сообщение оператору';
+      break;
+    case 'complete':
+      if (completeForm.actualQuantity < 0) {
+        return 'Фактический объём не может быть меньше нуля';
+      }
+      if (
+        completeForm.actualQuantity >
+        number(selectedOrder.value?.plannedQuantity)
+      ) {
+        return 'Фактический объём не может превышать плановый';
+      }
+      break;
+  }
+  return 'Заполните обязательные поля';
+});
 
 const number = (value: number | string | null | undefined) => {
   const numeric = Number(value ?? 0);
@@ -1344,7 +1440,11 @@ const finishCloseDialog = () => {
 };
 
 const submitDialog = async () => {
-  if (!dialog.value || !dialogValid.value || saving.value) return;
+  if (!dialog.value || saving.value) return;
+  if (!dialogValid.value) {
+    showMessage('', dialogValidationMessage.value, 'w');
+    return;
+  }
   saving.value = true;
   try {
     switch (dialog.value) {
