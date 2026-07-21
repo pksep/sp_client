@@ -519,8 +519,9 @@
         v-if="dialog"
         class="oil-page__drawer"
         data-testid="OilDistributionDrawer"
-        :open="Boolean(dialog)"
+        :open="dialogOpen"
         @unmount-close="closeDialog"
+        @unmount-end-animation="finishCloseDialog"
       >
         <template #title>{{ dialogTitle }}</template>
 
@@ -690,23 +691,25 @@
             </template>
 
             <template v-else-if="dialog === 'lot'">
-              <div class="oil-page__field">
-                <span>Материал</span>
-                <YBaseFilter
-                  v-model="lotForm.materialId"
-                  default-option="Выберите материал"
-                  title="Материал"
-                  :options="materialOptions"
-                />
-              </div>
-              <div class="oil-page__field">
-                <span>Резервуар</span>
-                <YBaseFilter
-                  v-model="lotForm.tankId"
-                  default-option="Выберите резервуар"
-                  title="Резервуар"
-                  :options="tankOptions"
-                />
+              <div class="oil-page__form-row">
+                <div class="oil-page__field">
+                  <span>Материал</span>
+                  <YBaseFilter
+                    v-model="lotForm.materialId"
+                    default-option="Выберите материал"
+                    title="Материал"
+                    :options="materialOptions"
+                  />
+                </div>
+                <div class="oil-page__field">
+                  <span>Резервуар</span>
+                  <YBaseFilter
+                    v-model="lotForm.tankId"
+                    default-option="Выберите резервуар"
+                    title="Резервуар"
+                    :options="tankOptions"
+                  />
+                </div>
               </div>
               <label class="oil-page__field">
                 <span>Номер партии</span>
@@ -788,23 +791,25 @@
                   placeholder="Введите название"
                 />
               </label>
-              <div class="oil-page__field">
-                <span>Резервуар</span>
-                <YBaseFilter
-                  v-model="interlockForm.tankId"
-                  default-option="Выберите резервуар"
-                  title="Резервуар"
-                  :options="tankOptions"
-                />
-              </div>
-              <div class="oil-page__field">
-                <span>Условие</span>
-                <YBaseFilter
-                  v-model="interlockForm.conditionType"
-                  default-option="Выберите условие"
-                  title="Условие"
-                  :options="interlockConditionOptions"
-                />
+              <div class="oil-page__form-row">
+                <div class="oil-page__field">
+                  <span>Резервуар</span>
+                  <YBaseFilter
+                    v-model="interlockForm.tankId"
+                    default-option="Выберите резервуар"
+                    title="Резервуар"
+                    :options="tankOptions"
+                  />
+                </div>
+                <div class="oil-page__field">
+                  <span>Условие</span>
+                  <YBaseFilter
+                    v-model="interlockForm.conditionType"
+                    default-option="Выберите условие"
+                    title="Условие"
+                    :options="interlockConditionOptions"
+                  />
+                </div>
               </div>
               <label class="oil-page__field">
                 <span>Порог, л</span>
@@ -817,10 +822,11 @@
               </label>
               <label class="oil-page__field">
                 <span>Сообщение оператору</span>
-                <YInput
+                <YTextarea
                   v-model="interlockForm.message"
-                  class="minor"
+                  class="oil-page__textarea"
                   placeholder="Введите сообщение"
+                  :type="TextareaTypeEnum.minor"
                 />
               </label>
             </template>
@@ -860,7 +866,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref
+} from 'vue';
 import {
   Badges as YBadges,
   BadgesTypeEnum,
@@ -879,7 +892,9 @@ import {
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
-  Tabs as YTabs
+  Tabs as YTabs,
+  Textarea as YTextarea,
+  TextareaTypeEnum
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalRight from '@/UI/ModalRight.vue';
@@ -917,6 +932,7 @@ const coreApi = useScadaCoreApi();
 const authStore = useAuthStore();
 const tab = ref<Tab>('orders');
 const dialog = ref<Dialog | null>(null);
+const dialogOpen = ref(false);
 const loading = ref(false);
 const saving = ref(false);
 const orderSearch = ref('');
@@ -1277,7 +1293,14 @@ const refreshAll = async () => {
   }
 };
 
-const openDialog = (type: Exclude<Dialog, 'complete'>) => {
+const mountDialog = async (type: Dialog) => {
+  dialog.value = type;
+  dialogOpen.value = false;
+  await nextTick();
+  dialogOpen.value = true;
+};
+
+const openDialog = async (type: Exclude<Dialog, 'complete'>) => {
   if (type === 'order') {
     orderForm.number = `ORD-${new Date()
       .toISOString()
@@ -1288,15 +1311,19 @@ const openDialog = (type: Exclude<Dialog, 'complete'>) => {
     orderForm.quantity = 0;
     orderForm.priority = 0;
   }
-  dialog.value = type;
+  await mountDialog(type);
 };
-const openCompleteDialog = (order: OilTransferOrder) => {
+const openCompleteDialog = async (order: OilTransferOrder) => {
   selectedOrder.value = order;
   completeForm.actualQuantity =
     number(order.actualQuantity) || number(order.plannedQuantity);
-  dialog.value = 'complete';
+  await mountDialog('complete');
 };
 const closeDialog = () => {
+  dialogOpen.value = false;
+};
+const finishCloseDialog = () => {
+  if (dialogOpen.value) return;
   dialog.value = null;
   selectedOrder.value = null;
 };
@@ -1554,7 +1581,10 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__tabs {
+  flex: 1 1 auto;
   min-width: 0;
+  max-width: 640px;
+  width: 100%;
 }
 
 .oil-page__tabs :deep(.tabs__navigation-content) {
@@ -1600,8 +1630,8 @@ onBeforeUnmount(() => {
 
 .oil-page__filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 280px));
+  width: fit-content;
 }
 
 .oil-page__filters > * {
@@ -1609,12 +1639,12 @@ onBeforeUnmount(() => {
 }
 
 .oil-page__search {
-  width: 100%;
   max-height: 40px;
+  width: 280px;
 }
 
 .oil-page__status-filter {
-  width: 100%;
+  width: 280px;
 }
 
 .oil-page__status-filter :deep(.select-list-yui-kit__current),
@@ -1837,6 +1867,11 @@ onBeforeUnmount(() => {
   gap: 16px;
 }
 
+:deep(fieldset.oil-page__textarea textarea.input-yui-kit__input) {
+  min-height: 110px;
+  color: var(--text-color, #181818);
+}
+
 .oil-page__dialog :deep(.select-list-yui-kit),
 .oil-page__dialog :deep(.select-list-yui-kit__current),
 .oil-page__dialog :deep(.filter__header) {
@@ -1891,6 +1926,12 @@ onBeforeUnmount(() => {
   .oil-page__filters,
   .oil-page__form-row {
     grid-template-columns: 1fr;
+  }
+
+  .oil-page__filters,
+  .oil-page__search,
+  .oil-page__status-filter {
+    width: 100%;
   }
 
   .oil-page__drawer,
