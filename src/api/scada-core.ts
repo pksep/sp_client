@@ -67,6 +67,7 @@ export interface WorkflowNode {
   children?: WorkflowNode[];
   cycleId?: number;
   iterationCount?: number;
+  testMode?: boolean;
   durationMs?: number;
   variableId?: number;
   operator?: 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte';

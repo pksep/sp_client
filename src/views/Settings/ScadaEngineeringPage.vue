@@ -73,6 +73,23 @@
               {{ item.name }}
             </YButton>
           </div>
+
+          <template v-if="mode === 'workflow'">
+            <div class="scada-workspace__section-title">Логика процесса</div>
+            <div class="scada-workspace__palette">
+              <YButton
+                v-for="item in workflowLogicItems"
+                :key="item.type"
+                class="scada-workspace__palette-item"
+                :disabled="!selectedDefinition"
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic(item.type)"
+              >
+                {{ item.name }}
+              </YButton>
+            </div>
+          </template>
         </aside>
 
         <main aria-label="Полотно редактора" class="scada-workspace__canvas">
@@ -104,77 +121,161 @@
 
         <aside class="scada-workspace__panel scada-workspace__inspector">
           <div class="scada-workspace__panel-title">Инспектор</div>
-          <template v-if="selectedNode">
+          <template v-if="mode === 'scheme' && selectedNode">
             <label class="scada-workspace__field">
               <span>Название</span>
               <YInput v-model="selectedNode.data.title" class="minor" />
             </label>
 
-            <template v-if="mode === 'scheme'">
-              <div class="scada-workspace__section-title">
-                Привязки сигналов
-              </div>
-              <label
-                v-for="signal in selectedEquipmentType?.signals ?? []"
-                :key="signal.key"
-                class="scada-workspace__field"
-              >
-                <span>
-                  {{ signal.name }}
-                  <i v-if="signal.required">обязательно</i>
-                </span>
-                <YDropdown
-                  :default-option="bindingLabel(signal.key)"
-                  :options="variableOptions"
-                  @change="value => updateBinding(signal.key, value)"
+            <div class="scada-workspace__section-title">Привязки сигналов</div>
+            <label
+              v-for="signal in selectedEquipmentType?.signals ?? []"
+              :key="signal.key"
+              class="scada-workspace__field"
+            >
+              <span>
+                {{ signal.name }}
+                <i v-if="signal.required">обязательно</i>
+              </span>
+              <YDropdown
+                :default-option="bindingLabel(signal.key)"
+                :options="variableOptions"
+                @change="value => updateBinding(signal.key, value)"
+              />
+            </label>
+
+            <YButton
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.outline"
+              @click="deleteSelectedNode"
+            >
+              Удалить элемент
+            </YButton>
+          </template>
+          <template v-else-if="mode === 'workflow' && selectedWorkflowNode">
+            <label class="scada-workspace__field">
+              <span>Название</span>
+              <YInput v-model="selectedWorkflowTitle" class="minor" />
+            </label>
+
+            <label
+              v-if="selectedWorkflowNode.type === 'runCycle'"
+              class="scada-workspace__field"
+            >
+              <span>Цикл</span>
+              <YBaseFilter
+                v-model="selectedWorkflowCycleKey"
+                class="scada-workspace__cycle-filter"
+                default-option="Выберите цикл"
+                title="Цикл"
+                :options="cycleOptions"
+              />
+            </label>
+
+            <div
+              v-if="selectedWorkflowNode.type === 'runCycle'"
+              class="scada-workspace__fields-row"
+            >
+              <label class="scada-workspace__field">
+                <span>Повторы</span>
+                <YInputNumber
+                  input-message=""
+                  :min="1"
+                  :model-value="selectedIterationCount"
+                  :size="SizesEnum.small"
+                  @update:model-value="setIterationCount"
                 />
               </label>
+              <label class="scada-workspace__check-field">
+                <YCheckbox v-model="selectedTestMode" />
+                <span>Тестовый режим</span>
+              </label>
+            </div>
+
+            <label
+              v-if="selectedWorkflowNode.type === 'wait'"
+              class="scada-workspace__field"
+            >
+              <span>Задержка, мс</span>
+              <YInputNumber
+                data-testid="ScadaWorkflow-WaitDuration"
+                input-message=""
+                :min="100"
+                :model-value="Number(selectedWorkflowNode.durationMs ?? 1000)"
+                :size="SizesEnum.small"
+                @update:model-value="setWaitDuration"
+              />
+            </label>
+
+            <template v-if="selectedWorkflowNode.type === 'condition'">
+              <label class="scada-workspace__field">
+                <span>Переменная</span>
+                <YBaseFilter
+                  v-model="selectedConditionVariableKey"
+                  class="scada-workspace__cycle-filter"
+                  default-option="Выберите переменную"
+                  title="Переменная"
+                  is-search
+                  :options="conditionVariableOptions"
+                />
+              </label>
+              <div class="scada-workspace__condition-row">
+                <label class="scada-workspace__field">
+                  <span>Условие</span>
+                  <YBaseFilter
+                    v-model="selectedConditionOperator"
+                    class="scada-workspace__cycle-filter"
+                    default-option="Равно"
+                    title="Условие"
+                    :options="conditionOperatorOptions"
+                  />
+                </label>
+                <label class="scada-workspace__field">
+                  <span>Значение</span>
+                  <YInputNumber
+                    input-message=""
+                    :model-value="Number(selectedWorkflowNode.value ?? 0)"
+                    :size="SizesEnum.small"
+                    @update:model-value="setConditionValue"
+                  />
+                </label>
+              </div>
             </template>
 
-            <template v-else>
-              <label
-                v-if="selectedNode.data.workflowType === 'runCycle'"
-                class="scada-workspace__field"
-              >
-                <span>Цикл</span>
-                <YBaseFilter
-                  v-model="selectedCycleKey"
-                  class="scada-workspace__cycle-filter"
-                  default-option="Выберите цикл"
-                  title="Цикл"
-                  :options="cycleOptions"
-                />
-              </label>
-              <label
-                v-if="selectedNode.data.workflowType === 'wait'"
-                class="scada-workspace__field"
-              >
-                <span>Задержка, мс</span>
-                <YInputNumber
-                  data-testid="ScadaWorkflow-WaitDuration"
-                  input-message=""
-                  :min="0"
-                  :model-value="Number(selectedNode.data.durationMs ?? 0)"
-                  :size="SizesEnum.small"
-                  @update:model-value="
-                    value => (selectedNode.data.durationMs = Number(value))
-                  "
-                />
-              </label>
-              <label
-                v-if="selectedNode.data.workflowType === 'runCycle'"
-                class="scada-workspace__field"
-              >
-                <span>Ресурс оборудования</span>
+            <template v-if="selectedWorkflowNode.type === 'runCycle'">
+              <div class="scada-workspace__section-title">Ресурс</div>
+              <label class="scada-workspace__field">
+                <span>Ключ оборудования</span>
                 <YInput
-                  v-model="selectedNode.data.resourceKey"
+                  v-model="selectedResourceKey"
                   class="minor"
                   placeholder="equipment:pump-1"
                 />
               </label>
+              <label class="scada-workspace__field">
+                <span>Режим доступа</span>
+                <YBaseFilter
+                  v-model="selectedResourceMode"
+                  class="scada-workspace__cycle-filter"
+                  default-option="Эксклюзивный"
+                  title="Режим доступа"
+                  :options="resourceModeOptions"
+                />
+              </label>
             </template>
 
+            <div
+              v-if="isWorkflowContainer(selectedWorkflowNode)"
+              class="scada-workspace__hint scada-workspace__hint_spaced"
+            >
+              Новые элементы добавляются внутрь выбранной группы.
+            </div>
+
             <YButton
+              v-if="
+                selectedWorkflowNode.id !== workflowRoot?.id &&
+                !isSelectedConditionBranch
+              "
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.outline"
               @click="deleteSelectedNode"
@@ -236,7 +337,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, ref } from 'vue';
+import {
+  computed,
+  markRaw,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref
+} from 'vue';
 import {
   VueFlow,
   addEdge,
@@ -250,6 +358,7 @@ import { Controls } from '@vue-flow/controls';
 import {
   BaseFilter as YBaseFilter,
   Button as YButton,
+  Checkbox as YCheckbox,
   Dropdown as YDropdown,
   Input as YInput,
   InputNumber as YInputNumber,
@@ -263,6 +372,7 @@ import {
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalRight from '@/UI/ModalRight.vue';
 import ScadaCanvasNode from './components/ScadaCanvasNode.vue';
+import CycleActionNode from './components/CycleActionNode.vue';
 import useScadaCoreApi, {
   type CoreDefinition,
   type EquipmentType,
@@ -277,6 +387,12 @@ import { showMessage } from '@/utils';
 
 type EditorMode = 'scheme' | 'workflow';
 type Definition = CoreDefinition<SchemeDocument | WorkflowDocument>;
+type WorkflowLogicType = Extract<
+  WorkflowNode['type'],
+  'sequence' | 'parallel' | 'condition' | 'wait'
+>;
+type ResourceMode = NonNullable<WorkflowNode['resources']>[number]['mode'];
+type ConditionOperator = NonNullable<WorkflowNode['operator']>;
 
 const api = useScadaCoreApi();
 const cyclesApi = useCyclesApi();
@@ -291,6 +407,7 @@ const selectedDefinitionId = ref<number | null>(null);
 const selectedNodeId = ref<string | null>(null);
 const nodes = ref<Node[]>([]);
 const edges = ref<Edge[]>([]);
+const workflowRoot = ref<WorkflowNode | null>(null);
 const search = ref('');
 const createDialog = ref(false);
 const createDialogOpen = ref(false);
@@ -298,7 +415,10 @@ const newName = ref('');
 const newDescription = ref('');
 let nodeCounter = 0;
 
-const nodeTypes = { scada: markRaw(ScadaCanvasNode) };
+const nodeTypes = {
+  scada: markRaw(ScadaCanvasNode),
+  cycleAction: markRaw(CycleActionNode)
+};
 const edgeOptions = {
   type: 'smoothstep',
   animated: true,
@@ -340,6 +460,26 @@ const selectedDefinitionKey = computed({
 const selectedNode = computed(() =>
   nodes.value.find(node => node.id === selectedNodeId.value)
 );
+const findWorkflowNode = (
+  id: string | null,
+  current = workflowRoot.value
+): WorkflowNode | null => {
+  if (!id || !current) return null;
+  if (current.id === id) return current;
+  for (const child of workflowChildren(current)) {
+    const found = findWorkflowNode(id, child);
+    if (found) return found;
+  }
+  return null;
+};
+const selectedWorkflowNode = computed(() =>
+  findWorkflowNode(selectedNodeId.value)
+);
+const isSelectedConditionBranch = computed(() =>
+  selectedWorkflowNode.value
+    ? findWorkflowParent(selectedWorkflowNode.value.id)?.type === 'condition'
+    : false
+);
 const selectedEquipmentType = computed(() =>
   equipmentTypes.value.find(
     item => item.id === selectedNode.value?.data.equipmentTypeId
@@ -352,12 +492,77 @@ const variableOptions = computed(() => [
 const cycleOptions = computed(() =>
   cycles.value.map(item => ({ key: String(item.id), value: item.name }))
 );
-const selectedCycleKey = computed({
-  get: () => String(selectedNode.value?.data.cycleId ?? ''),
+const conditionVariableOptions = computed(() =>
+  variables.value.map(item => ({ key: String(item.id), value: item.name }))
+);
+const conditionOperatorOptions = [
+  { key: 'eq', value: 'Равно' },
+  { key: 'ne', value: 'Не равно' },
+  { key: 'gt', value: 'Больше' },
+  { key: 'gte', value: 'Больше или равно' },
+  { key: 'lt', value: 'Меньше' },
+  { key: 'lte', value: 'Меньше или равно' }
+];
+const resourceModeOptions = [
+  { key: 'exclusive', value: 'Эксклюзивный' },
+  { key: 'shared', value: 'Совместный' },
+  { key: 'reservation', value: 'Резервирование' }
+];
+const workflowLogicItems: { type: WorkflowLogicType; name: string }[] = [
+  { type: 'sequence', name: 'Последовательность' },
+  { type: 'parallel', name: 'Параллельная группа' },
+  { type: 'condition', name: 'Условие' },
+  { type: 'wait', name: 'Ожидание' }
+];
+const selectedWorkflowTitle = computed({
+  get: () => selectedWorkflowNode.value?.name ?? '',
   set: value => {
-    if (selectedNode.value) selectedNode.value.data.cycleId = Number(value);
+    if (!selectedWorkflowNode.value) return;
+    selectedWorkflowNode.value.name = value;
+    rebuildWorkflowCanvas();
   }
 });
+const selectedWorkflowCycleKey = computed({
+  get: () => String(selectedWorkflowNode.value?.cycleId ?? ''),
+  set: value => {
+    if (!selectedWorkflowNode.value) return;
+    selectedWorkflowNode.value.cycleId = Number(value);
+    rebuildWorkflowCanvas();
+  }
+});
+const selectedTestMode = computed({
+  get: () => Boolean(selectedWorkflowNode.value?.testMode),
+  set: value => {
+    if (selectedWorkflowNode.value) selectedWorkflowNode.value.testMode = value;
+  }
+});
+const selectedResourceKey = computed({
+  get: () => selectedWorkflowNode.value?.resources?.[0]?.key ?? '',
+  set: value => setSelectedResource(value, selectedResourceMode.value)
+});
+const selectedResourceMode = computed<ResourceMode>({
+  get: () => selectedWorkflowNode.value?.resources?.[0]?.mode ?? 'exclusive',
+  set: value => setSelectedResource(selectedResourceKey.value, value)
+});
+const selectedConditionVariableKey = computed({
+  get: () => String(selectedWorkflowNode.value?.variableId ?? ''),
+  set: value => {
+    if (!selectedWorkflowNode.value) return;
+    selectedWorkflowNode.value.variableId = Number(value);
+    rebuildWorkflowCanvas();
+  }
+});
+const selectedConditionOperator = computed<ConditionOperator>({
+  get: () => selectedWorkflowNode.value?.operator ?? 'eq',
+  set: value => {
+    if (!selectedWorkflowNode.value) return;
+    selectedWorkflowNode.value.operator = value;
+    rebuildWorkflowCanvas();
+  }
+});
+const selectedIterationCount = computed(
+  () => selectedWorkflowNode.value?.iterationCount ?? 1
+);
 const paletteItems = computed(() => {
   const items =
     mode.value === 'scheme'
@@ -393,6 +598,7 @@ const switchMode = (next: EditorMode) => {
   selectedNodeId.value = null;
   nodes.value = [];
   edges.value = [];
+  workflowRoot.value = null;
 };
 const handleModeChange = ({ value }: { value: string }) => {
   switchMode(value === modeItems[1] ? 'workflow' : 'scheme');
@@ -435,31 +641,126 @@ const loadDocument = () => {
     }));
   } else {
     const workflow = document as WorkflowDocument | undefined;
-    const children = workflow?.root?.children ?? [];
-    nodes.value = children.map((item, index) =>
-      workflowNodeToCanvas(item, index)
+    workflowRoot.value = cloneWorkflowNode(
+      workflow?.root ?? createWorkflowRoot()
     );
-    edges.value = nodes.value.slice(1).map((node, index) => ({
-      id: `wf-edge-${index}`,
-      source: nodes.value[index].id,
-      target: node.id
-    }));
+    rebuildWorkflowCanvas();
   }
 };
-const workflowNodeToCanvas = (item: WorkflowNode, index: number): Node => ({
+const createWorkflowRoot = (): WorkflowNode => ({
+  id: 'root',
+  type: 'sequence',
+  name: 'Основная последовательность',
+  children: []
+});
+const cloneWorkflowNode = (node: WorkflowNode): WorkflowNode =>
+  JSON.parse(JSON.stringify(node)) as WorkflowNode;
+const workflowChildren = (node: WorkflowNode): WorkflowNode[] => {
+  if (node.type === 'condition') {
+    return [node.then, node.else].filter((child): child is WorkflowNode =>
+      Boolean(child)
+    );
+  }
+  return node.children ?? [];
+};
+const isWorkflowContainer = (node: WorkflowNode) =>
+  node.type === 'sequence' || node.type === 'parallel';
+const workflowTypeLabel: Record<WorkflowNode['type'], string> = {
+  sequence: 'Последовательность',
+  parallel: 'Параллельная группа',
+  runCycle: 'Запуск цикла',
+  wait: 'Ожидание',
+  condition: 'Условие'
+};
+const conditionOperatorLabel: Record<ConditionOperator, string> = {
+  eq: '=',
+  ne: '≠',
+  gt: '>',
+  gte: '≥',
+  lt: '<',
+  lte: '≤'
+};
+const workflowNodeDescription = (node: WorkflowNode) => {
+  if (node.type === 'runCycle') {
+    const cycleName = cycles.value.find(item => item.id === node.cycleId)?.name;
+    const repeats = node.iterationCount ?? 1;
+    return `${cycleName ?? 'Цикл не выбран'} · ${repeats} повт.`;
+  }
+  if (node.type === 'condition') {
+    const variableName = variables.value.find(
+      item => item.id === node.variableId
+    )?.name;
+    return `${variableName ?? 'Переменная не выбрана'} ${conditionOperatorLabel[node.operator ?? 'eq']} ${node.value ?? 0}`;
+  }
+  if (node.type === 'parallel') {
+    return `${node.children?.length ?? 0} параллельных веток`;
+  }
+  if (node.type === 'sequence') {
+    return `${node.children?.length ?? 0} элементов`;
+  }
+  return 'Технологическая задержка';
+};
+const workflowNodeToCanvas = (
+  item: WorkflowNode,
+  position: { x: number; y: number }
+): Node => ({
   id: item.id,
-  type: 'scada',
-  position: { x: 90 + index * 250, y: 130 },
+  type: 'cycleAction',
+  position,
   data: {
-    kind: item.type,
-    workflowType: item.type,
-    eyebrow: 'Узел процесса',
-    title: item.name ?? item.type,
-    cycleId: item.cycleId,
-    durationMs: item.durationMs ?? 1000,
-    resourceKey: item.resources?.[0]?.key ?? ''
+    nodeId: item.id,
+    title: item.name ?? workflowTypeLabel[item.type],
+    description: workflowNodeDescription(item),
+    isFixed:
+      item.id === workflowRoot.value?.id ||
+      findWorkflowParent(item.id)?.type === 'condition',
+    isLast: true,
+    isDelay: item.type === 'wait',
+    delaySeconds: Number(item.durationMs ?? 1000) / 1000
   }
 });
+const rebuildWorkflowCanvas = () => {
+  if (!workflowRoot.value) {
+    nodes.value = [];
+    edges.value = [];
+    return;
+  }
+
+  const canvasNodes: Node[] = [];
+  const canvasEdges: Edge[] = [];
+  let row = 0;
+
+  const visit = (node: WorkflowNode, depth: number, parentId?: string) => {
+    const currentRow = row++;
+    canvasNodes.push(
+      workflowNodeToCanvas(node, {
+        x: 70 + depth * 310,
+        y: 55 + currentRow * 150
+      })
+    );
+    if (parentId) {
+      const parent = findWorkflowNode(parentId);
+      const branchLabel =
+        parent?.type === 'condition'
+          ? parent.then?.id === node.id
+            ? 'Да'
+            : 'Нет'
+          : undefined;
+      canvasEdges.push({
+        id: `wf-${parentId}-${node.id}`,
+        source: parentId,
+        target: node.id,
+        type: 'smoothstep',
+        label: branchLabel
+      });
+    }
+    workflowChildren(node).forEach(child => visit(child, depth + 1, node.id));
+  };
+
+  visit(workflowRoot.value, 0);
+  nodes.value = canvasNodes;
+  edges.value = canvasEdges;
+};
 const addPaletteItem = (item: any) => {
   if (!selectedDefinition.value) return;
   const id = `${mode.value}-${Date.now()}-${++nodeCounter}`;
@@ -484,20 +785,81 @@ const addPaletteItem = (item: any) => {
       name: string;
       description?: string;
     };
-    nodes.value.push(
-      workflowNodeToCanvas(
-        {
-          id,
-          type: 'runCycle',
-          name: cycle.name,
-          cycleId: cycle.id,
-          iterationCount: 1
-        } as WorkflowNode,
-        nodes.value.length
-      )
-    );
-    rebuildWorkflowEdges();
+    insertWorkflowNode({
+      id,
+      type: 'runCycle',
+      name: cycle.name,
+      cycleId: cycle.id,
+      iterationCount: 1,
+      testMode: false
+    });
   }
+};
+const addWorkflowLogic = (type: WorkflowLogicType) => {
+  if (!selectedDefinition.value) return;
+  const id = `workflow-${Date.now()}-${++nodeCounter}`;
+  if (type === 'condition') {
+    insertWorkflowNode({
+      id,
+      type,
+      name: 'Условие',
+      operator: 'eq',
+      value: 0,
+      then: {
+        id: `${id}-then`,
+        type: 'sequence',
+        name: 'Да',
+        children: []
+      },
+      else: {
+        id: `${id}-else`,
+        type: 'sequence',
+        name: 'Нет',
+        children: []
+      }
+    });
+    return;
+  }
+  insertWorkflowNode({
+    id,
+    type,
+    name: workflowTypeLabel[type],
+    children: type === 'sequence' || type === 'parallel' ? [] : undefined,
+    durationMs: type === 'wait' ? 1000 : undefined
+  });
+};
+const findWorkflowParent = (
+  nodeId: string,
+  current = workflowRoot.value
+): WorkflowNode | null => {
+  if (!current) return null;
+  if (workflowChildren(current).some(child => child.id === nodeId)) {
+    return current;
+  }
+  for (const child of workflowChildren(current)) {
+    const found = findWorkflowParent(nodeId, child);
+    if (found) return found;
+  }
+  return null;
+};
+const workflowInsertionContainer = (): WorkflowNode | null => {
+  const selected = selectedWorkflowNode.value;
+  if (selected && isWorkflowContainer(selected)) return selected;
+  if (selected) {
+    const parent = findWorkflowParent(selected.id);
+    if (parent && isWorkflowContainer(parent)) return parent;
+  }
+  return workflowRoot.value && isWorkflowContainer(workflowRoot.value)
+    ? workflowRoot.value
+    : null;
+};
+const insertWorkflowNode = (node: WorkflowNode) => {
+  const container = workflowInsertionContainer();
+  if (!container) return;
+  container.children ??= [];
+  container.children.push(node);
+  selectedNodeId.value = node.id;
+  rebuildWorkflowCanvas();
 };
 const onConnect = (connection: Connection) => {
   if (mode.value !== 'scheme') return;
@@ -508,6 +870,22 @@ const onNodeClick = (event: NodeMouseEvent) => {
 };
 const deleteSelectedNode = () => {
   if (!selectedNodeId.value) return;
+  if (mode.value === 'workflow') {
+    if (selectedNodeId.value === workflowRoot.value?.id) return;
+    const parent = findWorkflowParent(selectedNodeId.value);
+    if (!parent) return;
+    if (parent.type === 'condition') {
+      if (parent.then?.id === selectedNodeId.value) parent.then = undefined;
+      if (parent.else?.id === selectedNodeId.value) parent.else = undefined;
+    } else {
+      parent.children = (parent.children ?? []).filter(
+        child => child.id !== selectedNodeId.value
+      );
+    }
+    selectedNodeId.value = parent.id;
+    rebuildWorkflowCanvas();
+    return;
+  }
   nodes.value = nodes.value.filter(node => node.id !== selectedNodeId.value);
   edges.value = edges.value.filter(
     edge =>
@@ -515,14 +893,45 @@ const deleteSelectedNode = () => {
       edge.target !== selectedNodeId.value
   );
   selectedNodeId.value = null;
-  if (mode.value === 'workflow') rebuildWorkflowEdges();
 };
-const rebuildWorkflowEdges = () => {
-  edges.value = nodes.value.slice(1).map((node, index) => ({
-    id: `wf-edge-${index}`,
-    source: nodes.value[index].id,
-    target: node.id
-  }));
+const setIterationCount = (value: number | string) => {
+  if (!selectedWorkflowNode.value) return;
+  selectedWorkflowNode.value.iterationCount = Math.max(1, Number(value) || 1);
+  rebuildWorkflowCanvas();
+};
+const setWaitDuration = (value: number | string) => {
+  if (!selectedWorkflowNode.value) return;
+  selectedWorkflowNode.value.durationMs = Math.max(100, Number(value) || 100);
+  rebuildWorkflowCanvas();
+};
+const setConditionValue = (value: number | string) => {
+  if (!selectedWorkflowNode.value) return;
+  selectedWorkflowNode.value.value = Number(value) || 0;
+  rebuildWorkflowCanvas();
+};
+const setSelectedResource = (key: string, resourceMode: ResourceMode) => {
+  if (!selectedWorkflowNode.value) return;
+  const normalizedKey = key.trim();
+  selectedWorkflowNode.value.resources = normalizedKey
+    ? [{ key: normalizedKey, mode: resourceMode }]
+    : undefined;
+};
+const handleCycleNodeEvent = (event: Event) => {
+  if (mode.value !== 'workflow') return;
+  const detail = (event as CustomEvent).detail as {
+    type?: string;
+    nodeId?: string;
+    value?: number;
+  };
+  const target = findWorkflowNode(detail.nodeId ?? null);
+  if (!target) return;
+  selectedNodeId.value = target.id;
+  if (detail.type === 'delete-node') {
+    deleteSelectedNode();
+  } else if (detail.type === 'update-delay' && target.type === 'wait') {
+    target.durationMs = Math.max(100, Number(detail.value ?? 0) * 1000);
+    rebuildWorkflowCanvas();
+  }
 };
 const bindingLabel = (signalKey: string) => {
   const binding = selectedNode.value?.data.bindings?.find(
@@ -563,26 +972,7 @@ const schemeDocument = (): SchemeDocument => ({
   }))
 });
 const workflowDocument = (): WorkflowDocument => ({
-  root: {
-    id: 'root',
-    type: 'sequence',
-    name: 'Основная последовательность',
-    children: nodes.value.map(node => ({
-      id: node.id,
-      type: node.data.workflowType,
-      name: node.data.title,
-      cycleId:
-        node.data.workflowType === 'runCycle' ? node.data.cycleId : undefined,
-      iterationCount: node.data.workflowType === 'runCycle' ? 1 : undefined,
-      durationMs:
-        node.data.workflowType === 'wait' ? node.data.durationMs : undefined,
-      children: node.data.workflowType === 'parallel' ? [] : undefined,
-      resources:
-        node.data.workflowType === 'runCycle' && node.data.resourceKey
-          ? [{ key: node.data.resourceKey, mode: 'exclusive' }]
-          : undefined
-    }))
-  }
+  root: workflowRoot.value ? cloneWorkflowNode(workflowRoot.value) : null
 });
 const ensureDraft = async () => {
   if (!selectedDefinition.value || !activeVersion.value) return null;
@@ -683,6 +1073,7 @@ const loadDefinitions = async (preserveSelection = false) => {
   if (selectedId) loadDocument();
 };
 onMounted(async () => {
+  window.addEventListener('cycle-node-event', handleCycleNodeEvent);
   try {
     const [types, variableList, cycleList] = await Promise.all([
       api.getEquipmentTypes(),
@@ -703,6 +1094,9 @@ onMounted(async () => {
   } catch (error) {
     showMessage('', errorMessage(error, 'Не удалось загрузить Core API'), 'e');
   }
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('cycle-node-event', handleCycleNodeEvent);
 });
 </script>
 
@@ -777,7 +1171,7 @@ onMounted(async () => {
 .scada-workspace__palette {
   display: grid;
   gap: 8px;
-  max-block-size: 570px;
+  max-block-size: 340px;
   margin-block-start: 12px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -817,6 +1211,21 @@ onMounted(async () => {
   color: #45516a;
   font-size: 12px;
 }
+.scada-workspace__fields-row,
+.scada-workspace__condition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.scada-workspace__check-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  margin-block: 23px 14px;
+  color: #45516a;
+  font-size: 12px;
+}
 .scada-workspace__field i {
   color: #d97706;
   font-size: 10px;
@@ -846,6 +1255,9 @@ onMounted(async () => {
   color: var(--scada-muted);
   font-size: 13px;
   line-height: 1.5;
+}
+.scada-workspace__hint_spaced {
+  margin-block: 4px 14px;
 }
 .scada-workspace__dialog {
   display: flex;
