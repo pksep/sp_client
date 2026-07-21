@@ -3,36 +3,22 @@
     <template #title>Инженерный редактор</template>
     <template #default>
       <header class="scada-workspace__toolbar">
-        <div aria-label="Раздел редактора" class="scada-workspace__mode">
-          <YButton
-            :size="SizesEnum.small"
-            :type="
-              mode === 'scheme'
-                ? ButtonTypeEnum.primary
-                : ButtonTypeEnum.outline
-            "
-            @click="switchMode('scheme')"
-          >
-            Технологическая схема
-          </YButton>
-          <YButton
-            :size="SizesEnum.small"
-            :type="
-              mode === 'workflow'
-                ? ButtonTypeEnum.primary
-                : ButtonTypeEnum.outline
-            "
-            @click="switchMode('workflow')"
-          >
-            Технологический процесс
-          </YButton>
-        </div>
+        <YSwitch
+          aria-label="Раздел редактора"
+          class="scada-workspace__mode"
+          :default-value="modeLabel"
+          :items="modeItems"
+          @change="handleModeChange"
+        />
 
         <div class="scada-workspace__definition">
-          <YDropdown
-            :default-option="selectedDefinition?.name ?? 'Выберите документ'"
+          <YBaseFilter
+            v-model="selectedDefinitionKey"
+            class="scada-workspace__definition-filter"
+            title="Документ"
+            :default-option="definitionPlaceholder"
+            :disabled="!definitionOptions.length"
             :options="definitionOptions"
-            @change="selectDefinitionByName"
           />
           <span v-if="activeVersion" class="scada-workspace__status">
             v{{ activeVersion.version }} · {{ statusLabel }}
@@ -78,21 +64,17 @@
             @enter="(value: string) => (search = value)"
           />
           <div class="scada-workspace__palette">
-            <button
+            <YButton
               v-for="item in paletteItems"
               :key="item.key"
               class="scada-workspace__palette-item"
-              type="button"
+              :disabled="!selectedDefinition"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.outline"
               @click="addPaletteItem(item)"
             >
-              <span class="scada-workspace__palette-icon">
-                {{ item.icon }}
-              </span>
-              <span>
-                <strong>{{ item.name }}</strong>
-                <small>{{ item.description }}</small>
-              </span>
-            </button>
+              {{ item.name }}
+            </YButton>
           </div>
         </aside>
 
@@ -207,44 +189,55 @@
         </aside>
       </div>
 
-      <YDialog
+      <ModalRight
         v-if="createDialog"
-        width="440px"
-        :open="createDialog"
-        @close="createDialog = false"
+        class="scada-workspace__drawer"
+        data-testid="ScadaEngineering-CreateDocument"
+        :open="createDialogOpen"
+        @unmount-close="closeCreateDialog"
+        @unmount-end-animation="finishCloseCreateDialog"
       >
-        <div class="scada-workspace__dialog">
-          <h3>Новый документ</h3>
-          <label class="scada-workspace__field">
-            <span>Название</span>
-            <YInput v-model="newName" class="minor" />
-          </label>
-          <label class="scada-workspace__field">
-            <span>Описание</span>
-            <YTextarea
-              v-model="newDescription"
-              :type="TextareaTypeEnum.minor"
-            />
-          </label>
+        <template #title>Новый документ</template>
+
+        <template #default>
+          <div class="scada-workspace__dialog">
+            <label class="scada-workspace__field">
+              <span>Название</span>
+              <YInput
+                v-model="newName"
+                class="minor"
+                placeholder="Введите название"
+              />
+            </label>
+            <label class="scada-workspace__field">
+              <span>Описание</span>
+              <YTextarea
+                v-model="newDescription"
+                class="scada-workspace__textarea"
+                placeholder="Введите описание"
+                :type="TextareaTypeEnum.minor"
+              />
+            </label>
+          </div>
+        </template>
+
+        <template #bottom>
           <div class="scada-workspace__dialog-actions">
-            <YButton
-              :type="ButtonTypeEnum.outline"
-              @click="createDialog = false"
-            >
+            <YButton :type="ButtonTypeEnum.outline" @click="closeCreateDialog">
               Отменить
             </YButton>
             <YButton :disabled="!newName.trim()" @click="createDefinition">
               Создать
             </YButton>
           </div>
-        </div>
-      </YDialog>
+        </template>
+      </ModalRight>
     </template>
   </BasePage>
 </template>
 
 <script setup lang="ts">
-import { computed, markRaw, onMounted, ref } from 'vue';
+import { computed, markRaw, nextTick, onMounted, ref } from 'vue';
 import {
   VueFlow,
   addEdge,
@@ -256,18 +249,20 @@ import {
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import {
+  BaseFilter as YBaseFilter,
   Button as YButton,
-  Dialog as YDialog,
   Dropdown as YDropdown,
   Input as YInput,
   InputNumber as YInputNumber,
   Search as YSearch,
+  Switch as YSwitch,
   Textarea as YTextarea,
   ButtonTypeEnum,
   SizesEnum,
   TextareaTypeEnum
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ModalRight from '@/UI/ModalRight.vue';
 import ScadaCanvasNode from './components/ScadaCanvasNode.vue';
 import useScadaCoreApi, {
   type CoreDefinition,
@@ -292,13 +287,14 @@ const schemes = ref<CoreDefinition<SchemeDocument>[]>([]);
 const workflows = ref<CoreDefinition<WorkflowDocument>[]>([]);
 const equipmentTypes = ref<EquipmentType[]>([]);
 const variables = ref<{ id: number; name: string }[]>([]);
-const cycles = ref<{ id: number; name: string }[]>([]);
+const cycles = ref<{ id: number; name: string; description?: string }[]>([]);
 const selectedDefinitionId = ref<number | null>(null);
 const selectedNodeId = ref<string | null>(null);
 const nodes = ref<Node[]>([]);
 const edges = ref<Edge[]>([]);
 const search = ref('');
 const createDialog = ref(false);
+const createDialogOpen = ref(false);
 const newName = ref('');
 const newDescription = ref('');
 let nodeCounter = 0;
@@ -311,6 +307,10 @@ const edgeOptions = {
 };
 const definitions = computed<Definition[]>(() =>
   mode.value === 'scheme' ? schemes.value : workflows.value
+);
+const modeItems = ['Технологическая схема', 'Технологический процесс'];
+const modeLabel = computed(() =>
+  mode.value === 'scheme' ? modeItems[0] : modeItems[1]
 );
 const selectedDefinition = computed(() =>
   definitions.value.find(item => item.id === selectedDefinitionId.value)
@@ -332,8 +332,18 @@ const statusLabel = computed(
     ]
 );
 const definitionOptions = computed(() =>
-  definitions.value.map(item => item.name)
+  definitions.value.map(item => ({ key: String(item.id), value: item.name }))
 );
+const definitionPlaceholder = computed(() =>
+  definitionOptions.value.length ? 'Выберите документ' : 'Документов пока нет'
+);
+const selectedDefinitionKey = computed({
+  get: () =>
+    selectedDefinitionId.value === null
+      ? ''
+      : String(selectedDefinitionId.value),
+  set: value => selectDefinitionById(Number(value))
+});
 const selectedNode = computed(() =>
   nodes.value.find(node => node.id === selectedNodeId.value)
 );
@@ -352,26 +362,6 @@ const selectedCycleLabel = computed(
     cycles.value.find(item => item.id === selectedNode.value?.data.cycleId)
       ?.name ?? 'Выберите цикл'
 );
-const workflowPalette = [
-  {
-    key: 'runCycle',
-    name: 'Запустить цикл',
-    description: 'Выполнить существующий цикл',
-    icon: '▶'
-  },
-  {
-    key: 'wait',
-    name: 'Ожидание',
-    description: 'Пауза между шагами',
-    icon: '◷'
-  },
-  {
-    key: 'parallel',
-    name: 'Параллельная ветвь',
-    description: 'Независимое выполнение',
-    icon: '⑂'
-  }
-];
 const paletteItems = computed(() => {
   const items =
     mode.value === 'scheme'
@@ -379,10 +369,14 @@ const paletteItems = computed(() => {
           key: String(item.id),
           name: item.name,
           description: item.description ?? item.capabilities.join(', '),
-          icon: '◈',
           source: item
         }))
-      : workflowPalette;
+      : cycles.value.map(item => ({
+          key: String(item.id),
+          name: item.name,
+          description: item.description ?? '',
+          source: item
+        }));
   const query = search.value.trim().toLowerCase();
   return query
     ? items.filter(item => item.name.toLowerCase().includes(query))
@@ -397,14 +391,18 @@ const nextPosition = () => ({
 });
 
 const switchMode = (next: EditorMode) => {
+  if (mode.value === next) return;
   mode.value = next;
   selectedDefinitionId.value = null;
   selectedNodeId.value = null;
   nodes.value = [];
   edges.value = [];
 };
-const selectDefinitionByName = (name: string) => {
-  const definition = definitions.value.find(item => item.name === name);
+const handleModeChange = ({ value }: { value: string }) => {
+  switchMode(value === modeItems[1] ? 'workflow' : 'scheme');
+};
+const selectDefinitionById = (id: number) => {
+  const definition = definitions.value.find(item => item.id === id);
   if (!definition) return;
   selectedDefinitionId.value = definition.id;
   loadDocument();
@@ -485,15 +483,19 @@ const addPaletteItem = (item: any) => {
       }
     });
   } else {
+    const cycle = item.source as {
+      id: number;
+      name: string;
+      description?: string;
+    };
     nodes.value.push(
       workflowNodeToCanvas(
         {
           id,
-          type: item.key,
-          name: item.name,
-          cycleId: item.key === 'runCycle' ? cycles.value[0]?.id : undefined,
-          durationMs: item.key === 'wait' ? 1000 : undefined,
-          children: item.key === 'parallel' ? [] : undefined
+          type: 'runCycle',
+          name: cycle.name,
+          cycleId: cycle.id,
+          iterationCount: 1
         } as WorkflowNode,
         nodes.value.length
       )
@@ -646,10 +648,20 @@ const publish = async () => {
     );
   }
 };
-const openCreateDialog = () => {
+const openCreateDialog = async () => {
   newName.value = '';
   newDescription.value = '';
   createDialog.value = true;
+  createDialogOpen.value = false;
+  await nextTick();
+  createDialogOpen.value = true;
+};
+const closeCreateDialog = () => {
+  createDialogOpen.value = false;
+};
+const finishCloseCreateDialog = () => {
+  if (createDialogOpen.value) return;
+  createDialog.value = false;
 };
 const createDefinition = async () => {
   try {
@@ -663,7 +675,7 @@ const createDefinition = async () => {
             name: newName.value,
             description: newDescription.value
           });
-    createDialog.value = false;
+    closeCreateDialog();
     await loadDefinitions();
     selectedDefinitionId.value = created.id;
     loadDocument();
@@ -692,7 +704,11 @@ onMounted(async () => {
       id: item.id,
       name: item.name
     }));
-    cycles.value = cycleList.map(item => ({ id: item.id, name: item.name }));
+    cycles.value = cycleList.map(item => ({
+      id: item.id,
+      name: item.name,
+      description: item.description
+    }));
     await loadDefinitions();
   } catch (error) {
     showMessage('', errorMessage(error, 'Не удалось загрузить Core API'), 'e');
@@ -724,8 +740,15 @@ onMounted(async () => {
   gap: 8px;
 }
 .scada-workspace__definition {
-  flex: 1 1 280px;
+  flex: 0 1 auto;
   min-inline-size: 0;
+}
+.scada-workspace__definition-filter {
+  width: 214px;
+}
+.scada-workspace__definition-filter :deep(.select-list-yui-kit__current),
+.scada-workspace__definition-filter :deep(.filter__header) {
+  width: 100%;
 }
 .scada-workspace__actions {
   margin-inline-start: auto;
@@ -774,40 +797,9 @@ onMounted(async () => {
   scrollbar-gutter: stable;
 }
 .scada-workspace__palette-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-block-size: 64px;
-  padding: 10px;
-  border: 1px solid var(--scada-border);
-  border-radius: 10px;
-  background: #fff;
+  justify-content: flex-start;
+  width: 100%;
   text-align: start;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-}
-.scada-workspace__palette-item:hover {
-  border-color: #4d7cfe;
-  background: #f5f8ff;
-}
-.scada-workspace__palette-item span:last-child {
-  display: grid;
-  min-inline-size: 0;
-}
-.scada-workspace__palette-item small {
-  overflow: hidden;
-  color: var(--scada-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.scada-workspace__palette-icon {
-  display: grid;
-  place-items: center;
-  inline-size: 32px;
-  block-size: 32px;
-  border-radius: 8px;
-  background: #edf3ff;
-  color: #4d7cfe;
 }
 .scada-workspace__canvas {
   position: relative;
@@ -855,22 +847,25 @@ onMounted(async () => {
   line-height: 1.5;
 }
 .scada-workspace__dialog {
-  display: grid;
-  gap: 14px;
-  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
 }
-.scada-workspace__dialog h3 {
+.scada-workspace__dialog .scada-workspace__field {
   margin: 0;
+}
+.scada-workspace__drawer,
+.scada-workspace__drawer :deep(.modal-yui-kit__modal-content) {
+  width: 666px;
+}
+:deep(fieldset.scada-workspace__textarea textarea.input-yui-kit__input) {
+  min-height: 110px;
+  color: var(--text-color, #181818);
 }
 .scada-workspace__dialog-actions {
   display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-@supports not (content-visibility: auto) {
-  .scada-workspace__palette-item {
-    contain: layout style paint;
-  }
+  justify-content: center;
+  gap: 20px;
 }
 @media (max-width: 1100px) {
   .scada-workspace__layout {
@@ -880,6 +875,12 @@ onMounted(async () => {
     grid-column: 1 / -1;
     border-block-start: 1px solid var(--scada-border);
     border-inline-start: 0;
+  }
+}
+@media (max-width: 720px) {
+  .scada-workspace__drawer,
+  .scada-workspace__drawer :deep(.modal-yui-kit__modal-content) {
+    width: min(100dvw, 666px);
   }
 }
 </style>
