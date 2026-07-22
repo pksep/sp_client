@@ -41,9 +41,10 @@
       <div class="cycle-action-node__delay-label">Время задержки, сек</div>
       <YInputNumber
         class="cycle-action-node__delay-input"
-        size="small"
+        input-message=""
         :min="0.1"
         :model-value="data.delaySeconds"
+        :size="SizesEnum.small"
         @click.stop
         @update:model-value="onDelayInput"
       />
@@ -90,10 +91,11 @@
                     (variable.compareValueSource ?? 'write') === 'write'
                   "
                   class="cycle-action-node__result-input"
-                  size="small"
+                  input-message=""
                   :max="getVariableMax(variable)"
                   :min="getVariableMin(variable)"
                   :model-value="getDisplayValue(variable)"
+                  :size="SizesEnum.small"
                   @click.stop
                   @update:model-value="
                     (val: number | string) => updateOverride(variable, val)
@@ -126,10 +128,11 @@
               <YInputNumber
                 v-if="variable.editable"
                 class="cycle-action-node__var-input"
-                size="small"
+                input-message=""
                 :max="getVariableMax(variable)"
                 :min="getVariableMin(variable)"
                 :model-value="getDisplayValue(variable)"
+                :size="SizesEnum.small"
                 @update:model-value="
                   (val: number | string) => updateOverride(variable, val)
                 "
@@ -165,14 +168,14 @@
           type="button"
           @click.stop="onAddSelect('add-node')"
         >
-          + Действие
+          + {{ data.addActionLabel ?? 'Действие' }}
         </button>
         <button
           class="cycle-action-node__add-item"
           type="button"
           @click.stop="onAddSelect('add-delay')"
         >
-          + Задержка
+          + {{ data.addDelayLabel ?? 'Задержка' }}
         </button>
       </div>
     </div>
@@ -182,7 +185,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Handle, Position } from '@vue-flow/core';
-import { InputNumber as YInputNumber } from '@pksep/yui';
+import { InputNumber as YInputNumber, SizesEnum } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from '../composables/useCycleNodeOverrides';
 import type {
@@ -202,6 +205,8 @@ const props = defineProps<{
     isLast?: boolean;
     isDelay?: boolean;
     delaySeconds?: number;
+    addActionLabel?: string;
+    addDelayLabel?: string;
   };
 }>();
 

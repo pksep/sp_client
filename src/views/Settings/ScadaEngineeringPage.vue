@@ -48,12 +48,16 @@
         </div>
       </header>
 
-      <div class="scada-workspace__layout">
-        <aside class="scada-workspace__panel scada-workspace__library">
+      <div
+        class="scada-workspace__layout"
+        :class="{ 'scada-workspace__layout_workflow': mode === 'workflow' }"
+      >
+        <aside
+          v-if="mode === 'scheme'"
+          class="scada-workspace__panel scada-workspace__library"
+        >
           <div class="scada-workspace__panel-title">
-            {{
-              mode === 'scheme' ? 'Библиотека оборудования' : 'Узлы процесса'
-            }}
+            Библиотека оборудования
           </div>
           <YSearch
             v-model="search"
@@ -73,31 +77,91 @@
               {{ item.name }}
             </YButton>
           </div>
-
-          <template v-if="mode === 'workflow'">
-            <div class="scada-workspace__section-title">Логика процесса</div>
-            <div class="scada-workspace__palette">
-              <YButton
-                v-for="item in workflowLogicItems"
-                :key="item.type"
-                class="scada-workspace__palette-item"
-                :disabled="!selectedDefinition"
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                @click="addWorkflowLogic(item.type)"
-              >
-                {{ item.name }}
-              </YButton>
-            </div>
-          </template>
         </aside>
 
         <main aria-label="Полотно редактора" class="scada-workspace__canvas">
+          <div
+            v-if="mode === 'workflow' && selectedDefinition"
+            class="scada-workspace__workflow-toolbar"
+          >
+            <div class="scada-workspace__workflow-target">
+              <strong>Технологический процесс</strong>
+              <span>{{ workflowInsertionHint }}</span>
+            </div>
+            <div class="scada-workspace__workflow-actions">
+              <YButton
+                :size="SizesEnum.small"
+                @click="openCyclePicker(selectedNodeId)"
+              >
+                Добавить цикл
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic('wait')"
+              >
+                Ожидание
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic('condition')"
+              >
+                Условие
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic('parallel')"
+              >
+                Параллельно
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic('sequence')"
+              >
+                Группа
+              </YButton>
+            </div>
+          </div>
+
           <div v-if="!selectedDefinition" class="scada-workspace__empty">
             <strong>Создайте или выберите документ</strong>
             <span>
-              Затем добавляйте элементы из библиотеки слева и настраивайте их
-              свойства справа.
+              {{
+                mode === 'scheme'
+                  ? 'Затем добавляйте оборудование из библиотеки слева.'
+                  : 'После этого можно собрать процесс из готовых циклов.'
+              }}
+            </span>
+          </div>
+          <div
+            v-else-if="mode === 'workflow' && !hasWorkflowSteps"
+            class="scada-workspace__empty scada-workspace__workflow-empty"
+          >
+            <strong>Процесс пока пуст</strong>
+            <span>
+              Начните с готового цикла. Затем добавляйте следующие шаги через
+              «+» на узле или панель сверху.
+            </span>
+            <div class="scada-workspace__workflow-empty-actions">
+              <YButton
+                :disabled="!cycles.length"
+                @click="openCyclePicker(null)"
+              >
+                Добавить первый цикл
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="addWorkflowLogic('wait')"
+              >
+                Начать с ожидания
+              </YButton>
+            </div>
+            <span v-if="!cycles.length">
+              Готовых циклов пока нет — сначала создайте цикл в настройках.
             </span>
           </div>
           <VueFlow
@@ -271,7 +335,7 @@
               {{
                 selectedWorkflowNode.children?.length
                   ? 'Новые элементы добавляются внутрь выбранной группы.'
-                  : 'Группа пуста. Выберите цикл или элемент логики слева.'
+                  : 'Группа пуста. Добавьте цикл или логику с панели над полотном.'
               }}
             </div>
 
@@ -288,7 +352,11 @@
             </YButton>
           </template>
           <div v-else class="scada-workspace__hint">
-            Выберите элемент на полотне, чтобы изменить его свойства.
+            {{
+              mode === 'workflow'
+                ? 'Выберите шаг процесса, чтобы изменить его параметры. Без выбора новые шаги добавляются в конец основного процесса.'
+                : 'Выберите элемент на полотне, чтобы изменить его свойства.'
+            }}
           </div>
         </aside>
       </div>
@@ -336,6 +404,79 @@
           </div>
         </template>
       </ModalRight>
+
+      <YModal
+        v-if="cyclePicker.show"
+        class="scada-cycle-picker"
+        data-testid="ScadaWorkflow-CyclePicker"
+        :open="cyclePicker.open"
+        @close="closeCyclePicker"
+      >
+        <div class="scada-cycle-picker__content">
+          <div class="scada-cycle-picker__main">
+            <h3 class="scada-cycle-picker__title">Добавить цикл</h3>
+            <YTableNew
+              class="scada-cycle-picker__table"
+              is-show-vertical-scroll
+              @unmount-scroll="() => {}"
+            >
+              <template #head>
+                <YHeadTableRowNew>
+                  <YTableTh class="scada-cycle-picker__number">№</YTableTh>
+                  <YTableTh>Название</YTableTh>
+                  <YTableTh>Описание</YTableTh>
+                </YHeadTableRowNew>
+              </template>
+              <template #search>
+                <YSearch
+                  v-model="cyclePicker.search"
+                  placeholder="Поиск по названию"
+                  @enter="(value: string) => (cyclePicker.search = value)"
+                />
+              </template>
+              <template #body>
+                <YTableRowNew
+                  v-for="(cycle, index) in filteredPickerCycles"
+                  :key="cycle.id"
+                  class="scada-cycle-picker__row"
+                  :class="{
+                    'scada-cycle-picker__row_active':
+                      cyclePicker.selectedId === cycle.id
+                  }"
+                  @click="cyclePicker.selectedId = cycle.id"
+                >
+                  <YTableTd class="scada-cycle-picker__number">
+                    {{ index + 1 }}
+                  </YTableTd>
+                  <YTableTd>{{ cycle.name }}</YTableTd>
+                  <YTableTd>{{ cycle.description || '—' }}</YTableTd>
+                </YTableRowNew>
+              </template>
+            </YTableNew>
+            <div
+              v-if="!filteredPickerCycles.length"
+              class="scada-cycle-picker__empty"
+            >
+              {{
+                cycles.length
+                  ? 'По вашему запросу циклы не найдены.'
+                  : 'Готовых циклов пока нет.'
+              }}
+            </div>
+          </div>
+          <div class="scada-cycle-picker__footer">
+            <YButton :type="ButtonTypeEnum.outline" @click="closeCyclePicker">
+              Отменить
+            </YButton>
+            <YButton
+              :disabled="!cyclePicker.selectedId"
+              @click="confirmCyclePicker"
+            >
+              Добавить
+            </YButton>
+          </div>
+        </div>
+      </YModal>
     </template>
   </BasePage>
 </template>
@@ -347,6 +488,7 @@ import {
   nextTick,
   onBeforeUnmount,
   onMounted,
+  reactive,
   ref
 } from 'vue';
 import {
@@ -366,8 +508,14 @@ import {
   Dropdown as YDropdown,
   Input as YInput,
   InputNumber as YInputNumber,
+  Modal as YModal,
   Search as YSearch,
   Switch as YSwitch,
+  TableNew as YTableNew,
+  HeadTableRowNew as YHeadTableRowNew,
+  TableRowNew as YTableRowNew,
+  TableTd as YTableTd,
+  TableTh as YTableTh,
   Textarea as YTextarea,
   ButtonTypeEnum,
   SizesEnum,
@@ -417,6 +565,13 @@ const createDialog = ref(false);
 const createDialogOpen = ref(false);
 const newName = ref('');
 const newDescription = ref('');
+const cyclePicker = reactive({
+  show: false,
+  open: false,
+  search: '',
+  selectedId: null as number | null,
+  afterNodeId: null as string | null
+});
 let nodeCounter = 0;
 
 const nodeTypes = {
@@ -479,6 +634,17 @@ const findWorkflowNode = (
 const selectedWorkflowNode = computed(() =>
   findWorkflowNode(selectedNodeId.value)
 );
+const hasWorkflowSteps = computed(
+  () => (workflowRoot.value?.children?.length ?? 0) > 0
+);
+const workflowInsertionHint = computed(() => {
+  const selected = selectedWorkflowNode.value;
+  if (!selected) return 'Новый шаг добавится в конец основного процесса';
+  if (isWorkflowContainer(selected)) {
+    return `Добавление внутрь: ${selected.name ?? workflowTypeLabel[selected.type]}`;
+  }
+  return `Добавление после: ${selected.name ?? workflowTypeLabel[selected.type]}`;
+});
 const isSelectedConditionBranch = computed(() =>
   selectedWorkflowNode.value
     ? findWorkflowParent(selectedWorkflowNode.value.id)?.type === 'condition'
@@ -511,12 +677,6 @@ const resourceModeOptions = [
   { key: 'exclusive', value: 'Эксклюзивный' },
   { key: 'shared', value: 'Совместный' },
   { key: 'reservation', value: 'Резервирование' }
-];
-const workflowLogicItems: { type: WorkflowLogicType; name: string }[] = [
-  { type: 'sequence', name: 'Последовательность' },
-  { type: 'parallel', name: 'Параллельная группа' },
-  { type: 'condition', name: 'Условие' },
-  { type: 'wait', name: 'Ожидание' }
 ];
 const selectedWorkflowTitle = computed({
   get: () => selectedWorkflowNode.value?.name ?? '',
@@ -567,6 +727,13 @@ const selectedConditionOperator = computed<ConditionOperator>({
 const selectedIterationCount = computed(
   () => selectedWorkflowNode.value?.iterationCount ?? 1
 );
+const filteredPickerCycles = computed(() => {
+  const query = cyclePicker.search.trim().toLowerCase();
+  if (!query) return cycles.value;
+  return cycles.value.filter(cycle =>
+    `${cycle.name} ${cycle.description ?? ''}`.toLowerCase().includes(query)
+  );
+});
 const paletteItems = computed(() => {
   const items =
     mode.value === 'scheme'
@@ -715,12 +882,12 @@ const workflowNodeToCanvas = (
     nodeId: item.id,
     title: item.name ?? workflowTypeLabel[item.type],
     description: workflowNodeDescription(item),
-    isFixed:
-      item.id === workflowRoot.value?.id ||
-      findWorkflowParent(item.id)?.type === 'condition',
-    isLast: true,
+    isFixed: findWorkflowParent(item.id)?.type === 'condition',
+    isLast: false,
     isDelay: item.type === 'wait',
-    delaySeconds: Number(item.durationMs ?? 1000) / 1000
+    delaySeconds: Number(item.durationMs ?? 1000) / 1000,
+    addActionLabel: 'Цикл',
+    addDelayLabel: 'Ожидание'
   }
 });
 const rebuildWorkflowCanvas = () => {
@@ -734,36 +901,85 @@ const rebuildWorkflowCanvas = () => {
   const canvasEdges: Edge[] = [];
   let row = 0;
 
-  const visit = (node: WorkflowNode, depth: number, parentId?: string) => {
+  const visit = (
+    node: WorkflowNode,
+    depth: number,
+    sourceId?: string,
+    edgeLabel?: string
+  ) => {
     const currentRow = row++;
     canvasNodes.push(
       workflowNodeToCanvas(node, {
         x: 70 + depth * 310,
-        y: 55 + currentRow * 150
+        y: 125 + currentRow * 150
       })
     );
-    if (parentId) {
-      const parent = findWorkflowNode(parentId);
-      const branchLabel =
-        parent?.type === 'condition'
-          ? parent.then?.id === node.id
-            ? 'Да'
-            : 'Нет'
-          : undefined;
+    if (sourceId) {
       canvasEdges.push({
-        id: `wf-${parentId}-${node.id}`,
-        source: parentId,
+        id: `wf-${sourceId}-${node.id}`,
+        source: sourceId,
         target: node.id,
         type: 'smoothstep',
-        label: branchLabel
+        label: edgeLabel
       });
     }
-    workflowChildren(node).forEach(child => visit(child, depth + 1, node.id));
+
+    if (node.type === 'sequence') {
+      let previousId = node.id;
+      for (const child of node.children ?? []) {
+        visit(child, depth + 1, previousId);
+        previousId = child.id;
+      }
+    } else if (node.type === 'parallel') {
+      (node.children ?? []).forEach(child => visit(child, depth + 1, node.id));
+    } else if (node.type === 'condition') {
+      if (node.then) visit(node.then, depth + 1, node.id, 'Да');
+      if (node.else) visit(node.else, depth + 1, node.id, 'Нет');
+    }
   };
 
-  visit(workflowRoot.value, 0);
+  let previousRootChildId: string | undefined;
+  for (const child of workflowRoot.value.children ?? []) {
+    visit(child, 0, previousRootChildId);
+    previousRootChildId = child.id;
+  }
   nodes.value = canvasNodes;
   edges.value = canvasEdges;
+};
+const openCyclePicker = async (afterNodeId: string | null) => {
+  cyclePicker.afterNodeId = afterNodeId;
+  cyclePicker.search = '';
+  cyclePicker.selectedId = null;
+  cyclePicker.show = true;
+  cyclePicker.open = false;
+  await nextTick();
+  cyclePicker.open = true;
+};
+const closeCyclePicker = () => {
+  cyclePicker.open = false;
+  window.setTimeout(() => {
+    if (cyclePicker.open) return;
+    cyclePicker.show = false;
+    cyclePicker.search = '';
+    cyclePicker.selectedId = null;
+  }, 300);
+};
+const confirmCyclePicker = () => {
+  const cycle = cycles.value.find(item => item.id === cyclePicker.selectedId);
+  if (!cycle) return;
+  const id = `workflow-${Date.now()}-${++nodeCounter}`;
+  insertWorkflowNode(
+    {
+      id,
+      type: 'runCycle',
+      name: cycle.name,
+      cycleId: cycle.id,
+      iterationCount: 1,
+      testMode: false
+    },
+    cyclePicker.afterNodeId
+  );
+  closeCyclePicker();
 };
 const addPaletteItem = (item: any) => {
   if (!selectedDefinition.value) return;
@@ -799,38 +1015,47 @@ const addPaletteItem = (item: any) => {
     });
   }
 };
-const addWorkflowLogic = (type: WorkflowLogicType) => {
+const addWorkflowLogic = (
+  type: WorkflowLogicType,
+  afterNodeId = selectedNodeId.value
+) => {
   if (!selectedDefinition.value) return;
   const id = `workflow-${Date.now()}-${++nodeCounter}`;
   if (type === 'condition') {
-    insertWorkflowNode({
-      id,
-      type,
-      name: 'Условие',
-      operator: 'eq',
-      value: 0,
-      then: {
-        id: `${id}-then`,
-        type: 'sequence',
-        name: 'Да',
-        children: []
+    insertWorkflowNode(
+      {
+        id,
+        type,
+        name: 'Условие',
+        operator: 'eq',
+        value: 0,
+        then: {
+          id: `${id}-then`,
+          type: 'sequence',
+          name: 'Да',
+          children: []
+        },
+        else: {
+          id: `${id}-else`,
+          type: 'sequence',
+          name: 'Нет',
+          children: []
+        }
       },
-      else: {
-        id: `${id}-else`,
-        type: 'sequence',
-        name: 'Нет',
-        children: []
-      }
-    });
+      afterNodeId
+    );
     return;
   }
-  insertWorkflowNode({
-    id,
-    type,
-    name: workflowTypeLabel[type],
-    children: type === 'sequence' || type === 'parallel' ? [] : undefined,
-    durationMs: type === 'wait' ? 1000 : undefined
-  });
+  insertWorkflowNode(
+    {
+      id,
+      type,
+      name: workflowTypeLabel[type],
+      children: type === 'sequence' || type === 'parallel' ? [] : undefined,
+      durationMs: type === 'wait' ? 1000 : undefined
+    },
+    afterNodeId
+  );
 };
 const findWorkflowParent = (
   nodeId: string,
@@ -846,22 +1071,35 @@ const findWorkflowParent = (
   }
   return null;
 };
-const workflowInsertionContainer = (): WorkflowNode | null => {
-  const selected = selectedWorkflowNode.value;
-  if (selected && isWorkflowContainer(selected)) return selected;
-  if (selected) {
-    const parent = findWorkflowParent(selected.id);
+const workflowInsertionContainer = (
+  afterNodeId = selectedNodeId.value
+): WorkflowNode | null => {
+  const target = findWorkflowNode(afterNodeId);
+  if (target && isWorkflowContainer(target)) return target;
+  if (target) {
+    const parent = findWorkflowParent(target.id);
     if (parent && isWorkflowContainer(parent)) return parent;
   }
   return workflowRoot.value && isWorkflowContainer(workflowRoot.value)
     ? workflowRoot.value
     : null;
 };
-const insertWorkflowNode = (node: WorkflowNode) => {
-  const container = workflowInsertionContainer();
+const insertWorkflowNode = (
+  node: WorkflowNode,
+  afterNodeId = selectedNodeId.value
+) => {
+  const container = workflowInsertionContainer(afterNodeId);
   if (!container) return;
   container.children ??= [];
-  container.children.push(node);
+  const target = findWorkflowNode(afterNodeId);
+  const targetIndex = target
+    ? container.children.findIndex(child => child.id === target.id)
+    : -1;
+  if (targetIndex >= 0 && !isWorkflowContainer(target as WorkflowNode)) {
+    container.children.splice(targetIndex + 1, 0, node);
+  } else {
+    container.children.push(node);
+  }
   selectedNodeId.value = node.id;
   rebuildWorkflowCanvas();
 };
@@ -886,7 +1124,8 @@ const deleteSelectedNode = () => {
         child => child.id !== selectedNodeId.value
       );
     }
-    selectedNodeId.value = parent.id;
+    selectedNodeId.value =
+      parent.id === workflowRoot.value?.id ? null : parent.id;
     rebuildWorkflowCanvas();
     return;
   }
@@ -932,6 +1171,10 @@ const handleCycleNodeEvent = (event: Event) => {
   selectedNodeId.value = target.id;
   if (detail.type === 'delete-node') {
     deleteSelectedNode();
+  } else if (detail.type === 'add-node') {
+    void openCyclePicker(target.id);
+  } else if (detail.type === 'add-delay') {
+    addWorkflowLogic('wait', target.id);
   } else if (detail.type === 'update-delay' && target.type === 'wait') {
     target.durationMs = Math.max(100, Number(detail.value ?? 0) * 1000);
     rebuildWorkflowCanvas();
@@ -1038,7 +1281,7 @@ const validateWorkflowForPublish = (
           nodeId: node.id,
           message:
             node.id === root.id
-              ? 'Технологический процесс пуст. Выберите основную последовательность и добавьте цикл или элемент логики слева.'
+              ? 'Технологический процесс пуст. Добавьте первый цикл или элемент логики.'
               : `Группа «${nodeName}» пуста. Выберите её и добавьте цикл или элемент логики.`
         };
       }
@@ -1278,6 +1521,9 @@ onBeforeUnmount(() => {
   border-radius: 14px;
   background: #f7f9fc;
 }
+.scada-workspace__layout_workflow {
+  grid-template-columns: minmax(520px, 1fr) minmax(260px, 300px);
+}
 .scada-workspace__panel {
   min-inline-size: 0;
   padding: 16px;
@@ -1313,6 +1559,43 @@ onBeforeUnmount(() => {
   position: relative;
   min-inline-size: 0;
 }
+.scada-workspace__workflow-toolbar {
+  position: absolute;
+  z-index: 5;
+  inset-block-start: 12px;
+  inset-inline: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--scada-border);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgb(23 35 60 / 7%);
+}
+.scada-workspace__workflow-target {
+  display: grid;
+  gap: 3px;
+  min-inline-size: 0;
+}
+.scada-workspace__workflow-target strong {
+  color: #17233c;
+  font-size: 13px;
+}
+.scada-workspace__workflow-target span {
+  overflow: hidden;
+  color: var(--scada-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.scada-workspace__workflow-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .scada-workspace__flow {
   inline-size: 100%;
   block-size: 660px;
@@ -1330,6 +1613,20 @@ onBeforeUnmount(() => {
 .scada-workspace__empty strong {
   color: #17233c;
   font-size: 17px;
+}
+.scada-workspace__workflow-empty {
+  padding-block-start: 110px;
+}
+.scada-workspace__workflow-empty > span {
+  max-inline-size: 520px;
+  line-height: 1.5;
+}
+.scada-workspace__workflow-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-block-start: 8px;
 }
 .scada-workspace__field {
   display: grid;
@@ -1407,6 +1704,64 @@ onBeforeUnmount(() => {
   justify-content: center;
   gap: 20px;
 }
+.scada-cycle-picker {
+  z-index: 1100;
+  width: 700px;
+  height: 100%;
+  overflow-y: auto;
+}
+.scada-cycle-picker__content {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  height: 100%;
+  padding: 30px;
+}
+.scada-cycle-picker__main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+.scada-cycle-picker__title {
+  margin: 0 0 15px;
+  color: #17233c;
+  font-size: 20px;
+  font-weight: 700;
+}
+.scada-cycle-picker__table {
+  flex: 1;
+  min-block-size: 260px;
+}
+.scada-cycle-picker__row {
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.scada-cycle-picker__row:hover,
+.scada-cycle-picker__row_active {
+  background-color: var(--primary-hover-light-color, #e8eeff) !important;
+}
+.scada-cycle-picker__number {
+  width: 56px;
+  text-align: center;
+}
+.scada-cycle-picker__empty {
+  padding: 32px 12px;
+  color: var(--scada-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.scada-cycle-picker__footer {
+  position: sticky;
+  bottom: 30px;
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  padding: 15px;
+  border-radius: 5px;
+  background: #fff;
+  box-shadow: 0 0 22px 0 rgb(0 0 0 / 7%);
+}
 @media (max-width: 1100px) {
   .scada-workspace__layout {
     grid-template-columns: 220px minmax(420px, 1fr);
@@ -1415,6 +1770,9 @@ onBeforeUnmount(() => {
     grid-column: 1 / -1;
     border-block-start: 1px solid var(--scada-border);
     border-inline-start: 0;
+  }
+  .scada-workspace__layout_workflow {
+    grid-template-columns: minmax(420px, 1fr);
   }
 }
 @media (max-width: 720px) {
