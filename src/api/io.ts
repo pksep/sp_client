@@ -3,6 +3,7 @@ import type {
   FastMode,
   ICommonIORegister,
   IInput,
+  IInputCurrentValue,
   IOutput,
   InputType,
   PulseFront,
@@ -22,6 +23,8 @@ interface IPaginationResponse<T> {
 
 interface IServerInput {
   id: number;
+  plcId?: number | null;
+  isSystem?: boolean;
   name: string;
   systemNumber: number;
   description?: string | null;
@@ -50,6 +53,21 @@ interface IServerInput {
   measurementUpperBound?: number | null;
   measurementUpperBoundRegister?: number | null;
   measuredValueRegister?: number | null;
+  inversion?: boolean;
+}
+
+interface IServerInputCurrentValue {
+  inputId: number;
+  plcId?: number | null;
+  name: string;
+  systemNumber: number;
+  inputType: ServerInputType;
+  active?: boolean | null;
+  state?: boolean | number | null;
+  value?: number | null;
+  stateRegister?: number | null;
+  stateBitMask?: number | null;
+  inversion?: boolean;
 }
 
 interface IServerOutput {
@@ -67,7 +85,12 @@ interface IServerCommonIORegister {
   register: number;
 }
 
-type ServerInputPayload = Omit<IServerInput, 'id'>;
+interface ServerInputUpdatePayload {
+  name: string;
+  description: string;
+  debounceTime: number;
+  inversion: boolean;
+}
 type ServerOutputPayload = Omit<IServerOutput, 'id'>;
 type ServerCommonIORegisterPayload = Omit<IServerCommonIORegister, 'id'>;
 
@@ -88,11 +111,6 @@ const fastModeByServer = (mode?: ServerFastMode | null): FastMode => {
   return 'discrete';
 };
 
-const serverFastModeByClient = (mode: FastMode): ServerFastMode => {
-  if (mode === 'pulses') return 'pulse_count';
-  return mode;
-};
-
 const universalModeByServer = (
   mode?: ServerUniversalMode | null
 ): UniversalMode => {
@@ -109,6 +127,8 @@ const pulseFrontByServer = (
 
 export const mapServerInput = (input: IServerInput): IInput => ({
   id: input.id,
+  plcId: input.plcId ?? null,
+  isSystem: input.isSystem ?? false,
   name: input.name,
   systemNumber: input.systemNumber,
   description: input.description ?? '',
@@ -127,7 +147,10 @@ export const mapServerInput = (input: IServerInput): IInput => ({
   logicalOneLevel: input.logicOneLevel ?? null,
   logicalOneRegister: input.logicOneLevelRegister ?? null,
   inputStateRegister: input.inputStateRegister ?? null,
-  sensorType: input.sensorType ? Number(input.sensorType) : null,
+  sensorType:
+    input.sensorType === null || input.sensorType === undefined
+      ? null
+      : Number(input.sensorType),
   sensorTypeRegister: null,
   filterTime: input.filterTimeConstant ?? null,
   filterTimeRegister: input.filterTimeConstantRegister ?? null,
@@ -139,40 +162,33 @@ export const mapServerInput = (input: IServerInput): IInput => ({
   pulseFront: pulseFrontByServer(input.pulseCaptureEdge),
   pulseFrontRegister: input.pulseCaptureEdgeRegister ?? null,
   pulseResetRegister: input.pulseCounterResetRegister ?? null,
-  diagnosticsRegister: input.diagnosticsRegister ?? null
+  diagnosticsRegister: input.diagnosticsRegister ?? null,
+  inversion: input.inversion ?? false
 });
 
-export const mapInputPayload = (
-  input: Omit<IInput, 'id'>
-): ServerInputPayload => ({
+export const mapInputUpdatePayload = (
+  input: IInput
+): ServerInputUpdatePayload => ({
+  name: input.name.trim(),
+  description: input.description,
+  debounceTime: input.debounce,
+  inversion: input.inversion
+});
+
+export const mapServerInputCurrentValue = (
+  input: IServerInputCurrentValue
+): IInputCurrentValue => ({
+  inputId: input.inputId,
+  plcId: input.plcId ?? null,
   name: input.name,
   systemNumber: input.systemNumber,
-  description: input.description,
-  inputType: serverInputTypeByClient(input.inputType),
-  inputTypeRegister: input.inputTypeRegister,
-  debounceTime: input.debounce,
-  debounceTimeRegister: input.debounceRegister,
-  fastDiscreteOperationMode: serverFastModeByClient(input.fastMode),
-  fastDiscreteOperationModeRegister: input.workModeRegister,
-  pulseCaptureEdge: input.pulseFront,
-  pulseCaptureEdgeRegister: input.pulseFrontRegister,
-  pulseCounterResetRegister: input.pulseResetRegister,
-  diagnosticsRegister: input.diagnosticsRegister,
-  logicZeroLevel: input.logicalZeroLevel,
-  logicZeroLevelRegister: input.logicalZeroRegister,
-  logicOneLevel: input.logicalOneLevel,
-  logicOneLevelRegister: input.logicalOneRegister,
-  inputStateRegister: input.inputStateRegister,
-  universalOperationMode: input.universalMode,
-  universalOperationModeRegister: input.workModeRegister,
-  sensorType: input.sensorType === null ? null : String(input.sensorType),
-  filterTimeConstant: input.filterTime,
-  filterTimeConstantRegister: input.filterTimeRegister,
-  measurementLowerBound: input.measureLower,
-  measurementLowerBoundRegister: input.measureLowerRegister,
-  measurementUpperBound: input.measureUpper,
-  measurementUpperBoundRegister: input.measureUpperRegister,
-  measuredValueRegister: input.measuredValueRegister
+  inputType: inputTypeByServer(input.inputType),
+  active: input.active ?? null,
+  state: input.state ?? null,
+  value: input.value ?? null,
+  stateRegister: input.stateRegister ?? null,
+  stateBitMask: input.stateBitMask ?? null,
+  inversion: input.inversion ?? false
 });
 
 export const mapServerOutput = (output: IServerOutput): IOutput => ({
@@ -218,8 +234,8 @@ const paginationRows = <T>(response: IPaginationResponse<T> | T[]): T[] => {
 };
 
 const useIOApi = () => {
-  const fetchInputs = async (): Promise<IInput[]> => {
-    const res = await serverApi.get('/inputs?page=1&limit=1000', {
+  const fetchInputs = async (plcId: number): Promise<IInput[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/inputs?page=1&limit=1000`, {
       parsed: true
     });
     return paginationRows(res as IPaginationResponse<IServerInput>).map(
@@ -227,20 +243,23 @@ const useIOApi = () => {
     );
   };
 
-  const createInput = async (input: Omit<IInput, 'id'>): Promise<IInput> => {
-    const res = await serverApi.post('/inputs', mapInputPayload(input), {
+  const fetchInputValues = async (
+    plcId: number
+  ): Promise<IInputCurrentValue[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/inputs/values`, {
       parsed: true
     });
-    return mapServerInput(res as IServerInput);
+    return (res as IServerInputCurrentValue[]).map(mapServerInputCurrentValue);
   };
 
   const updateInput = async (input: IInput): Promise<IInput> => {
-    const res = await serverApi.put(
-      '/inputs',
-      {
-        id: input.id,
-        ...mapInputPayload(input)
-      },
+    if (input.plcId === null) {
+      throw new Error('Для входа не указан ПЛК');
+    }
+
+    const res = await serverApi.patch(
+      `/plcs/${input.plcId}/inputs/${input.id}`,
+      mapInputUpdatePayload(input),
       { parsed: true }
     );
     return mapServerInput(res as IServerInput);
@@ -312,7 +331,7 @@ const useIOApi = () => {
 
   return {
     fetchInputs,
-    createInput,
+    fetchInputValues,
     updateInput,
     fetchOutputs,
     createOutput,

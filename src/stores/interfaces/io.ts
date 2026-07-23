@@ -6,6 +6,8 @@ export type IOType = 'input' | 'output';
 
 export interface IInput {
   id: number;
+  plcId: number | null;
+  isSystem: boolean;
   name: string;
   systemNumber: number;
   description: string;
@@ -34,6 +36,21 @@ export interface IInput {
   pulseFrontRegister: number | null;
   pulseResetRegister: number | null;
   diagnosticsRegister: number | null;
+  inversion: boolean;
+}
+
+export interface IInputCurrentValue {
+  inputId: number;
+  plcId: number | null;
+  name: string;
+  systemNumber: number;
+  inputType: InputType;
+  active: boolean | null;
+  state: boolean | number | null;
+  value: number | null;
+  stateRegister: number | null;
+  stateBitMask: number | null;
+  inversion: boolean;
 }
 
 export interface IOutput {

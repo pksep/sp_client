@@ -4,6 +4,30 @@
 
     <template #default>
       <div class="storage-page__content">
+        <div class="storage-page__toolbar">
+          <div class="storage-page__plc-field">
+            <div class="storage-page__label">ПЛК</div>
+            <YBaseFilter
+              v-model="selectedPlcKey"
+              class="storage-page__plc-filter"
+              data-testid="StoragePage-Plc"
+              title="ПЛК"
+              :default-option="selectedPlcLabel"
+              :disabled="!plcOptions.length"
+              :options="plcOptions"
+            />
+          </div>
+
+          <YButton
+            :disabled="isLoading || !selectedPlcId"
+            :size="SizesEnum.small"
+            :type="ButtonTypeEnum.outline"
+            @click="loadInputsForSelectedPlc"
+          >
+            Обновить входы
+          </YButton>
+        </div>
+
         <div class="storage-page__sections">
           <section
             v-for="section in sections"
@@ -29,9 +53,10 @@
                 <YInputNumber
                   v-model="parameter.value"
                   class="minor table-input storage-page__input"
-                  size="small"
+                  input-message=""
                   :data-testid="`StoragePage-${section.key}-${parameter.key}`"
                   :min="0"
+                  :size="SizesEnum.small"
                   @update:model-value="
                     value => saveCommonRegister(section, parameter, value)
                   "
@@ -52,6 +77,20 @@
 
                   <YTableTh class="storage-page__th storage-page__cell">
                     Наименование
+                  </YTableTh>
+
+                  <YTableTh
+                    v-if="isInputSection(section)"
+                    class="storage-page__th storage-page__cell"
+                  >
+                    Тип
+                  </YTableTh>
+
+                  <YTableTh
+                    v-if="isInputSection(section)"
+                    class="storage-page__th storage-page__cell"
+                  >
+                    Состояние
                   </YTableTh>
                 </YHeadTableRowNew>
               </template>
@@ -86,22 +125,33 @@
                   <YTableTd class="storage-page__td storage-page__cell">
                     {{ item.name }}
                   </YTableTd>
+
+                  <template v-if="isInputSection(section)">
+                    <YTableTd class="storage-page__td storage-page__cell">
+                      {{ getInputTypeLabel(item as IInput) }}
+                    </YTableTd>
+
+                    <YTableTd class="storage-page__td storage-page__cell">
+                      {{ getInputValueLabel(item as IInput) }}
+                    </YTableTd>
+                  </template>
                 </YTableRowNew>
               </template>
             </YTableNew>
 
             <div class="storage-page__buttons">
               <YButton
+                v-if="section.key === 'outputs'"
                 class="storage-page__button"
-                size="small"
                 :data-testid="`StoragePage-${section.key}-CreateBtn`"
+                :size="SizesEnum.small"
                 @click="handleCreate(section)"
               >
                 <template #left-icon>
                   <YIcon
                     class="storage-page__button-icon"
-                    name="plus16"
                     :height="16"
+                    :name="IconNameEnum.plus"
                     :width="16"
                   />
                 </template>
@@ -111,13 +161,17 @@
 
               <YButton
                 class="storage-page__button"
-                size="small"
                 :data-testid="`StoragePage-${section.key}-EditBtn`"
                 :disabled="!section.selectedId"
+                :size="SizesEnum.small"
                 @click="handleEdit(section)"
               >
                 <template #left-icon>
-                  <YIcon name="editing" :height="16" :width="16" />
+                  <YIcon
+                    :height="16"
+                    :name="IconNameEnum.editing"
+                    :width="16"
+                  />
                 </template>
 
                 <template #default>Редактировать</template>
@@ -134,17 +188,29 @@
         :open="inputModal.open"
         @unmount-close="closeInputModal"
       >
-        <template #title>
-          {{
-            inputModal.mode === 'create'
-              ? 'Добавление входа'
-              : 'Редактирование входа'
-          }}
-        </template>
+        <template #title>Редактирование входа</template>
 
         <template #default>
           <div class="storage-modal__main">
             <div class="storage-modal__form">
+              <div class="storage-modal__summary">
+                <div class="storage-modal__summary-item">
+                  <span>Канал</span>
+                  <strong>{{ inputChannelLabel }}</strong>
+                </div>
+                <div class="storage-modal__summary-item">
+                  <span>Класс входа</span>
+                  <strong>{{ inputTypeLabel }}</strong>
+                </div>
+                <div
+                  v-if="inputModal.form.inputType === 'universal'"
+                  class="storage-modal__summary-item"
+                >
+                  <span>Режим AI-входа</span>
+                  <strong>{{ universalModeLabel }}</strong>
+                </div>
+              </div>
+
               <div class="storage-modal__grid storage-modal__grid_two">
                 <div class="storage-modal__field">
                   <div class="storage-modal__label">Название</div>
@@ -152,18 +218,22 @@
                     v-model="inputModal.form.name"
                     class="minor storage-modal__text-input"
                     data-testid="StorageInputModal-Name"
-                    placeholder="Вход 1"
+                    :placeholder="inputChannelLabel"
                   />
                 </div>
 
                 <div class="storage-modal__field">
-                  <div class="storage-modal__label">Номер входа в системе</div>
+                  <div class="storage-modal__label">Антидребезг, 0–255</div>
                   <YInputNumber
-                    v-model="inputModal.form.systemNumber"
+                    v-model="inputModal.form.debounce"
                     class="minor table-input storage-page__input"
-                    data-testid="StorageInputModal-SystemNumber"
-                    size="small"
-                    :min="1"
+                    data-testid="StorageInputModal-Debounce"
+                    input-message=""
+                    :is-integer="true"
+                    :max="255"
+                    :min="0"
+                    :size="SizesEnum.small"
+                    @update:model-value="clearInputValidationError"
                   />
                 </div>
               </div>
@@ -175,434 +245,40 @@
                   class="storage-modal__textarea"
                   data-testid="StorageInputModal-Description"
                   placeholder="Введите описание"
-                  type="minor"
+                  :type="TextareaTypeEnum.minor"
                 />
               </div>
 
-              <div class="storage-modal__grid storage-modal__grid_two">
-                <div class="storage-modal__field">
-                  <div class="storage-modal__label">Тип входа</div>
-                  <YBaseFilter
-                    v-model="inputModal.form.inputType"
-                    class="storage-modal__filter"
-                    data-testid="StorageInputModal-InputType"
-                    default-option="Дискретный"
-                    :options="inputTypeOptions"
-                  />
-                </div>
+              <label class="storage-modal__check-field">
+                <YCheckbox
+                  v-model="inputModal.form.inversion"
+                  data-testid="StorageInputModal-Inversion"
+                />
+                <span>Инверсия входа</span>
+              </label>
 
-                <div class="storage-modal__field">
-                  <div class="storage-modal__label">Тип входа регистр</div>
-                  <YInputNumber
-                    v-model="inputModal.form.inputTypeRegister"
-                    class="minor table-input storage-page__input"
-                    data-testid="StorageInputModal-InputTypeRegister"
-                    size="small"
-                    :min="0"
-                  />
-                </div>
-              </div>
+              <p class="storage-modal__hint">
+                Для I1–I8 настройка записывается общей битовой маской в регистр
+                57. Для AI1–AI4 значение хранится как конфигурация входа.
+              </p>
 
-              <div class="storage-modal__section">
-                <h4 class="storage-modal__section-title">
-                  Параметры антидребезга
-                </h4>
-
-                <div class="storage-modal__grid storage-modal__grid_two">
-                  <div v-if="isDebounceVisible" class="storage-modal__field">
-                    <div class="storage-modal__label">Антидребезг</div>
-                    <YInputNumber
-                      v-model="inputModal.form.debounce"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-Debounce"
-                      size="small"
-                      :max="255"
-                      :min="0"
-                    />
-                  </div>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">Антидребезг регистр</div>
-                    <YInputNumber
-                      v-model="inputModal.form.debounceRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-DebounceRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="isFastInput || isUniversalInput"
-                class="storage-modal__section"
+              <p
+                v-if="inputValidationError"
+                class="storage-modal__error"
+                role="alert"
               >
-                <h4 class="storage-modal__section-title">Режим работы</h4>
-
-                <div class="storage-modal__grid storage-modal__grid_two">
-                  <div v-if="isFastInput" class="storage-modal__field">
-                    <div class="storage-modal__label">Режим работы</div>
-                    <YBaseFilter
-                      v-model="inputModal.form.fastMode"
-                      class="storage-modal__filter"
-                      data-testid="StorageInputModal-FastMode"
-                      default-option="Дискретный"
-                      :options="fastModeOptions"
-                    />
-                  </div>
-
-                  <div v-if="isUniversalInput" class="storage-modal__field">
-                    <div class="storage-modal__label">Режим работы</div>
-                    <YBaseFilter
-                      v-model="inputModal.form.universalMode"
-                      class="storage-modal__filter"
-                      data-testid="StorageInputModal-UniversalMode"
-                      default-option="Дискретный"
-                      :options="universalModeOptions"
-                    />
-                  </div>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">Режим работы регистр</div>
-                    <YInputNumber
-                      v-model="inputModal.form.workModeRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-WorkModeRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="isUniversalDiscreteMode"
-                class="storage-modal__section"
-              >
-                <h4 class="storage-modal__section-title">
-                  Уровни логического нуля
-                </h4>
-
-                <div class="storage-modal__grid storage-modal__grid_two">
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Уровень логического нуля, В
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.logicalZeroLevel"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-LogicalZeroLevel"
-                      size="small"
-                    />
-                  </div>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Уровень логического нуля регистр
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.logicalZeroRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-LogicalZeroRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="isUniversalDiscreteMode"
-                class="storage-modal__section"
-              >
-                <h4 class="storage-modal__section-title">
-                  Уровни логической единицы
-                </h4>
-
-                <div class="storage-modal__grid storage-modal__grid_two">
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Уровень логической единицы, В
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.logicalOneLevel"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-LogicalOneLevel"
-                      size="small"
-                    />
-                  </div>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Уровень логической единицы регистр
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.logicalOneRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-LogicalOneRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div
-                v-if="isUniversalDiscreteMode"
-                class="storage-modal__section"
-              >
-                <h4 class="storage-modal__section-title">Состояние входа</h4>
-
-                <div class="storage-modal__field">
-                  <div class="storage-modal__label">
-                    Состояние входа регистр
-                  </div>
-                  <YInputNumber
-                    v-model="inputModal.form.inputStateRegister"
-                    class="minor table-input storage-page__input"
-                    data-testid="StorageInputModal-InputStateRegister"
-                    size="small"
-                    :min="0"
-                  />
-                </div>
-              </div>
-
-              <template v-if="isUniversalAnalogMode">
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">Тип датчика</h4>
-
-                  <div class="storage-modal__grid storage-modal__grid_two">
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">Тип датчика</div>
-                      <YInputNumber
-                        v-model="inputModal.form.sensorType"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-SensorType"
-                        size="small"
-                        :max="13"
-                        :min="1"
-                      />
-                    </div>
-
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Тип датчика регистр
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.sensorTypeRegister"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-SensorTypeRegister"
-                        size="small"
-                        :min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Постоянное время фильтра
-                  </h4>
-
-                  <div class="storage-modal__grid storage-modal__grid_two">
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Постоянное время фильтра, сек
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.filterTime"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-FilterTime"
-                        size="small"
-                        :max="60"
-                        :min="0.01"
-                        :step="0.01"
-                      />
-                    </div>
-
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Постоянное время фильтра регистр
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.filterTimeRegister"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-FilterTimeRegister"
-                        size="small"
-                        :min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Нижняя граница измерения
-                  </h4>
-
-                  <div class="storage-modal__grid storage-modal__grid_two">
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Нижняя граница измерения, мА
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.measureLower"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-MeasureLower"
-                        size="small"
-                        :max="40"
-                        :min="-40"
-                      />
-                    </div>
-
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Нижняя граница измерения регистр
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.measureLowerRegister"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-MeasureLowerRegister"
-                        size="small"
-                        :min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Верхняя граница измерения
-                  </h4>
-
-                  <div class="storage-modal__grid storage-modal__grid_two">
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Верхняя граница измерения
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.measureUpper"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-MeasureUpper"
-                        size="small"
-                      />
-                    </div>
-
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Верхняя граница измерения регистр
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.measureUpperRegister"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-MeasureUpperRegister"
-                        size="small"
-                        :min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Измеренное значение
-                  </h4>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Измеренное значение регистр
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.measuredValueRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-MeasuredValueRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </template>
-
-              <template v-if="isFastInput">
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Фронты входных импульсов
-                  </h4>
-
-                  <div class="storage-modal__grid storage-modal__grid_two">
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Фронт входных импульсов
-                      </div>
-                      <YBaseFilter
-                        v-model="inputModal.form.pulseFront"
-                        class="storage-modal__filter"
-                        data-testid="StorageInputModal-PulseFront"
-                        default-option="Входящий"
-                        :options="pulseFrontOptions"
-                      />
-                    </div>
-
-                    <div class="storage-modal__field">
-                      <div class="storage-modal__label">
-                        Фронт захвата регистр
-                      </div>
-                      <YInputNumber
-                        v-model="inputModal.form.pulseFrontRegister"
-                        class="minor table-input storage-page__input"
-                        data-testid="StorageInputModal-PulseFrontRegister"
-                        size="small"
-                        :min="0"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div v-if="isFastPulseMode" class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">
-                    Сброс счётчика импульсов
-                  </h4>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">
-                      Сброс счётчика импульсов регистр
-                    </div>
-                    <YInputNumber
-                      v-model="inputModal.form.pulseResetRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-PulseResetRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-
-                <div class="storage-modal__section">
-                  <h4 class="storage-modal__section-title">Диагностика</h4>
-
-                  <div class="storage-modal__field">
-                    <div class="storage-modal__label">Регистр диагностики</div>
-                    <YInputNumber
-                      v-model="inputModal.form.diagnosticsRegister"
-                      class="minor table-input storage-page__input"
-                      data-testid="StorageInputModal-DiagnosticsRegister"
-                      size="small"
-                      :min="0"
-                    />
-                  </div>
-                </div>
-              </template>
+                {{ inputValidationError }}
+              </p>
             </div>
           </div>
         </template>
 
         <template #bottom>
           <div class="storage-modal__buttons">
-            <YButton type="outline" @click="closeInputModal">Отмена</YButton>
-            <YButton @click="saveInputModal">
-              {{ inputModal.mode === 'create' ? 'Добавить' : 'Сохранить' }}
+            <YButton :type="ButtonTypeEnum.outline" @click="closeInputModal">
+              Отмена
             </YButton>
+            <YButton @click="saveInputModal">Сохранить</YButton>
           </div>
         </template>
       </ModalRight>
@@ -640,8 +316,10 @@
                 v-model="outputModal.form.systemNumber"
                 class="minor table-input storage-page__input"
                 data-testid="StorageOutputModal-SystemNumber"
-                size="small"
+                input-message=""
+                :is-integer="true"
                 :min="1"
+                :size="SizesEnum.small"
               />
             </div>
           </div>
@@ -653,7 +331,7 @@
               class="storage-modal__textarea"
               data-testid="StorageOutputModal-Description"
               placeholder="Введите описание"
-              type="minor"
+              :type="TextareaTypeEnum.minor"
             />
           </div>
 
@@ -663,10 +341,11 @@
               v-model="outputModal.form.register"
               class="minor table-input storage-page__input"
               data-testid="StorageOutputModal-Register"
-              size="small"
+              input-message=""
+              :is-integer="true"
               :max="1"
               :min="0"
-              :step="1"
+              :size="SizesEnum.small"
               @update:model-value="normalizeOutputRegister"
             />
           </div>
@@ -674,7 +353,9 @@
 
         <template #bottom>
           <div class="storage-modal__buttons">
-            <YButton type="outline" @click="closeOutputModal">Отмена</YButton>
+            <YButton :type="ButtonTypeEnum.outline" @click="closeOutputModal">
+              Отмена
+            </YButton>
             <YButton @click="saveOutputModal">
               {{ outputModal.mode === 'create' ? 'Добавить' : 'Сохранить' }}
             </YButton>
@@ -689,31 +370,36 @@
 import {
   BaseFilter as YBaseFilter,
   Button as YButton,
+  Checkbox as YCheckbox,
   HeadTableRowNew as YHeadTableRowNew,
   Icon as YIcon,
   Input as YInput,
   InputNumber as YInputNumber,
   Search as YSearch,
+  ButtonTypeEnum,
+  IconNameEnum,
+  SizesEnum,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
-  Textarea as YTextarea
+  Textarea as YTextarea,
+  TextareaTypeEnum
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalRight from '@/UI/ModalRight.vue';
 import { showMessage } from '@/utils';
 import useIOApi from '@/api/io';
+import usePlcApi from '@/api/plc';
 import { useIOStore } from '@/stores/io';
+import { usePlcStore } from '@/stores/plc';
 import type {
-  FastMode,
   ICommonIORegister,
   IInput,
+  IInputCurrentValue,
   IOType,
   IOutput,
-  InputType,
-  PulseFront,
-  UniversalMode
+  InputType
 } from '@/stores/interfaces/io';
 import { computed, onMounted, reactive, ref } from 'vue';
 
@@ -745,31 +431,14 @@ interface StorageSection {
 
 const ioStore = useIOStore();
 const ioApi = useIOApi();
+const plcStore = usePlcStore();
+const plcApi = usePlcApi();
 const isLoading = ref(false);
 const isSaving = ref(false);
 const commonRegisterSavingKeys = ref(new Set<string>());
-
-const inputTypeOptions: Array<{ key: InputType; value: string }> = [
-  { key: 'discrete', value: 'Дискретный' },
-  { key: 'fast-discrete', value: 'Быстрый дискретный' },
-  { key: 'universal', value: 'Универсальный' }
-];
-
-const fastModeOptions: Array<{ key: FastMode; value: string }> = [
-  { key: 'discrete', value: 'Дискретный' },
-  { key: 'pulses', value: 'Простые импульсы' },
-  { key: 'encoder', value: 'Энкодер' }
-];
-
-const universalModeOptions: Array<{ key: UniversalMode; value: string }> = [
-  { key: 'discrete', value: 'Дискретный' },
-  { key: 'analog', value: 'Аналоговый' }
-];
-
-const pulseFrontOptions: Array<{ key: PulseFront; value: string }> = [
-  { key: 'rising', value: 'Входящий' },
-  { key: 'falling', value: 'Спадающий' }
-];
+const selectedPlcId = ref<number | null>(null);
+const inputValuesById = ref<Record<number, IInputCurrentValue>>({});
+const inputValidationError = ref('');
 
 const getNextSystemNumber = (items: Array<{ systemNumber: number }>): number =>
   items.reduce((max, item) => Math.max(max, item.systemNumber), 0) + 1;
@@ -778,6 +447,8 @@ const createDefaultInputForm = (
   inputType: InputType,
   systemNumber = getNextSystemNumber(ioStore.allInputs)
 ): InputForm => ({
+  plcId: selectedPlcId.value,
+  isSystem: true,
   name: 'Вход 1',
   systemNumber,
   description: '',
@@ -805,7 +476,8 @@ const createDefaultInputForm = (
   pulseFront: 'rising',
   pulseFrontRegister: null,
   pulseResetRegister: null,
-  diagnosticsRegister: null
+  diagnosticsRegister: null,
+  inversion: false
 });
 
 const createDefaultOutputForm = (
@@ -821,33 +493,7 @@ const sections = reactive<StorageSection[]>([
   {
     key: 'discrete-inputs',
     title: 'Дискретные входы',
-    parameters: [
-      {
-        key: 'read-register',
-        label: 'Общий регистр для чтения дискретных входов:',
-        value: 0,
-        ioType: 'input',
-        inputOutputType: 'discrete',
-        registerId: null
-      }
-    ],
-    rows: [],
-    searchQuery: '',
-    selectedId: null
-  },
-  {
-    key: 'fast-discrete-inputs',
-    title: 'Быстрые дискретные входы',
-    parameters: [
-      {
-        key: 'read-register',
-        label: 'Общий регистр для чтения быстрых дискретных входов:',
-        value: 0,
-        ioType: 'input',
-        inputOutputType: 'fast-discrete',
-        registerId: null
-      }
-    ],
+    parameters: [],
     rows: [],
     searchQuery: '',
     selectedId: null
@@ -855,16 +501,7 @@ const sections = reactive<StorageSection[]>([
   {
     key: 'universal-inputs',
     title: 'Универсальные входы',
-    parameters: [
-      {
-        key: 'read-register',
-        label: 'Общий регистр для чтения универсальных входов:',
-        value: 0,
-        ioType: 'input',
-        inputOutputType: 'universal',
-        registerId: null
-      }
-    ],
+    parameters: [],
     rows: [],
     searchQuery: '',
     selectedId: null
@@ -891,14 +528,12 @@ const sections = reactive<StorageSection[]>([
 const inputModal = reactive<{
   show: boolean;
   open: boolean;
-  mode: 'create' | 'edit';
   sectionKey: string;
   editId: number | null;
   form: InputForm;
 }>({
   show: false,
   open: false,
-  mode: 'create',
   sectionKey: 'discrete-inputs',
   editId: null,
   form: createDefaultInputForm('discrete', 1)
@@ -918,36 +553,40 @@ const outputModal = reactive<{
   form: createDefaultOutputForm(1)
 });
 
-const isFastInput = computed(
-  () => inputModal.form.inputType === 'fast-discrete'
+const plcOptions = computed(() =>
+  plcStore.allPlcs.map(plc => ({
+    key: String(plc.id),
+    value: plc.name
+  }))
 );
 
-const isUniversalInput = computed(
-  () => inputModal.form.inputType === 'universal'
+const selectedPlcKey = computed({
+  get: () => (selectedPlcId.value ? String(selectedPlcId.value) : ''),
+  set: (value: string | string[]) => {
+    const nextValue = Array.isArray(value) ? value[0] : value;
+    selectedPlcId.value = nextValue ? Number(nextValue) : null;
+    void loadInputsForSelectedPlc();
+  }
+});
+
+const selectedPlcLabel = computed(() => {
+  const selected = plcStore.allPlcs.find(plc => plc.id === selectedPlcId.value);
+  return selected?.name ?? 'ПЛК не выбрана';
+});
+
+const inputChannelLabel = computed(() => {
+  if (inputModal.form.inputType === 'universal') {
+    return `AI${Math.max(1, inputModal.form.systemNumber - 8)}`;
+  }
+  return `I${inputModal.form.systemNumber}`;
+});
+
+const inputTypeLabel = computed(() =>
+  inputModal.form.inputType === 'universal' ? 'Универсальный' : 'Дискретный'
 );
 
-const isFastPulseMode = computed(
-  () => isFastInput.value && inputModal.form.fastMode === 'pulses'
-);
-
-const isUniversalDiscreteMode = computed(
-  () =>
-    inputModal.form.inputType === 'universal' &&
-    inputModal.form.universalMode === 'discrete'
-);
-
-const isUniversalAnalogMode = computed(
-  () =>
-    inputModal.form.inputType === 'universal' &&
-    inputModal.form.universalMode === 'analog'
-);
-
-const isDebounceVisible = computed(
-  () =>
-    inputModal.form.inputType === 'discrete' ||
-    (inputModal.form.inputType === 'fast-discrete' &&
-      inputModal.form.fastMode === 'discrete') ||
-    isUniversalDiscreteMode.value
+const universalModeLabel = computed(() =>
+  inputModal.form.universalMode === 'analog' ? 'Аналоговый' : 'Дискретный'
 );
 
 const getFilteredRows = (section: StorageSection): StorageItem[] => {
@@ -957,18 +596,34 @@ const getFilteredRows = (section: StorageSection): StorageItem[] => {
   return section.rows.filter(item => item.name.toLowerCase().includes(q));
 };
 
+const isInputSection = (section: StorageSection): boolean =>
+  section.key !== 'outputs';
+
+const getInputTypeLabel = (input: IInput): string => {
+  if (input.inputType === 'universal') {
+    return input.universalMode === 'analog'
+      ? 'Универсальный · аналоговый'
+      : 'Универсальный · дискретный';
+  }
+
+  if (input.inputType === 'fast-discrete') return 'Быстрый дискретный';
+  return 'Дискретный';
+};
+
+const getInputValueLabel = (input: IInput): string => {
+  const currentValue = inputValuesById.value[input.id];
+  if (!currentValue) return 'Нет данных';
+  if (currentValue.value !== null) return String(currentValue.value);
+  if (currentValue.active === null) return 'Нет данных';
+  return currentValue.active ? 'Активен' : 'Неактивен';
+};
+
 const selectItem = (section: StorageSection, id: number): void => {
   section.selectedId = section.selectedId === id ? null : id;
 };
 
 const onSearch = (section: StorageSection, value: string): void => {
   section.searchQuery = value;
-};
-
-const getInputTypeBySection = (section: StorageSection): InputType => {
-  if (section.key === 'fast-discrete-inputs') return 'fast-discrete';
-  if (section.key === 'universal-inputs') return 'universal';
-  return 'discrete';
 };
 
 const getSectionByKey = (key: string): StorageSection | undefined =>
@@ -1004,10 +659,6 @@ const syncParametersFromStore = (): void => {
 
 const syncSectionsFromStore = (): void => {
   setSectionRows('discrete-inputs', ioStore.getInputsByType('discrete'));
-  setSectionRows(
-    'fast-discrete-inputs',
-    ioStore.getInputsByType('fast-discrete')
-  );
   setSectionRows('universal-inputs', ioStore.getInputsByType('universal'));
   setSectionRows('outputs', ioStore.allOutputs);
   syncParametersFromStore();
@@ -1036,19 +687,12 @@ const assignOutputForm = (form: OutputForm): void => {
 };
 
 const handleCreate = (section: StorageSection): void => {
-  if (section.key === 'outputs') {
-    outputModal.mode = 'create';
-    outputModal.editId = null;
-    assignOutputForm(createDefaultOutputForm());
-    openModal(outputModal);
-    return;
-  }
+  if (section.key !== 'outputs') return;
 
-  inputModal.mode = 'create';
-  inputModal.sectionKey = section.key;
-  inputModal.editId = null;
-  assignInputForm(createDefaultInputForm(getInputTypeBySection(section)));
-  openModal(inputModal);
+  outputModal.mode = 'create';
+  outputModal.editId = null;
+  assignOutputForm(createDefaultOutputForm());
+  openModal(outputModal);
 };
 
 const handleEdit = (section: StorageSection): void => {
@@ -1072,14 +716,15 @@ const handleEdit = (section: StorageSection): void => {
   }
 
   const input = current as IInput;
-  inputModal.mode = 'edit';
   inputModal.sectionKey = section.key;
   inputModal.editId = input.id;
+  inputValidationError.value = '';
   assignInputForm({ ...input });
   openModal(inputModal);
 };
 
 const closeInputModal = (): void => {
+  inputValidationError.value = '';
   closeModal(inputModal);
 };
 
@@ -1092,10 +737,9 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
   return fallback;
 };
 
-const buildInputPayload = (): Omit<IInput, 'id'> => ({
-  ...inputModal.form,
-  name: inputModal.form.name.trim() || 'Вход'
-});
+const clearInputValidationError = (): void => {
+  inputValidationError.value = '';
+};
 
 const normalizeBinaryValue = (value: number | null): number => {
   if (value === null) return 0;
@@ -1113,32 +757,35 @@ const buildOutputPayload = (): Omit<IOutput, 'id'> => ({
 });
 
 const saveInputModal = async (): Promise<void> => {
-  if (isSaving.value) return;
+  if (isSaving.value || !inputModal.editId) return;
+
+  const debounce = Number(inputModal.form.debounce);
+  if (!Number.isInteger(debounce) || debounce < 0 || debounce > 255) {
+    inputValidationError.value =
+      'Антидребезг должен быть целым числом от 0 до 255.';
+    return;
+  }
+
+  inputValidationError.value = '';
 
   isSaving.value = true;
 
   try {
-    let savedInput: IInput;
-    if (inputModal.mode === 'edit' && inputModal.editId) {
-      savedInput = await ioApi.updateInput({
-        id: inputModal.editId,
-        ...buildInputPayload()
-      });
-    } else {
-      savedInput = await ioApi.createInput(buildInputPayload());
-    }
+    const savedInput = await ioApi.updateInput({
+      id: inputModal.editId,
+      ...inputModal.form,
+      name: inputModal.form.name.trim() || inputChannelLabel.value,
+      debounce
+    });
 
     ioStore.upsertInput(savedInput);
     syncSectionsFromStore();
+    await refreshInputValues();
 
     const section = getSectionByKey(inputModal.sectionKey);
     if (section) section.selectedId = savedInput.id;
 
-    showMessage(
-      '',
-      inputModal.mode === 'create' ? 'Вход создан' : 'Вход обновлён',
-      's'
-    );
+    showMessage('', 'Вход обновлён', 's');
     closeInputModal();
   } catch (error) {
     showMessage('', getErrorMessage(error, 'Не удалось сохранить вход'), 'e');
@@ -1188,12 +835,12 @@ const getCommonRegisterSavingKey = (parameter: StorageParameter): string =>
 const saveCommonRegister = async (
   _section: StorageSection,
   parameter: StorageParameter,
-  value: number | null
+  value: string | number | null
 ): Promise<void> => {
   const savingKey = getCommonRegisterSavingKey(parameter);
   if (commonRegisterSavingKeys.value.has(savingKey)) return;
 
-  const registerValue = value ?? 0;
+  const registerValue = Number(value ?? 0);
   const currentRegister = parameter.registerId
     ? ioStore.allCommonIORegisters.find(
         register => register.id === parameter.registerId
@@ -1232,22 +879,81 @@ const saveCommonRegister = async (
   }
 };
 
+const setInputValues = (values: IInputCurrentValue[]): void => {
+  inputValuesById.value = Object.fromEntries(
+    values.map(value => [value.inputId, value])
+  );
+};
+
+const refreshInputValues = async (): Promise<void> => {
+  if (!selectedPlcId.value) {
+    setInputValues([]);
+    return;
+  }
+
+  try {
+    setInputValues(await ioApi.fetchInputValues(selectedPlcId.value));
+  } catch {
+    setInputValues([]);
+  }
+};
+
+const syncInputsForPlc = async (plcId: number): Promise<void> => {
+  const inputs = await ioApi.fetchInputs(plcId);
+  ioStore.setInputs(inputs);
+  syncSectionsFromStore();
+  await refreshInputValues();
+};
+
+const loadInputsForSelectedPlc = async (): Promise<void> => {
+  if (isLoading.value || !selectedPlcId.value) return;
+
+  isLoading.value = true;
+  try {
+    await syncInputsForPlc(selectedPlcId.value);
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось загрузить входы ПЛК'),
+      'e'
+    );
+  } finally {
+    isLoading.value = false;
+  }
+};
+
 const loadStorage = async (): Promise<void> => {
   if (isLoading.value) return;
 
   isLoading.value = true;
 
   try {
-    const [inputs, outputs, commonRegisters] = await Promise.all([
-      ioApi.fetchInputs(),
+    const [plcs, outputs, commonRegisters] = await Promise.all([
+      plcApi.fetchPlcs(),
       ioApi.fetchOutputs(),
       ioApi.fetchCommonIORegisters()
     ]);
 
-    ioStore.setInputs(inputs);
+    plcStore.setPlcs(plcs);
     ioStore.setOutputs(outputs);
     ioStore.setCommonIORegisters(commonRegisters);
+
+    if (
+      !selectedPlcId.value ||
+      !plcs.some(plc => plc.id === selectedPlcId.value)
+    ) {
+      selectedPlcId.value = plcs[0]?.id ?? null;
+    }
+
+    if (selectedPlcId.value) {
+      const inputs = await ioApi.fetchInputs(selectedPlcId.value);
+      ioStore.setInputs(inputs);
+    } else {
+      ioStore.setInputs([]);
+    }
+
     syncSectionsFromStore();
+    await refreshInputValues();
   } catch (error) {
     showMessage(
       '',
@@ -1265,6 +971,29 @@ onMounted(loadStorage);
 <style scoped>
 .storage-page__content {
   position: relative;
+}
+
+.storage-page__toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 5px;
+  background-color: var(--white);
+}
+
+.storage-page__plc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: min(320px, 100%);
+}
+
+.storage-page__plc-filter {
+  width: 320px;
+  max-width: 100%;
 }
 
 .storage-page__sections {
@@ -1409,10 +1138,10 @@ onMounted(loadStorage);
 }
 
 .storage-modal_input {
-  width: 980px;
+  width: 560px;
 
   & :deep(.modal-yui-kit__modal-content) {
-    width: 980px;
+    width: 560px;
     max-width: calc(100vw - 32px);
   }
 }
@@ -1435,6 +1164,29 @@ onMounted(loadStorage);
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+}
+
+.storage-modal__summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border-radius: 5px;
+  background: var(--background-light-color);
+}
+
+.storage-modal__summary-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary-color, #666);
+
+  strong {
+    font-size: 14px;
+    color: var(--text-color, #181818);
+  }
 }
 
 .storage-modal__grid {
@@ -1487,6 +1239,31 @@ onMounted(loadStorage);
   color: var(--text-color, #181818);
 }
 
+.storage-modal__check-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--text-color, #181818);
+  cursor: pointer;
+}
+
+.storage-modal__hint,
+.storage-modal__error {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.storage-modal__hint {
+  color: var(--text-secondary-color, #666);
+}
+
+.storage-modal__error {
+  color: var(--error-color, #c62828);
+}
+
 .storage-modal__buttons {
   display: flex;
   justify-content: center;
@@ -1501,6 +1278,11 @@ onMounted(loadStorage);
 }
 
 @media (max-width: 720px) {
+  .storage-page__toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .storage-modal__grid_two {
     grid-template-columns: 1fr;
   }
