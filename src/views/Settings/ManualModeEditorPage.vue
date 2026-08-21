@@ -518,6 +518,7 @@
                           Переменная записи
                         </div>
                         <YBaseFilter
+                          ref="writeVariableFilterRef"
                           class="manual-builder__filter"
                           default-option="Не выбрано"
                           title="Переменная записи"
@@ -526,6 +527,7 @@
                             String(selectedControl.variableId || '')
                           "
                           :options="variableOptions"
+                          @unmount-open="handleWriteVariableFilterOpen"
                           @update:model-value="
                             value =>
                               setControlNumberField(
@@ -775,10 +777,13 @@
                     >
                       <div class="manual-builder__label">Режим</div>
                       <YBaseFilter
-                        v-model="selectedControl.mode"
                         class="manual-builder__filter"
                         default-option="Два цикла"
+                        :model-value="selectedControl.mode || 'twoCycles'"
                         :options="toggleModeOptions"
+                        @update:model-value="
+                          value => setToggleMode(selectedControl, value)
+                        "
                       />
                     </div>
 
@@ -864,6 +869,7 @@
                           Переменная записи
                         </div>
                         <YBaseFilter
+                          ref="writeVariableFilterRef"
                           class="manual-builder__filter"
                           default-option="Не выбрано"
                           is-search
@@ -871,6 +877,7 @@
                             String(selectedControl.variableId || '')
                           "
                           :options="variableOptions"
+                          @unmount-open="handleWriteVariableFilterOpen"
                           @update:model-value="
                             value =>
                               setControlNumberField(
@@ -1131,6 +1138,7 @@
 
 <script setup lang="ts">
 import {
+  type ComponentPublicInstance,
   computed,
   defineComponent,
   h,
@@ -1491,6 +1499,102 @@ const setDelayExpanded = (controlId: string, expanded: boolean) => {
 };
 const preferredInspectorSection = ref<InspectorSection>('elements');
 const inspectorAccordionVersion = ref(0);
+const writeVariableFilterRef = ref<ComponentPublicInstance | null>(null);
+let isWriteVariableFilterOpen = false;
+let writeVariableFilterFrame: number | null = null;
+
+const resetWriteVariableFilterPosition = () => {
+  const root = writeVariableFilterRef.value?.$el;
+  if (!(root instanceof HTMLElement)) return;
+
+  const options = root.querySelector<HTMLElement>('.select-list-yui-kit__list');
+  if (!options) return;
+
+  ['left', 'right', 'top', 'width', 'max-height', 'margin'].forEach(property =>
+    options.style.removeProperty(property)
+  );
+};
+
+const positionWriteVariableFilter = () => {
+  writeVariableFilterFrame = null;
+  if (!isWriteVariableFilterOpen) return;
+
+  const root = writeVariableFilterRef.value?.$el;
+  if (!(root instanceof HTMLElement)) return;
+
+  const trigger = root.querySelector<HTMLElement>(
+    '.select-list-yui-kit__current'
+  );
+  const options = root.querySelector<HTMLElement>('.select-list-yui-kit__list');
+  if (!trigger || !options) return;
+
+  options.style.removeProperty('max-height');
+
+  const viewportPadding = 12;
+  const dropdownGap = 5;
+  const triggerRect = trigger.getBoundingClientRect();
+  const cssMaxHeight = Number.parseFloat(
+    window.getComputedStyle(options).maxHeight
+  );
+  const preferredHeight = Math.min(
+    options.scrollHeight,
+    Number.isFinite(cssMaxHeight) ? cssMaxHeight : 390
+  );
+  const dropdownWidth = Math.min(
+    Math.max(triggerRect.width, 334),
+    window.innerWidth - viewportPadding * 2
+  );
+  const dropdownLeft = Math.min(
+    Math.max(triggerRect.left, viewportPadding),
+    window.innerWidth - dropdownWidth - viewportPadding
+  );
+  const spaceBelow = Math.max(
+    window.innerHeight - triggerRect.bottom - viewportPadding - dropdownGap,
+    0
+  );
+  const spaceAbove = Math.max(
+    triggerRect.top - viewportPadding - dropdownGap,
+    0
+  );
+  const shouldOpenUpward =
+    spaceBelow < preferredHeight && spaceAbove > spaceBelow;
+  const availableHeight = shouldOpenUpward ? spaceAbove : spaceBelow;
+  const dropdownHeight = Math.min(preferredHeight, availableHeight);
+
+  options.style.margin = '0';
+  options.style.width = `${Math.floor(dropdownWidth)}px`;
+  options.style.left = `${Math.floor(dropdownLeft)}px`;
+  options.style.right = 'auto';
+  options.style.maxHeight = `${Math.floor(dropdownHeight)}px`;
+  options.style.top = `${Math.floor(
+    shouldOpenUpward
+      ? triggerRect.top - dropdownGap - dropdownHeight
+      : triggerRect.bottom + dropdownGap
+  )}px`;
+};
+
+const scheduleWriteVariableFilterPosition = () => {
+  if (!isWriteVariableFilterOpen || writeVariableFilterFrame !== null) return;
+
+  writeVariableFilterFrame = window.requestAnimationFrame(
+    positionWriteVariableFilter
+  );
+};
+
+const handleWriteVariableFilterOpen = (isOpen: boolean) => {
+  isWriteVariableFilterOpen = isOpen;
+
+  if (!isOpen) {
+    if (writeVariableFilterFrame !== null) {
+      window.cancelAnimationFrame(writeVariableFilterFrame);
+      writeVariableFilterFrame = null;
+    }
+    resetWriteVariableFilterPosition();
+    return;
+  }
+
+  void nextTick(scheduleWriteVariableFilterPosition);
+};
 
 const variables = ref<IVariable[]>([]);
 const cycles = ref<ICycle[]>([]);
@@ -2956,6 +3060,31 @@ const setToggleWriteValue = (
   control[field] = normalizeFiniteNumber(value);
 };
 
+const setToggleMode = (control: ManualModeControl, value: string | number) => {
+  if (control.type !== 'toggle') return;
+
+  const mode = value as ManualModeToggleMode;
+  control.mode = toggleModeOptions.some(option => option.key === mode)
+    ? mode
+    : 'twoCycles';
+
+  if (control.mode === 'twoCycles') {
+    if (!control.onCycleId) control.onCycleId = getFirstCycleId();
+    if (!control.offCycleId) control.offCycleId = getFirstCycleId();
+  }
+
+  if (control.mode === 'singleCycle' && !control.cycleId) {
+    control.cycleId = getFirstCycleId();
+  }
+
+  if (control.mode === 'writeVariable') {
+    if (!control.variableId) control.variableId = getFirstVariableId();
+    control.onValue = normalizeFiniteNumber(control.onValue) ?? 1;
+    control.offValue = normalizeFiniteNumber(control.offValue) ?? 0;
+    control.variableIds = [];
+  }
+};
+
 const toggleControlVariable = (
   control: ManualModeButtonControl | ManualModeToggleControl,
   variableId: number
@@ -3747,10 +3876,21 @@ const handleDown = () => {};
 
 onMounted(() => {
   window.addEventListener('keydown', handleEditorKeyboardShortcut);
+  window.addEventListener('resize', scheduleWriteVariableFilterPosition);
+  window.addEventListener('scroll', scheduleWriteVariableFilterPosition, true);
   void loadLayout();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleEditorKeyboardShortcut);
+  window.removeEventListener('resize', scheduleWriteVariableFilterPosition);
+  window.removeEventListener(
+    'scroll',
+    scheduleWriteVariableFilterPosition,
+    true
+  );
+  if (writeVariableFilterFrame !== null) {
+    window.cancelAnimationFrame(writeVariableFilterFrame);
+  }
 });
 </script>
 
