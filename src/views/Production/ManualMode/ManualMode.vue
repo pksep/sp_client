@@ -55,7 +55,10 @@ import {
   normalizeSavedManualModeLayout,
   type ManualModeLayoutItem
 } from './manual-mode-layout';
-import type { ManualModeControl } from '@/api/manual-mode-blocks';
+import type {
+  ManualModeBlock,
+  ManualModeControl
+} from '@/api/manual-mode-blocks';
 import { getVariableUnitLabel } from '@/stores/interfaces/variable';
 import { showMessage } from '@/utils';
 
@@ -144,6 +147,45 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
+const syncConfiguredNumberValues = async (blocks: ManualModeBlock[]) => {
+  const valuesByVariableId = new Map<number, number>();
+
+  blocks.forEach(block => {
+    block.controls.forEach(control => {
+      if (
+        control.type !== 'numberInput' ||
+        control.systemBinding ||
+        !Number.isInteger(control.variableId) ||
+        control.variableId < 1
+      ) {
+        return;
+      }
+
+      const value = Number(control.defaultValue ?? 0);
+      if (Number.isFinite(value)) {
+        valuesByVariableId.set(control.variableId, value);
+      }
+    });
+  });
+
+  const results = await Promise.allSettled(
+    Array.from(valuesByVariableId, ([variableId, value]) =>
+      variablesApi.writeVariableValue(variableId, value)
+    )
+  );
+  const failedCount = results.filter(
+    result => result.status === 'rejected'
+  ).length;
+
+  if (failedCount > 0) {
+    showMessage(
+      '',
+      `Не удалось отправить значения ручного режима: ${failedCount}`,
+      'e'
+    );
+  }
+};
+
 onMounted(async () => {
   try {
     const [blocks, variables] = await Promise.all([
@@ -151,6 +193,9 @@ onMounted(async () => {
       variablesApi.fetchVariables(),
       manualModeBlocksStore.fetchControlStyles()
     ]);
+
+    await syncConfiguredNumberValues(blocks);
+
     const savedLayout = normalizeSavedManualModeLayout(
       blocks,
       manualModeWorkspaceColumns

@@ -125,6 +125,7 @@ const getMessageIcon = (type: string): string => {
   max-height: calc(100vh - 30px);
   overflow: hidden;
   pointer-events: none;
+  font-family: 'Inter Variable', Avenir, Helvetica, Arial, sans-serif;
   contain: layout paint style;
   isolation: isolate;
 }

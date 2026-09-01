@@ -1,6 +1,6 @@
 <template>
   <BasePage class="storage-page" data-testid="StoragePage">
-    <template #title>Хранилище</template>
+    <template #title>Входы/Выходы</template>
 
     <template #default>
       <div class="storage-page__content">

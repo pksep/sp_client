@@ -83,6 +83,18 @@
         </router-link>
 
         <router-link
+          data-testid="SettingsPage-Link-InputsOutputs"
+          :to="{ name: 'inputs-outputs' }"
+        >
+          <Card
+            class="setting-card"
+            data-testid="SettingsPage-Card-InputsOutputs"
+          >
+            <template #default>Входы/Выходы</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Schedules"
           :to="{ name: 'schedules' }"
         >

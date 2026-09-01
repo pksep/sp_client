@@ -15,6 +15,16 @@
               @change="onDateRangeChange"
             />
             <YBaseFilter
+              v-model="userFilter"
+              class="action-history-page__filter"
+              data-testid="ActionHistory-UserFilter"
+              default-option="Все пользователи"
+              title="Пользователь:"
+              is-posible-to-clear
+              is-search
+              :options="userFilterOptions"
+            />
+            <YBaseFilter
               v-model="eventFilter"
               class="action-history-page__filter"
               data-testid="ActionHistory-EventFilter"
@@ -96,7 +106,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import {
   BaseFilter as YBaseFilter,
   Button as YButton,
@@ -114,10 +124,13 @@ import useActionHistoryApi, {
 } from '@/api/action-history';
 import { handleScroll } from '@/utils/pagination';
 import { showMessage } from '@/utils';
+import { useUsersStore } from '@/stores/users';
+import type { IUser } from '@/stores/interfaces/users';
 
 defineOptions({ name: 'ActionHistoryPage' });
 
 const actionHistoryApi = useActionHistoryApi();
+const usersStore = useUsersStore();
 
 const EVENT_LABELS: Record<string, string> = {
   operation_create: 'Создание действия',
@@ -152,6 +165,8 @@ const page = ref(1);
 const limit = ref(50);
 const isLoading = ref(false);
 const eventFilter = ref('');
+const userFilter = ref('');
+const users = ref<IUser[]>([]);
 const dateRange = reactive<IRangeForDatePicker>({ start: null, end: null });
 const scrollState = reactive({ isScrolling: false });
 
@@ -159,6 +174,16 @@ const eventFilterOptions = [
   { key: '', value: 'Все события' },
   ...Object.entries(EVENT_LABELS).map(([key, value]) => ({ key, value }))
 ];
+
+const userFilterOptions = computed(() =>
+  users.value
+    .filter(user => !user.ban)
+    .map(user => ({
+      key: String(user.id),
+      value: user.login || `#${user.id}`
+    }))
+    .sort((left, right) => left.value.localeCompare(right.value, 'ru'))
+);
 
 const formatDate = (iso: string): string => {
   const date = new Date(iso);
@@ -170,7 +195,7 @@ const getUserName = (record: IActionHistoryRecord): string => {
   const user = record.responsible;
   if (!user)
     return record.responsibleId ? `#${record.responsibleId}` : 'Система';
-  return user.initial || user.login || `#${user.id}`;
+  return user.login || `#${user.id}`;
 };
 
 const getEventLabel = (eventType: string): string =>
@@ -212,6 +237,7 @@ const load = async (append = false): Promise<void> => {
       page: page.value,
       limit: limit.value,
       eventType: eventFilter.value || undefined,
+      userId: Number(userFilter.value) || undefined,
       ...buildDateParams()
     });
     const rows = response.rows ?? [];
@@ -266,9 +292,17 @@ const onDateRangeChange = (range: IRangeForDatePicker): void => {
   load();
 };
 
-watch(eventFilter, onFilterChange);
+watch([eventFilter, userFilter], onFilterChange);
 
-onMounted(() => load());
+onMounted(async () => {
+  try {
+    users.value = (await usersStore.getAllUsersList()) ?? [];
+  } catch {
+    users.value = [];
+  } finally {
+    await load();
+  }
+});
 </script>
 
 <style scoped>
@@ -287,16 +321,21 @@ onMounted(() => load());
 
 .action-history-page__filters {
   display: flex;
-  align-items: center;
-  gap: 16px;
+  align-items: flex-end;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow: visible;
 }
 
 .action-history-page__filter {
-  min-width: 280px;
+  flex: 0 0 auto;
+  width: fit-content;
+  min-width: 0;
 }
 
-.action-history-page__filter :deep(.base-filter-yui-kit) {
-  width: 100%;
+.action-history-page__filter :deep(.filter__header) {
+  --filter-padding: 0 10px;
+  height: 44px;
 }
 
 .action-history-page__list-wrapper {

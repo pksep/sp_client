@@ -32,7 +32,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/storage',
     name: 'storage',
-    component: () => import('@/views/Storage/StoragePage.vue'),
+    component: () => import('@/views/Storage/StorageJournalPage.vue'),
     meta: {
       title: 'Хранилище',
       requiresAdmin: true

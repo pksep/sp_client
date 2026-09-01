@@ -194,6 +194,14 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'inputs-outputs',
+    name: 'inputs-outputs',
+    component: () => import('@/views/Storage/StoragePage.vue'),
+    meta: {
+      title: 'Входы/Выходы'
+    }
+  },
+  {
     path: 'schedules',
     name: 'schedules',
     component: () => import('@/views/Settings/SchedulesPage.vue'),
