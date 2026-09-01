@@ -1,3 +1,15 @@
+# [1.10.0](https://github.com/pksep/sp_client/compare/v1.9.0...v1.10.0) (2026-09-01)
+
+
+### Bug Fixes
+
+* **manual-mode:** keep overlays within viewport ([9224ed0](https://github.com/pksep/sp_client/commit/9224ed01a937a742730837b40fc8ce857fcc77f4))
+
+
+### Features
+
+* improve production history and manual controls ([04439e6](https://github.com/pksep/sp_client/commit/04439e6c923dd06d73003801fb520ea9b020dc98))
+
 # [1.9.0](https://github.com/pksep/sp_client/compare/v1.8.0...v1.9.0) (2026-07-02)
 
 
