@@ -48,6 +48,14 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'inputs',
+    name: 'plc-inputs',
+    component: () => import('@/views/Settings/InputsPage.vue'),
+    meta: {
+      title: 'Входы ПЛК'
+    }
+  },
+  {
     path: 'sensors',
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),

@@ -4,6 +4,9 @@ import type {
   ICommonIORegister,
   IInput,
   IOutput,
+  IPlcInput,
+  IPlcInputCurrentValue,
+  IPlcInputUpdatePayload,
   IPlcOutput,
   IPlcOutputCurrentValue,
   IPlcOutputUpdatePayload,
@@ -66,6 +69,34 @@ interface IServerOutput {
   systemNumber: number;
   description?: string | null;
   register?: number | null;
+}
+
+interface IServerPlcInput {
+  id: number;
+  plcId?: number | null;
+  isSystem?: boolean;
+  name: string;
+  systemNumber: number;
+  description?: string | null;
+  inputType: ServerInputType;
+  universalOperationMode?: ServerUniversalMode | null;
+  debounceTime?: number | null;
+  inversion?: boolean | null;
+  inversionRegister?: number | null;
+}
+
+interface IServerPlcInputCurrentValue {
+  inputId: number;
+  plcId?: number | null;
+  name: string;
+  systemNumber: number;
+  inputType: ServerInputType;
+  active?: boolean | null;
+  state?: boolean | null;
+  value?: number | null;
+  stateRegister?: number | null;
+  stateBitMask?: number | null;
+  inversion?: boolean | null;
 }
 
 interface IServerPlcOutput {
@@ -224,6 +255,38 @@ export const mapServerOutput = (output: IServerOutput): IOutput => ({
   register: output.register ?? null
 });
 
+export const mapServerPlcInput = (input: IServerPlcInput): IPlcInput => ({
+  id: input.id,
+  plcId: input.plcId ?? null,
+  isSystem: input.isSystem ?? false,
+  name: input.name,
+  systemNumber: input.systemNumber,
+  description: input.description ?? '',
+  inputType: inputTypeByServer(input.inputType),
+  universalOperationMode: input.universalOperationMode
+    ? universalModeByServer(input.universalOperationMode)
+    : null,
+  debounceTime: input.debounceTime ?? null,
+  inversion: input.inversion ?? false,
+  inversionRegister: input.inversionRegister ?? null
+});
+
+export const mapServerPlcInputCurrentValue = (
+  input: IServerPlcInputCurrentValue
+): IPlcInputCurrentValue => ({
+  inputId: input.inputId,
+  plcId: input.plcId ?? null,
+  name: input.name,
+  systemNumber: input.systemNumber,
+  inputType: inputTypeByServer(input.inputType),
+  active: input.active ?? null,
+  state: input.state ?? null,
+  value: input.value ?? null,
+  stateRegister: input.stateRegister ?? null,
+  stateBitMask: input.stateBitMask ?? null,
+  inversion: input.inversion ?? false
+});
+
 export const mapServerPlcOutput = (output: IServerPlcOutput): IPlcOutput => ({
   id: output.id,
   plcId: output.plcId ?? null,
@@ -361,6 +424,39 @@ const useIOApi = () => {
     );
   };
 
+  const fetchPlcInputs = async (plcId: number): Promise<IPlcInput[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/inputs?page=1&limit=100`, {
+      parsed: true
+    });
+    return paginationRows(res as IPaginationResponse<IServerPlcInput>).map(
+      mapServerPlcInput
+    );
+  };
+
+  const fetchPlcInputValues = async (
+    plcId: number
+  ): Promise<IPlcInputCurrentValue[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/inputs/values`, {
+      parsed: true
+    });
+    return (res as IServerPlcInputCurrentValue[]).map(
+      mapServerPlcInputCurrentValue
+    );
+  };
+
+  const updatePlcInput = async (
+    plcId: number,
+    inputId: number,
+    payload: IPlcInputUpdatePayload
+  ): Promise<IPlcInput> => {
+    const res = await serverApi.patch(
+      `/plcs/${plcId}/inputs/${inputId}`,
+      payload,
+      { parsed: true }
+    );
+    return mapServerPlcInput(res as IServerPlcInput);
+  };
+
   const fetchPlcOutputValues = async (
     plcId: number
   ): Promise<IPlcOutputCurrentValue[]> => {
@@ -436,6 +532,9 @@ const useIOApi = () => {
     fetchOutputs,
     createOutput,
     updateOutput,
+    fetchPlcInputs,
+    fetchPlcInputValues,
+    updatePlcInput,
     fetchPlcOutputs,
     fetchPlcOutputValues,
     updatePlcOutput,

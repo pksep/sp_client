@@ -44,6 +44,41 @@ export interface IOutput {
   register: number | null;
 }
 
+export interface IPlcInput {
+  id: number;
+  plcId: number | null;
+  isSystem: boolean;
+  name: string;
+  systemNumber: number;
+  description: string;
+  inputType: InputType;
+  universalOperationMode: UniversalMode | null;
+  debounceTime: number | null;
+  inversion: boolean;
+  inversionRegister: number | null;
+}
+
+export interface IPlcInputCurrentValue {
+  inputId: number;
+  plcId: number | null;
+  name: string;
+  systemNumber: number;
+  inputType: InputType;
+  active: boolean | null;
+  state: boolean | null;
+  value: number | null;
+  stateRegister: number | null;
+  stateBitMask: number | null;
+  inversion: boolean;
+}
+
+export interface IPlcInputUpdatePayload {
+  name?: string;
+  description?: string;
+  debounceTime?: number;
+  inversion?: boolean;
+}
+
 export type PlcOutputType = 'discrete' | 'analog';
 export type AnalogOutputSignalType =
   | 'disabled'

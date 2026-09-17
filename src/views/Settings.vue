@@ -74,6 +74,15 @@
         </router-link>
 
         <router-link
+          data-testid="SettingsPage-Link-PlcInputs"
+          :to="{ name: 'plc-inputs' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-PlcInputs">
+            <template #default>Входы ПЛК</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-PlcOutputs"
           :to="{ name: 'sensors' }"
         >
