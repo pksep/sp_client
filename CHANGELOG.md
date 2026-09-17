@@ -1,3 +1,10 @@
+# [1.13.0](https://github.com/pksep/sp_client/compare/v1.12.0...v1.13.0) (2026-09-17)
+
+
+### Features
+
+* add PLC input controls ([f9e9be3](https://github.com/pksep/sp_client/commit/f9e9be361c3ec183a361fe1a82fc9e7a44e5ab15))
+
 # [1.12.0](https://github.com/pksep/sp_client/compare/v1.11.1...v1.12.0) (2026-09-17)
 
 
