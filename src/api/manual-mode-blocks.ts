@@ -147,6 +147,7 @@ export type ManualModeControl =
 
 export interface ManualModeBlock {
   id: number;
+  configurationId: number;
   name: string;
   description?: string | null;
   inputVariables: ManualModeBlockVariableBinding[];
@@ -170,6 +171,7 @@ export interface ManualModeControlStylePayload {
 }
 
 export interface ManualModeBlockPayload {
+  configurationId?: number;
   name: string;
   description?: string | null;
   layout?: ManualModeBlockLayout | null;
@@ -177,6 +179,20 @@ export interface ManualModeBlockPayload {
   inputVariables?: ManualModeBlockVariableBinding[];
   watchVariableIds?: number[];
   buttons?: ManualModeBlockButtonBinding[];
+}
+
+export interface ManualModeConfiguration {
+  id: number;
+  name: string;
+  description: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ManualModeConfigurationPayload {
+  name: string;
+  description?: string;
+  sourceConfigurationId?: number;
 }
 
 export interface ManualModeBlockStateValue {
@@ -265,8 +281,12 @@ const normalizeControl = (control: ManualModeControl): ManualModeControl => {
   };
 };
 
-const normalizeBlock = (block: any): ManualModeBlock => ({
+type ManualModeBlockResponse = Pick<ManualModeBlock, 'id' | 'name'> &
+  Partial<Omit<ManualModeBlock, 'id' | 'name'>>;
+
+const normalizeBlock = (block: ManualModeBlockResponse): ManualModeBlock => ({
   id: block.id,
+  configurationId: block.configurationId ?? 0,
   name: block.name,
   description: block.description ?? null,
   inputVariables: block.inputVariables ?? [],
@@ -278,6 +298,7 @@ const normalizeBlock = (block: any): ManualModeBlock => ({
       ? block.controls.map(normalizeControl)
       : fallbackControlsFromLegacy({
           id: block.id,
+          configurationId: block.configurationId ?? 0,
           name: block.name,
           description: block.description ?? null,
           inputVariables: block.inputVariables ?? [],
@@ -290,9 +311,36 @@ const normalizeBlock = (block: any): ManualModeBlock => ({
 const useManualModeBlocksApi = () => {
   const basePath = '/manual-mode/blocks';
 
-  const fetchBlocks = async (): Promise<ManualModeBlock[]> => {
-    const res = await serverApi.get(basePath, { parsed: true });
-    return (res as any[]).map(normalizeBlock);
+  const fetchBlocks = async (
+    configurationId?: number
+  ): Promise<ManualModeBlock[]> => {
+    const query = configurationId
+      ? `?configurationId=${encodeURIComponent(String(configurationId))}`
+      : '';
+    const res = await serverApi.get(`${basePath}${query}`, { parsed: true });
+    const blocks = Array.isArray(res) ? (res as ManualModeBlockResponse[]) : [];
+
+    return blocks.map(normalizeBlock);
+  };
+
+  const fetchConfigurations = async (): Promise<ManualModeConfiguration[]> => {
+    return (await serverApi.get('/manual-mode/configurations', {
+      parsed: true
+    })) as ManualModeConfiguration[];
+  };
+
+  const createConfiguration = async (
+    payload: ManualModeConfigurationPayload
+  ): Promise<ManualModeConfiguration> => {
+    return (await serverApi.post('/manual-mode/configurations', payload, {
+      parsed: true
+    })) as ManualModeConfiguration;
+  };
+
+  const deleteConfiguration = async (id: number): Promise<void> => {
+    await serverApi.delete(`/manual-mode/configurations/${id}`, {
+      parsed: true
+    });
   };
 
   const createBlock = async (
@@ -386,6 +434,9 @@ const useManualModeBlocksApi = () => {
   };
 
   return {
+    fetchConfigurations,
+    createConfiguration,
+    deleteConfiguration,
     fetchBlocks,
     createBlock,
     updateBlock,

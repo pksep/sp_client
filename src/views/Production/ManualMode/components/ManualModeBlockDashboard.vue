@@ -7,33 +7,65 @@
       'mm-dashboard--canvas': showCanvasBackground
     }"
   >
-    <div v-if="editable" class="mm-dashboard__tool">
-      <YDropdown
-        :key="dropdownKey"
-        class="mm-dashboard__dropdown"
-        :default-option="addBlockOption.value"
-        :options="dropdownOptions"
-        @change="onDropdownChange"
-      />
-      <YButton
-        class="mm-dashboard__create"
-        size="small"
-        @click="createCustomBlock"
+    <div
+      v-if="editable || showConfigurationSelector"
+      class="mm-dashboard__tool"
+    >
+      <div v-if="editable" class="mm-dashboard__tool-group">
+        <YDropdown
+          :key="dropdownKey"
+          class="mm-dashboard__dropdown"
+          :default-option="addBlockOption.value"
+          :options="dropdownOptions"
+          @change="onDropdownChange"
+        />
+        <YButton
+          class="mm-dashboard__create"
+          size="small"
+          @click="createCustomBlock"
+        >
+          <template #left-icon>
+            <YIcon height="16" name="plus16" width="16" />
+          </template>
+          Создать блок
+        </YButton>
+        <YButton
+          v-if="saveVisible"
+          class="mm-dashboard__save"
+          size="small"
+          :disabled="saveDisabled"
+          @click="emit('save')"
+        >
+          Сохранить изменения
+        </YButton>
+      </div>
+
+      <div
+        v-if="showConfigurationSelector || configurationCreationVisible"
+        class="mm-dashboard__tool-group mm-dashboard__tool-group--configuration"
       >
-        <template #left-icon>
-          <YIcon height="16" name="plus16" width="16" />
-        </template>
-        Создать блок
-      </YButton>
-      <YButton
-        v-if="saveVisible"
-        class="mm-dashboard__save"
-        size="small"
-        :disabled="saveDisabled"
-        @click="emit('save')"
-      >
-        Сохранить изменения
-      </YButton>
+        <YBaseFilter
+          v-if="showConfigurationSelector"
+          class="mm-dashboard__configuration-filter"
+          data-testid="ManualMode-ConfigurationFilter"
+          default-option="Конфигурация не выбрана"
+          title="Конфигурация:"
+          :model-value="selectedConfigurationId"
+          :options="configurationOptions"
+          @update:model-value="handleConfigurationChange"
+        />
+        <YButton
+          v-if="editable && configurationCreationVisible"
+          class="mm-dashboard__create-configuration"
+          size="small"
+          @click="emit('create-configuration')"
+        >
+          <template #left-icon>
+            <YIcon height="16" name="plus16" width="16" />
+          </template>
+          Создать конфигурацию
+        </YButton>
+      </div>
     </div>
 
     <div v-if="localLayout.length === 0" class="mm-dashboard__empty">
@@ -607,6 +639,7 @@ import {
 } from 'gridstack';
 import 'gridstack/dist/gridstack.min.css';
 import {
+  BaseFilter as YBaseFilter,
   Button as YButton,
   Dialog as YDialog,
   Icon as YIcon,
@@ -692,6 +725,10 @@ const props = withDefaults(
     workspaceColumns?: number;
     saveVisible?: boolean;
     saveDisabled?: boolean;
+    showConfigurationSelector?: boolean;
+    configurationCreationVisible?: boolean;
+    configurationOptions?: OptionsObject[];
+    selectedConfigurationId?: string;
     blockTitles?: Record<string, string>;
     blockControls?: Record<string, ManualModeControl[]>;
     controlStyleMap?: Record<number, string>;
@@ -708,6 +745,10 @@ const props = withDefaults(
     workspaceColumns: MANUAL_MODE_GRID.colNum,
     saveVisible: false,
     saveDisabled: false,
+    showConfigurationSelector: false,
+    configurationCreationVisible: false,
+    configurationOptions: () => [],
+    selectedConfigurationId: '',
     blockTitles: () => ({}),
     blockControls: () => ({}),
     controlStyleMap: () => ({}),
@@ -736,6 +777,8 @@ const emit = defineEmits<{
   (e: 'select-control', value: { widgetId: string; controlId: string }): void;
   (e: 'delete-control', value: { widgetId: string; controlId: string }): void;
   (e: 'save'): void;
+  (e: 'create-configuration'): void;
+  (e: 'update:selectedConfigurationId', value: string): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -757,6 +800,10 @@ const emit = defineEmits<{
   (e: 'update:timerEnabled', value: boolean): void;
   (e: 'update:timerSoundEnabled', value: boolean): void;
 }>();
+
+const handleConfigurationChange = (value: string | null): void => {
+  emit('update:selectedConfigurationId', value ?? '');
+};
 
 const runtimeLayout = ref<LayoutItem[]>([]);
 
@@ -2392,24 +2439,55 @@ onBeforeUnmount(() => {
 
 .mm-dashboard__tool {
   display: flex;
-  gap: 12px;
-  align-items: stretch;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
   flex-wrap: nowrap;
+  width: 100%;
   min-width: max-content;
 }
 
+.mm-dashboard__tool-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--mm-toolbar-control-height);
+}
+
+.mm-dashboard__tool-group--configuration {
+  margin-left: auto;
+}
+
 .mm-dashboard__create,
+.mm-dashboard__create-configuration,
 .mm-dashboard__save {
   flex: 0 0 auto;
 }
 
 .mm-dashboard__create :deep(button.button-yui-kit),
 .mm-dashboard__create :deep(button.button-yui-kit.medium),
+.mm-dashboard__create-configuration :deep(button.button-yui-kit),
+.mm-dashboard__create-configuration :deep(button.button-yui-kit.medium),
 .mm-dashboard__save :deep(button.button-yui-kit),
 .mm-dashboard__save :deep(button.button-yui-kit.medium) {
   height: var(--mm-toolbar-control-height) !important;
   min-height: var(--mm-toolbar-control-height) !important;
   padding: 0 12px !important;
+}
+
+.mm-dashboard__configuration-filter {
+  --height: var(--mm-toolbar-control-height);
+  --filter-padding: 0 10px;
+  width: fit-content;
+  height: var(--mm-toolbar-control-height);
+  min-height: var(--mm-toolbar-control-height);
+}
+
+.mm-dashboard__configuration-filter
+  :deep(.select-list-yui-kit__current.filter__header) {
+  height: var(--mm-toolbar-control-height);
+  min-height: var(--mm-toolbar-control-height);
+  max-width: 320px;
 }
 
 .mm-dashboard__dropdown {

@@ -32,6 +32,15 @@ const settingsChildren: RouteRecordRaw[] = [
   },
   {
     path: 'manual-mode-editor',
+    name: 'manual-mode-configurations',
+    component: () =>
+      import('@/views/Settings/ManualModeConfigurationsPage.vue'),
+    meta: {
+      title: 'Конструктор ручного режима'
+    }
+  },
+  {
+    path: 'manual-mode-editor/:configurationId',
     name: 'manual-mode-editor',
     component: () => import('@/views/Settings/ManualModeEditorPage.vue'),
     meta: {

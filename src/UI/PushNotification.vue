@@ -2,9 +2,9 @@
   <Teleport to="body">
     <TransitionGroup
       v-if="messages.length"
-      class="app-notification-layer"
       aria-atomic="false"
       aria-live="polite"
+      class="app-notification-layer"
       name="app-notification"
       tag="div"
       :class="{
@@ -23,9 +23,13 @@
           class="app-notification__content"
           data-testid="Notification-Notification"
         >
-          <span aria-hidden="true" class="app-notification__icon">
-            {{ getMessageIcon(message.type) }}
-          </span>
+          <YIcon
+            aria-hidden="true"
+            class="app-notification__icon"
+            :height="24"
+            :name="getMessageIcon(message.type)"
+            :width="24"
+          />
           <h4
             class="app-notification__title"
             data-testid="Notification-Notification-Title"
@@ -47,7 +51,12 @@
           type="button"
           @click.stop="destroy(message.id)"
         >
-          <span aria-hidden="true">×</span>
+          <YIcon
+            aria-hidden="true"
+            name="cross-small"
+            :height="16"
+            :width="16"
+          />
         </button>
       </article>
     </TransitionGroup>
@@ -55,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+import { IconNameEnum } from '@pksep/yui';
 import { computed } from 'vue';
 import { useNotificationsStore } from '@/stores/notifications';
 import type { IPushNotificationProps } from './interfaces/interfaces';
@@ -98,16 +108,16 @@ const getMessageTitle = (type: string): string => {
   }
 };
 
-const getMessageIcon = (type: string): string => {
+const getMessageIcon = (type: string): IconNameEnum => {
   switch (getMessageType(type)) {
     case 'warning':
-      return '!';
+      return IconNameEnum.alertTriangle;
     case 'error':
-      return '×';
+      return IconNameEnum.exitCircle;
     case 'success':
-      return '✓';
+      return IconNameEnum.checkbox;
     default:
-      return 'i';
+      return IconNameEnum.info;
   }
 };
 </script>
@@ -181,16 +191,9 @@ const getMessageIcon = (type: string): string => {
 
 .app-notification__icon {
   grid-area: icon;
-  display: grid;
-  place-items: center;
   width: 24px;
   height: 24px;
   color: var(--notification-accent);
-  font-weight: 700;
-  font-size: 18px;
-  line-height: 1;
-  border: 2px solid currentColor;
-  border-radius: 50%;
 }
 
 .app-notification__title {

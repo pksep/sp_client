@@ -3,6 +3,7 @@
     <template #title>Ручной режим</template>
     <template #default>
       <ManualModeBlockDashboard
+        :key="`manual-mode-${selectedConfigurationFilterValue}`"
         v-model:alarm-enabled="state.alarmEnabled"
         v-model:alarm-sound-enabled="state.alarmSoundEnabled"
         v-model:alarm-time="state.alarmTime"
@@ -21,17 +22,21 @@
         v-model:tolerance-value="state.toleranceValue"
         v-model:upper-limit-force="state.upperLimitForce"
         v-model:upper-limit-pressure="state.upperLimitPressure"
+        show-configuration-selector
         :block-controls="blockControls"
         :block-ids="blockIds"
         :block-titles="blockTitles"
+        :configuration-options="manualModeBlocksStore.configurationOptions"
         :control-style-map="controlStyleMap"
         :editable="false"
+        :selected-configuration-id="selectedConfigurationFilterValue"
         :state="state"
         :variable-units="variableUnits"
         :workspace-columns="readonlyWorkspaceColumns"
         @down="handleDown"
         @stop="handleStop"
         @up="handleUp"
+        @update:selected-configuration-id="handleConfigurationChange"
       />
     </template>
   </BasePage>
@@ -128,6 +133,9 @@ const blockControls = ref<Record<string, ManualModeControl[]>>({});
 const blockIds = ref<Record<string, number>>({});
 const variableUnits = ref<Record<number, string>>({});
 const controlStyleMap = computed(() => manualModeBlocksStore.controlStyleMap);
+const selectedConfigurationFilterValue = computed(() =>
+  String(manualModeBlocksStore.selectedConfigurationId ?? '')
+);
 const manualModeWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 
 const readonlyWorkspaceColumns = computed(() => {
@@ -186,49 +194,94 @@ const syncConfiguredNumberValues = async (blocks: ManualModeBlock[]) => {
   }
 };
 
-onMounted(async () => {
+const applyBlocks = (blocks: ManualModeBlock[]): void => {
+  const savedLayout = normalizeSavedManualModeLayout(
+    blocks,
+    manualModeWorkspaceColumns
+  );
+
+  const visibleBlocks = blocks.filter(block => {
+    const layoutId = getManualModeBlockLayoutId(block);
+    return !layoutId || !REMOVED_MANUAL_MODE_WIDGET_IDS.has(layoutId);
+  });
+
+  dashboardLayout.value = savedLayout.filter(
+    item => !REMOVED_MANUAL_MODE_WIDGET_IDS.has(item.i)
+  );
+  blockTitles.value = normalizeManualModeBlockTitles(visibleBlocks);
+  blockControls.value = visibleBlocks.reduce<
+    Record<string, ManualModeControl[]>
+  >((controlsByLayoutId, block) => {
+    const layoutId = getManualModeBlockLayoutId(block);
+    if (layoutId && !controlsByLayoutId[layoutId]) {
+      controlsByLayoutId[layoutId] = block.controls ?? [];
+    }
+    return controlsByLayoutId;
+  }, {});
+  blockIds.value = visibleBlocks.reduce<Record<string, number>>(
+    (idsByLayoutId, block) => {
+      const layoutId = getManualModeBlockLayoutId(block);
+      if (layoutId && !idsByLayoutId[layoutId]) {
+        idsByLayoutId[layoutId] = block.id;
+      }
+      return idsByLayoutId;
+    },
+    {}
+  );
+};
+
+const loadManualModeConfiguration = async (
+  configurationId: number
+): Promise<void> => {
+  const blocks = await manualModeBlocksStore.fetchBlocks(configurationId);
+
+  await syncConfiguredNumberValues(blocks);
+  applyBlocks(blocks);
+};
+
+const handleConfigurationChange = async (value: string): Promise<void> => {
+  const configurationId = Number(value);
+
+  if (
+    !Number.isInteger(configurationId) ||
+    configurationId < 1 ||
+    configurationId === manualModeBlocksStore.selectedConfigurationId
+  ) {
+    return;
+  }
+
+  if (!manualModeBlocksStore.selectConfiguration(configurationId)) return;
+
   try {
-    const [blocks, variables] = await Promise.all([
-      manualModeBlocksStore.fetchBlocks(),
+    await loadManualModeConfiguration(configurationId);
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(
+        error,
+        'Не удалось загрузить выбранную конфигурацию ручного режима'
+      ),
+      'e'
+    );
+  }
+};
+
+onMounted(async (): Promise<void> => {
+  try {
+    await manualModeBlocksStore.fetchConfigurations();
+
+    const configurationId = manualModeBlocksStore.selectedConfigurationId;
+
+    if (configurationId === null) {
+      throw new Error('Нет доступных конфигураций ручного режима');
+    }
+
+    const [variables] = await Promise.all([
       variablesApi.fetchVariables(),
-      manualModeBlocksStore.fetchControlStyles()
+      manualModeBlocksStore.fetchControlStyles(),
+      loadManualModeConfiguration(configurationId)
     ]);
 
-    await syncConfiguredNumberValues(blocks);
-
-    const savedLayout = normalizeSavedManualModeLayout(
-      blocks,
-      manualModeWorkspaceColumns
-    );
-
-    const visibleBlocks = blocks.filter(block => {
-      const layoutId = getManualModeBlockLayoutId(block);
-      return !layoutId || !REMOVED_MANUAL_MODE_WIDGET_IDS.has(layoutId);
-    });
-
-    dashboardLayout.value = savedLayout.filter(
-      item => !REMOVED_MANUAL_MODE_WIDGET_IDS.has(item.i)
-    );
-    blockTitles.value = normalizeManualModeBlockTitles(visibleBlocks);
-    blockControls.value = visibleBlocks.reduce<
-      Record<string, ManualModeControl[]>
-    >((controlsByLayoutId, block) => {
-      const layoutId = getManualModeBlockLayoutId(block);
-      if (layoutId && !controlsByLayoutId[layoutId]) {
-        controlsByLayoutId[layoutId] = block.controls ?? [];
-      }
-      return controlsByLayoutId;
-    }, {});
-    blockIds.value = visibleBlocks.reduce<Record<string, number>>(
-      (idsByLayoutId, block) => {
-        const layoutId = getManualModeBlockLayoutId(block);
-        if (layoutId && !idsByLayoutId[layoutId]) {
-          idsByLayoutId[layoutId] = block.id;
-        }
-        return idsByLayoutId;
-      },
-      {}
-    );
     variableUnits.value = variables.reduce<Record<number, string>>(
       (units, variable) => {
         const unit = getVariableUnitLabel(variable.unit);

@@ -1,11 +1,14 @@
 <template>
   <BasePage class="manual-builder" data-testid="ManualModeEditorPage">
-    <template #title>Конструктор ручного режима</template>
+    <template #title>
+      Конструктор ручного режима - {{ selectedConfigurationName }}
+    </template>
 
     <template #default>
       <div class="manual-builder__layout">
         <main class="manual-builder__center">
           <ManualModeBlockDashboard
+            :key="`manual-mode-editor-${selectedConfigurationFilterValue}`"
             v-model:alarm-enabled="state.alarmEnabled"
             v-model:alarm-sound-enabled="state.alarmSoundEnabled"
             v-model:alarm-time="state.alarmTime"
@@ -1208,6 +1211,7 @@ import type {
   ManualModeWatchValueControl
 } from '@/api/manual-mode-blocks';
 import { showMessage } from '@/utils';
+import { useRoute, useRouter } from 'vue-router';
 
 defineOptions({ name: 'ManualModeEditorPage' });
 
@@ -1478,6 +1482,8 @@ const ControlVariablePicker = defineComponent({
 });
 
 const blocksStore = useManualModeBlocksStore();
+const route = useRoute();
+const router = useRouter();
 const variablesApi = useVariablesApi();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
@@ -1486,6 +1492,15 @@ const editorWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 const isSaving = ref(false);
 const savedEditorSnapshot = ref('');
 const dashboardLayout = ref<LayoutItem[]>([]);
+const selectedConfigurationFilterValue = computed(() =>
+  String(blocksStore.selectedConfigurationId ?? '')
+);
+const selectedConfigurationName = computed<string>(
+  () =>
+    blocksStore.configurations.find(
+      configuration => configuration.id === blocksStore.selectedConfigurationId
+    )?.name ?? ''
+);
 const selectedWidgetId = ref<string | null>(null);
 const selectedControlId = ref<string | null>(null);
 const delayExpandedIds = ref(new Set<string>());
@@ -3606,9 +3621,15 @@ const loadLayout = async () => {
   isUndoTrackingPaused.value = true;
 
   try {
+    const configurationId = blocksStore.selectedConfigurationId;
+
+    if (configurationId === null) {
+      throw new Error('Нет доступных конфигураций ручного режима');
+    }
+
     const [blocks, variablesList, cyclesList, operationsList] =
       await Promise.all([
-        blocksStore.fetchBlocks(),
+        blocksStore.fetchBlocks(configurationId),
         variablesApi.fetchVariables(),
         cyclesApi.fetchCycles(),
         operationsApi.fetchOperations(),
@@ -3623,6 +3644,9 @@ const loadLayout = async () => {
     cycles.value = cyclesList;
     operations.value = operationsList;
     blockIdByLayoutId.clear();
+    Object.keys(blockDrafts).forEach(widgetId => {
+      delete blockDrafts[widgetId];
+    });
     hiddenBlockIds.value = [];
     lastLayoutByHiddenId.clear();
     deletedBlockIds.clear();
@@ -3699,7 +3723,7 @@ const loadLayout = async () => {
   }
 };
 
-const saveLayout = async () => {
+const saveLayout = async (): Promise<void> => {
   if (isSaving.value) return;
   if (!validateBeforeSave()) return;
 
@@ -3874,11 +3898,43 @@ const handleStop = () => {};
 const handleUp = () => {};
 const handleDown = () => {};
 
+const initializeEditor = async (): Promise<void> => {
+  try {
+    const configurationId = Number(route.params.configurationId);
+    const configurations = await blocksStore.fetchConfigurations();
+    const configurationExists = configurations.some(
+      configuration => configuration.id === configurationId
+    );
+
+    if (
+      !Number.isInteger(configurationId) ||
+      configurationId < 1 ||
+      !configurationExists
+    ) {
+      showMessage('', 'Выберите существующую конфигурацию ручного режима', 'w');
+      await router.replace({ name: 'manual-mode-configurations' });
+      return;
+    }
+
+    blocksStore.selectConfiguration(configurationId);
+    await loadLayout();
+  } catch (error) {
+    showMessage(
+      '',
+      getErrorMessage(
+        error,
+        'Не удалось загрузить конфигурации ручного режима'
+      ),
+      'e'
+    );
+  }
+};
+
 onMounted(() => {
   window.addEventListener('keydown', handleEditorKeyboardShortcut);
   window.addEventListener('resize', scheduleWriteVariableFilterPosition);
   window.addEventListener('scroll', scheduleWriteVariableFilterPosition, true);
-  void loadLayout();
+  void initializeEditor();
 });
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleEditorKeyboardShortcut);

@@ -24,7 +24,7 @@
 
         <router-link
           data-testid="SettingsPage-Link-ManualModeEditor"
-          :to="{ name: 'manual-mode-editor' }"
+          :to="{ name: 'manual-mode-configurations' }"
         >
           <Card
             class="setting-card"
