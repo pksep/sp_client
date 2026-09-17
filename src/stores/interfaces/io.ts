@@ -44,6 +44,56 @@ export interface IOutput {
   register: number | null;
 }
 
+export type PlcOutputType = 'discrete' | 'analog';
+export type AnalogOutputSignalType =
+  | 'disabled'
+  | 'voltage_0_10'
+  | 'current_4_20';
+
+export interface IPlcOutput {
+  id: number;
+  plcId: number | null;
+  isSystem: boolean;
+  name: string;
+  systemNumber: number;
+  description: string;
+  outputType: PlcOutputType;
+  stateRegister: number | null;
+  controlRegister: number | null;
+  stateBitMask: number | null;
+  safeState: number | null;
+  safeStateRegister: number | null;
+  signalType: AnalogOutputSignalType | null;
+  signalTypeRegister: number | null;
+  analogStateRegister: number | null;
+  valueRegister: number | null;
+}
+
+export interface IPlcOutputCurrentValue {
+  outputId: number;
+  plcId: number | null;
+  name: string;
+  systemNumber: number;
+  outputType: PlcOutputType;
+  active: boolean | null;
+  value: number | null;
+  stateRegister: number | null;
+  stateBitMask: number | null;
+  valueRegister: number | null;
+  status: number | null;
+}
+
+export interface IPlcOutputUpdatePayload {
+  name?: string;
+  description?: string;
+  safeState?: number;
+  signalType?: AnalogOutputSignalType;
+}
+
+export type IPlcOutputValuePayload =
+  | { state: boolean }
+  | { value: number };
+
 export interface ICommonIORegister {
   id: number;
   ioType: IOType;

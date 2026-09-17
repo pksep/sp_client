@@ -11,19 +11,22 @@ interface IServerPlc {
   name: string;
   ip: string;
   port?: number | null;
+  inputProfile?: IPlc['inputProfile'] | null;
 }
 
 export const mapServerPlc = (plc: IServerPlc): IPlc => ({
   id: plc.id,
   name: plc.name,
   ip: plc.ip,
-  port: plc.port ?? 502
+  port: plc.port ?? 502,
+  inputProfile: plc.inputProfile ?? 'pr225-24.1210.02.x.0'
 });
 
 const mapPlcPayload = (plc: IPlcPayload): IPlcPayload => ({
   name: plc.name.trim(),
   ip: plc.ip.trim(),
-  port: plc.port
+  port: plc.port,
+  inputProfile: plc.inputProfile
 });
 
 const usePlcApi = () => {

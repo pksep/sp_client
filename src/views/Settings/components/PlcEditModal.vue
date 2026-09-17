@@ -43,6 +43,18 @@
           />
         </div>
       </div>
+
+      <div class="plc-edit-modal__field">
+        <div class="plc-edit-modal__label">Модель</div>
+        <YBaseFilter
+          v-model="localForm.inputProfile"
+          class="plc-edit-modal__filter"
+          :data-testid="`${dataTestidPrefix}-InputProfile`"
+          default-option="ОВЕН ПР225-24.1210.02"
+          :options="plcProfileOptions"
+          title="Модель ПЛК"
+        />
+      </div>
     </template>
 
     <template #bottom>
@@ -80,6 +92,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import {
+  BaseFilter as YBaseFilter,
   Button as YButton,
   ButtonTypeEnum,
   Input as YInput,
@@ -115,8 +128,14 @@ const plcApi = usePlcApi();
 const localForm = reactive<IPlcPayload>({
   name: '',
   ip: '',
-  port: 502
+  port: 502,
+  inputProfile: 'pr225-24.1210.02.x.0'
 });
+
+const plcProfileOptions = [
+  { key: 'pr225-24.1210.02.x.0', value: 'ОВЕН ПР225-24.1210.02' },
+  { key: 'pr103-24.1610.03.x.0', value: 'ОВЕН ПР103-24.1610.03' }
+];
 
 const isTestingConnection = ref(false);
 const initialConnectionKey = ref('');
@@ -162,6 +181,7 @@ const setLocalForm = (form: IPlcPayload) => {
   localForm.name = form.name;
   localForm.ip = form.ip;
   localForm.port = form.port;
+  localForm.inputProfile = form.inputProfile;
   initialConnectionKey.value = `${form.ip.trim()}:${Number(form.port)}`;
   verifiedConnectionKey.value = '';
 };
@@ -172,7 +192,8 @@ const emitSave = () => {
   emit('save', {
     name: localForm.name.trim(),
     ip: localForm.ip.trim(),
-    port: localForm.port
+    port: localForm.port,
+    inputProfile: localForm.inputProfile
   });
 };
 
@@ -246,6 +267,10 @@ watch(
   --background: #eef4ff;
   width: 100%;
   max-width: 160px;
+}
+
+.plc-edit-modal__filter {
+  width: 100%;
 }
 
 .plc-edit-modal__buttons {

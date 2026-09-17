@@ -43,7 +43,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),
     meta: {
-      title: 'Датчики'
+      title: 'Выходы ПЛК'
     }
   },
   {

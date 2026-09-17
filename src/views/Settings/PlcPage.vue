@@ -26,6 +26,10 @@
                   <YTableTh class="plc-page__th plc-page__cell">
                     Порт
                   </YTableTh>
+
+                  <YTableTh class="plc-page__th plc-page__cell">
+                    Модель
+                  </YTableTh>
                 </YHeadTableRowNew>
               </template>
 
@@ -66,6 +70,10 @@
                     class="plc-page__td plc-page__cell plc-page__td_center"
                   >
                     {{ plc.port }}
+                  </YTableTd>
+
+                  <YTableTd class="plc-page__td plc-page__cell">
+                    {{ plcProfileLabels[plc.inputProfile] }}
                   </YTableTd>
                 </YTableRowNew>
               </template>
@@ -170,6 +178,11 @@ defineOptions({ name: 'PlcPage' });
 const plcApi = usePlcApi();
 const plcStore = usePlcStore();
 
+const plcProfileLabels = {
+  'pr225-24.1210.02.x.0': 'ПР225-24.1210.02',
+  'pr103-24.1610.03.x.0': 'ПР103-24.1610.03'
+} as const;
+
 const plcs = computed(() => plcStore.allPlcs);
 const searchQuery = ref('');
 const searchStr = ref('');
@@ -200,7 +213,8 @@ const modalState = reactive<{
   form: {
     name: '',
     ip: '',
-    port: 502
+    port: 502,
+    inputProfile: 'pr225-24.1210.02.x.0'
   }
 });
 
@@ -221,6 +235,7 @@ const resetForm = () => {
   modalState.form.name = '';
   modalState.form.ip = '';
   modalState.form.port = 502;
+  modalState.form.inputProfile = 'pr225-24.1210.02.x.0';
 };
 
 const handleCreate = () => {
@@ -241,6 +256,7 @@ const handleEdit = () => {
   modalState.form.name = plc.name;
   modalState.form.ip = plc.ip;
   modalState.form.port = plc.port;
+  modalState.form.inputProfile = plc.inputProfile;
   modalState.open = true;
 };
 

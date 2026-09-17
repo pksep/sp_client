@@ -4,7 +4,13 @@ import type {
   ICommonIORegister,
   IInput,
   IOutput,
+  IPlcOutput,
+  IPlcOutputCurrentValue,
+  IPlcOutputUpdatePayload,
+  IPlcOutputValuePayload,
   InputType,
+  AnalogOutputSignalType,
+  PlcOutputType,
   PulseFront,
   UniversalMode
 } from '@/stores/interfaces/io';
@@ -14,6 +20,8 @@ type ServerFastMode = 'discrete' | 'pulse_count' | 'encoder';
 type ServerUniversalMode = 'discrete' | 'analog';
 type ServerPulseFront = 'rising' | 'falling';
 type ServerIOType = 'input' | 'output';
+type ServerOutputType = PlcOutputType;
+type ServerAnalogOutputSignalType = AnalogOutputSignalType;
 
 interface IPaginationResponse<T> {
   rows: T[];
@@ -58,6 +66,39 @@ interface IServerOutput {
   systemNumber: number;
   description?: string | null;
   register?: number | null;
+}
+
+interface IServerPlcOutput {
+  id: number;
+  plcId?: number | null;
+  isSystem?: boolean;
+  name: string;
+  systemNumber: number;
+  description?: string | null;
+  outputType: ServerOutputType;
+  stateRegister?: number | null;
+  controlRegister?: number | null;
+  stateBitMask?: number | null;
+  safeState?: number | null;
+  safeStateRegister?: number | null;
+  signalType?: ServerAnalogOutputSignalType | null;
+  signalTypeRegister?: number | null;
+  analogStateRegister?: number | null;
+  valueRegister?: number | null;
+}
+
+interface IServerPlcOutputCurrentValue {
+  outputId: number;
+  plcId?: number | null;
+  name: string;
+  systemNumber: number;
+  outputType: ServerOutputType;
+  active?: boolean | null;
+  value?: number | null;
+  stateRegister?: number | null;
+  stateBitMask?: number | null;
+  valueRegister?: number | null;
+  status?: number | null;
 }
 
 interface IServerCommonIORegister {
@@ -183,6 +224,41 @@ export const mapServerOutput = (output: IServerOutput): IOutput => ({
   register: output.register ?? null
 });
 
+export const mapServerPlcOutput = (output: IServerPlcOutput): IPlcOutput => ({
+  id: output.id,
+  plcId: output.plcId ?? null,
+  isSystem: output.isSystem ?? false,
+  name: output.name,
+  systemNumber: output.systemNumber,
+  description: output.description ?? '',
+  outputType: output.outputType,
+  stateRegister: output.stateRegister ?? null,
+  controlRegister: output.controlRegister ?? null,
+  stateBitMask: output.stateBitMask ?? null,
+  safeState: output.safeState ?? null,
+  safeStateRegister: output.safeStateRegister ?? null,
+  signalType: output.signalType ?? null,
+  signalTypeRegister: output.signalTypeRegister ?? null,
+  analogStateRegister: output.analogStateRegister ?? null,
+  valueRegister: output.valueRegister ?? null
+});
+
+export const mapServerPlcOutputCurrentValue = (
+  output: IServerPlcOutputCurrentValue
+): IPlcOutputCurrentValue => ({
+  outputId: output.outputId,
+  plcId: output.plcId ?? null,
+  name: output.name,
+  systemNumber: output.systemNumber,
+  outputType: output.outputType,
+  active: output.active ?? null,
+  value: output.value ?? null,
+  stateRegister: output.stateRegister ?? null,
+  stateBitMask: output.stateBitMask ?? null,
+  valueRegister: output.valueRegister ?? null,
+  status: output.status ?? null
+});
+
 export const mapOutputPayload = (
   output: Omit<IOutput, 'id'>
 ): ServerOutputPayload => ({
@@ -276,6 +352,49 @@ const useIOApi = () => {
     return mapServerOutput(res as IServerOutput);
   };
 
+  const fetchPlcOutputs = async (plcId: number): Promise<IPlcOutput[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/outputs?page=1&limit=100`, {
+      parsed: true
+    });
+    return paginationRows(res as IPaginationResponse<IServerPlcOutput>).map(
+      mapServerPlcOutput
+    );
+  };
+
+  const fetchPlcOutputValues = async (
+    plcId: number
+  ): Promise<IPlcOutputCurrentValue[]> => {
+    const res = await serverApi.get(`/plcs/${plcId}/outputs/values`, {
+      parsed: true
+    });
+    return (res as IServerPlcOutputCurrentValue[]).map(
+      mapServerPlcOutputCurrentValue
+    );
+  };
+
+  const updatePlcOutput = async (
+    plcId: number,
+    outputId: number,
+    payload: IPlcOutputUpdatePayload
+  ): Promise<IPlcOutput> => {
+    const res = await serverApi.patch(
+      `/plcs/${plcId}/outputs/${outputId}`,
+      payload,
+      { parsed: true }
+    );
+    return mapServerPlcOutput(res as IServerPlcOutput);
+  };
+
+  const setPlcOutputValue = async (
+    plcId: number,
+    outputId: number,
+    payload: IPlcOutputValuePayload
+  ): Promise<void> => {
+    await serverApi.put(`/plcs/${plcId}/outputs/${outputId}/value`, payload, {
+      parsed: true
+    });
+  };
+
   const fetchCommonIORegisters = async (): Promise<ICommonIORegister[]> => {
     const res = await serverApi.get('/common-io-registers?page=1&limit=1000', {
       parsed: true
@@ -317,6 +436,10 @@ const useIOApi = () => {
     fetchOutputs,
     createOutput,
     updateOutput,
+    fetchPlcOutputs,
+    fetchPlcOutputValues,
+    updatePlcOutput,
+    setPlcOutputValue,
     fetchCommonIORegisters,
     createCommonIORegister,
     updateCommonIORegister
