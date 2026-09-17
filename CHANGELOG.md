@@ -1,3 +1,10 @@
+## [1.11.1](https://github.com/pksep/sp_client/compare/v1.11.0...v1.11.1) (2026-09-17)
+
+
+### Bug Fixes
+
+* proxy dev API through backend ingress ([077e1d5](https://github.com/pksep/sp_client/commit/077e1d5620f1ac49abbbe02f2d66452f83ff83a9))
+
 # [1.11.0](https://github.com/pksep/sp_client/compare/v1.10.0...v1.11.0) (2026-09-17)
 
 
