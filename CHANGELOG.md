@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/pksep/sp_client/compare/v1.11.1...v1.12.0) (2026-09-17)
+
+
+### Features
+
+* **manual-mode:** manage configurations ([5457c68](https://github.com/pksep/sp_client/commit/5457c68e9300c65b2a037714edd2417bc1f6ca25))
+
 ## [1.11.1](https://github.com/pksep/sp_client/compare/v1.11.0...v1.11.1) (2026-09-17)
 
 
