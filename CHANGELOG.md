@@ -1,3 +1,10 @@
+## [1.13.2](https://github.com/pksep/sp_client/compare/v1.13.1...v1.13.2) (2026-09-18)
+
+
+### Performance Improvements
+
+* reduce cycle polling to 100ms ([9dec86f](https://github.com/pksep/sp_client/commit/9dec86ff2fef71b42a1b14c9219150abbda3545c))
+
 ## [1.13.1](https://github.com/pksep/sp_client/compare/v1.13.0...v1.13.1) (2026-09-18)
 
 
