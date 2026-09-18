@@ -9,6 +9,8 @@ import { routes } from '@/router/routes';
 import { isAuth } from '@/router/modules/auth';
 import { RouterSseEvents } from '@/router/modules/sse';
 import { useAuthStore } from '@/stores/auth';
+import { isWorkMode } from '@/stores/system-settings';
+import useJournalsApi from '@/api/journals';
 import { showMessage } from '@/utils';
 
 const router = createRouter({
@@ -17,6 +19,7 @@ const router = createRouter({
 });
 
 const routerSseEvents = new RouterSseEvents();
+const journalsApi = useJournalsApi();
 router.beforeEach(async (to, from) => {
   const authStore = useAuthStore();
 
@@ -58,6 +61,14 @@ router.afterEach(async (to: RouteLocationNormalized) => {
   nextTick(() => (document.title = String(title) || 'NPO Автоматив'));
 
   routerSseEvents.updateListener(to.path);
+
+  if (isWorkMode(to.meta.workMode)) {
+    try {
+      await journalsApi.recordModeEntry(to.meta.workMode);
+    } catch (error) {
+      console.error('Не удалось зафиксировать вход в рабочий режим', error);
+    }
+  }
 });
 
 export default router;

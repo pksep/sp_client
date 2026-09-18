@@ -3,10 +3,18 @@
     class="cycle-action-node"
     :class="{
       'cycle-action-node--fixed': data.isFixed,
-      'cycle-action-node--action': !data.isFixed && operation
+      'cycle-action-node--action': !data.isFixed && operation,
+      'cycle-action-node--stop': data.isStopTrigger,
+      'cycle-action-node--outdated': data.isOperationOutdated
     }"
   >
-    <Handle type="target" :position="Position.Left" />
+    <Handle id="input" type="target" :position="Position.Left" />
+    <Handle
+      v-if="data.isStopTrigger || data.isFinish"
+      id="stop-input"
+      type="target"
+      :position="data.isFinish ? Position.Bottom : Position.Top"
+    />
 
     <div class="cycle-action-node__header">
       <div class="cycle-action-node__title">{{ data.title }}</div>
@@ -14,8 +22,9 @@
       <div
         v-if="!data.isFixed"
         ref="menuRef"
-        class="cycle-action-node__menu"
+        class="cycle-action-node__menu nodrag"
         @click.stop="toggleMenu"
+        @mousedown.stop
       >
         ⋮
         <div v-if="menuOpen" class="cycle-action-node__dropdown">
@@ -135,7 +144,7 @@
                 "
               />
               <span v-else class="cycle-action-node__var-readonly">
-                {{ variable.value }}
+                {{ getDisplayValue(variable) }}
               </span>
             </div>
           </div>
@@ -143,7 +152,13 @@
       </template>
     </template>
 
-    <Handle type="source" :position="Position.Right" />
+    <Handle id="output" type="source" :position="Position.Right" />
+    <Handle
+      v-if="data.isStart"
+      id="stop-output"
+      type="source"
+      :position="Position.Bottom"
+    />
 
     <div
       v-if="!data.isLast"
@@ -198,8 +213,13 @@ const props = defineProps<{
     title: string;
     description: string;
     operationId?: number;
+    operationSnapshot?: IOperation;
+    isOperationOutdated?: boolean;
     isFixed?: boolean;
     isLast?: boolean;
+    isStart?: boolean;
+    isStopTrigger?: boolean;
+    isFinish?: boolean;
     isDelay?: boolean;
     delaySeconds?: number;
   };
@@ -212,10 +232,14 @@ const menuRef = ref<HTMLElement | null>(null);
 const addMenuOpen = ref(false);
 const addMenuRef = ref<HTMLElement | null>(null);
 
-const operation = computed<IOperation | null>(() => {
+const liveOperation = computed<IOperation | null>(() => {
   if (!props.data.operationId) return null;
   return opVarStore.getOperationById(props.data.operationId);
 });
+
+const operation = computed<IOperation | null>(
+  () => props.data.operationSnapshot ?? liveOperation.value
+);
 
 // ─── Overrides (общий реактивный стор, не мутирует opVarStore) ───────────────
 const getDisplayValue = (variable: IOperationVariable): number => {
@@ -365,7 +389,7 @@ const getResultRightValue = (variable: IOperationVariable) => {
     return formatVariableValue(variable.compareRightValue ?? variable.value);
   }
 
-  return formatVariableValue(variable.value);
+  return formatVariableValue(getDisplayValue(variable));
 };
 
 const openVariable = (variableId?: number | null) => {
@@ -441,7 +465,7 @@ onUnmounted(() => {
   border-radius: 10px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   font-size: 13px;
-  cursor: grab;
+  cursor: default;
 }
 
 .cycle-action-node--fixed {
@@ -458,6 +482,11 @@ onUnmounted(() => {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
+.cycle-action-node--outdated,
+.cycle-action-node--outdated:hover {
+  border-color: var(--error-color);
+}
+
 .cycle-action-node__header {
   display: flex;
   align-items: center;
@@ -465,12 +494,32 @@ onUnmounted(() => {
   padding: 10px 12px;
   background: linear-gradient(to right, #f0f5ff 0%, #e8eef8 100%);
   border-radius: 8px 8px 0 0;
+  cursor: grab;
+  user-select: none;
+}
+
+.cycle-action-node__header:active {
+  cursor: grabbing;
 }
 
 .cycle-action-node--fixed .cycle-action-node__header {
   background: none;
   padding: 0;
   margin-bottom: 4px;
+}
+
+.cycle-action-node--stop,
+.cycle-action-node--stop:hover {
+  background: var(--ban-color);
+  border-color: var(--error-color);
+}
+
+.cycle-action-node--stop .cycle-action-node__header {
+  color: var(--error-dark-color);
+}
+
+.cycle-action-node--stop .cycle-action-node__title {
+  color: var(--error-dark-color);
 }
 
 .cycle-action-node__title {

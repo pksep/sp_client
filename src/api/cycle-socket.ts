@@ -60,6 +60,7 @@ export interface CycleSocketStartPayload {
   infinite?: boolean;
   iterationCount?: number;
   stopAtOperationId?: number;
+  scheduleIds?: number[];
 }
 
 export interface CycleSocketContinuePayload {
@@ -67,6 +68,12 @@ export interface CycleSocketContinuePayload {
   type: 'continue';
   actionData?: CycleSocketActionData[];
   stopAtOperationId?: number;
+  scheduleIds?: number[];
+}
+
+export interface ChartHistorySelectionPayload {
+  cycleId: number;
+  scheduleIds: number[];
 }
 
 export interface CycleSocketPausePayload {

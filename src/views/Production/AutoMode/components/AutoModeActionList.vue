@@ -4,7 +4,7 @@
       v-for="(action, index) in actions"
       :key="action.id"
       class="auto-action-item"
-      :class="getActionItemClass(index)"
+      :class="getActionItemClass(action, index)"
       :data-testid="`AutoModeActionList-Item-${index}`"
     >
       <div class="auto-action-item__summary">
@@ -40,6 +40,12 @@
             <span class="auto-action-item__description">{{
               action.description
             }}</span>
+            <span
+              v-if="action.isOperationOutdated"
+              class="auto-action-item__outdated-message"
+            >
+              Действие изменено или удалено
+            </span>
           </div>
         </div>
         <div class="auto-action-item__time">
@@ -162,6 +168,7 @@ import type {
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getResultExecutionKey } from '../utils/resultExecution';
+import { getCycleActionOperation } from '@/api/cycles';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
 const props = defineProps<{
@@ -200,7 +207,8 @@ const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
   return props.actions.reduce<Record<number, VariableGroup[]>>(
     (acc, action) => {
       const operation = action.operationId
-        ? opVarStore.getOperationById(action.operationId)
+        ? getCycleActionOperation(action) ??
+          opVarStore.getOperationById(action.operationId)
         : null;
 
       acc[action.id] = [
@@ -471,7 +479,10 @@ const getResultStatus = (
   return props.resultStatuses[resultKey] || 'idle';
 };
 
-const getActionItemClass = (index: number) => {
+const getActionItemClass = (
+  action: ICycleAction,
+  index: number
+): Record<string, boolean> => {
   const isIdle = props.cycleStatus === 'idle';
   const isCompleted = props.cycleStatus === 'completed';
 
@@ -484,7 +495,8 @@ const getActionItemClass = (index: number) => {
       (isCompleted && index < props.currentActionIndex),
     'auto-action-item--next':
       (isIdle && index === 0) ||
-      (!isCompleted && index === props.currentActionIndex + 1)
+      (!isCompleted && index === props.currentActionIndex + 1),
+    'auto-action-item--outdated': action.isOperationOutdated
   };
 };
 
@@ -570,6 +582,17 @@ const getResultItemClass = (
   margin: 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #f8fbff 0%, #eef6ff 100%);
+}
+
+.auto-action-item--outdated {
+  border: 1px solid var(--error-color);
+  border-radius: 10px;
+}
+
+.auto-action-item__outdated-message {
+  color: var(--error-color);
+  font-size: 12px;
+  line-height: 1.2;
 }
 
 .auto-action-item__summary {

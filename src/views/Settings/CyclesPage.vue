@@ -99,9 +99,33 @@
 
               <template #default> Редактировать</template>
             </YButton>
+
+            <YButton
+              class="cycles-page__button"
+              data-testid="CyclesPage-DeleteBtn"
+              size="small"
+              :disabled="!selectedCycleId || isDeleting"
+              @click="handleDelete"
+            >
+              <template #left-icon>
+                <YIcon name="archive" :height="16" :width="16" />
+              </template>
+
+              <template #default>Удалить</template>
+            </YButton>
           </div>
         </div>
       </div>
+
+      <ModalConfirm
+        data-testid="CyclesPage-DeleteConfirm"
+        :open="isShowDeleteConfirm"
+        @unmount-close="hideDeleteConfirm"
+        @unmount-confirm="confirmDelete"
+      >
+        <template #title>Удалить цикл</template>
+        Вы уверены, что хотите удалить цикл «{{ selectedCycleName }}»?
+      </ModalConfirm>
     </template>
   </BasePage>
 </template>
@@ -110,6 +134,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ModalConfirm from '@/UI/ModalConfirm.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import useCyclesApi from '@/api/cycles';
@@ -128,6 +153,15 @@ const searchQuery = ref('');
 const searchStr = ref('');
 const selectedCycleId = ref<number | null>(null);
 const isLoading = ref(false);
+const isDeleting = ref(false);
+const isShowDeleteConfirm = ref(false);
+
+const selectedCycleName = computed<string>(() => {
+  return (
+    cycleStore.allCycles.find(cycle => cycle.id === selectedCycleId.value)
+      ?.name ?? ''
+  );
+});
 
 const filteredCycles = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
@@ -135,29 +169,57 @@ const filteredCycles = computed(() => {
   return cycleStore.allCycles.filter(c => c.name.toLowerCase().includes(q));
 });
 
-const onSearch = (value: string) => {
+const onSearch = (value: string): void => {
   searchStr.value = value;
 };
 
-const selectCycle = (id: number) => {
+const selectCycle = (id: number): void => {
   selectedCycleId.value = selectedCycleId.value === id ? null : id;
 };
 
-const goToCreate = () => {
+const goToCreate = (): void => {
   router.push({ name: 'cycles-editor' });
 };
 
-const goToEdit = () => {
+const goToEdit = (): void => {
   if (!selectedCycleId.value) return;
   router.push({ name: 'cycles-editor', params: { id: selectedCycleId.value } });
 };
 
-const getErrorMessage = (error: unknown, fallback: string) => {
+const getErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 };
 
-const loadCycles = async () => {
+const handleDelete = (): void => {
+  if (!selectedCycleId.value) return;
+
+  isShowDeleteConfirm.value = true;
+};
+
+const hideDeleteConfirm = (): void => {
+  isShowDeleteConfirm.value = false;
+};
+
+const confirmDelete = async (): Promise<void> => {
+  const cycleId = selectedCycleId.value;
+  if (!cycleId || isDeleting.value) return;
+
+  isDeleting.value = true;
+
+  try {
+    await cyclesApi.deleteCycle(cycleId);
+    cycleStore.deleteCycle(cycleId);
+    selectedCycleId.value = null;
+    showMessage('', 'Цикл удалён', 's');
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось удалить цикл'), 'e');
+  } finally {
+    isDeleting.value = false;
+  }
+};
+
+const loadCycles = async (): Promise<void> => {
   if (isLoading.value) return;
 
   isLoading.value = true;

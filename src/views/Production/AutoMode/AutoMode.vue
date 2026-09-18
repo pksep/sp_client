@@ -154,6 +154,18 @@ const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
 
+const selectedScheduleIds = computed<number[]>(() =>
+  dashboardLayout.value
+    .map(item => {
+      if (!item.i.startsWith('schedule:')) return null;
+
+      const scheduleId = Number(item.i.slice('schedule:'.length));
+
+      return Number.isFinite(scheduleId) ? scheduleId : null;
+    })
+    .filter((scheduleId): scheduleId is number => scheduleId !== null)
+);
+
 const selectedCycleFilterValue = computed<string>({
   get: () => String(cycleStore.selectedCycle?.id ?? ''),
   set: value => {
@@ -225,8 +237,11 @@ const startCycle = async () => {
 
     const commandOptions =
       selectedStopAtOperationId.value === undefined
-        ? {}
-        : { stopAtOperationId: selectedStopAtOperationId.value };
+        ? { scheduleIds: selectedScheduleIds.value }
+        : {
+            stopAtOperationId: selectedStopAtOperationId.value,
+            scheduleIds: selectedScheduleIds.value
+          };
     const response = shouldContinuePausedCycle
       ? await cycleSocket.continueCycle(cycle.id, commandOptions)
       : await cycleSocket.startCycle(cycle.id, commandOptions);
@@ -363,6 +378,29 @@ watch(
     localStorage.setItem(STORAGE_KEY, JSON.stringify(newVal));
   },
   { deep: true }
+);
+
+watch(
+  () => selectedScheduleIds.value.join(','),
+  (): void => {
+    const cycleId = cycleStore.selectedCycle?.id;
+    if (!cycleId || cycleStore.cycleStatus !== 'running') return;
+
+    void cycleSocket
+      .updateChartSelection(cycleId, selectedScheduleIds.value)
+      .then(response => {
+        if (!response.success) {
+          showMessage('', response.message, 'e');
+        }
+      })
+      .catch(error => {
+        showMessage(
+          '',
+          getErrorMessage(error, 'Не удалось обновить запись графиков'),
+          'e'
+        );
+      });
+  }
 );
 
 watch(
