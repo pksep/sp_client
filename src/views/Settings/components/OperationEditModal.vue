@@ -501,6 +501,7 @@ const compareOperatorOptions: {
   { label: '>=', value: 'gte' }
 ];
 const compareOperatorLabels = compareOperatorOptions.map(item => item.label);
+const DEFAULT_COMPARE_POLL_INTERVAL_MS = 200;
 const valueConditionOptions: {
   label: string;
   value: OperationValueCondition;
@@ -540,7 +541,8 @@ const normalizeOperationVariable = (
       compareSource === 'compare-number'
         ? variable.compareRightValue ?? variable.value
         : null,
-    comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000
+    comparePollIntervalMs:
+      variable.comparePollIntervalMs ?? DEFAULT_COMPARE_POLL_INTERVAL_MS
   };
 };
 
@@ -816,7 +818,7 @@ const confirmAddVariable = () => {
     nextVariable.compareRightVariableId = null;
     nextVariable.compareRightVariableName = '';
     nextVariable.compareRightValue = 0;
-    nextVariable.comparePollIntervalMs = 1000;
+    nextVariable.comparePollIntervalMs = DEFAULT_COMPARE_POLL_INTERVAL_MS;
   }
 
   targetVariables.push(nextVariable);

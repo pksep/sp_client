@@ -8,6 +8,8 @@ import type {
   OperationCompareOperator
 } from '@/stores/interfaces/operation';
 
+const DEFAULT_COMPARE_POLL_INTERVAL_MS = 200;
+
 type ServerOperationStepType = 'write' | 'compare' | 'wait';
 type ServerOperationVariableGroup = 'result' | 'characteristic';
 
@@ -114,7 +116,8 @@ const mapCompareAssignment = (
   compareRightVariableId: assignment.compareRightVariableId ?? null,
   compareRightVariableName: assignment.compareRightVariable?.name ?? '',
   compareRightValue: assignment.compareRightValue ?? null,
-  comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+  comparePollIntervalMs:
+    assignment.comparePollIntervalMs ?? DEFAULT_COMPARE_POLL_INTERVAL_MS,
   sortOrder: assignment.sortOrder ?? 0
 });
 
@@ -154,7 +157,8 @@ const mapCompareVariable = (
     compareRightVariableId: assignment.compareRightVariableId ?? null,
     compareRightVariableName: assignment.compareRightVariable?.name ?? '',
     compareRightValue: assignment.compareRightValue ?? null,
-    comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+    comparePollIntervalMs:
+      assignment.comparePollIntervalMs ?? DEFAULT_COMPARE_POLL_INTERVAL_MS,
     sortOrder: assignment.sortOrder ?? 0
   };
 };
@@ -237,7 +241,8 @@ const mapVariableComparePayload = (
       compareLeftVariableId,
       compareOperator,
       compareRightVariableId: variable.compareRightVariableId,
-      comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000,
+      comparePollIntervalMs:
+        variable.comparePollIntervalMs ?? DEFAULT_COMPARE_POLL_INTERVAL_MS,
       sortOrder
     };
   }
@@ -247,7 +252,8 @@ const mapVariableComparePayload = (
     compareLeftVariableId,
     compareOperator,
     compareRightValue: variable.compareRightValue ?? variable.value,
-    comparePollIntervalMs: variable.comparePollIntervalMs ?? 1000,
+    comparePollIntervalMs:
+      variable.comparePollIntervalMs ?? DEFAULT_COMPARE_POLL_INTERVAL_MS,
     sortOrder
   };
 };
@@ -343,7 +349,9 @@ export const mapOperationPayload = (
           compareLeftVariableId: assignment.compareLeftVariableId,
           compareOperator: assignment.compareOperator,
           compareRightVariableId: assignment.compareRightVariableId,
-          comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+          comparePollIntervalMs:
+            assignment.comparePollIntervalMs ??
+            DEFAULT_COMPARE_POLL_INTERVAL_MS,
           sortOrder
         };
       }
@@ -357,7 +365,9 @@ export const mapOperationPayload = (
           compareLeftVariableId: assignment.compareLeftVariableId,
           compareOperator: assignment.compareOperator,
           compareRightValue: assignment.compareRightValue,
-          comparePollIntervalMs: assignment.comparePollIntervalMs ?? 1000,
+          comparePollIntervalMs:
+            assignment.comparePollIntervalMs ??
+            DEFAULT_COMPARE_POLL_INTERVAL_MS,
           sortOrder
         };
       }
