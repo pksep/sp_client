@@ -1,6 +1,6 @@
 {
   "name": "sep_erp_client",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "packageManager": "bun@1.2.4",
   "private": true,
   "scripts": {

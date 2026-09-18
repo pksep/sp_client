@@ -1,3 +1,10 @@
+## [1.13.1](https://github.com/pksep/sp_client/compare/v1.13.0...v1.13.1) (2026-09-18)
+
+
+### Bug Fixes
+
+* default cycle polling to 200ms ([a4500fa](https://github.com/pksep/sp_client/commit/a4500fa1286e3705362af7466369539147a50edd))
+
 # [1.13.0](https://github.com/pksep/sp_client/compare/v1.12.0...v1.13.0) (2026-09-17)
 
 
