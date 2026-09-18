@@ -501,7 +501,7 @@ const compareOperatorOptions: {
   { label: '>=', value: 'gte' }
 ];
 const compareOperatorLabels = compareOperatorOptions.map(item => item.label);
-const DEFAULT_COMPARE_POLL_INTERVAL_MS = 200;
+const DEFAULT_COMPARE_POLL_INTERVAL_MS = 100;
 const valueConditionOptions: {
   label: string;
   value: OperationValueCondition;

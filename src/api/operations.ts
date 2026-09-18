@@ -8,7 +8,7 @@ import type {
   OperationCompareOperator
 } from '@/stores/interfaces/operation';
 
-const DEFAULT_COMPARE_POLL_INTERVAL_MS = 200;
+const DEFAULT_COMPARE_POLL_INTERVAL_MS = 100;
 
 type ServerOperationStepType = 'write' | 'compare' | 'wait';
 type ServerOperationVariableGroup = 'result' | 'characteristic';
