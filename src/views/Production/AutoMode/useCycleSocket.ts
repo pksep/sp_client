@@ -6,7 +6,8 @@ import {
   type CycleProgressEvent,
   type CycleSocketCommandResponse,
   type CycleSocketStartPayload,
-  type CycleSocketContinuePayload
+  type CycleSocketContinuePayload,
+  type ChartHistorySelectionPayload
 } from '@/api/cycle-socket';
 
 interface UseCycleSocketOptions {
@@ -37,6 +38,10 @@ type CycleSocketCommand =
         cycleId: number;
         type: 'emergency';
       };
+    }
+  | {
+      event: 'chart-history:selection';
+      payload: ChartHistorySelectionPayload;
     };
 
 export const useCycleSocket = (options: UseCycleSocketOptions) => {
@@ -117,6 +122,16 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     });
   };
 
+  const updateChartSelection = (
+    cycleId: number,
+    scheduleIds: number[]
+  ): Promise<CycleSocketCommandResponse> => {
+    return emitCommand({
+      event: 'chart-history:selection',
+      payload: { cycleId, scheduleIds }
+    });
+  };
+
   onMounted(() => {
     socket = createCycleSocket();
 
@@ -151,7 +166,8 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     startCycle,
     continueCycle,
     pauseCycle,
-    emergencyStopCycle
+    emergencyStopCycle,
+    updateChartSelection
   };
 };
 

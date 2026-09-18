@@ -23,7 +23,6 @@ export interface IProductionJournalRecord {
 export interface IProductionJournalQuery {
   page?: number;
   limit?: number;
-  eventType?: string;
   userId?: number;
   dateFrom?: string;
   dateTo?: string;
@@ -37,7 +36,8 @@ export interface IProductionJournalResponse {
 }
 
 const useJournalsApi = () => {
-  const fetchProductionJournal = async (
+  const fetchJournal = async (
+    mode: ProductionJournalMode,
     params: IProductionJournalQuery = {}
   ): Promise<IProductionJournalResponse> => {
     const query = new URLSearchParams();
@@ -49,12 +49,18 @@ const useJournalsApi = () => {
     });
 
     const suffix = query.size ? `?${query.toString()}` : '';
-    return (await serverApi.get(`/journals/production${suffix}`, {
+    return (await serverApi.get(`/journals/${mode}${suffix}`, {
       parsed: true
     })) as IProductionJournalResponse;
   };
 
-  return { fetchProductionJournal };
+  const recordModeEntry = async (
+    mode: ProductionJournalMode
+  ): Promise<void> => {
+    await serverApi.post(`/journals/${mode}/entry`, {}, { parsed: true });
+  };
+
+  return { fetchJournal, recordModeEntry };
 };
 
 export default useJournalsApi;

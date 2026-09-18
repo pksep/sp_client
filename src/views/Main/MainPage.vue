@@ -40,7 +40,7 @@
             </YCard>
           </div>
 
-          <!-- Нижний ряд (Хранилище/Наблюдатель) -->
+          <!-- Нижний ряд (Отчёты/Наблюдатель) -->
           <div v-if="bottomFilteredCards.length" class="main-page__row">
             <YCard
               v-for="(card, index) in bottomFilteredCards"
@@ -139,7 +139,7 @@ const cardsData: MainPageCard[] = [
     workMode: 'auto'
   },
   {
-    title: 'Хранилище',
+    title: 'Отчёты',
     route: '/storage',
     modes: ['manual', 'auto'],
     controls: ['stand', 'computer', 'both'],

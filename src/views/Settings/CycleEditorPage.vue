@@ -6,27 +6,6 @@
 
     <template #default>
       <!-- ═══════════ Верхняя секция: Белый блок с полями ═══════════ -->
-      <section class="cycle-editor-page__info">
-        <div class="cycle-editor-page__field">
-          <div class="cycle-editor-page__label">Название</div>
-          <YInput
-            v-model="form.name"
-            class="minor"
-            data-testid="CycleEditor-Name"
-            placeholder="Введите название"
-          />
-        </div>
-        <div class="cycle-editor-page__field cycle-editor-page__field--wide">
-          <div class="cycle-editor-page__label">Описание</div>
-          <YTextarea
-            v-model="form.description"
-            data-testid="CycleEditor-Description"
-            placeholder="Введите описание"
-            type="minor"
-          />
-        </div>
-      </section>
-
       <!-- ═══════════ Канвас vue-flow ═══════════ -->
       <section class="cycle-editor-page__canvas">
         <VueFlow
@@ -46,6 +25,31 @@
         >
           <Background pattern-color="#ddd" :gap="20" :size="1" />
           <Controls position="bottom-left" />
+          <Panel
+            class="cycle-editor-page__details-panel nodrag nopan nowheel"
+            position="top-right"
+          >
+            <div class="cycle-editor-page__field">
+              <div class="cycle-editor-page__label">Название</div>
+              <YInput
+                v-model="form.name"
+                class="minor"
+                data-testid="CycleEditor-Name"
+                placeholder="Введите название"
+              />
+            </div>
+            <div
+              class="cycle-editor-page__field cycle-editor-page__field--wide"
+            >
+              <div class="cycle-editor-page__label">Описание</div>
+              <YTextarea
+                v-model="form.description"
+                data-testid="CycleEditor-Description"
+                placeholder="Введите описание"
+                type="minor"
+              />
+            </div>
+          </Panel>
         </VueFlow>
       </section>
 
@@ -233,7 +237,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, markRaw, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { VueFlow } from '@vue-flow/core';
+import { Panel, VueFlow, useVueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import type { Node, Edge, NodeChange } from '@vue-flow/core';
@@ -261,7 +265,10 @@ import VariableEditModal from './components/VariableEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
-import useCyclesApi from '@/api/cycles';
+import useCyclesApi, {
+  createCycleOperationSnapshot,
+  getCycleVariableValues
+} from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { showMessage } from '@/utils';
@@ -283,6 +290,7 @@ const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
+const { setNodes: setFlowNodes, setEdges: setFlowEdges } = useVueFlow();
 const editId = route.params.id ? Number(route.params.id) : null;
 const isSaving = ref(false);
 const isVariableSaving = ref(false);
@@ -313,55 +321,118 @@ const form = reactive({
 // ─── Ноды и рёбра ──────────────────────────────────────────────────────────
 const nodes = ref<Node[]>([]);
 const edges = ref<Edge[]>([]);
+const cycleNodeDragHandle = '.cycle-action-node__header';
+type CycleBranch = 'main' | 'stop';
+
+const MAIN_BRANCH_Y = 150;
+const STOP_BRANCH_Y = 480;
+const NODE_HORIZONTAL_GAP = 320;
 let nodeIdCounter = 0;
 
-const generateNodeId = () => `node_${++nodeIdCounter}`;
+const generateNodeId = (): string => `node_${++nodeIdCounter}`;
+
+const setCycleGraph = (nextNodes: Node[], nextEdges: Edge[]): void => {
+  nodes.value = nextNodes;
+  edges.value = nextEdges;
+  setFlowNodes(nextNodes);
+  setFlowEdges(nextEdges);
+};
+
+const createCycleEdge = (
+  source: string,
+  target: string,
+  branch: CycleBranch,
+  handles: {
+    sourceHandle?: string;
+    targetHandle?: string;
+  } = {}
+): Edge => ({
+  id: `edge_${branch}_${source}_${target}`,
+  source,
+  target,
+  sourceHandle: handles.sourceHandle ?? 'output',
+  targetHandle: handles.targetHandle ?? 'input',
+  type: 'smoothstep',
+  animated: true,
+  data: { branch },
+  style: { stroke: '#4d7cfe', strokeWidth: 2 }
+});
+
+const getNodeBranch = (node: Node): CycleBranch =>
+  node.data.branch === 'stop' ? 'stop' : 'main';
+
+const getEdgeBranch = (edge: Edge): CycleBranch =>
+  edge.data?.branch === 'stop' ? 'stop' : 'main';
 
 // ─── Инициализация ─────────────────────────────────────────────────────────
-const createDefaultNodes = () => {
+const createDefaultNodes = (): void => {
   const startId = generateNodeId();
+  const stopId = generateNodeId();
   const endId = generateNodeId();
 
-  nodes.value = [
+  const nextNodes: Node[] = [
     {
       id: startId,
       type: 'cycleAction',
-      position: { x: 50, y: 120 },
+      dragHandle: cycleNodeDragHandle,
+      position: { x: 50, y: MAIN_BRANCH_Y },
       data: {
         nodeId: startId,
         title: 'Запуск станции',
         description: 'Включение',
         isFixed: true,
-        isLast: false
+        isLast: false,
+        isStart: true,
+        branch: 'main'
+      }
+    },
+    {
+      id: stopId,
+      type: 'cycleAction',
+      dragHandle: cycleNodeDragHandle,
+      position: { x: 50, y: STOP_BRANCH_Y },
+      data: {
+        nodeId: stopId,
+        title: 'Кнопка стоп',
+        description: 'Остановка',
+        isFixed: true,
+        isLast: false,
+        isStopTrigger: true,
+        branch: 'stop'
       }
     },
     {
       id: endId,
       type: 'cycleAction',
-      position: { x: 350, y: 120 },
+      dragHandle: cycleNodeDragHandle,
+      position: { x: 50 + NODE_HORIZONTAL_GAP, y: MAIN_BRANCH_Y },
       data: {
         nodeId: endId,
         title: 'Выключение',
         description: 'Выключение',
         isFixed: true,
-        isLast: true
+        isLast: true,
+        isFinish: true,
+        branch: 'main'
       }
     }
   ];
 
-  edges.value = [
-    {
-      id: `edge_${startId}_${endId}`,
-      source: startId,
-      target: endId,
-      type: 'smoothstep',
-      animated: true,
-      style: { stroke: '#4d7cfe', strokeWidth: 2 }
-    }
+  const nextEdges: Edge[] = [
+    createCycleEdge(startId, endId, 'main'),
+    createCycleEdge(startId, stopId, 'stop', {
+      sourceHandle: 'stop-output',
+      targetHandle: 'stop-input'
+    }),
+    createCycleEdge(stopId, endId, 'stop', {
+      targetHandle: 'stop-input'
+    })
   ];
+
+  setCycleGraph(nextNodes, nextEdges);
 };
 
-const loadCycleForEdit = (cycleId: number) => {
+const loadCycleForEdit = (cycleId: number): void => {
   nodeOverrides.clear();
   const cycle = cycleStore.allCycles.find(c => c.id === cycleId);
   if (!cycle) return createDefaultNodes();
@@ -369,15 +440,91 @@ const loadCycleForEdit = (cycleId: number) => {
   form.name = cycle.name;
   form.description = cycle.description;
 
-  nodes.value = [];
-  edges.value = [];
+  const nextNodes: Node[] = [];
+  const nextEdges: Edge[] = [];
+  const mainOperationActions = cycle.actions.slice(1, -1);
+  const stopActions = cycle.stopActions.length
+    ? cycle.stopActions
+    : [
+        {
+          id: 1,
+          title: 'Кнопка стоп',
+          description: 'Остановка',
+          duration: 0
+        },
+        cycle.actions[cycle.actions.length - 1]
+      ];
+  const stopOperationActions = stopActions.slice(1, -1);
+  const endColumn = Math.max(
+    mainOperationActions.length + 1,
+    stopOperationActions.length + 1,
+    1
+  );
+  const startId = generateNodeId();
+  const stopId = generateNodeId();
+  const endId = generateNodeId();
+  const startAction = cycle.actions[0];
+  const endAction = cycle.actions[cycle.actions.length - 1];
+  const stopAction = stopActions[0];
 
-  cycle.actions.forEach((action, index) => {
+  nextNodes.push(
+    {
+      id: startId,
+      type: 'cycleAction',
+      dragHandle: cycleNodeDragHandle,
+      position: { x: 50, y: MAIN_BRANCH_Y },
+      data: {
+        nodeId: startId,
+        title: startAction?.title ?? 'Запуск станции',
+        description: startAction?.description ?? 'Включение',
+        isFixed: true,
+        isLast: false,
+        isStart: true,
+        branch: 'main'
+      }
+    },
+    {
+      id: stopId,
+      type: 'cycleAction',
+      dragHandle: cycleNodeDragHandle,
+      position: { x: 50, y: STOP_BRANCH_Y },
+      data: {
+        nodeId: stopId,
+        title: stopAction?.title ?? 'Кнопка стоп',
+        description: stopAction?.description ?? 'Остановка',
+        isFixed: true,
+        isLast: false,
+        isStopTrigger: true,
+        branch: 'stop'
+      }
+    },
+    {
+      id: endId,
+      type: 'cycleAction',
+      dragHandle: cycleNodeDragHandle,
+      position: {
+        x: 50 + endColumn * NODE_HORIZONTAL_GAP,
+        y: MAIN_BRANCH_Y
+      },
+      data: {
+        nodeId: endId,
+        title: endAction?.title ?? 'Выключение',
+        description: endAction?.description ?? 'Выключение',
+        isFixed: true,
+        isLast: true,
+        isFinish: true,
+        branch: 'main'
+      }
+    }
+  );
+
+  const appendOperationNode = (
+    action: ICycleAction,
+    index: number,
+    branch: CycleBranch
+  ): string => {
     const id = generateNodeId();
-    const isFirst = index === 0;
-    const isLast = index === cycle.actions.length - 1;
 
-    // Собираем overrides из actionData в nodeOverrides
     const variableOverrides: Record<number, number> = {};
     (action.variableValues ?? []).forEach(ov => {
       variableOverrides[ov.variableId] = ov.value;
@@ -387,39 +534,64 @@ const loadCycleForEdit = (cycleId: number) => {
     const op = action.operationId
       ? opVarStore.getOperationById(action.operationId)
       : null;
-    const isDelay = !!op && !isFirst && !isLast && isDelayOperation(op);
+    const isDelay = !!op && isDelayOperation(op);
     const delaySeconds = isDelay
       ? (op?.waitAssignments?.[0]?.waitMs ?? 0) / 1000
       : undefined;
 
-    nodes.value.push({
+    nextNodes.push({
       id,
       type: 'cycleAction',
-      position: { x: 50 + index * 360, y: 120 },
+      dragHandle: cycleNodeDragHandle,
+      position: {
+        x: 50 + index * NODE_HORIZONTAL_GAP,
+        y: branch === 'stop' ? STOP_BRANCH_Y : MAIN_BRANCH_Y
+      },
       data: {
         nodeId: id,
         title: isDelay ? 'Задержка' : action.title,
         description: action.description,
         operationId: action.operationId,
-        isFixed: isFirst || isLast,
-        isLast,
+        operationSnapshot: action.operationSnapshot,
+        isOperationOutdated: action.isOperationOutdated,
+        isFixed: false,
+        isLast: false,
         isDelay,
-        delaySeconds
+        delaySeconds,
+        branch
       }
     });
 
-    if (index > 0) {
-      const prevNode = nodes.value[index - 1];
-      edges.value.push({
-        id: `edge_${prevNode.id}_${id}`,
-        source: prevNode.id,
-        target: id,
-        type: 'smoothstep',
-        animated: true,
-        style: { stroke: '#4d7cfe', strokeWidth: 2 }
-      });
-    }
+    return id;
+  };
+
+  let previousMainId = startId;
+  mainOperationActions.forEach((action, index) => {
+    const id = appendOperationNode(action, index + 1, 'main');
+    nextEdges.push(createCycleEdge(previousMainId, id, 'main'));
+    previousMainId = id;
   });
+  nextEdges.push(createCycleEdge(previousMainId, endId, 'main'));
+
+  nextEdges.push(
+    createCycleEdge(startId, stopId, 'stop', {
+      sourceHandle: 'stop-output',
+      targetHandle: 'stop-input'
+    })
+  );
+  let previousStopId = stopId;
+  stopOperationActions.forEach((action, index) => {
+    const id = appendOperationNode(action, index + 1, 'stop');
+    nextEdges.push(createCycleEdge(previousStopId, id, 'stop'));
+    previousStopId = id;
+  });
+  nextEdges.push(
+    createCycleEdge(previousStopId, endId, 'stop', {
+      targetHandle: 'stop-input'
+    })
+  );
+
+  setCycleGraph(nextNodes, nextEdges);
 };
 
 // Операция-задержка = только wait-шаг(и), без записи/сравнения.
@@ -771,19 +943,23 @@ const insertAction = (
   op: IOperation,
   afterNodeId: string,
   extraData: Record<string, unknown> = {}
-) => {
+): void => {
   const afterNode = nodes.value.find(n => n.id === afterNodeId);
   if (!afterNode) return;
 
-  const edgeIndex = edges.value.findIndex(e => e.source === afterNodeId);
+  const branch = getNodeBranch(afterNode);
+  const edgeIndex = edges.value.findIndex(
+    edge => edge.source === afterNodeId && getEdgeBranch(edge) === branch
+  );
   const nextNodeId = edgeIndex >= 0 ? edges.value[edgeIndex].target : null;
 
   const newId = generateNodeId();
   const newNode: Node = {
     id: newId,
     type: 'cycleAction',
+    dragHandle: cycleNodeDragHandle,
     position: {
-      x: afterNode.position.x + 360,
+      x: afterNode.position.x + NODE_HORIZONTAL_GAP,
       y: afterNode.position.y
     },
     data: {
@@ -791,9 +967,11 @@ const insertAction = (
       title: op.name,
       description: op.description,
       operationId: op.id,
+      operationSnapshot: createCycleOperationSnapshot(op),
       isFixed: false,
       isLast: false,
-      ...extraData
+      ...extraData,
+      branch
     }
   };
 
@@ -803,31 +981,23 @@ const insertAction = (
     edges.value.splice(edgeIndex, 1);
   }
 
-  edges.value.push({
-    id: `edge_${afterNodeId}_${newId}`,
-    source: afterNodeId,
-    target: newId,
-    type: 'smoothstep',
-    animated: true,
-    style: { stroke: '#4d7cfe', strokeWidth: 2 }
-  });
+  edges.value.push(createCycleEdge(afterNodeId, newId, branch));
 
   if (nextNodeId) {
-    edges.value.push({
-      id: `edge_${newId}_${nextNodeId}`,
-      source: newId,
-      target: nextNodeId,
-      type: 'smoothstep',
-      animated: true,
-      style: { stroke: '#4d7cfe', strokeWidth: 2 }
-    });
-    shiftNodesRight(nextNodeId, 360);
+    const nextNode = nodes.value.find(node => node.id === nextNodeId);
+    edges.value.push(
+      createCycleEdge(newId, nextNodeId, branch, {
+        targetHandle:
+          branch === 'stop' && nextNode?.data.isFinish ? 'stop-input' : 'input'
+      })
+    );
+    shiftNodesRight(nextNodeId, NODE_HORIZONTAL_GAP);
   }
 
   updateLastFlags();
 };
 
-const shiftNodesRight = (startId: string, dx: number) => {
+const shiftNodesRight = (startId: string, dx: number): void => {
   const visited = new Set<string>();
   const queue = [startId];
 
@@ -849,12 +1019,17 @@ const shiftNodesRight = (startId: string, dx: number) => {
   }
 };
 
-const handleDeleteNode = (nodeId: string) => {
+const handleDeleteNode = (nodeId: string): void => {
   const node = nodes.value.find(n => n.id === nodeId);
   if (!node || node.data.isFixed) return;
 
-  const inEdge = edges.value.find(e => e.target === nodeId);
-  const outEdge = edges.value.find(e => e.source === nodeId);
+  const branch = getNodeBranch(node);
+  const inEdge = edges.value.find(
+    edge => edge.target === nodeId && getEdgeBranch(edge) === branch
+  );
+  const outEdge = edges.value.find(
+    edge => edge.source === nodeId && getEdgeBranch(edge) === branch
+  );
 
   nodes.value = nodes.value.filter(n => n.id !== nodeId);
   edges.value = edges.value.filter(
@@ -862,20 +1037,21 @@ const handleDeleteNode = (nodeId: string) => {
   );
 
   if (inEdge && outEdge) {
-    edges.value.push({
-      id: `edge_${inEdge.source}_${outEdge.target}`,
-      source: inEdge.source,
-      target: outEdge.target,
-      type: 'smoothstep',
-      animated: true,
-      style: { stroke: '#4d7cfe', strokeWidth: 2 }
-    });
+    const targetNode = nodes.value.find(node => node.id === outEdge.target);
+    edges.value.push(
+      createCycleEdge(inEdge.source, outEdge.target, branch, {
+        targetHandle:
+          branch === 'stop' && targetNode?.data.isFinish
+            ? 'stop-input'
+            : 'input'
+      })
+    );
   }
 
   updateLastFlags();
 };
 
-const updateLastFlags = () => {
+const updateLastFlags = (): void => {
   for (const node of nodes.value) {
     const hasOutgoing = edges.value.some(e => e.source === node.id);
     node.data = { ...node.data, isLast: !hasOutgoing };
@@ -883,26 +1059,31 @@ const updateLastFlags = () => {
 };
 
 // ─── Сохранение / Навигация ────────────────────────────────────────────────
-const goBack = () => {
+const goBack = (): void => {
   router.push({ name: 'cycles' });
 };
 
-const getStartNode = () => {
+const getStartNode = (): Node | undefined => {
   return nodes.value.find(
     node => !edges.value.some(edge => edge.target === node.id)
   );
 };
 
-const getOrderedNodes = () => {
+const getBranchNodes = (branch: CycleBranch): Node[] => {
   const orderedNodes: Node[] = [];
   const visited = new Set<string>();
-  let current = getStartNode();
+  let current =
+    branch === 'stop'
+      ? nodes.value.find(node => node.data.isStopTrigger === true)
+      : getStartNode();
 
   while (current && !visited.has(current.id)) {
     orderedNodes.push(current);
     visited.add(current.id);
 
-    const nextEdge = edges.value.find(edge => edge.source === current?.id);
+    const nextEdge = edges.value.find(
+      edge => edge.source === current?.id && getEdgeBranch(edge) === branch
+    );
     current = nextEdge
       ? nodes.value.find(node => node.id === nextEdge.target)
       : undefined;
@@ -911,40 +1092,17 @@ const getOrderedNodes = () => {
   return orderedNodes;
 };
 
-const getEditableVariableValues = (
-  operationId: number,
+const getSavedVariableValues = (
+  operation: IOperation,
   node: Node
 ): ICycleActionVariableOverride[] | undefined => {
-  const op = opVarStore.getOperationById(operationId);
-  if (!op) return undefined;
-
-  const variables = [
-    ...op.resultVariables.filter(
-      v => v.editable && (v.compareValueSource ?? 'write') === 'write'
-    ),
-    ...op.characteristicVariables.filter(v => v.editable)
-  ];
-
-  if (!variables.length) return undefined;
-
   const nodeOverridesObj = nodeOverrides.getNodeOverrides(node.id) || {};
-
-  const overrides = variables
-    .filter(v => v.variableId != null)
-    .map(v => ({
-      variableId: v.variableId as number,
-      value:
-        v.variableId! in nodeOverridesObj
-          ? nodeOverridesObj[v.variableId!]
-          : v.value
-    }))
-    .filter(v => Number.isFinite(v.value));
+  const overrides = getCycleVariableValues(operation, nodeOverridesObj);
 
   return overrides.length ? overrides : undefined;
 };
 
-const buildCycleActions = async (): Promise<ICycleAction[]> => {
-  const ordered = getOrderedNodes();
+const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
   const actions: ICycleAction[] = [];
 
   for (let index = 0; index < ordered.length; index++) {
@@ -964,15 +1122,31 @@ const buildCycleActions = async (): Promise<ICycleAction[]> => {
       operationId = delayOp?.id ?? operationId;
     }
 
+    const liveOperation = operationId
+      ? opVarStore.getOperationById(operationId)
+      : null;
+    const storedSnapshot = node.data.operationSnapshot as
+      | IOperation
+      | undefined;
+    const operationSnapshot = node.data.isDelay
+      ? liveOperation
+        ? createCycleOperationSnapshot(liveOperation)
+        : storedSnapshot
+      : storedSnapshot ??
+        (liveOperation
+          ? createCycleOperationSnapshot(liveOperation)
+          : undefined);
+
     actions.push({
       id: index + 1,
       title: String(node.data.title ?? ''),
       description: String(node.data.description ?? ''),
       duration: Number(node.data.duration) || (operationId ? 10 : 5),
       operationId,
+      operationSnapshot,
       variableValues:
-        operationId && !node.data.isDelay
-          ? getEditableVariableValues(operationId, node)
+        operationSnapshot && !node.data.isDelay
+          ? getSavedVariableValues(operationSnapshot, node)
           : undefined
     });
   }
@@ -980,7 +1154,7 @@ const buildCycleActions = async (): Promise<ICycleAction[]> => {
   return actions;
 };
 
-const saveCycle = async () => {
+const saveCycle = async (): Promise<void> => {
   if (!form.name.trim()) return;
   if (isSaving.value) return;
 
@@ -990,7 +1164,8 @@ const saveCycle = async () => {
     const payload = {
       name: form.name.trim(),
       description: form.description,
-      actions: await buildCycleActions()
+      actions: await buildCycleActions(getBranchNodes('main')),
+      stopActions: await buildCycleActions(getBranchNodes('stop'))
     };
 
     if (editId) {
@@ -1124,14 +1299,25 @@ onUnmounted(() => {
 </style>
 
 <style scoped>
+:global(body:has(.cycle-editor-page)) {
+  overflow-y: hidden;
+}
+
 /* ═══════ Белый блок информации (как Creator) ═══════ */
-.cycle-editor-page__info {
+.cycle-editor-page :deep(.base-page__content) {
+  overflow: hidden;
+}
+
+.cycle-editor-page__details-panel {
   display: flex;
+  flex-direction: column;
   gap: 20px;
-  padding: 20px;
+  max-width: calc(100% - 30px);
+  padding: 16px;
   background: var(--white, #fff);
+  border: 1px solid var(--border-color, #e0e0e0);
   border-radius: 5px;
-  margin-bottom: 16px;
+  box-shadow: 0 0 22px 0 #00000012;
 }
 
 .cycle-editor-page__field {
@@ -1143,7 +1329,7 @@ onUnmounted(() => {
 }
 
 .cycle-editor-page__field--wide :deep(textarea) {
-  resize: vertical;
+  resize: none;
   width: 300px;
   max-width: 300px;
 }
@@ -1156,12 +1342,13 @@ onUnmounted(() => {
 
 /* ═══════ Канвас ═══════ */
 .cycle-editor-page__canvas {
-  height: calc(100vh - 340px);
+  height: calc(100vh - 160px);
+  height: calc(100dvh - 160px);
   border-radius: 10px;
   overflow: hidden;
   border: 1px solid var(--border-color, #e0e0e0);
   background: #f5f7fa;
-  margin-bottom: 100px;
+  margin-bottom: 0;
 }
 
 .cycle-editor-page__flow {

@@ -1,3 +1,5 @@
+import type { IOperation } from './operation';
+
 export type CycleStatus = 'idle' | 'running' | 'paused' | 'error' | 'completed';
 
 export interface ICycleActionVariableOverride {
@@ -12,6 +14,8 @@ export interface ICycleAction {
   duration: number;
   operationId?: number;
   variableValues?: ICycleActionVariableOverride[];
+  operationSnapshot?: IOperation;
+  isOperationOutdated?: boolean;
 }
 
 export interface ICycle {
@@ -19,4 +23,5 @@ export interface ICycle {
   name: string;
   description: string;
   actions: ICycleAction[];
+  stopActions: ICycleAction[];
 }

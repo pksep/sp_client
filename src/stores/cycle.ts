@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import type { ICycle, ICycleAction, CycleStatus } from './interfaces/cycle';
-import { useOperationVariableStore } from './operation-variable';
+import { getCycleActionOperation } from '@/api/cycles';
 import type {
   ActionProgressEvent,
   CycleProgressEvent,
@@ -499,11 +499,7 @@ export const useCycleStore = defineStore('cycle', {
     _getActionResultVariables(action: ICycleAction) {
       if (!action.operationId) return [];
 
-      const operationVariableStore = useOperationVariableStore();
-      return (
-        operationVariableStore.getOperationById(action.operationId)
-          ?.resultVariables ?? []
-      );
+      return getCycleActionOperation(action)?.resultVariables ?? [];
     },
 
     _activateCurrentResult(action: ICycleAction): void {
