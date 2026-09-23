@@ -253,14 +253,13 @@ interface ChartReadingWindowBounds {
   end: number;
 }
 
-type ChartSamplingInterval = 10 | 100 | 1000 | 10000;
+type ChartSamplingInterval = 100 | 1000 | 10000;
 
 const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [
-  10, 100, 1000, 10000
+  100, 1000, 10000
 ];
 
 const CHART_SAMPLING_INTERVAL_LABELS: Record<ChartSamplingInterval, string> = {
-  10: '10 мс',
   100: '100 мс',
   1000: '1 сек',
   10000: '10 сек'
@@ -284,7 +283,7 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
-const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 10;
+const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 100;
 const CHART_VISIBLE_WINDOW_MS = 60000;
 const CHART_RENDER_INTERVAL_MS = 200;
 const CHART_READING_ROW_HEIGHT_PX = 24;
