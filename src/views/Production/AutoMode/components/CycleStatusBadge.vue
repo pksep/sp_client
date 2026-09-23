@@ -1,7 +1,7 @@
 <template>
   <span
     class="cycle-status-badge"
-    :class="`cycle-status-badge--${status}`"
+    :class="`cycle-status-badge--${stopRequestState ?? status}`"
     :data-testid="`${dataTestid}`"
   >
     <img class="cycle-status-badge__icon" :alt="label" :src="iconSrc" />
@@ -21,6 +21,7 @@ import completedIcon from '@/assets/icons/completed.svg';
 
 interface Props {
   status: CycleStatus;
+  stopRequestState?: 'pending' | 'unconfirmed' | null;
   showLabel?: boolean;
   dataTestid?: string;
 }
@@ -38,8 +39,20 @@ const STATUS_MAP: Record<CycleStatus, { label: string; icon: string }> = {
   completed: { label: 'Выполнено', icon: completedIcon }
 };
 
-const label = computed(() => STATUS_MAP[props.status]?.label ?? '');
-const iconSrc = computed(() => STATUS_MAP[props.status]?.icon ?? pendingIcon);
+const label = computed((): string => {
+  if (props.stopRequestState === 'pending') return 'Остановка…';
+  if (props.stopRequestState === 'unconfirmed') {
+    return 'Нет подтверждения остановки';
+  }
+
+  return STATUS_MAP[props.status]?.label ?? '';
+});
+
+const iconSrc = computed((): string =>
+  props.stopRequestState
+    ? stopIcon
+    : STATUS_MAP[props.status]?.icon ?? pendingIcon
+);
 </script>
 
 <style scoped>
@@ -71,6 +84,11 @@ const iconSrc = computed(() => STATUS_MAP[props.status]?.icon ?? pendingIcon);
 }
 
 .cycle-status-badge--paused .cycle-status-badge__label {
+  color: #f59e0b;
+}
+
+.cycle-status-badge--pending .cycle-status-badge__label,
+.cycle-status-badge--unconfirmed .cycle-status-badge__label {
   color: #f59e0b;
 }
 

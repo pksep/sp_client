@@ -5,12 +5,13 @@
       'cycle-action-node--fixed': data.isFixed,
       'cycle-action-node--action': !data.isFixed && operation,
       'cycle-action-node--stop': data.isStopTrigger,
+      'cycle-action-node--pause': data.isPauseTrigger,
       'cycle-action-node--outdated': data.isOperationOutdated
     }"
   >
     <Handle id="input" type="target" :position="Position.Left" />
     <Handle
-      v-if="data.isStopTrigger || data.isFinish"
+      v-if="data.isStopTrigger || data.isPauseTrigger || data.isFinish"
       id="stop-input"
       type="target"
       :position="data.isFinish ? Position.Bottom : Position.Top"
@@ -183,6 +184,7 @@
           + Действие
         </button>
         <button
+          v-if="data.canAddDelay !== false"
           class="cycle-action-node__add-item"
           type="button"
           @click.stop="onAddSelect('add-delay')"
@@ -219,9 +221,11 @@ const props = defineProps<{
     isLast?: boolean;
     isStart?: boolean;
     isStopTrigger?: boolean;
+    isPauseTrigger?: boolean;
     isFinish?: boolean;
     isDelay?: boolean;
     delaySeconds?: number;
+    canAddDelay?: boolean;
   };
 }>();
 
@@ -520,6 +524,17 @@ onUnmounted(() => {
 
 .cycle-action-node--stop .cycle-action-node__title {
   color: var(--error-dark-color);
+}
+
+.cycle-action-node--pause,
+.cycle-action-node--pause:hover {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+
+.cycle-action-node--pause .cycle-action-node__header,
+.cycle-action-node--pause .cycle-action-node__title {
+  color: #b45309;
 }
 
 .cycle-action-node__title {

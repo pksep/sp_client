@@ -164,6 +164,7 @@ import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { showMessage } from '@/utils';
+import { isDelayOperation } from '@/utils/operation';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
 
 defineOptions({ name: 'OperationsPage' });
@@ -173,7 +174,9 @@ const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
 
 type IVariableRow = IOperationVariable;
-const operations = computed(() => store.allOperations);
+const operations = computed(() =>
+  store.allOperations.filter(operation => !isDelayOperation(operation))
+);
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedOperationId = ref<number | null>(null);

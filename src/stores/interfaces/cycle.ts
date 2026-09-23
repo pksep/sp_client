@@ -24,4 +24,5 @@ export interface ICycle {
   description: string;
   actions: ICycleAction[];
   stopActions: ICycleAction[];
+  pauseActions: ICycleAction[];
 }

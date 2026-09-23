@@ -20,6 +20,8 @@ interface IServerCycle {
   actionData?: IServerCycleActionData[] | null;
   stopActionIds?: number[] | null;
   stopActionData?: IServerCycleActionData[] | null;
+  pauseActionIds?: number[] | null;
+  pauseActionData?: IServerCycleActionData[] | null;
 }
 
 interface ICyclePayload {
@@ -29,6 +31,8 @@ interface ICyclePayload {
   actionData?: IServerCycleActionData[];
   stopActionIds: number[];
   stopActionData?: IServerCycleActionData[];
+  pauseActionIds: number[];
+  pauseActionData?: IServerCycleActionData[];
 }
 
 const cloneOperation = (operation: IOperation): IOperation => ({
@@ -152,17 +156,32 @@ const DEFAULT_OPERATION_DURATION = 10;
 const FIXED_START_ACTION: Omit<ICycleAction, 'id'> = {
   title: 'Запуск станции',
   description: 'Включение',
-  duration: 5
+  duration: 0
 };
 const FIXED_FINISH_ACTION: Omit<ICycleAction, 'id'> = {
   title: 'Выключение',
   description: 'Выключение',
-  duration: 5
+  duration: 0
 };
 const FIXED_STOP_ACTION: Omit<ICycleAction, 'id'> = {
   title: 'Кнопка стоп',
   description: 'Остановка',
   duration: 0
+};
+
+const FIXED_PAUSE_ACTION: Omit<ICycleAction, 'id'> = {
+  title: 'Кнопка пауза',
+  description: 'Приостановка',
+  duration: 0
+};
+
+const getOperationDuration = (operation?: IOperation): number => {
+  if (!operation?.waitAssignments?.length) return DEFAULT_OPERATION_DURATION;
+
+  return operation.waitAssignments.reduce(
+    (seconds, wait) => seconds + Math.max(0, wait.waitMs) / 1000,
+    0
+  );
 };
 
 const mapOperationActions = (
@@ -196,7 +215,7 @@ const mapOperationActions = (
         operationSnapshot?.name ?? operation?.name ?? `Действие ${operationId}`,
       description:
         operationSnapshot?.description ?? operation?.description ?? '',
-      duration: DEFAULT_OPERATION_DURATION,
+      duration: getOperationDuration(operationSnapshot),
       operationId,
       variableValues,
       operationSnapshot,
@@ -221,6 +240,12 @@ export const mapServerCycle = (
   const stopOperationActions = mapOperationActions(
     cycle.stopActionIds ?? [],
     cycle.stopActionData ?? [],
+    operationsById,
+    2
+  );
+  const pauseOperationActions = mapOperationActions(
+    cycle.pauseActionIds ?? [],
+    cycle.pauseActionData ?? [],
     operationsById,
     2
   );
@@ -249,6 +274,17 @@ export const mapServerCycle = (
       ...stopOperationActions,
       {
         id: stopOperationActions.length + 2,
+        ...FIXED_FINISH_ACTION
+      }
+    ],
+    pauseActions: [
+      {
+        id: 1,
+        ...FIXED_PAUSE_ACTION
+      },
+      ...pauseOperationActions,
+      {
+        id: pauseOperationActions.length + 2,
         ...FIXED_FINISH_ACTION
       }
     ]
@@ -282,6 +318,7 @@ const mapActionsToPayload = (
 export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => {
   const mainBranch = mapActionsToPayload(cycle.actions);
   const stopBranch = mapActionsToPayload(cycle.stopActions);
+  const pauseBranch = mapActionsToPayload(cycle.pauseActions);
 
   return {
     name: cycle.name,
@@ -289,7 +326,9 @@ export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => {
     actionIds: mainBranch.actionIds,
     actionData: mainBranch.actionData,
     stopActionIds: stopBranch.actionIds,
-    stopActionData: stopBranch.actionData
+    stopActionData: stopBranch.actionData,
+    pauseActionIds: pauseBranch.actionIds,
+    pauseActionData: pauseBranch.actionData
   };
 };
 

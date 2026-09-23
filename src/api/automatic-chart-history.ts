@@ -62,6 +62,7 @@ const useAutomaticChartHistoryApi = (): {
     params?: IAutomaticChartHistoryQuery
   ) => Promise<IAutomaticChartHistoryResponse>;
   exportHistory: (runId: number) => Promise<Blob>;
+  exportSession: (sessionId: number) => Promise<Blob>;
 } => {
   const fetchHistory = async (
     params: IAutomaticChartHistoryQuery = {}
@@ -84,7 +85,19 @@ const useAutomaticChartHistoryApi = (): {
     return response.blob();
   };
 
-  return { fetchHistory, exportHistory };
+  const exportSession = async (sessionId: number): Promise<Blob> => {
+    const response = await serverApi.get(
+      `/automatic-chart-history/sessions/${sessionId}/export`
+    );
+
+    if (!(response instanceof Response)) {
+      throw new Error('Сервер вернул некорректный файл экспорта');
+    }
+
+    return response.blob();
+  };
+
+  return { fetchHistory, exportHistory, exportSession };
 };
 
 export default useAutomaticChartHistoryApi;

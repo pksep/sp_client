@@ -21,22 +21,232 @@
           is-search
           :options="userFilterOptions"
         />
+        <div class="reports-page__mode-filter">
+          <YSwitch
+            class="reports-page__mode-switch"
+            data-testid="StorageJournal-ModeSwitch"
+            :default-value="REPORT_SECTIONS[0].title"
+            :items="MODE_SWITCH_ITEMS"
+            @change="onModeSwitchChange"
+          />
+        </div>
       </div>
 
       <div class="reports-page__sections">
         <YCard
-          v-for="section in REPORT_SECTIONS"
-          :key="section.mode"
           class="reports-page__section"
-          :data-testid="`Reports-${section.mode}`"
+          :data-testid="`Reports-${activeMode}-Sessions`"
         >
           <header class="reports-page__section-header">
-            <h2 class="reports-page__section-title">{{ section.title }}</h2>
+            <h2 class="reports-page__section-title">Сеансы пользователей</h2>
             <YBadges
               disabled
               readonly
-              :text="`${journalState[section.mode].count} событий`"
-              :type="section.badgeType"
+              :text="`${sessionState[activeMode].count} сеансов`"
+              :type="activeSection.badgeType"
+            />
+          </header>
+
+          <div class="reports-page__table-wrapper">
+            <YTableNew
+              class="reports-page__table reports-page__sessions-table"
+              is-show-vertical-scroll
+              @unmount-scroll="
+                event => callSessionPagination(activeMode, event)
+              "
+            >
+              <template #head>
+                <YHeadTableRowNew>
+                  <YTableTh class="reports-page__th">Вход</YTableTh>
+                  <YTableTh class="reports-page__th">Выход</YTableTh>
+                  <YTableTh class="reports-page__th">Длительность</YTableTh>
+                  <YTableTh class="reports-page__th">Пользователь</YTableTh>
+                  <YTableTh class="reports-page__th">Состояние</YTableTh>
+                  <YTableTh class="reports-page__th">Подробности</YTableTh>
+                  <YTableTh
+                    v-if="activeMode === 'auto'"
+                    class="reports-page__th"
+                  >
+                    Движение графиков
+                  </YTableTh>
+                </YHeadTableRowNew>
+              </template>
+
+              <template #body>
+                <YTableRowNew
+                  v-for="session in sessionState[activeMode].records"
+                  :key="session.id"
+                  :data-testid="`Reports-${activeMode}-Session-${session.id}`"
+                >
+                  <YTableTd class="reports-page__td">
+                    {{ formatDate(session.startedAt) }}
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    {{ session.endedAt ? formatDate(session.endedAt) : '—' }}
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    {{ getSessionDuration(session) }}
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    {{ getSessionUserName(session) }}
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    <YBadges
+                      disabled
+                      readonly
+                      :text="getSessionStatus(session).label"
+                      :type="getSessionStatus(session).badgeType"
+                    />
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    <YButton
+                      :aria-expanded="selectedSessionId === session.id"
+                      :size="SizesEnum.small"
+                      :type="ButtonTypeEnum.outline"
+                      @click="selectSession(session)"
+                    >
+                      {{
+                        selectedSessionId === session.id ? 'Скрыть' : 'События'
+                      }}
+                    </YButton>
+                  </YTableTd>
+                  <YTableTd
+                    v-if="activeMode === 'auto'"
+                    class="reports-page__td"
+                  >
+                    <YButton
+                      :disabled="
+                        !session.chartRuns?.length ||
+                        exportingSessionId !== null
+                      "
+                      :size="SizesEnum.small"
+                      :type="ButtonTypeEnum.outline"
+                      @click="exportSessionChartHistory(session)"
+                    >
+                      {{
+                        exportingSessionId === session.id
+                          ? 'Подготовка...'
+                          : session.chartRuns?.length
+                            ? 'Скачать Excel'
+                            : 'Нет графиков'
+                      }}
+                    </YButton>
+                  </YTableTd>
+                </YTableRowNew>
+              </template>
+            </YTableNew>
+
+            <div
+              v-if="
+                !sessionState[activeMode].isLoading &&
+                sessionState[activeMode].records.length === 0
+              "
+              class="reports-page__empty"
+            >
+              За выбранный период сеансов нет
+            </div>
+          </div>
+
+          <div v-if="selectedSession" class="reports-page__session-details">
+            <h3 class="reports-page__details-title">
+              События сеанса · {{ getSessionUserName(selectedSession) }} ·
+              {{ formatDate(selectedSession.startedAt) }}
+            </h3>
+
+            <div class="reports-page__table-wrapper">
+              <YTableNew
+                class="reports-page__table reports-page__events-table"
+                is-show-vertical-scroll
+                @unmount-scroll="() => {}"
+              >
+                <template #head>
+                  <YHeadTableRowNew>
+                    <YTableTh class="reports-page__th">Дата и время</YTableTh>
+                    <YTableTh class="reports-page__th">Источник</YTableTh>
+                    <YTableTh class="reports-page__th">Событие</YTableTh>
+                    <YTableTh class="reports-page__th">Объект</YTableTh>
+                    <YTableTh class="reports-page__th">Было</YTableTh>
+                    <YTableTh class="reports-page__th">Стало</YTableTh>
+                    <YTableTh class="reports-page__th">Результат</YTableTh>
+                  </YHeadTableRowNew>
+                </template>
+
+                <template #body>
+                  <YTableRowNew
+                    v-for="record in sessionEvents.records"
+                    :key="record.id"
+                  >
+                    <YTableTd class="reports-page__td">
+                      {{ formatDate(record.createdAt) }}
+                    </YTableTd>
+                    <YTableTd class="reports-page__td">
+                      {{ getEventSource(record) }}
+                    </YTableTd>
+                    <YTableTd class="reports-page__td">
+                      <div class="reports-page__event">
+                        <span class="reports-page__event-label">
+                          {{ getEventLabel(record) }}
+                        </span>
+                        <span class="reports-page__event-description">
+                          {{ getEventDescription(record) }}
+                        </span>
+                      </div>
+                    </YTableTd>
+                    <YTableTd class="reports-page__td">
+                      {{ getObjectLabel(record) }}
+                    </YTableTd>
+                    <YTableTd class="reports-page__td reports-page__td_value">
+                      {{ getPreviousValue(record) }}
+                    </YTableTd>
+                    <YTableTd class="reports-page__td reports-page__td_value">
+                      {{ getNewValue(record) }}
+                    </YTableTd>
+                    <YTableTd class="reports-page__td">
+                      <YBadges
+                        disabled
+                        readonly
+                        :text="getEventResult(record).label"
+                        :type="getEventResult(record).badgeType"
+                      />
+                    </YTableTd>
+                  </YTableRowNew>
+                </template>
+              </YTableNew>
+
+              <div
+                v-if="
+                  !sessionEvents.isLoading && sessionEvents.records.length === 0
+                "
+                class="reports-page__empty"
+              >
+                В этом сеансе событий нет
+              </div>
+            </div>
+
+            <YButton
+              v-if="sessionEvents.count > sessionEvents.records.length"
+              :disabled="sessionEvents.isLoading"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.outline"
+              @click="loadMoreSessionEvents"
+            >
+              Показать ещё
+            </YButton>
+          </div>
+        </YCard>
+
+        <YCard
+          v-if="journalState[activeMode].count > 0"
+          class="reports-page__section"
+          :data-testid="`Reports-${activeMode}-Unassigned`"
+        >
+          <header class="reports-page__section-header">
+            <h2 class="reports-page__section-title">События вне сеансов</h2>
+            <YBadges
+              disabled
+              readonly
+              :text="`${journalState[activeMode].count} событий`"
+              :type="activeSection.badgeType"
             />
           </header>
 
@@ -44,7 +254,7 @@
             <YTableNew
               class="reports-page__table"
               is-show-vertical-scroll
-              @unmount-scroll="event => callPagination(section.mode, event)"
+              @unmount-scroll="event => callPagination(activeMode, event)"
             >
               <template #head>
                 <YHeadTableRowNew>
@@ -63,9 +273,9 @@
 
               <template #body>
                 <YTableRowNew
-                  v-for="(record, index) in journalState[section.mode].records"
+                  v-for="(record, index) in journalState[activeMode].records"
                   :key="record.id"
-                  :data-testid="`Reports-${section.mode}-Row-${record.id}`"
+                  :data-testid="`Reports-${activeMode}-Row-${record.id}`"
                 >
                   <YTableTd class="reports-page__td reports-page__td_center">
                     {{ index + 1 }}
@@ -82,7 +292,7 @@
                         {{ getEventLabel(record) }}
                       </span>
                       <span class="reports-page__event-description">
-                        {{ record.action }}
+                        {{ getEventDescription(record) }}
                       </span>
                     </div>
                   </YTableTd>
@@ -99,8 +309,8 @@
                     <YBadges
                       disabled
                       readonly
-                      :text="record.success ? 'Успешно' : 'Ошибка'"
-                      :type="record.success ? 'green' : 'red'"
+                      :text="getEventResult(record).label"
+                      :type="getEventResult(record).badgeType"
                     />
                   </YTableTd>
                 </YTableRowNew>
@@ -109,119 +319,12 @@
 
             <div
               v-if="
-                !journalState[section.mode].isLoading &&
-                journalState[section.mode].records.length === 0
+                !journalState[activeMode].isLoading &&
+                journalState[activeMode].records.length === 0
               "
               class="reports-page__empty"
             >
               За выбранный период событий нет
-            </div>
-          </div>
-        </YCard>
-
-        <YCard
-          class="reports-page__section"
-          data-testid="Reports-AutomaticChartHistory"
-        >
-          <header class="reports-page__section-header">
-            <h2 class="reports-page__section-title">
-              История графиков автоматического режима
-            </h2>
-            <YBadges
-              type="violet"
-              disabled
-              readonly
-              :text="`${chartHistoryState.count} запусков`"
-            />
-          </header>
-
-          <div class="reports-page__table-wrapper">
-            <YTableNew
-              class="reports-page__table"
-              is-show-vertical-scroll
-              @unmount-scroll="callChartHistoryPagination"
-            >
-              <template #head>
-                <YHeadTableRowNew>
-                  <YTableTh class="reports-page__th reports-page__th_number">
-                    №
-                  </YTableTh>
-                  <YTableTh class="reports-page__th">Цикл</YTableTh>
-                  <YTableTh class="reports-page__th">Пользователь</YTableTh>
-                  <YTableTh class="reports-page__th">Графики</YTableTh>
-                  <YTableTh class="reports-page__th">Начало</YTableTh>
-                  <YTableTh class="reports-page__th">Завершение</YTableTh>
-                  <YTableTh class="reports-page__th">Значений</YTableTh>
-                  <YTableTh class="reports-page__th">Статус</YTableTh>
-                  <YTableTh class="reports-page__th">Экспорт</YTableTh>
-                </YHeadTableRowNew>
-              </template>
-
-              <template #body>
-                <YTableRowNew
-                  v-for="(record, index) in chartHistoryState.records"
-                  :key="record.id"
-                  :data-testid="`Reports-AutomaticChartHistory-Row-${record.id}`"
-                >
-                  <YTableTd class="reports-page__td reports-page__td_center">
-                    {{ index + 1 }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ record.cycleName }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ getChartHistoryUserName(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ getChartNames(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ formatDate(record.startedAt) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{
-                      record.endedAt
-                        ? formatDate(record.endedAt)
-                        : record.status === 'paused'
-                          ? 'На паузе'
-                          : 'В работе'
-                    }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td reports-page__td_center">
-                    {{ record.sampleCount }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    <YBadges
-                      disabled
-                      readonly
-                      :text="CHART_HISTORY_STATUS[record.status].label"
-                      :type="CHART_HISTORY_STATUS[record.status].badgeType"
-                    />
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    <YButton
-                      size="small"
-                      type="outline"
-                      :disabled="exportingRunId === record.id"
-                      @click="exportChartHistory(record)"
-                    >
-                      {{
-                        exportingRunId === record.id ? 'Подготовка...' : 'Excel'
-                      }}
-                    </YButton>
-                  </YTableTd>
-                </YTableRowNew>
-              </template>
-            </YTableNew>
-
-            <div
-              v-if="
-                !chartHistoryState.isLoading &&
-                chartHistoryState.records.length === 0
-              "
-              class="reports-page__empty"
-            >
-              За выбранный период запусков с записью графиков нет
             </div>
           </div>
         </YCard>
@@ -231,9 +334,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   BaseFilter as YBaseFilter,
+  ButtonTypeEnum,
   Button as YButton,
   Calendar as YCalendar,
   HeadTableRowNew as YHeadTableRowNew,
@@ -241,20 +345,20 @@ import {
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
+  SizesEnum,
+  Switch as YSwitch,
   type IRangeForDatePicker
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import useJournalsApi, {
   type IProductionJournalRecord,
+  type IWorkModeSession,
   type ProductionJournalMode
 } from '@/api/journals';
 import { useUsersStore } from '@/stores/users';
 import type { IUser } from '@/stores/interfaces/users';
 import { showMessage } from '@/utils';
-import useAutomaticChartHistoryApi, {
-  type AutomaticChartRunStatus,
-  type IAutomaticChartHistoryRecord
-} from '@/api/automatic-chart-history';
+import useAutomaticChartHistoryApi from '@/api/automatic-chart-history';
 
 defineOptions({ name: 'StorageJournalPage' });
 
@@ -266,15 +370,20 @@ interface JournalSectionState {
   isScrolling: boolean;
 }
 
-interface ChartHistoryState {
-  records: IAutomaticChartHistoryRecord[];
+interface SessionSectionState {
+  records: IWorkModeSession[];
   count: number;
   page: number;
   isLoading: boolean;
   isScrolling: boolean;
 }
 
-type ChartHistoryBadgeType = 'blue' | 'green' | 'orange' | 'red' | 'violet';
+interface SessionEventsState {
+  records: IProductionJournalRecord[];
+  count: number;
+  page: number;
+  isLoading: boolean;
+}
 
 const REPORT_SECTIONS: Array<{
   mode: ProductionJournalMode;
@@ -293,6 +402,8 @@ const REPORT_SECTIONS: Array<{
   }
 ];
 
+const MODE_SWITCH_ITEMS = REPORT_SECTIONS.map(section => section.title);
+
 const EVENT_LABELS: Record<string, string> = {
   variable_change: 'Изменение параметра',
   cycle_start: 'Запуск',
@@ -305,6 +416,7 @@ const EVENT_LABELS: Record<string, string> = {
   operation_complete: 'Завершение действия',
   operation_error: 'Ошибка действия',
   mode_enter: 'Вход в режим',
+  mode_exit: 'Выход из режима',
   mode_change: 'Изменение режима работы',
   manual_action: 'Команда оператора'
 };
@@ -314,17 +426,6 @@ const MODE_LABELS: Record<ProductionJournalMode, string> = {
   manual: 'Ручной'
 };
 
-const CHART_HISTORY_STATUS: Record<
-  AutomaticChartRunStatus,
-  { label: string; badgeType: ChartHistoryBadgeType }
-> = {
-  running: { label: 'В работе', badgeType: 'blue' },
-  paused: { label: 'На паузе', badgeType: 'orange' },
-  completed: { label: 'Завершено', badgeType: 'green' },
-  stopped: { label: 'Остановлено', badgeType: 'violet' },
-  error: { label: 'Ошибка', badgeType: 'red' }
-};
-
 const journalsApi = useJournalsApi();
 const chartHistoryApi = useAutomaticChartHistoryApi();
 const usersStore = useUsersStore();
@@ -332,7 +433,23 @@ const users = ref<IUser[]>([]);
 const userFilter = ref('');
 const dateRange = reactive<IRangeForDatePicker>({ start: null, end: null });
 const limit = 50;
-const exportingRunId = ref<number | null>(null);
+const exportingSessionId = ref<number | null>(null);
+const activeMode = ref<ProductionJournalMode>('manual');
+const activeSection = computed(
+  () => REPORT_SECTIONS.find(section => section.mode === activeMode.value)!
+);
+const selectedSessionId = ref<number | null>(null);
+const now = ref(Date.now());
+let clockTimer: ReturnType<typeof setInterval> | null = null;
+let sessionEventsRequestId = 0;
+const sessionRequestIds: Record<ProductionJournalMode, number> = {
+  manual: 0,
+  auto: 0
+};
+const journalRequestIds: Record<ProductionJournalMode, number> = {
+  manual: 0,
+  auto: 0
+};
 
 const createJournalSectionState = (): JournalSectionState => ({
   records: [],
@@ -349,7 +466,7 @@ const journalState = reactive<
   auto: createJournalSectionState()
 });
 
-const chartHistoryState = reactive<ChartHistoryState>({
+const createSessionSectionState = (): SessionSectionState => ({
   records: [],
   count: 0,
   page: 1,
@@ -357,9 +474,29 @@ const chartHistoryState = reactive<ChartHistoryState>({
   isScrolling: false
 });
 
+const sessionState = reactive<
+  Record<ProductionJournalMode, SessionSectionState>
+>({
+  manual: createSessionSectionState(),
+  auto: createSessionSectionState()
+});
+
+const sessionEvents = reactive<SessionEventsState>({
+  records: [],
+  count: 0,
+  page: 1,
+  isLoading: false
+});
+
+const selectedSession = computed<IWorkModeSession | null>(
+  () =>
+    sessionState[activeMode.value].records.find(
+      session => session.id === selectedSessionId.value
+    ) ?? null
+);
+
 const userFilterOptions = computed(() =>
   users.value
-    .filter(user => !user.ban)
     .map(user => ({
       key: String(user.id),
       value: user.login || user.initial || `#${user.id}`
@@ -373,10 +510,20 @@ const formatDate = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('ru-RU');
 };
 
+const normalizeUserName = (value?: string | null): string => {
+  const words = value?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (words.length > 1 && words.every(word => word === words[0])) {
+    return words[0];
+  }
+
+  return words.join(' ');
+};
+
 const getUserName = (record: IProductionJournalRecord): string => {
   if (!record.user) return record.userId ? `#${record.userId}` : 'Система';
 
-  const name = record.user.initial?.trim() || record.user.login?.trim();
+  const name =
+    normalizeUserName(record.user.initial) || record.user.login?.trim();
   const serviceNumber = record.user.serviceNumber?.trim();
 
   if (name && serviceNumber) return `${name} (таб. № ${serviceNumber})`;
@@ -386,38 +533,162 @@ const getUserName = (record: IProductionJournalRecord): string => {
   return `#${record.user.id}`;
 };
 
-const getChartHistoryUserName = (
-  record: IAutomaticChartHistoryRecord
-): string => {
-  const user = record.user;
-  if (!user) return record.userId ? `#${record.userId}` : 'Система';
+const getSessionUserName = (session: IWorkModeSession): string => {
+  if (!session.user) return `#${session.userId}`;
 
-  const name = user.initial?.trim() || user.login?.trim();
-  const serviceNumber = user.serviceNumber?.trim();
+  const name =
+    normalizeUserName(session.user.initial) || session.user.login?.trim();
+  const serviceNumber = session.user.serviceNumber?.trim();
 
   if (name && serviceNumber) return `${name} (таб. № ${serviceNumber})`;
   if (name) return name;
   if (serviceNumber) return `Таб. № ${serviceNumber}`;
 
-  return `#${user.id}`;
+  return `#${session.userId}`;
 };
 
-const getChartNames = (record: IAutomaticChartHistoryRecord): string => {
-  if (!record.schedules.length) return 'Нет выбранных графиков';
+const getSessionStatus = (
+  session: IWorkModeSession
+): { label: string; badgeType: 'green' | 'blue' | 'orange' } => {
+  if (session.endedAt) return { label: 'Завершён', badgeType: 'green' };
 
-  return record.schedules.map(schedule => schedule.name).join(', ');
+  const lastSeenAt = new Date(session.lastSeenAt).getTime();
+  if (
+    session.closedReason === 'interrupted' ||
+    !Number.isFinite(lastSeenAt) ||
+    now.value - lastSeenAt > 180_000
+  ) {
+    return { label: 'Выход не зафиксирован', badgeType: 'orange' };
+  }
+
+  return { label: 'В работе', badgeType: 'blue' };
+};
+
+const getSessionDuration = (session: IWorkModeSession): string => {
+  if (getSessionStatus(session).label === 'Выход не зафиксирован') {
+    return '—';
+  }
+
+  const start = new Date(session.startedAt).getTime();
+  const end = session.endedAt ? new Date(session.endedAt).getTime() : now.value;
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return '—';
+
+  const seconds = Math.max(0, Math.floor((end - start) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+
+  if (hours) return `${hours} ч ${minutes} мин`;
+  if (minutes) return `${minutes} мин`;
+  return `${seconds} сек`;
 };
 
 const getEventType = (record: IProductionJournalRecord): string =>
   String(record.details?.eventType ?? '');
 
-const getEventLabel = (record: IProductionJournalRecord): string =>
-  EVENT_LABELS[getEventType(record)] ?? 'Производственное событие';
+const isLegacyStoppedCycle = (record: IProductionJournalRecord): boolean =>
+  getEventType(record) === 'cycle_stop' &&
+  !record.success &&
+  !record.details?.error &&
+  /остановлен/i.test(record.action);
+
+const getEventLabel = (record: IProductionJournalRecord): string => {
+  if (isLegacyStoppedCycle(record)) return 'Прерывание выполнения';
+
+  return EVENT_LABELS[getEventType(record)] ?? 'Производственное событие';
+};
+
+const getCycleName = (record: IProductionJournalRecord): string | null => {
+  const savedName = record.details?.cycleName;
+  if (typeof savedName === 'string' && savedName.trim()) {
+    return savedName.trim();
+  }
+
+  const cycleId = record.details?.cycleId;
+  if (!cycleId) return null;
+
+  const sessionRun = selectedSession.value?.chartRuns?.find(
+    run => run.cycleId === cycleId
+  );
+  if (sessionRun?.cycleName) return sessionRun.cycleName;
+
+  const relatedStart = sessionEvents.records.find(
+    event =>
+      event.details?.cycleId === cycleId &&
+      getEventType(event) === 'cycle_start'
+  );
+  const startAction = relatedStart?.action.match(/^Запущен цикл (.+)$/i);
+
+  if (startAction?.[1]) return startAction[1].trim();
+
+  const stoppedAction = record.action.match(/^Цикл (.+) остановлен$/i);
+  if (stoppedAction?.[1] && stoppedAction[1] !== 'аварийно') {
+    return stoppedAction[1].trim();
+  }
+
+  return null;
+};
+
+const getEventDescription = (record: IProductionJournalRecord): string => {
+  const cycleName = getCycleName(record);
+  const eventType = getEventType(record);
+
+  if (isLegacyStoppedCycle(record)) {
+    return cycleName
+      ? `Выполнение цикла «${cycleName}» прервано командой СТОП`
+      : 'Выполнение цикла прервано командой СТОП';
+  }
+  if (eventType === 'cycle_stop' && record.success) {
+    return cycleName
+      ? `Цикл «${cycleName}» остановлен оператором`
+      : 'Цикл остановлен оператором';
+  }
+
+  const error = record.details?.error;
+  if (typeof error === 'string' && error.trim()) {
+    return `${record.action}: ${error}`;
+  }
+
+  return record.action;
+};
+
+const getEventResult = (
+  record: IProductionJournalRecord
+): { label: string; badgeType: 'green' | 'orange' | 'red' } => {
+  if (
+    isLegacyStoppedCycle(record) ||
+    (record.success &&
+      ['cycle_stop', 'operation_stop'].includes(getEventType(record)))
+  ) {
+    return { label: 'Остановлено', badgeType: 'orange' };
+  }
+
+  return record.success
+    ? { label: 'Успешно', badgeType: 'green' }
+    : { label: 'Ошибка', badgeType: 'red' };
+};
+
+const getEventSource = (record: IProductionJournalRecord): string => {
+  const operatorEvents = [
+    'mode_enter',
+    'mode_exit',
+    'mode_change',
+    'manual_action',
+    'cycle_start',
+    'cycle_stop',
+    'cycle_pause',
+    'cycle_resume'
+  ];
+
+  return operatorEvents.includes(getEventType(record)) &&
+    !isLegacyStoppedCycle(record)
+    ? 'Пользователь'
+    : 'Процесс';
+};
 
 const getObjectLabel = (record: IProductionJournalRecord): string => {
   const details = record.details;
 
-  if (!details) return 'Нет данных';
+  if (!details) return '—';
   if (details.variableId) {
     return details.variableName
       ? `Параметр «${details.variableName}»`
@@ -428,29 +699,40 @@ const getObjectLabel = (record: IProductionJournalRecord): string => {
       ? `Действие «${details.operationName}»`
       : `Действие #${details.operationId}`;
   }
-  if (details.cycleId) return `Цикл #${details.cycleId}`;
+  if (details.cycleId) {
+    const cycleName = getCycleName(record);
+
+    return cycleName ? `Цикл «${cycleName}»` : `Цикл #${details.cycleId}`;
+  }
   if (details.blockId) {
     return details.blockName
       ? `Блок «${details.blockName}»`
       : `Блок #${details.blockId}`;
   }
   if (getEventType(record) === 'mode_change') return 'Режим работы';
-  if (getEventType(record) === 'mode_enter') return 'Страница режима';
+  if (['mode_enter', 'mode_exit'].includes(getEventType(record))) {
+    return `${formatValue(details.workMode)} режим`;
+  }
   if (record.action.toLowerCase().includes('поддержания давления')) {
     return 'Поддержание давления';
   }
 
-  return 'Нет данных';
+  return '—';
 };
 
 const formatValue = (value: unknown): string => {
   if (value === null || value === undefined || value === '') {
-    return 'Нет данных';
+    return '—';
   }
   if (value === true) return 'Включено';
   if (value === false) return 'Выключено';
   if (value === 'manual') return MODE_LABELS.manual;
   if (value === 'auto') return MODE_LABELS.auto;
+  if (value === 'running') return 'В работе';
+  if (value === 'paused') return 'На паузе';
+  if (value === 'stopped') return 'Остановлен';
+  if (value === 'completed') return 'Завершён';
+  if (value === 'error') return 'Ошибка';
 
   return String(value);
 };
@@ -458,29 +740,71 @@ const formatValue = (value: unknown): string => {
 const getPreviousValue = (record: IProductionJournalRecord): string => {
   const details = record.details;
 
-  if (!details) return 'Нет данных';
+  if (!details) return '—';
   if (getEventType(record) === 'mode_change') {
     return formatValue(details.previousWorkMode);
   }
 
-  return formatValue(details.previousValue);
+  if (details.previousValue !== undefined) {
+    return formatValue(details.previousValue);
+  }
+
+  if (details.previousStatus !== undefined) {
+    return formatValue(details.previousStatus);
+  }
+
+  const transitions: Record<string, string> = {
+    mode_enter: 'Закрыт',
+    mode_exit: 'Открыт',
+    cycle_start: 'Не запущен',
+    cycle_resume: 'На паузе',
+    cycle_pause: 'В работе',
+    cycle_stop: 'В работе',
+    cycle_complete: 'В работе',
+    operation_start: 'Не выполняется',
+    operation_complete: 'В работе',
+    operation_stop: 'В работе',
+    operation_error: 'В работе'
+  };
+
+  return transitions[getEventType(record)] ?? '—';
 };
 
 const getNewValue = (record: IProductionJournalRecord): string => {
   const details = record.details;
 
-  if (!details) return 'Нет данных';
+  if (!details) return '—';
   if (getEventType(record) === 'mode_change') {
-    return formatValue(details.workMode);
-  }
-  if (getEventType(record) === 'mode_enter') {
     return formatValue(details.workMode);
   }
   if (getEventType(record) === 'manual_action' && 'enabled' in details) {
     return formatValue(details.enabled);
   }
 
-  return formatValue(details.newValue ?? details.value);
+  if (details.newValue !== undefined || details.value !== undefined) {
+    return formatValue(details.newValue ?? details.value);
+  }
+
+  if (details.newStatus !== undefined) {
+    return formatValue(details.newStatus);
+  }
+
+  const transitions: Record<string, string> = {
+    mode_enter: 'Открыт',
+    mode_exit: 'Закрыт',
+    cycle_start: 'В работе',
+    cycle_resume: 'В работе',
+    cycle_pause: 'На паузе',
+    cycle_stop:
+      record.success || isLegacyStoppedCycle(record) ? 'Остановлен' : 'Ошибка',
+    cycle_complete: 'Завершён',
+    operation_start: 'В работе',
+    operation_complete: 'Выполнено',
+    operation_stop: 'Остановлено',
+    operation_error: 'Ошибка'
+  };
+
+  return transitions[getEventType(record)] ?? '—';
 };
 
 const buildDateParams = (): { dateFrom?: string; dateTo?: string } => {
@@ -503,22 +827,29 @@ const loadJournal = async (
   append = false
 ): Promise<void> => {
   const state = journalState[mode];
-  if (state.isLoading) return;
+  if (append && state.isLoading) return;
 
+  const requestId = ++journalRequestIds[mode];
   state.isLoading = true;
 
   try {
     const response = await journalsApi.fetchJournal(mode, {
       page: state.page,
       limit,
+      withoutSession: true,
       userId: Number(userFilter.value) || undefined,
       ...buildDateParams()
     });
     const rows = response.rows ?? [];
 
+    if (requestId !== journalRequestIds[mode]) return;
+
     state.records = append ? [...state.records, ...rows] : rows;
     state.count = response.count ?? 0;
   } catch (error) {
+    if (requestId !== journalRequestIds[mode]) return;
+    if (append) state.page -= 1;
+
     const modeLabel = MODE_LABELS[mode].toLowerCase();
     const message =
       error instanceof Error && error.message
@@ -527,51 +858,175 @@ const loadJournal = async (
 
     showMessage('', message, 'e');
   } finally {
-    state.isLoading = false;
+    if (requestId === journalRequestIds[mode]) state.isLoading = false;
   }
 };
 
-const loadChartHistory = async (append = false): Promise<void> => {
-  if (chartHistoryState.isLoading) return;
+const loadSessions = async (
+  mode: ProductionJournalMode,
+  append = false
+): Promise<void> => {
+  const state = sessionState[mode];
+  if (append && state.isLoading) return;
 
-  chartHistoryState.isLoading = true;
+  const requestId = ++sessionRequestIds[mode];
+  state.isLoading = true;
 
   try {
-    const response = await chartHistoryApi.fetchHistory({
-      page: chartHistoryState.page,
+    const response = await journalsApi.fetchSessions(mode, {
+      page: state.page,
       limit,
       userId: Number(userFilter.value) || undefined,
       ...buildDateParams()
     });
-    const rows = response.rows ?? [];
 
-    chartHistoryState.records = append
-      ? [...chartHistoryState.records, ...rows]
-      : rows;
-    chartHistoryState.count = response.count ?? 0;
+    if (requestId !== sessionRequestIds[mode]) return;
+
+    state.records = append
+      ? [...state.records, ...(response.rows ?? [])]
+      : response.rows ?? [];
+    state.count = response.count ?? 0;
   } catch (error) {
+    if (requestId !== sessionRequestIds[mode]) return;
+    if (append) state.page -= 1;
+
     showMessage(
       '',
       error instanceof Error && error.message
         ? error.message
-        : 'Не удалось загрузить историю графиков',
+        : 'Не удалось загрузить сеансы режима',
       'e'
     );
   } finally {
-    chartHistoryState.isLoading = false;
+    if (requestId === sessionRequestIds[mode]) state.isLoading = false;
   }
 };
 
+const loadSessionEvents = async (
+  mode: ProductionJournalMode,
+  sessionId: number,
+  append = false
+): Promise<void> => {
+  if (append && sessionEvents.isLoading) return;
+
+  const requestId = ++sessionEventsRequestId;
+  sessionEvents.isLoading = true;
+
+  try {
+    const response = await journalsApi.fetchSessionEvents(mode, sessionId, {
+      page: sessionEvents.page,
+      limit
+    });
+
+    if (
+      requestId !== sessionEventsRequestId ||
+      selectedSessionId.value !== sessionId ||
+      activeMode.value !== mode
+    ) {
+      return;
+    }
+
+    sessionEvents.records = append
+      ? [...sessionEvents.records, ...(response.rows ?? [])]
+      : response.rows ?? [];
+    sessionEvents.count = response.count ?? 0;
+  } catch (error) {
+    if (requestId !== sessionEventsRequestId) return;
+    if (append) sessionEvents.page -= 1;
+
+    showMessage(
+      '',
+      error instanceof Error && error.message
+        ? error.message
+        : 'Не удалось загрузить события сеанса',
+      'e'
+    );
+  } finally {
+    if (requestId === sessionEventsRequestId) {
+      sessionEvents.isLoading = false;
+    }
+  }
+};
+
+const selectSession = (session: IWorkModeSession): void => {
+  if (selectedSessionId.value === session.id) {
+    selectedSessionId.value = null;
+    sessionEventsRequestId += 1;
+    sessionEvents.isLoading = false;
+    return;
+  }
+
+  sessionEventsRequestId += 1;
+  selectedSessionId.value = session.id;
+  sessionEvents.records = [];
+  sessionEvents.count = 0;
+  sessionEvents.page = 1;
+  void loadSessionEvents(activeMode.value, session.id);
+};
+
+const loadMoreSessionEvents = (): void => {
+  if (!selectedSession.value || sessionEvents.isLoading) return;
+
+  sessionEvents.page += 1;
+  void loadSessionEvents(activeMode.value, selectedSession.value.id, true);
+};
+
+const selectMode = (mode: ProductionJournalMode): void => {
+  if (activeMode.value === mode) return;
+
+  activeMode.value = mode;
+  selectedSessionId.value = null;
+  sessionEventsRequestId += 1;
+  sessionEvents.isLoading = false;
+  sessionState[mode].page = 1;
+  journalState[mode].page = 1;
+  void Promise.all([loadSessions(mode), loadJournal(mode)]);
+};
+
+const onModeSwitchChange = ({ value }: { value: string }): void => {
+  const section = REPORT_SECTIONS.find(item => item.title === value);
+  if (section) selectMode(section.mode);
+};
+
 const reloadAll = async (): Promise<void> => {
-  REPORT_SECTIONS.forEach(section => {
-    journalState[section.mode].page = 1;
-  });
-  chartHistoryState.page = 1;
+  selectedSessionId.value = null;
+  sessionEventsRequestId += 1;
+  sessionEvents.isLoading = false;
+  sessionState[activeMode.value].page = 1;
+  journalState[activeMode.value].page = 1;
 
   await Promise.all([
-    ...REPORT_SECTIONS.map(section => loadJournal(section.mode)),
-    loadChartHistory()
+    loadSessions(activeMode.value),
+    loadJournal(activeMode.value)
   ]);
+};
+
+const callSessionPagination = async (
+  mode: ProductionJournalMode,
+  event: Event
+): Promise<void> => {
+  const state = sessionState[mode];
+  if (state.isLoading || state.isScrolling) return;
+
+  const scrollElement = event.target as HTMLElement;
+  const distanceToBottom =
+    scrollElement.scrollHeight -
+    scrollElement.clientHeight -
+    scrollElement.scrollTop;
+  const shouldLoadMore =
+    distanceToBottom < scrollElement.clientHeight * 0.15 &&
+    state.count > state.records.length;
+
+  if (!shouldLoadMore) return;
+
+  state.isScrolling = true;
+  state.page += 1;
+
+  try {
+    await loadSessions(mode, true);
+  } finally {
+    state.isScrolling = false;
+  }
 };
 
 const callPagination = async (
@@ -602,45 +1057,21 @@ const callPagination = async (
   }
 };
 
-const callChartHistoryPagination = async (event: Event): Promise<void> => {
-  if (chartHistoryState.isLoading || chartHistoryState.isScrolling) return;
-
-  const scrollElement = event.target as HTMLElement;
-  const distanceToBottom =
-    scrollElement.scrollHeight -
-    scrollElement.clientHeight -
-    scrollElement.scrollTop;
-  const shouldLoadMore =
-    distanceToBottom < scrollElement.clientHeight * 0.15 &&
-    chartHistoryState.count > chartHistoryState.records.length;
-
-  if (!shouldLoadMore) return;
-
-  chartHistoryState.isScrolling = true;
-  chartHistoryState.page += 1;
-
-  try {
-    await loadChartHistory(true);
-  } finally {
-    chartHistoryState.isScrolling = false;
-  }
-};
-
-const exportChartHistory = async (
-  record: IAutomaticChartHistoryRecord
+const exportSessionChartHistory = async (
+  session: IWorkModeSession
 ): Promise<void> => {
-  if (exportingRunId.value !== null) return;
+  if (exportingSessionId.value !== null || !session.chartRuns?.length) return;
 
-  exportingRunId.value = record.id;
+  exportingSessionId.value = session.id;
 
   try {
-    const blob = await chartHistoryApi.exportHistory(record.id);
+    const blob = await chartHistoryApi.exportSession(session.id);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const date = new Date(record.startedAt).toISOString().slice(0, 10);
+    const date = new Date(session.startedAt).toISOString().slice(0, 10);
 
     link.href = url;
-    link.download = `графики-цикл-${record.cycleId ?? record.id}-${date}.xlsx`;
+    link.download = `графики-сеанс-${session.id}-${date}.xlsx`;
     link.click();
     URL.revokeObjectURL(url);
   } catch (error) {
@@ -648,11 +1079,11 @@ const exportChartHistory = async (
       '',
       error instanceof Error && error.message
         ? error.message
-        : 'Не удалось экспортировать историю графиков',
+        : 'Не удалось скачать движение графиков за сеанс',
       'e'
     );
   } finally {
-    exportingRunId.value = null;
+    exportingSessionId.value = null;
   }
 };
 
@@ -670,6 +1101,10 @@ watch(userFilter, () => {
 });
 
 onMounted(async (): Promise<void> => {
+  clockTimer = setInterval((): void => {
+    now.value = Date.now();
+  }, 30_000);
+
   try {
     users.value = (await usersStore.getAllUsersList()) ?? [];
   } catch {
@@ -677,6 +1112,10 @@ onMounted(async (): Promise<void> => {
   }
 
   await reloadAll();
+});
+
+onUnmounted((): void => {
+  if (clockTimer !== null) clearInterval(clockTimer);
 });
 </script>
 
@@ -698,6 +1137,15 @@ onMounted(async (): Promise<void> => {
 .reports-page__filter :deep(.filter__header) {
   --filter-padding: 0 10px;
   height: 44px;
+}
+
+.reports-page__mode-filter {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.reports-page__mode-switch {
+  min-height: 44px;
 }
 
 .reports-page__sections {
@@ -737,6 +1185,25 @@ onMounted(async (): Promise<void> => {
 
 .reports-page__table {
   height: 280px;
+}
+
+.reports-page__session-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 9px 4px 0;
+  border-top: 1px solid var(--text-neutral-color);
+}
+
+.reports-page__details-title {
+  margin: 0;
+  color: var(--text-color);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reports-page__events-table {
+  height: 320px;
 }
 
 .reports-page__th {
