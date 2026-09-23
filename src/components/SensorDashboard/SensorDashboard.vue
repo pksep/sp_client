@@ -220,10 +220,12 @@ const props = withDefaults(
     layout: LayoutItem[];
     recordingKey?: number | string | null;
     recordingStatus?: CycleStatus;
+    showLiveGaugeValuesOutsideRecording?: boolean;
   }>(),
   {
     recordingKey: null,
-    recordingStatus: 'running'
+    recordingStatus: 'running',
+    showLiveGaugeValuesOutsideRecording: false
   }
 );
 
@@ -915,6 +917,20 @@ const getActiveVariableIds = (): number[] => {
   );
 };
 
+const getActiveGaugeVariableIds = (): number[] => {
+  return Array.from(
+    new Set(
+      localLayout.value
+        .map(item => getGauge(item.i)?.schedule)
+        .filter(schedule => schedule?.type === 'step')
+        .map(schedule => schedule?.variableId)
+        .filter((variableId): variableId is number =>
+          Number.isFinite(variableId)
+        )
+    )
+  );
+};
+
 const getActiveChartSchedules = (): ISchedule[] => {
   return localLayout.value
     .map(item => getGauge(item.i)?.schedule)
@@ -1101,7 +1117,23 @@ const appendCurrentValuesAt = (elapsedMs: number): void => {
 };
 
 const handleVariableValues = (values: VariableValueEvent[]): void => {
-  if (props.recordingStatus !== 'running') return;
+  if (props.recordingStatus !== 'running') {
+    if (!props.showLiveGaugeValuesOutsideRecording) return;
+
+    const gaugeVariableIds = new Set(getActiveGaugeVariableIds());
+    const nextGaugeValues = { ...variableValues.value };
+    let hasGaugeValues = false;
+
+    values.forEach(item => {
+      if (!gaugeVariableIds.has(item.variableId)) return;
+
+      nextGaugeValues[item.variableId] = item.value;
+      hasGaugeValues = true;
+    });
+
+    if (hasGaugeValues) variableValues.value = nextGaugeValues;
+    return;
+  }
 
   const nextVariableValues = pendingVariableValues ?? {
     ...variableValues.value
@@ -1151,9 +1183,23 @@ const connectVariablesSocket = (): void => {
   variablesSocket.connect();
 };
 
+const getSubscribedVariableIds = (): number[] => {
+  if (props.recordingStatus === 'running') return getActiveVariableIds();
+  if (props.showLiveGaugeValuesOutsideRecording)
+    return getActiveGaugeVariableIds();
+
+  return [];
+};
+
+const getSubscriptionIntervalMs = (): number => {
+  if (props.recordingStatus === 'running') return getActiveStreamIntervalMs();
+
+  return DEFAULT_CHART_SAMPLING_INTERVAL_MS;
+};
+
 const subscribeToActiveVariables = (): void => {
-  const variableIds = getActiveVariableIds();
-  if (props.recordingStatus !== 'running' || !variableIds.length) {
+  const variableIds = getSubscribedVariableIds();
+  if (!variableIds.length) {
     variablesSocket?.emit('variables:unsubscribe');
     return;
   }
@@ -1161,7 +1207,7 @@ const subscribeToActiveVariables = (): void => {
   connectVariablesSocket();
   variablesSocket?.emit('variables:subscribe', {
     variableIds,
-    intervalMs: getActiveStreamIntervalMs()
+    intervalMs: getSubscriptionIntervalMs()
   });
 };
 
@@ -1244,8 +1290,9 @@ watch(
   () =>
     [
       props.recordingStatus,
-      getActiveVariableIds().join(','),
-      getActiveStreamIntervalMs()
+      props.showLiveGaugeValuesOutsideRecording,
+      getSubscribedVariableIds().join(','),
+      getSubscriptionIntervalMs()
     ].join('|'),
   () => subscribeToActiveVariables(),
   { immediate: true }

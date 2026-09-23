@@ -78,6 +78,7 @@
         <!-- RIGHT 60%: sensor dashboard -->
         <SensorDashboard
           v-model:layout="dashboardLayout"
+          show-live-gauge-values-outside-recording
           :recording-key="cycleStore.selectedCycle?.id ?? null"
           :recording-status="cycleStore.cycleStatus"
         />
