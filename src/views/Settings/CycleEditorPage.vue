@@ -39,6 +39,8 @@
               />
             </div>
             <div
+              v-show="isDescriptionExpanded"
+              id="cycle-editor-description"
               class="cycle-editor-page__field cycle-editor-page__field--wide"
             >
               <div class="cycle-editor-page__label">Описание</div>
@@ -49,6 +51,30 @@
                 type="minor"
               />
             </div>
+            <YButton
+              aria-controls="cycle-editor-description"
+              class="cycle-editor-page__description-toggle"
+              data-testid="CycleEditor-DescriptionToggle"
+              :aria-expanded="isDescriptionExpanded"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.ghost"
+              @click="isDescriptionExpanded = !isDescriptionExpanded"
+            >
+              {{
+                isDescriptionExpanded ? 'Скрыть описание' : 'Показать описание'
+              }}
+              <template #right-icon>
+                <YIcon
+                  :height="16"
+                  :name="
+                    isDescriptionExpanded
+                      ? IconNameEnum.chevronUp
+                      : IconNameEnum.chevronDown
+                  "
+                  :width="16"
+                />
+              </template>
+            </YButton>
           </Panel>
         </VueFlow>
       </section>
@@ -244,6 +270,10 @@ import type { Node, Edge, NodeChange } from '@vue-flow/core';
 
 import {
   Button as YButton,
+  ButtonTypeEnum,
+  Icon as YIcon,
+  IconNameEnum,
+  SizesEnum,
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
   TableRowNew as YTableRowNew,
@@ -305,6 +335,7 @@ const copySourceId: number | null =
     : null;
 const isSaving = ref(false);
 const isVariableSaving = ref(false);
+const isDescriptionExpanded = ref(false);
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
@@ -1491,6 +1522,11 @@ onUnmounted(() => {
   resize: none;
   width: 300px;
   max-width: 300px;
+}
+
+.cycle-editor-page__description-toggle {
+  align-self: center;
+  width: 100%;
 }
 
 .cycle-editor-page__label {
