@@ -128,6 +128,7 @@
                   </div>
                 </div>
                 <div
+                  :ref="element => setChartReadingElement(g.i, element)"
                   class="sensor-dashboard__reading-rows"
                   role="rowgroup"
                   @scroll="onChartReadingScroll(g.i, $event)"
@@ -177,7 +178,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import {
+  ref,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  watch
+} from 'vue';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -255,9 +263,7 @@ interface ChartReadingWindowBounds {
 
 type ChartSamplingInterval = 100 | 1000 | 10000;
 
-const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [
-  100, 1000, 10000
-];
+const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [100, 1000, 10000];
 
 const CHART_SAMPLING_INTERVAL_LABELS: Record<ChartSamplingInterval, string> = {
   100: '100 мс',
@@ -287,6 +293,7 @@ const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 100;
 const CHART_VISIBLE_WINDOW_MS = 60000;
 const CHART_RENDER_INTERVAL_MS = 200;
 const CHART_READING_ROW_HEIGHT_PX = 24;
+const CHART_READING_BOTTOM_TOLERANCE_PX = 2;
 const CHART_READING_OVERSCAN_ROWS = 4;
 const DEFAULT_CHART_READING_VIEWPORT_HEIGHT_PX = 240;
 const CHART_INTERVALS_STORAGE_KEY = 'sensor-dashboard-chart-intervals-v1';
@@ -297,6 +304,8 @@ const chartReadingScrollTops = ref<Record<string, number>>({});
 const chartReadingViewportHeights = ref<Record<string, number>>({});
 const chartSamplingIntervals = ref<Record<number, ChartSamplingInterval>>({});
 const chartSampleBuffers = new Map<number, ChartSampleBuffer>();
+const chartReadingElements = new Map<string, HTMLElement>();
+const chartReadingFollowLatest = new Map<string, boolean>();
 const nextChartSampleAtMs = new Map<number, number>();
 let chartRenderTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingVariableValues: Record<number, number> | null = null;
@@ -805,18 +814,50 @@ const getChartValueHeading = (id: string): string => {
 const formatChartSampleTime = (sample: ChartSample): string =>
   `${(sample.elapsedMs / 1000).toFixed(3)} с`;
 
+const updateChartReadingPosition = (id: string, element: HTMLElement): void => {
+  const distanceToBottom =
+    element.scrollHeight - element.scrollTop - element.clientHeight;
+
+  chartReadingFollowLatest.set(
+    id,
+    distanceToBottom <= CHART_READING_BOTTOM_TOLERANCE_PX
+  );
+
+  if (chartReadingScrollTops.value[id] !== element.scrollTop) {
+    chartReadingScrollTops.value = {
+      ...chartReadingScrollTops.value,
+      [id]: element.scrollTop
+    };
+  }
+
+  if (chartReadingViewportHeights.value[id] !== element.clientHeight) {
+    chartReadingViewportHeights.value = {
+      ...chartReadingViewportHeights.value,
+      [id]: element.clientHeight
+    };
+  }
+};
+
+const setChartReadingElement = (id: string, element: unknown): void => {
+  if (!(element instanceof HTMLElement)) {
+    chartReadingElements.delete(id);
+    return;
+  }
+
+  if (chartReadingElements.get(id) === element) return;
+
+  chartReadingElements.set(id, element);
+  if (chartReadingFollowLatest.get(id) === false) return;
+
+  element.scrollTop = element.scrollHeight;
+  updateChartReadingPosition(id, element);
+};
+
 const onChartReadingScroll = (id: string, event: Event): void => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
 
-  chartReadingScrollTops.value = {
-    ...chartReadingScrollTops.value,
-    [id]: target.scrollTop
-  };
-  chartReadingViewportHeights.value = {
-    ...chartReadingViewportHeights.value,
-    [id]: target.clientHeight
-  };
+  updateChartReadingPosition(id, target);
 };
 
 const getChartReadingWindowBounds = (id: string): ChartReadingWindowBounds => {
@@ -825,9 +866,12 @@ const getChartReadingWindowBounds = (id: string): ChartReadingWindowBounds => {
   const viewportHeight =
     chartReadingViewportHeights.value[id] ??
     DEFAULT_CHART_READING_VIEWPORT_HEIGHT_PX;
-  const firstVisibleRow = Math.floor(scrollTop / CHART_READING_ROW_HEIGHT_PX);
   const visibleRowCount = Math.ceil(
     viewportHeight / CHART_READING_ROW_HEIGHT_PX
+  );
+  const firstVisibleRow = Math.min(
+    Math.floor(scrollTop / CHART_READING_ROW_HEIGHT_PX),
+    Math.max(0, samples.length - visibleRowCount)
   );
   const start = Math.max(0, firstVisibleRow - CHART_READING_OVERSCAN_ROWS);
   const end = Math.min(
@@ -849,12 +893,11 @@ const getVisibleChartReadingRows = (id: string): ChartReadingRow[] => {
   const { start, end } = getChartReadingWindowBounds(id);
 
   return Array.from({ length: end - start }, (_, offset) => {
-    const reverseIndex = start + offset;
-    const sampleIndex = samples.length - reverseIndex - 1;
+    const sampleIndex = start + offset;
     const sample = samples[sampleIndex];
 
     return {
-      key: `${sample.elapsedMs}:${sampleIndex}`,
+      key: String(sample.elapsedMs),
       sample
     };
   });
@@ -913,6 +956,7 @@ const getRecordingElapsedMs = (): number => {
 
 const resetChartReadingPositions = (): void => {
   chartReadingScrollTops.value = {};
+  chartReadingFollowLatest.clear();
 };
 
 const startNewRecording = (): void => {
@@ -992,6 +1036,15 @@ const flushChartRender = (): void => {
       buffer.samples.slice(buffer.start)
     ])
   );
+
+  void nextTick(() => {
+    chartReadingElements.forEach((element, id) => {
+      if (chartReadingFollowLatest.get(id) === false) return;
+
+      element.scrollTop = element.scrollHeight;
+      updateChartReadingPosition(id, element);
+    });
+  });
 
   if (pendingVariableValues) {
     variableValues.value = pendingVariableValues;
@@ -1317,6 +1370,7 @@ onBeforeUnmount((): void => {
   padding: 6px 10px;
   cursor: grab;
   background: white;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .sensor-dashboard__header:active {
@@ -1325,7 +1379,6 @@ onBeforeUnmount((): void => {
 
 .sensor-dashboard__wrapper--chart .sensor-dashboard__header {
   color: #1f2937;
-  border-bottom: 1px solid #f1f5f9;
 }
 
 .sensor-dashboard__title {
@@ -1336,6 +1389,7 @@ onBeforeUnmount((): void => {
   font-weight: 600;
   color: #1f2937;
   line-height: 1.2;
+  text-align: center;
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1463,6 +1517,7 @@ onBeforeUnmount((): void => {
 
 .sensor-dashboard__reading-header {
   flex: 0 0 auto;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 .sensor-dashboard__reading-rows {
@@ -1487,6 +1542,8 @@ onBeforeUnmount((): void => {
 
 .sensor-dashboard__reading-row {
   height: 24px;
+  border-bottom: 1px solid #e2e8f0;
+  box-sizing: border-box;
 }
 
 .sensor-dashboard__reading-empty {
@@ -1506,7 +1563,6 @@ onBeforeUnmount((): void => {
   font-size: 11px;
   line-height: 1.2;
   text-align: right;
-  border-top: 1px solid #e2e8f0;
   overflow-wrap: anywhere;
   box-sizing: border-box;
 }
@@ -1521,7 +1577,8 @@ onBeforeUnmount((): void => {
   padding: 5px 6px;
   color: #64748b;
   font-weight: 600;
-  border-top: 0;
+  justify-content: center;
+  text-align: center;
   background: #f8fafc;
 }
 
