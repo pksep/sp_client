@@ -512,6 +512,7 @@
           class="minor table-input operations-modal__value-input"
           size="small"
           :min="0"
+          @keydown.enter="handleNumberInputEnter($event, confirmSupportEdit)"
         />
       </div>
 
@@ -545,6 +546,7 @@
           class="minor table-input operations-modal__value-input"
           size="small"
           :min="0"
+          @keydown.enter="handleNumberInputEnter($event, confirmSettingsEdit)"
         />
       </div>
 
@@ -575,6 +577,9 @@
           size="small"
           :max="controlValueEditModal.max"
           :min="controlValueEditModal.min"
+          @keydown.enter="
+            handleNumberInputEnter($event, confirmControlValueEdit)
+          "
         />
       </div>
 
@@ -2040,6 +2045,18 @@ const confirmSettingsEdit = () => {
     emit('update:maxForce', settingsEditModal.value);
 
   cancelSettingsEdit();
+};
+
+const handleNumberInputEnter = (
+  event: KeyboardEvent,
+  confirm: () => void | Promise<void>
+): void => {
+  if (!(event.target instanceof HTMLInputElement)) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+  event.target.blur();
+  void confirm();
 };
 
 const controlValueEditModal = reactive({
