@@ -49,7 +49,7 @@
           </div>
         </div>
         <div class="auto-action-item__time">
-          {{ formatTime(actionTimers[action.id] || 0) }}
+          {{ formatDuration(actionTimers[action.id] || 0) }}
         </div>
       </div>
 
@@ -167,6 +167,7 @@ import type {
 } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { VariableUnit } from '@/stores/interfaces/variable';
+import { formatDuration } from '../utils/formatDuration';
 import { getResultExecutionKey } from '../utils/resultExecution';
 import { getCycleActionOperation } from '@/api/cycles';
 import CycleStatusBadge from './CycleStatusBadge.vue';
@@ -324,12 +325,6 @@ const getResultRightValue = (variable: IOperationVariable) => {
   return formatVariableValue(variable.value);
 };
 
-const formatTime = (seconds: number): string => {
-  const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
-  return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
-};
-
 const formatActionNumber = (index: number): string => {
   return String(index + 1).padStart(2, '0');
 };
@@ -348,13 +343,7 @@ const formatVariableTime = (
     variableIndex
   );
 
-  return formatCompactTime(props.resultTimers[resultKey] || 0);
-};
-
-const formatCompactTime = (seconds: number): string => {
-  const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
-  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  return formatDuration(props.resultTimers[resultKey] || 0, 'compact');
 };
 
 const formatVariableValue = (value: number): string => {

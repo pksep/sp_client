@@ -16,10 +16,10 @@
             {{ actionProgressLabel }}
           </span>
           <span class="auto-cycle-panel__time">
-            прошло {{ formatTime(totalElapsed) }}
+            прошло {{ formatDuration(totalElapsed) }}
           </span>
           <span class="auto-cycle-panel__time">
-            осталось {{ formatTime(remainingTime) }}
+            осталось {{ formatDuration(remainingTime) }}
           </span>
         </div>
       </div>
@@ -57,6 +57,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
+import { formatDuration } from '../utils/formatDuration';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 import AutoModeControlButtons from './AutoModeControlButtons.vue';
 import AutoModeActionList from './AutoModeActionList.vue';
@@ -107,12 +108,6 @@ const emit = defineEmits<{
   (e: 'toggleStopSelection'): void;
   (e: 'selectStopAction', operationId: number | undefined): void;
 }>();
-
-const formatTime = (seconds: number): string => {
-  const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
-  return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
-};
 </script>
 
 <style scoped>
