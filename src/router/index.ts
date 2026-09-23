@@ -11,6 +11,7 @@ import { RouterSseEvents } from '@/router/modules/sse';
 import { useAuthStore } from '@/stores/auth';
 import { isWorkMode } from '@/stores/system-settings';
 import useJournalsApi from '@/api/journals';
+import type { ProductionJournalMode } from '@/api/journals';
 import { showMessage } from '@/utils';
 
 const router = createRouter({
@@ -20,6 +21,82 @@ const router = createRouter({
 
 const routerSseEvents = new RouterSseEvents();
 const journalsApi = useJournalsApi();
+const HEARTBEAT_INTERVAL_MS = 30_000;
+
+interface ActiveWorkModeSession {
+  id: number;
+  mode: ProductionJournalMode;
+}
+
+let activeWorkModeSession: ActiveWorkModeSession | null = null;
+let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let modeSessionTransition: Promise<void> = Promise.resolve();
+
+const stopHeartbeat = (): void => {
+  if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
+  heartbeatTimer = null;
+};
+
+const startHeartbeat = (session: ActiveWorkModeSession): void => {
+  stopHeartbeat();
+
+  heartbeatTimer = setInterval((): void => {
+    if (activeWorkModeSession?.id !== session.id) return;
+
+    void journalsApi.heartbeatMode(session.mode, session.id).catch(error => {
+      console.error('Не удалось подтвердить активность рабочего режима', error);
+    });
+  }, HEARTBEAT_INTERVAL_MS);
+};
+
+const transitionWorkMode = (
+  nextMode: ProductionJournalMode | null
+): Promise<void> => {
+  const transition = modeSessionTransition.then(async (): Promise<void> => {
+    if (activeWorkModeSession?.mode === nextMode) return;
+
+    if (activeWorkModeSession) {
+      const previous = activeWorkModeSession;
+      activeWorkModeSession = null;
+      stopHeartbeat();
+
+      try {
+        await journalsApi.recordModeExit(previous.mode, previous.id);
+      } catch (error) {
+        console.error('Не удалось зафиксировать выход из режима', error);
+      }
+    }
+
+    if (!nextMode) return;
+
+    const session = await journalsApi.recordModeEntry(nextMode);
+    activeWorkModeSession = {
+      id: session.id,
+      mode: nextMode
+    };
+    startHeartbeat(activeWorkModeSession);
+  });
+
+  modeSessionTransition = transition.catch(error => {
+    console.error('Не удалось обновить сеанс рабочего режима', error);
+    showMessage('', 'Не удалось начать запись работы в режиме', 'e');
+  });
+
+  return transition;
+};
+
+export const closeActiveWorkModeSession = (): Promise<void> =>
+  transitionWorkMode(null);
+
+window.addEventListener('pagehide', (): void => {
+  if (!activeWorkModeSession) return;
+
+  const session = activeWorkModeSession;
+  activeWorkModeSession = null;
+  stopHeartbeat();
+  journalsApi.recordModeExitOnUnload(session.mode, session.id);
+});
+
 router.beforeEach(async (to, from) => {
   const authStore = useAuthStore();
 
@@ -46,7 +123,19 @@ router.beforeEach(async (to, from) => {
       return false;
     }
 
-    return await isAuth(to, from);
+    const authorization = await isAuth(to, from);
+
+    if (authorization === true) {
+      const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
+
+      try {
+        await transitionWorkMode(nextMode);
+      } catch {
+        // Навигация остаётся доступной, ошибка записи показана отдельно.
+      }
+    }
+
+    return authorization;
   } catch (e) {
     showMessage('', e.message, 'e');
     setTimeout(() => {
@@ -56,19 +145,13 @@ router.beforeEach(async (to, from) => {
   }
 });
 
-router.afterEach(async (to: RouteLocationNormalized) => {
+router.afterEach((to: RouteLocationNormalized, _from, failure): void => {
+  if (failure) return;
+
   const title = to.meta.title || to.name;
   nextTick(() => (document.title = String(title) || 'NPO Автоматив'));
 
   routerSseEvents.updateListener(to.path);
-
-  if (isWorkMode(to.meta.workMode)) {
-    try {
-      await journalsApi.recordModeEntry(to.meta.workMode);
-    } catch (error) {
-      console.error('Не удалось зафиксировать вход в рабочий режим', error);
-    }
-  }
 });
 
 export default router;

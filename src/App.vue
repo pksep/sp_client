@@ -36,6 +36,7 @@ import { RouteLocation, useRoute, useRouter } from 'vue-router';
 import { BreadcrumbsType } from '@/UI/types/breadcrumbs';
 import { useNavigationStore } from './stores/navigation';
 import { useGlobalStore } from '@/stores/global';
+import { closeActiveWorkModeSession } from '@/router/index';
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -79,7 +80,14 @@ const routesSelect = item => {
   router.push(item);
 };
 
-const unAuth = () => authStore.unAuth();
+const unAuth = async (): Promise<void> => {
+  try {
+    await closeActiveWorkModeSession();
+  } finally {
+    authStore.unAuth();
+    await router.push('/');
+  }
+};
 </script>
 
 <style src="@vueform/multiselect/themes/default.css"></style>

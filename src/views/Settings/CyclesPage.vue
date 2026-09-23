@@ -88,6 +88,25 @@
 
             <YButton
               class="cycles-page__button"
+              data-testid="CyclesPage-CopyBtn"
+              size="small"
+              :disabled="!selectedCycleId"
+              @click="goToCopy"
+            >
+              <template #left-icon>
+                <YIcon
+                  class="cycles-page__copy-icon"
+                  name="copy"
+                  :height="16"
+                  :width="16"
+                />
+              </template>
+
+              <template #default>Создать копию</template>
+            </YButton>
+
+            <YButton
+              class="cycles-page__button"
               data-testid="CyclesPage-EditBtn"
               size="small"
               :disabled="!selectedCycleId"
@@ -179,6 +198,15 @@ const selectCycle = (id: number): void => {
 
 const goToCreate = (): void => {
   router.push({ name: 'cycles-editor' });
+};
+
+const goToCopy = (): void => {
+  if (!selectedCycleId.value) return;
+
+  router.push({
+    name: 'cycles-editor',
+    query: { copyFrom: String(selectedCycleId.value) }
+  });
 };
 
 const goToEdit = (): void => {
@@ -336,5 +364,9 @@ onMounted(loadCycles);
 
 .cycles-page__button-icon {
   display: flex;
+}
+
+:deep(.cycles-page__copy-icon path) {
+  fill: currentColor;
 }
 </style>

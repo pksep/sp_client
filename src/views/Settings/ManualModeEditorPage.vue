@@ -1177,6 +1177,7 @@ import ManualModeBlockDashboard from '@/views/Production/ManualMode/components/M
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
+import { isDelayOperation } from '@/utils/operation';
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
   DEFAULT_MANUAL_MODE_LAYOUT,
@@ -1737,10 +1738,12 @@ const cycleOptions = computed(() => [
 
 const operationOptions = computed(() => [
   { key: '', value: 'Не выбрано' },
-  ...operations.value.map(operation => ({
-    key: String(operation.id),
-    value: operation.name
-  }))
+  ...operations.value
+    .filter(operation => !isDelayOperation(operation))
+    .map(operation => ({
+      key: String(operation.id),
+      value: operation.name
+    }))
 ]);
 
 const blockTitleMap = computed(() =>

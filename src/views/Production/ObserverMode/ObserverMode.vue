@@ -102,7 +102,11 @@
         </div>
 
         <!-- RIGHT 60%: sensor dashboard -->
-        <SensorDashboard v-model:layout="dashboardLayout" />
+        <SensorDashboard
+          v-model:layout="dashboardLayout"
+          :recording-key="dashboardRecordingKey"
+          :recording-status="dashboardRecordingStatus"
+        />
       </div>
     </template>
   </BasePage>
@@ -115,6 +119,7 @@ import ObserverModeCyclePanel from './components/ObserverModeCyclePanel.vue';
 import ObserverModeManualPanel from './components/ObserverModeManualPanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
+import type { CycleStatus } from '@/stores/interfaces/cycle';
 import { useCycleBroadcast } from './useCycleBroadcast';
 import { useManualSubscriber } from './useManualBroadcast';
 
@@ -128,6 +133,16 @@ useCycleBroadcast('subscriber');
 const manualSnapshot = useManualSubscriber();
 
 const showManual = computed(() => Boolean(manualSnapshot.value?.isOnline));
+
+const dashboardRecordingStatus = computed<CycleStatus>(() =>
+  showManual.value ? 'running' : cycleStore.cycleStatus
+);
+
+const dashboardRecordingKey = computed<string>(() =>
+  showManual.value
+    ? 'manual-mode'
+    : `cycle:${cycleStore.selectedCycle?.id ?? 'none'}`
+);
 
 const STORAGE_KEY = 'om-dashboard-layout-v1';
 const dashboardLayout = ref<

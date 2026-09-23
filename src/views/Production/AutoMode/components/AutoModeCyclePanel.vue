@@ -8,13 +8,16 @@
           cycle.description
         }}</span>
         <div class="auto-cycle-panel__status-line">
-          <CycleStatusBadge :status="cycleStatus" />
+          <CycleStatusBadge
+            :status="cycleStatus"
+            :stop-request-state="stopRequestState"
+          />
           <span class="auto-cycle-panel__progress">
             {{ actionProgressLabel }}
           </span>
-          <span class="auto-cycle-panel__time">{{
-            formatTime(totalElapsed)
-          }}</span>
+          <span class="auto-cycle-panel__time">
+            прошло {{ formatTime(totalElapsed) }}
+          </span>
           <span class="auto-cycle-panel__time">
             осталось {{ formatTime(remainingTime) }}
           </span>
@@ -70,6 +73,7 @@ const props = defineProps<{
   resultActualValues: Record<string, number>;
   resultTargetValues: Record<string, number>;
   isCommandPending?: boolean;
+  stopRequestState?: 'pending' | 'unconfirmed' | null;
   canContinuePausedCycle?: boolean;
   isStopSelectionDisabled?: boolean;
   isStopSelectionMode?: boolean;
@@ -81,6 +85,8 @@ const totalCycleDuration = computed(() => {
 });
 
 const remainingTime = computed(() => {
+  if (props.cycleStatus === 'completed') return 0;
+
   return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
 });
 

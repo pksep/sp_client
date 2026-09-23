@@ -21,7 +21,10 @@
               v-if="cycleStore.cycleStatus !== 'idle'"
               class="auto-mode__status-row"
             >
-              <div class="auto-mode__status" :class="cycleStore.cycleStatus">
+              <div
+                class="auto-mode__status"
+                :class="stopRequestState ?? cycleStore.cycleStatus"
+              >
                 <img
                   class="auto-mode__status-icon"
                   :alt="cycleStatusLabel"
@@ -53,6 +56,7 @@
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending"
+            :stop-request-state="stopRequestState"
             :is-stop-selection-disabled="
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
             "
@@ -72,7 +76,11 @@
         </div>
 
         <!-- RIGHT 60%: sensor dashboard -->
-        <SensorDashboard v-model:layout="dashboardLayout" />
+        <SensorDashboard
+          v-model:layout="dashboardLayout"
+          :recording-key="cycleStore.selectedCycle?.id ?? null"
+          :recording-status="cycleStore.cycleStatus"
+        />
       </div>
     </template>
   </BasePage>
@@ -110,8 +118,21 @@ const variablesApi = useVariablesApi();
 useCycleBroadcast('publisher');
 
 const canContinuePausedCycle = ref(false);
+const stopRequestState = ref<'pending' | 'unconfirmed' | null>(null);
+let confirmedStopCycleId: number | null = null;
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
+    if (progress.status === 'emergency') {
+      confirmedStopCycleId = progress.cycleId;
+    }
+
+    if (
+      cycleStore.selectedCycle?.id === progress.cycleId &&
+      ['emergency', 'completed', 'error'].includes(progress.status)
+    ) {
+      stopRequestState.value = null;
+    }
+
     if (progress.status === 'paused') {
       canContinuePausedCycle.value = Boolean(progress.currentActionId);
     }
@@ -137,11 +158,17 @@ const STATUS_MAP: Record<string, { label: string; icon: string }> = {
 };
 
 const cycleStatusLabel = computed(() => {
+  if (stopRequestState.value === 'pending') return 'ОСТАНОВКА…';
+  if (stopRequestState.value === 'unconfirmed') return 'НЕТ ПОДТВЕРЖДЕНИЯ';
+
   return STATUS_MAP[cycleStore.cycleStatus]?.label || '';
 });
 
 const cycleStatusIcon = computed(
-  () => STATUS_MAP[cycleStore.cycleStatus]?.icon || pendingIcon
+  () =>
+    (stopRequestState.value
+      ? stopIcon
+      : STATUS_MAP[cycleStore.cycleStatus]?.icon) || pendingIcon
 );
 
 const STORAGE_KEY = 'am-dashboard-layout-v1';
@@ -294,14 +321,36 @@ const stopCycle = async () => {
   if (!cycle || isCycleCommandPending.value) return;
 
   isCycleCommandPending.value = true;
+  stopRequestState.value = 'pending';
+  confirmedStopCycleId = null;
+  let hasCommandResponse = false;
 
   try {
     const response = await cycleSocket.emergencyStopCycle(cycle.id);
+    hasCommandResponse = true;
     ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
     canContinuePausedCycle.value = false;
-    cycleStore.stopCycle();
+    if (cycleStore.selectedCycle?.id === cycle.id) cycleStore.stopCycle();
+    stopRequestState.value = null;
   } catch (error) {
-    showMessage('', getErrorMessage(error, 'Не удалось остановить цикл'), 'e');
+    if (confirmedStopCycleId === cycle.id) {
+      stopRequestState.value = null;
+      return;
+    }
+
+    stopRequestState.value =
+      !hasCommandResponse &&
+      cycleStore.selectedCycle?.id === cycle.id &&
+      cycleStore.cycleStatus === 'running'
+        ? 'unconfirmed'
+        : null;
+    showMessage(
+      '',
+      hasCommandResponse
+        ? getErrorMessage(error, 'Не удалось остановить цикл')
+        : 'Сервер не подтвердил остановку. Проверьте оборудование и повторите команду СТОП.',
+      'e'
+    );
   } finally {
     isCycleCommandPending.value = false;
   }
@@ -408,6 +457,7 @@ watch(
   cycleId => {
     clearStopSelection();
     canContinuePausedCycle.value = false;
+    stopRequestState.value = null;
 
     if (cycleId === null) {
       localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
@@ -505,6 +555,12 @@ watch(
 }
 
 .auto-mode__status.paused {
+  color: var(--orange-color, #f59e0b);
+  border-color: var(--orange-color, #f59e0b);
+}
+
+.auto-mode__status.pending,
+.auto-mode__status.unconfirmed {
   color: var(--orange-color, #f59e0b);
   border-color: var(--orange-color, #f59e0b);
 }
