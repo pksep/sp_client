@@ -993,6 +993,8 @@ const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
 );
 const pendingRuntimeControls = ref<string[]>([]);
 let runtimeStateRefreshInterval: number | null = null;
+let runtimeStateRefreshInProgress = false;
+const RUNTIME_STATE_REFRESH_INTERVAL_MS = 100;
 
 const getRuntimeControlKey = (widgetId: string, controlId: string) =>
   `${widgetId}:${controlId}`;
@@ -1441,13 +1443,18 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
 };
 
 const refreshRuntimeState = async () => {
-  if (props.editable) return;
+  if (props.editable || runtimeStateRefreshInProgress) return;
 
-  await Promise.all(
-    Object.keys(props.blockControls).map(widgetId =>
-      refreshRuntimeBlockState(widgetId)
-    )
-  );
+  runtimeStateRefreshInProgress = true;
+  try {
+    await Promise.all(
+      Object.keys(props.blockControls).map(widgetId =>
+        refreshRuntimeBlockState(widgetId)
+      )
+    );
+  } finally {
+    runtimeStateRefreshInProgress = false;
+  }
 };
 
 const stopRuntimeStateRefresh = () => {
@@ -1466,7 +1473,7 @@ const restartRuntimeStateRefresh = () => {
   void refreshRuntimeState();
   runtimeStateRefreshInterval = window.setInterval(() => {
     void refreshRuntimeState();
-  }, 2000);
+  }, RUNTIME_STATE_REFRESH_INTERVAL_MS);
 };
 
 const cloneLayout = (items: LayoutItem[]) =>
