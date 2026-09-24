@@ -147,7 +147,8 @@ const cycleSocket = useCycleSocket({
     cycleStore.applyCycleProgress(progress);
   },
   onActionProgress: progress => cycleStore.applyActionProgress(progress),
-  onError: message => showMessage('', message, 'e')
+  onError: message => showMessage('', message, 'e'),
+  onPhysicalControlAvailable: () => syncPhysicalBinding()
 });
 
 const STATUS_MAP: Record<string, { label: string; icon: string }> = {
@@ -192,6 +193,41 @@ const selectedScheduleIds = computed<number[]>(() =>
       return Number.isFinite(scheduleId) ? scheduleId : null;
     })
     .filter((scheduleId): scheduleId is number => scheduleId !== null)
+);
+
+let physicalBindingSync: Promise<void> = Promise.resolve();
+
+const syncPhysicalBinding = (): void => {
+  physicalBindingSync = physicalBindingSync
+    .catch((): void => undefined)
+    .then(async (): Promise<void> => {
+      if (!cycleSocket.isConnected.value) return;
+
+      const cycleId = cycleStore.selectedCycle?.id;
+      const response = cycleId
+        ? await cycleSocket.bindPhysicalControl(
+            cycleId,
+            selectedScheduleIds.value
+          )
+        : await cycleSocket.unbindPhysicalControl();
+
+      if (!response.success) {
+        console.warn('[PhysicalControl]', response.message);
+      }
+    })
+    .catch((error: unknown): void => {
+      console.warn('[PhysicalControl]', error);
+    });
+};
+
+watch(
+  [
+    () => cycleStore.selectedCycle?.id ?? null,
+    cycleSocket.isConnected,
+    () => selectedScheduleIds.value.join(',')
+  ],
+  syncPhysicalBinding,
+  { immediate: true }
 );
 
 const selectedCycleFilterValue = computed<string>({
@@ -319,7 +355,13 @@ const pauseCycle = async () => {
 
 const stopCycle = async () => {
   const cycle = cycleStore.selectedCycle;
-  if (!cycle || isCycleCommandPending.value) return;
+  if (
+    !cycle ||
+    isCycleCommandPending.value ||
+    !['running', 'paused'].includes(cycleStore.cycleStatus)
+  ) {
+    return;
+  }
 
   isCycleCommandPending.value = true;
   stopRequestState.value = 'pending';
@@ -400,17 +442,22 @@ const restoreSelectedCycle = () => {
   }
 
   const savedCycleId = localStorage.getItem(SELECTED_CYCLE_STORAGE_KEY);
-  if (!savedCycleId) return;
+  if (!savedCycleId) {
+    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
+    return;
+  }
 
   const cycleId = Number(savedCycleId);
   if (!Number.isFinite(cycleId)) {
     localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
+    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
     return;
   }
 
   const cycleExists = cycleStore.allCycles.some(cycle => cycle.id === cycleId);
   if (!cycleExists) {
     localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
+    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
     return;
   }
 

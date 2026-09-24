@@ -67,7 +67,8 @@
       :disabled="
         isCommandPending ||
         cycleStatus === 'idle' ||
-        cycleStatus === 'completed'
+        cycleStatus === 'completed' ||
+        cycleStatus === 'error'
       "
       @click="emit('stop')"
     >
