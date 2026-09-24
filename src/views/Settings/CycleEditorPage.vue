@@ -51,30 +51,27 @@
                 type="minor"
               />
             </div>
-            <YButton
+            <button
               aria-controls="cycle-editor-description"
-              class="cycle-editor-page__description-toggle"
+              class="cycle-editor-page__description-toggle center_block"
               data-testid="CycleEditor-DescriptionToggle"
+              type="button"
               :aria-expanded="isDescriptionExpanded"
-              :size="SizesEnum.small"
-              :type="ButtonTypeEnum.ghost"
+              :aria-label="
+                isDescriptionExpanded ? 'Скрыть описание' : 'Показать описание'
+              "
               @click="isDescriptionExpanded = !isDescriptionExpanded"
             >
-              {{
-                isDescriptionExpanded ? 'Скрыть описание' : 'Показать описание'
-              }}
-              <template #right-icon>
-                <YIcon
-                  :height="16"
-                  :name="
-                    isDescriptionExpanded
-                      ? IconNameEnum.chevronUp
-                      : IconNameEnum.chevronDown
-                  "
-                  :width="16"
-                />
-              </template>
-            </YButton>
+              <YIcon
+                :height="16"
+                :name="
+                  isDescriptionExpanded
+                    ? IconNameEnum.chevronUp
+                    : IconNameEnum.chevronDown
+                "
+                :width="16"
+              />
+            </button>
           </Panel>
         </VueFlow>
       </section>
@@ -270,10 +267,8 @@ import type { Node, Edge, NodeChange } from '@vue-flow/core';
 
 import {
   Button as YButton,
-  ButtonTypeEnum,
   Icon as YIcon,
   IconNameEnum,
-  SizesEnum,
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
   TableRowNew as YTableRowNew,
@@ -1504,6 +1499,7 @@ onUnmounted(() => {
   gap: 20px;
   max-width: calc(100% - 30px);
   padding: 16px;
+  overflow: visible;
   background: var(--white, #fff);
   border: 1px solid var(--border-color, #e0e0e0);
   border-radius: 5px;
@@ -1525,8 +1521,29 @@ onUnmounted(() => {
 }
 
 .cycle-editor-page__description-toggle {
-  align-self: center;
-  width: 100%;
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  transform: translateX(-50%);
+  border: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 22px 0 #00000012;
+  background-color: var(--surface-overlay, #fff);
+  color: var(--text-primary, #181818);
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.cycle-editor-page__description-toggle:hover {
+  background-color: var(--action-secondary-hover-bg, #f1f5f9);
+}
+
+.cycle-editor-page__description-toggle:focus-visible {
+  outline: 2px solid var(--primary-color, #4d7cfe);
+  outline-offset: 2px;
 }
 
 .cycle-editor-page__label {
