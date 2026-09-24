@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
 import type { Socket } from 'socket.io-client';
 import {
   createCycleSocket,
@@ -14,6 +14,30 @@ interface UseCycleSocketOptions {
   onCycleProgress: (progress: CycleProgressEvent) => void;
   onActionProgress: (progress: ActionProgressEvent) => void;
   onError?: (message: string) => void;
+  onPhysicalControlAvailable?: () => void;
+}
+
+interface UseCycleSocketResult {
+  isConnected: Ref<boolean>;
+  startCycle: (
+    cycleId: number,
+    options?: CycleSocketStartOptions
+  ) => Promise<CycleSocketCommandResponse>;
+  continueCycle: (
+    cycleId: number,
+    options?: CycleSocketContinueOptions
+  ) => Promise<CycleSocketCommandResponse>;
+  pauseCycle: (cycleId: number) => Promise<CycleSocketCommandResponse>;
+  emergencyStopCycle: (cycleId: number) => Promise<CycleSocketCommandResponse>;
+  updateChartSelection: (
+    cycleId: number,
+    scheduleIds: number[]
+  ) => Promise<CycleSocketCommandResponse>;
+  bindPhysicalControl: (
+    cycleId: number,
+    scheduleIds: number[]
+  ) => Promise<CycleSocketCommandResponse>;
+  unbindPhysicalControl: () => Promise<CycleSocketCommandResponse>;
 }
 
 type CycleSocketCommand =
@@ -42,9 +66,19 @@ type CycleSocketCommand =
   | {
       event: 'chart-history:selection';
       payload: ChartHistorySelectionPayload;
+    }
+  | {
+      event: 'physical-control:bind';
+      payload: { cycleId: number; scheduleIds: number[] };
+    }
+  | {
+      event: 'physical-control:unbind';
+      payload: Record<string, never>;
     };
 
-export const useCycleSocket = (options: UseCycleSocketOptions) => {
+export const useCycleSocket = (
+  options: UseCycleSocketOptions
+): UseCycleSocketResult => {
   const isConnected = ref(false);
   let socket: Socket | null = null;
 
@@ -77,7 +111,7 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
   const startCycle = (
     cycleId: number,
     options: CycleSocketStartOptions = {}
-  ) => {
+  ): Promise<CycleSocketCommandResponse> => {
     return emitCommand({
       event: 'cycle:start',
       payload: {
@@ -91,7 +125,7 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
   const continueCycle = (
     cycleId: number,
     options: CycleSocketContinueOptions = {}
-  ) => {
+  ): Promise<CycleSocketCommandResponse> => {
     return emitCommand({
       event: 'cycle:continue',
       payload: {
@@ -102,7 +136,7 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     });
   };
 
-  const pauseCycle = (cycleId: number) => {
+  const pauseCycle = (cycleId: number): Promise<CycleSocketCommandResponse> => {
     return emitCommand({
       event: 'cycle:pause',
       payload: {
@@ -112,7 +146,9 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     });
   };
 
-  const emergencyStopCycle = (cycleId: number) => {
+  const emergencyStopCycle = (
+    cycleId: number
+  ): Promise<CycleSocketCommandResponse> => {
     return emitCommand({
       event: 'cycle:emergency',
       payload: {
@@ -129,6 +165,23 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     return emitCommand({
       event: 'chart-history:selection',
       payload: { cycleId, scheduleIds }
+    });
+  };
+
+  const bindPhysicalControl = (
+    cycleId: number,
+    scheduleIds: number[]
+  ): Promise<CycleSocketCommandResponse> => {
+    return emitCommand({
+      event: 'physical-control:bind',
+      payload: { cycleId, scheduleIds }
+    });
+  };
+
+  const unbindPhysicalControl = (): Promise<CycleSocketCommandResponse> => {
+    return emitCommand({
+      event: 'physical-control:unbind',
+      payload: {}
     });
   };
 
@@ -150,12 +203,24 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
 
     socket.on('cycle:progress', options.onCycleProgress);
     socket.on('action:progress', options.onActionProgress);
+    if (options.onPhysicalControlAvailable) {
+      socket.on(
+        'physical-control:available',
+        options.onPhysicalControlAvailable
+      );
+    }
     socket.connect();
   });
 
   onBeforeUnmount(() => {
     socket?.off('cycle:progress', options.onCycleProgress);
     socket?.off('action:progress', options.onActionProgress);
+    if (options.onPhysicalControlAvailable) {
+      socket?.off(
+        'physical-control:available',
+        options.onPhysicalControlAvailable
+      );
+    }
     socket?.disconnect();
     socket = null;
     isConnected.value = false;
@@ -167,7 +232,9 @@ export const useCycleSocket = (options: UseCycleSocketOptions) => {
     continueCycle,
     pauseCycle,
     emergencyStopCycle,
-    updateChartSelection
+    updateChartSelection,
+    bindPhysicalControl,
+    unbindPhysicalControl
   };
 };
 
