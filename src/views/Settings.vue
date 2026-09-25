@@ -132,6 +132,15 @@
             <template #default>История действий</template>
           </Card>
         </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-Backups"
+          :to="{ name: 'savebasedata' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Backups">
+            <template #default>Резервные копии</template>
+          </Card>
+        </router-link>
       </div>
     </template>
   </BasePage>

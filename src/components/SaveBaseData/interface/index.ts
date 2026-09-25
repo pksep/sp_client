@@ -1,9 +1,13 @@
-import { IAttrFile } from '@/stores/interfaces/settings';
+import type { BackupFile } from '@/api/backups';
 
 export interface IBaseTableProps {
-  attrs: IAttrFile[];
+  attrs: BackupFile[];
+  busy?: boolean;
+  disabled?: boolean;
+  startIndex?: number;
 }
 
 export interface IBaseTableEmit {
-  (e: 'unmount-choose', attr: IAttrFile | null): void;
+  (e: 'restore', file: BackupFile): void;
+  (e: 'delete', file: BackupFile): void;
 }
