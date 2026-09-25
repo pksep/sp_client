@@ -10,9 +10,11 @@ export async function isAuth(
   try {
     const authStore = useAuthStore();
     const hadAuth = Boolean(authStore.getAuth || localStorage.getItem('auth'));
-    const isAuthenticated = await authStore.checkAuth();
+    const authStatus = await authStore.checkAuth();
 
-    if (!isAuthenticated) {
+    if (authStatus === 'unavailable') return 'unavailable';
+
+    if (authStatus === 'unauthenticated') {
       if (to.fullPath !== '/') {
         sessionStorage.setItem('redirectUrl', to.fullPath);
       }
@@ -49,8 +51,6 @@ export async function isAuth(
     return true;
   } catch (err) {
     console.error(err);
-    const authStore = useAuthStore();
-    authStore.unAuth();
-    return to.path === '/' ? true : '/';
+    return 'unavailable';
   }
 }

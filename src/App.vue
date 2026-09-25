@@ -1,34 +1,40 @@
 <template>
-  <PushNotification :is-not-app="state.renderApplication" />
-  <div v-if="state.renderApplication" id="nav">
-    <HeadersNav @exit="unAuth" />
-    <UserActionNotificationsVue />
-    <div class="container">
-      <YBreadCrumbs
-        v-if="breadcrumbs"
-        :key="route.path"
-        :items="breadcrumbs"
-        @click="routesSelect"
-      />
-      <Suspense>
-        <template #default>
-          <router-view />
-        </template>
-        <template #fallback>
-          <Loader />
-        </template>
-      </Suspense>
+  <div :inert="connectionStore.isBlocking ? true : undefined">
+    <PushNotification :is-not-app="state.renderApplication" />
+    <div v-if="state.renderApplication" id="nav">
+      <HeadersNav @exit="unAuth" />
+      <UserActionNotificationsVue />
+      <div class="container">
+        <YBreadCrumbs
+          v-if="breadcrumbs"
+          :key="route.path"
+          :items="breadcrumbs"
+          @click="routesSelect"
+        />
+        <Suspense>
+          <template #default>
+            <router-view />
+          </template>
+          <template #fallback>
+            <Loader />
+          </template>
+        </Suspense>
+      </div>
     </div>
+    <template v-if="!state.renderApplication">
+      <Authorization />
+    </template>
   </div>
-  <template v-if="!state.renderApplication">
-    <Authorization />
-  </template>
+  <BackendConnectionOverlay
+    v-if="connectionStore.isBlocking"
+    :status="connectionStore.status"
+  />
 </template>
 <script setup lang="ts">
 import '@/assets/style/style.css';
 import HeadersNav from '@/UI/HeaderNav.vue';
 import Authorization from '@/views/Authorization';
-import { computed, reactive } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
 import UserActionNotificationsVue from '@/UI/UserActionNotifications';
 import PushNotification from '@/UI/PushNotification';
 import { useAuthStore } from '@/stores/auth';
@@ -37,12 +43,18 @@ import { BreadcrumbsType } from '@/UI/types/breadcrumbs';
 import { useNavigationStore } from './stores/navigation';
 import { useGlobalStore } from '@/stores/global';
 import { closeActiveWorkModeSession } from '@/router/index';
+import BackendConnectionOverlay from '@/UI/BackendConnectionOverlay.vue';
+import { useBackendConnectionStore } from '@/stores/backend-connection';
 
 const authStore = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const navigationStore = useNavigationStore();
 const globalStore = useGlobalStore();
+const connectionStore = useBackendConnectionStore();
+
+onMounted(() => connectionStore.start());
+onBeforeUnmount(() => connectionStore.stop());
 
 const state = reactive({
   renderApplication: computed(

@@ -125,6 +125,8 @@ router.beforeEach(async (to, from) => {
 
     const authorization = await isAuth(to, from);
 
+    if (authorization === 'unavailable') return true;
+
     if (authorization === true) {
       const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
 
@@ -137,11 +139,13 @@ router.beforeEach(async (to, from) => {
 
     return authorization;
   } catch (e) {
-    showMessage('', e.message, 'e');
-    setTimeout(() => {
-      authStore.unAuth();
-    }, 1000);
-    return '/';
+    console.error(e);
+    showMessage(
+      '',
+      e instanceof Error ? e.message : 'Не удалось открыть страницу',
+      'e'
+    );
+    return false;
   }
 });
 

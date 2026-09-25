@@ -23,6 +23,11 @@ interface ISessionType {
   login: string;
 }
 
+export type AuthCheckResult =
+  | 'authenticated'
+  | 'unauthenticated'
+  | 'unavailable';
+
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
 const clearStoredAuth = () => {
@@ -142,12 +147,12 @@ export const useAuthStore = defineStore('auth', {
         };
       }
     },
-    async checkAuth(): Promise<boolean> {
+    async checkAuth(): Promise<AuthCheckResult> {
       const auth = this._auth || getStoredAuth();
 
       if (!auth?.id || !auth?.token) {
         this.unAuth();
-        return false;
+        return 'unauthenticated';
       }
 
       try {
@@ -164,14 +169,18 @@ export const useAuthStore = defineStore('auth', {
             token: auth.token
           };
           localStorage.setItem('auth', JSON.stringify(this._auth));
-          return true;
+          return 'authenticated';
         }
       } catch (error) {
         console.error(error);
+
+        if ((error as { status?: number })?.status !== 401) {
+          return 'unavailable';
+        }
       }
 
       this.unAuth();
-      return false;
+      return 'unauthenticated';
     },
     updateAuth({ auth }, saveSession = false): void {
       if (!auth) {
