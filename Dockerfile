@@ -20,11 +20,12 @@ RUN bun run build
 # ---------- Production Stage ----------
 FROM nginx:stable-alpine AS production
 
-# Удаляем дефолтный конфиг
-RUN rm /etc/nginx/conf.d/default.conf
+# По умолчанию production-клиент работает со стендом. Локальные установки
+# переопределяют адрес через BACKEND_UPSTREAM при запуске контейнера.
+ENV BACKEND_UPSTREAM=https://sp-dev-server.pksep.ru
 
-# Кладём свой конфиг Vite SPA
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Официальный entrypoint nginx подставляет переменные окружения из templates.
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 
 # Копируем билд из предыдущего контейнера
 COPY --from=build /app/build /usr/share/nginx/html
