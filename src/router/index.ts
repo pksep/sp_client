@@ -49,6 +49,14 @@ const startHeartbeat = (session: ActiveWorkModeSession): void => {
   }, HEARTBEAT_INTERVAL_MS);
 };
 
+const recordModeExitWithoutBlocking = (
+  session: ActiveWorkModeSession
+): void => {
+  void journalsApi.recordModeExit(session.mode, session.id).catch(error => {
+    console.error('Не удалось зафиксировать выход из режима', error);
+  });
+};
+
 const transitionWorkMode = (
   nextMode: ProductionJournalMode | null
 ): Promise<void> => {
@@ -59,6 +67,11 @@ const transitionWorkMode = (
       const previous = activeWorkModeSession;
       activeWorkModeSession = null;
       stopHeartbeat();
+
+      if (!nextMode) {
+        recordModeExitWithoutBlocking(previous);
+        return;
+      }
 
       try {
         await journalsApi.recordModeExit(previous.mode, previous.id);
