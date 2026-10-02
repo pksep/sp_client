@@ -14,14 +14,14 @@
             class="auto-action-item__stop-control"
           >
             <YCheckbox
-              v-if="action.operationId"
+              v-if="action.cycleActionId"
               size="small"
               :data-testid="`AutoModeActionList-Item-${index}-StopCheckbox`"
               :disabled="isStopSelectionDisabled"
               :model-value="isStopActionChecked(action)"
               @click.stop
               @update:model-value="
-                value => handleStopActionChange(action.operationId, value)
+                value => handleStopActionChange(action.cycleActionId, value)
               "
             />
           </div>
@@ -183,11 +183,11 @@ const props = defineProps<{
   resultTargetValues: Record<string, number>;
   isStopSelectionDisabled?: boolean;
   isStopSelectionMode?: boolean;
-  selectedStopOperationId?: number;
+  selectedStopCycleActionId?: string;
 }>();
 
 const emit = defineEmits<{
-  (e: 'selectStopAction', operationId: number | undefined): void;
+  (e: 'selectStopAction', cycleActionId: string | undefined): void;
 }>();
 
 const opVarStore = useOperationVariableStore();
@@ -206,9 +206,9 @@ const groupIcons: Record<VariableGroup['key'], string> = {
 const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
   return props.actions.reduce<Record<number, VariableGroup[]>>(
     (acc, action) => {
-      const operation = action.operationId
+      const operation = action.cycleActionId
         ? getCycleActionOperation(action) ??
-          opVarStore.getOperationById(action.operationId)
+          opVarStore.getOperationById(action.operationId as number)
         : null;
 
       acc[action.id] = [
@@ -231,10 +231,10 @@ const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
 });
 
 const selectedStopActionIndex = computed(() => {
-  if (!props.selectedStopOperationId) return -1;
+  if (!props.selectedStopCycleActionId) return -1;
 
   return props.actions.findIndex(
-    action => action.operationId === props.selectedStopOperationId
+    action => action.cycleActionId === props.selectedStopCycleActionId
   );
 });
 
@@ -258,6 +258,7 @@ const variableUnitLabels: Record<VariableUnit, string> = {
 
 const compareOperatorLabels: Record<OperationCompareOperator, string> = {
   eq: '=',
+  reached: 'Достигло или пересекло значение',
   ne: '!=',
   lt: '<',
   gt: '>',
@@ -501,27 +502,27 @@ const getActionItemClass = (
 };
 
 const handleStopActionChange = (
-  operationId: number | undefined,
+  cycleActionId: string | undefined,
   checked: boolean
-) => {
+): void => {
   if (props.isStopSelectionDisabled) return;
-  if (!operationId) return;
+  if (!cycleActionId) return;
 
   emit(
     'selectStopAction',
-    checked || operationId !== props.selectedStopOperationId
-      ? operationId
+    checked || cycleActionId !== props.selectedStopCycleActionId
+      ? cycleActionId
       : undefined
   );
 };
 
-const isStopActionChecked = (action: ICycleAction) => {
-  if (!action.operationId || selectedStopActionIndex.value === -1) {
+const isStopActionChecked = (action: ICycleAction): boolean => {
+  if (!action.cycleActionId || selectedStopActionIndex.value === -1) {
     return false;
   }
 
   const actionIndex = props.actions.findIndex(
-    item => item.operationId === action.operationId
+    item => item.cycleActionId === action.cycleActionId
   );
 
   return actionIndex !== -1 && actionIndex <= selectedStopActionIndex.value;

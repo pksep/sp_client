@@ -7,6 +7,7 @@ import type {
 import type { IOperation } from '@/stores/interfaces/operation';
 
 interface IServerCycleActionData {
+  cycleActionId?: string;
   operationId: number;
   variableValues?: { variableId: number; value: number }[];
   operationSnapshot?: IOperation;
@@ -15,6 +16,7 @@ interface IServerCycleActionData {
 interface IServerCycle {
   id: number;
   name: string;
+  isArchived?: boolean;
   description?: string | null;
   actionIds?: number[] | null;
   actionData?: IServerCycleActionData[] | null;
@@ -68,8 +70,9 @@ export const getCycleVariableValues = (
     const variableId = variable.variableId;
     if (variableId == null) return [];
 
-    const value =
-      variableId in overrides ? overrides[variableId] : variable.value;
+    if (!(variableId in overrides)) return [];
+
+    const value = overrides[variableId];
 
     return Number.isFinite(value) ? [{ variableId, value }] : [];
   });
@@ -106,36 +109,6 @@ export const getCycleActionOperation = (
   };
 };
 
-const normalizeSnapshotValue = (value: unknown): unknown => {
-  if (Array.isArray(value)) {
-    return value.map(item => normalizeSnapshotValue(item));
-  }
-
-  if (value === null || typeof value !== 'object') return value;
-
-  return Object.fromEntries(
-    Object.entries(value)
-      .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey))
-      .map(([key, item]) => [key, normalizeSnapshotValue(item)])
-  );
-};
-
-const getOperationSnapshotSignature = (operation: IOperation): string =>
-  JSON.stringify(normalizeSnapshotValue(cloneOperation(operation)));
-
-const isOperationSnapshotOutdated = (
-  operation: IOperation | undefined,
-  operationSnapshot: IOperation | undefined
-): boolean => {
-  if (!operation) return true;
-  if (!operationSnapshot) return false;
-
-  return (
-    getOperationSnapshotSignature(operation) !==
-    getOperationSnapshotSignature(operationSnapshot)
-  );
-};
-
 interface ICycleCommandResponse {
   success: boolean;
   message: string;
@@ -144,12 +117,14 @@ interface ICycleCommandResponse {
 interface ICycleRunPayload {
   actionData?: {
     actionId: number;
+    cycleActionId?: string;
     variableValues?: {
       variableId: number;
       value: number;
     }[];
   }[];
   stopAtOperationId?: number;
+  stopAtCycleActionId?: string;
 }
 
 const DEFAULT_OPERATION_DURATION = 10;
@@ -190,14 +165,15 @@ const mapOperationActions = (
   operationsById: Map<number, IOperation>,
   firstActionId: number
 ): ICycleAction[] => {
-  const actionDataByOperationId = new Map<number, IServerCycleActionData>();
-  actionData.forEach(item => {
-    actionDataByOperationId.set(item.operationId, item);
-  });
+  const used = new Set<number>();
 
   return actionIds.map((operationId, index): ICycleAction => {
     const operation = operationsById.get(operationId);
-    const savedActionData = actionDataByOperationId.get(operationId);
+    const dataIndex = actionData.findIndex(
+      (item, index) => item.operationId === operationId && !used.has(index)
+    );
+    if (dataIndex >= 0) used.add(dataIndex);
+    const savedActionData = actionData[dataIndex];
     const operationSnapshot = savedActionData?.operationSnapshot
       ? cloneOperation(savedActionData.operationSnapshot)
       : operation
@@ -217,12 +193,10 @@ const mapOperationActions = (
         operationSnapshot?.description ?? operation?.description ?? '',
       duration: getOperationDuration(operationSnapshot),
       operationId,
+      cycleActionId: savedActionData?.cycleActionId ?? crypto.randomUUID(),
       variableValues,
       operationSnapshot,
-      isOperationOutdated: isOperationSnapshotOutdated(
-        operation,
-        savedActionData?.operationSnapshot
-      )
+      isOperationOutdated: false
     };
   });
 };
@@ -265,6 +239,7 @@ export const mapServerCycle = (
     id: cycle.id,
     name: cycle.name,
     description: cycle.description ?? '',
+    isArchived: cycle.isArchived === true,
     actions,
     stopActions: [
       {
@@ -301,6 +276,7 @@ const mapActionsToPayload = (
     .filter(action => action.operationId != null)
     .map(action => ({
       operationId: action.operationId as number,
+      cycleActionId: action.cycleActionId ?? crypto.randomUUID(),
       variableValues: action.variableValues,
       operationSnapshot: action.operationSnapshot
         ? cloneOperation(action.operationSnapshot)
@@ -336,12 +312,16 @@ const useCyclesApi = () => {
   const basePath = '/automatic-mode';
 
   const fetchCycles = async (
-    operations: IOperation[] = []
+    operations: IOperation[] = [],
+    includeArchived = false
   ): Promise<ICycle[]> => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.get(basePath, { parsed: true });
+    const res = await serverApi.get(
+      includeArchived ? `${basePath}?includeArchived=true` : basePath,
+      { parsed: true }
+    );
     return (res as IServerCycle[]).map(cycle =>
       mapServerCycle(cycle, operationsById)
     );
@@ -393,6 +373,23 @@ const useCyclesApi = () => {
     await serverApi.delete(`${basePath}/${id}`, { parsed: true });
   };
 
+  const setCycleArchived = async (
+    id: number,
+    isArchived: boolean,
+    operations: IOperation[] = []
+  ): Promise<ICycle> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.put(
+      `${basePath}/${id}`,
+      { isArchived },
+      { parsed: true }
+    );
+
+    return mapServerCycle(res as IServerCycle, operationsById);
+  };
+
   const runCycle = async (
     id: number,
     payload: ICycleRunPayload = {}
@@ -435,6 +432,7 @@ const useCyclesApi = () => {
     createCycle,
     updateCycle,
     deleteCycle,
+    setCycleArchived,
     runCycle,
     continueCycle,
     stopCycle,

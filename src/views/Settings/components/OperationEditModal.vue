@@ -113,7 +113,9 @@
                   </td>
                   <td class="table-yui-kit__td left operations-modal__td-name">
                     <span
-                      class="operations-modal__variable-link link"
+                      :class="{
+                        'operations-modal__variable-link link': !cycleActionMode
+                      }"
                       @click.stop="openVariableEditPopup(v)"
                     >
                       {{ v.name }}
@@ -147,15 +149,16 @@
                       <div
                         v-if="getValueCondition(v) === 'compare-number'"
                         class="operations-modal__compare-row"
+                        :class="{
+                          'operations-modal__compare-row_reached':
+                            v.compareOperator === 'reached'
+                        }"
                       >
-                        <YInputNumber
-                          class="minor table-input operations-modal__value-input"
-                          size="small"
+                        <OperationValueInput
                           :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                          :min="0"
                           :model-value="v.value"
                           @update:model-value="
-                            value => setVariableValue(v, Number(value))
+                            value => setVariableValue(v, value)
                           "
                         />
                         <YDropdown
@@ -174,6 +177,10 @@
                       <div
                         v-else-if="getValueCondition(v) === 'compare-variable'"
                         class="operations-modal__compare-row operations-modal__compare-row_variable"
+                        :class="{
+                          'operations-modal__compare-row_reached':
+                            v.compareOperator === 'reached'
+                        }"
                       >
                         <YTooltip
                           position="top-center"
@@ -207,26 +214,20 @@
                           "
                         />
                       </div>
-                      <YInputNumber
+                      <OperationValueInput
                         v-else
-                        class="minor table-input operations-modal__value-input"
-                        size="small"
                         :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                        :min="0"
                         :model-value="v.value"
                         @update:model-value="
-                          value => setVariableValue(v, Number(value))
+                          value => setVariableValue(v, value)
                         "
                       />
                     </div>
                   </td>
                   <td v-else class="table-yui-kit__td">
-                    <YInputNumber
+                    <OperationValueInput
                       v-model="v.value"
-                      class="minor table-input operations-modal__value-input"
-                      size="small"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                      :min="0"
                     />
                   </td>
                   <td class="table-yui-kit__td table-yui-kit__td_center">
@@ -282,6 +283,30 @@
     </template>
 
     <template #bottom>
+      <div
+        v-if="saveError"
+        class="operations-modal__validation-notification"
+        role="alert"
+      >
+        <YIcon
+          class="operations-modal__validation-icon"
+          :height="24"
+          :name="IconNameEnum.alertTriangle"
+          :width="24"
+        />
+        <div>
+          <h4>Действие не сохранено</h4>
+          <p>{{ saveError }}</p>
+        </div>
+        <button
+          aria-label="Закрыть уведомление"
+          class="operations-modal__validation-close"
+          type="button"
+          @click="saveError = ''"
+        >
+          <YIcon :height="16" :name="IconNameEnum.exitSmall" :width="16" />
+        </button>
+      </div>
       <div class="operations-modal__buttons">
         <YButton
           type="outline"
@@ -290,11 +315,7 @@
         >
           Отменить
         </YButton>
-        <YButton
-          :data-testid="`${dataTestidPrefix}-Save`"
-          :disabled="isSaveDisabled"
-          @click="handleSave"
-        >
+        <YButton :data-testid="`${dataTestidPrefix}-Save`" @click="handleSave">
           Сохранить
         </YButton>
       </div>
@@ -424,15 +445,18 @@ import {
   Modal as YModal,
   Textarea as YTextarea,
   Input as YInput,
-  InputNumber as YInputNumber,
   Checkbox as YCheckbox,
   Dropdown as YDropdown,
-  Tooltip as YTooltip
+  Tooltip as YTooltip,
+  IconNameEnum
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
 import VariableEditModal from './VariableEditModal.vue';
+import OperationValueInput from './OperationValueInput.vue';
 import { showMessage } from '@/utils';
 import useVariablesApi from '@/api/variables';
+import { assignOperationVariableOrder } from '@/utils/operation-variable-order';
+import { getOperationValidationError } from '@/utils/operation-validation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
   IOperationVariable,
@@ -448,6 +472,7 @@ const props = defineProps<{
   title?: string;
   dataTestidPrefix?: string;
   wide?: boolean;
+  cycleActionMode?: boolean;
   form: {
     name: string;
     description: string;
@@ -494,6 +519,7 @@ const compareOperatorOptions: {
   value: OperationCompareOperator;
 }[] = [
   { label: '=', value: 'eq' },
+  { label: 'Достигло или пересекло значение', value: 'reached' },
   { label: '!=', value: 'ne' },
   { label: '<', value: 'lt' },
   { label: '>', value: 'gt' },
@@ -575,21 +601,13 @@ const variableEditPopup = reactive<{
 
 const isVariableSaving = ref(false);
 
-const hasResultVariableWithoutCompareRight = computed(() =>
-  internalForm.resultVariables.some(
-    variable =>
-      getValueCondition(variable) === 'compare-variable' &&
-      !variable.compareRightVariableId
-  )
-);
-
-const isSaveDisabled = computed(
-  () => hasResultVariableWithoutCompareRight.value
-);
+const saveError = ref('');
 
 watch(
   () => props.show,
   val => {
+    saveError.value = '';
+
     if (!val) return;
     internalForm.name = props.form.name;
     internalForm.description = props.form.description;
@@ -619,7 +637,9 @@ const resolveOperationVariableId = (variable: IOperationVariable) => {
   );
 };
 
-const openVariableEditPopup = (operationVariable: IOperationVariable) => {
+const openVariableEditPopup = (operationVariable: IOperationVariable): void => {
+  if (props.cycleActionMode) return;
+
   const variableId = resolveOperationVariableId(operationVariable);
   if (!variableId) return;
 
@@ -830,8 +850,12 @@ const removeVariable = (listKey: VariableListKey, inx: number) => {
   internalForm[listKey].splice(inx, 1);
 };
 
-const setVariableValue = (variable: IOperationVariable, value: number) => {
+const setVariableValue = (
+  variable: IOperationVariable,
+  value: number
+): void => {
   variable.value = value;
+
   if (getValueCondition(variable) === 'compare-number') {
     variable.compareRightValue = value;
   }
@@ -905,21 +929,73 @@ const mapCharacteristicVariable = (
   sortOrder: variable.sortOrder
 });
 
-const handleSave = () => {
-  if (isSaveDisabled.value) return;
+const handleSave = (): void => {
+  const error = getOperationValidationError(internalForm, store.allVariables);
+  saveError.value = error ?? '';
+
+  if (error) {
+    return;
+  }
 
   emit('save', {
     name: internalForm.name,
     description: internalForm.description,
-    resultVariables: internalForm.resultVariables.map(v => ({ ...v })),
-    characteristicVariables: internalForm.characteristicVariables.map(
-      mapCharacteristicVariable
+    resultVariables: assignOperationVariableOrder(internalForm.resultVariables),
+    characteristicVariables: assignOperationVariableOrder(
+      internalForm.characteristicVariables.map(mapCharacteristicVariable)
     )
   });
 };
 </script>
 
 <style scoped>
+.operations-modal__validation-notification {
+  position: fixed;
+  z-index: 1;
+  top: 68px;
+  right: 15px;
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+  width: fit-content;
+  max-width: min(800px, calc(100vw - 30px));
+  padding: 20px 10px 18px 15px;
+  color: var(--text-color, #1d2433);
+  background: var(--white, #fff);
+  border-bottom: 2px solid var(--orange4, #ffa700);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
+  overflow-wrap: anywhere;
+}
+
+.operations-modal__validation-notification h4 {
+  margin: 0 0 5px;
+  font-size: 14px;
+}
+
+.operations-modal__validation-notification p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.operations-modal__validation-icon {
+  flex-shrink: 0;
+  color: var(--orange4, #ffa700);
+}
+
+.operations-modal__validation-close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  cursor: pointer;
+}
+
 .operations-modal__field {
   display: flex;
   flex-direction: column;
@@ -1125,6 +1201,16 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   max-width: 100%;
 }
 
+.operations-modal__compare-row_reached {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.operations-modal__compare-row_reached
+  .operations-modal__compare-dropdown_operator {
+  width: 100%;
+  justify-self: stretch;
+}
+
 .operations-modal__select-variable {
   width: 150px;
   max-width: 150px;
@@ -1177,7 +1263,24 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 }
 
 :deep(.operations-modal__compare-dropdown_operator .select-list-yui-kit__list) {
-  max-width: 72px;
+  max-width: 320px;
+}
+
+:deep(.operations-modal__compare-row_reached .select-list-yui-kit__current) {
+  white-space: normal;
+  height: auto;
+  min-height: 30px;
+}
+
+:deep(.operations-modal__compare-row_reached .dropdown-yui-kit__text) {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  text-align: left;
+}
+
+:deep(.operations-modal__compare-row_reached .dropdown-yui-kit__button) {
+  height: auto;
 }
 
 :deep(.operations-modal__compare-dropdown .select-list-yui-kit__item) {

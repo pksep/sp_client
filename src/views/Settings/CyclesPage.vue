@@ -3,158 +3,88 @@
     <template #title>Циклы</template>
 
     <template #default>
-      <div class="cycles-page__content">
-        <div class="cycles-page__column">
-          <div class="cycles-page__list-wrapper">
-            <YTableNew
-              class="cycles-page__table"
-              is-show-vertical-scroll
-              @unmount-scroll="() => {}"
-            >
-              <template #head>
-                <YHeadTableRowNew class="cycles-page__head-row">
-                  <YTableTh class="cycles-page__th cycles-page__cell">
-                    №
-                  </YTableTh>
-
-                  <YTableTh class="cycles-page__th cycles-page__cell">
-                    Название
-                  </YTableTh>
-
-                  <YTableTh class="cycles-page__th cycles-page__cell">
-                    Описание
-                  </YTableTh>
-                </YHeadTableRowNew>
-              </template>
-
-              <template #search>
-                <YSearch
-                  v-model="searchQuery"
-                  class="cycles-page__search"
-                  placeholder="Поиск по названию"
-                  show-history
-                  @enter="onSearch"
-                />
-              </template>
-
-              <template #body>
-                <YTableRowNew
-                  v-for="cycle in filteredCycles"
-                  :key="cycle.id"
-                  class="cycles-page__row"
-                  :class="{
-                    'cycles-page__row_active': selectedCycleId === cycle.id
-                  }"
-                  :data-testid="`CyclesPage-Row-${cycle.id}`"
-                  @click="selectCycle(cycle.id)"
-                >
-                  <YTableTd
-                    class="cycles-page__td cycles-page__cell cycles-page__td_center"
-                  >
-                    {{ cycle.id }}
-                  </YTableTd>
-
-                  <YTableTd class="cycles-page__td cycles-page__cell">
-                    {{ cycle.name }}
-                  </YTableTd>
-
-                  <YTableTd class="cycles-page__td cycles-page__cell">
-                    {{ cycle.description }}
-                  </YTableTd>
-                </YTableRowNew>
-              </template>
-            </YTableNew>
-          </div>
-
-          <!-- Кнопки -->
-          <div class="cycles-page__buttons">
-            <YButton
-              class="cycles-page__button"
-              data-testid="CyclesPage-CreateBtn"
-              size="small"
-              @click="goToCreate"
-            >
-              <template #left-icon>
-                <YIcon
-                  class="cycles-page__button-icon"
-                  name="plus16"
-                  :height="16"
-                  :width="16"
-                />
-              </template>
-
-              <template #default> Создать </template>
-            </YButton>
-
-            <YButton
-              class="cycles-page__button"
-              data-testid="CyclesPage-CopyBtn"
-              size="small"
-              :disabled="!selectedCycleId"
-              @click="goToCopy"
-            >
-              <template #left-icon>
-                <YIcon
-                  class="cycles-page__copy-icon"
-                  name="copy"
-                  :height="16"
-                  :width="16"
-                />
-              </template>
-
-              <template #default>Создать копию</template>
-            </YButton>
-
-            <YButton
-              class="cycles-page__button"
-              data-testid="CyclesPage-EditBtn"
-              size="small"
-              :disabled="!selectedCycleId"
-              @click="goToEdit"
-            >
-              <template #left-icon>
-                <YIcon name="editing" :height="16" :width="16" />
-              </template>
-
-              <template #default> Редактировать</template>
-            </YButton>
-
-            <YButton
-              class="cycles-page__button"
-              data-testid="CyclesPage-DeleteBtn"
-              size="small"
-              :disabled="!selectedCycleId || isDeleting"
-              @click="handleDelete"
-            >
-              <template #left-icon>
-                <YIcon name="archive" :height="16" :width="16" />
-              </template>
-
-              <template #default>Удалить</template>
-            </YButton>
-          </div>
+      <div class="cycles-page__content" :aria-busy="isSaving || isLoading">
+        <div
+          v-for="column in columns"
+          :key="column.key"
+          class="cycles-page__column"
+        >
+          <CycleArchiveTable
+            :cycles="column.isArchived ? archivedRows : activeRows"
+            :dragged-cycle="draggedCycle"
+            :empty-text="
+              (column.isArchived ? archiveSearch : activeSearch).trim()
+                ? 'По запросу циклы не найдены'
+                : column.emptyText
+            "
+            :is-saving="isSaving || isLoading"
+            :selected-cycle-id="selectedCycleId"
+            :table-key="column.key"
+            @drag-end="endCycleDrag"
+            @drag-start="startCycleDrag"
+            @drop-cycle="dropTarget = column.isArchived"
+            @search="onSearch($event, column.isArchived)"
+            @select="selectCycle"
+          />
         </div>
       </div>
 
-      <ModalConfirm
-        data-testid="CyclesPage-DeleteConfirm"
-        :open="isShowDeleteConfirm"
-        @unmount-close="hideDeleteConfirm"
-        @unmount-confirm="confirmDelete"
-      >
-        <template #title>Удалить цикл</template>
-        Вы уверены, что хотите удалить цикл «{{ selectedCycleName }}»?
-      </ModalConfirm>
+      <div class="cycles-page__buttons">
+        <YButton
+          class="cycles-page__button"
+          data-testid="CyclesPage-CreateBtn"
+          size="small"
+          :disabled="isSaving"
+          @click="goToCreate"
+        >
+          <template #left-icon>
+            <YIcon name="plus16" :height="16" :width="16" />
+          </template>
+          <template #default>Создать</template>
+        </YButton>
+
+        <YButton
+          class="cycles-page__button"
+          data-testid="CyclesPage-CopyBtn"
+          size="small"
+          :disabled="!selectedCycleId || isSaving"
+          @click="goToCopy"
+        >
+          <template #left-icon>
+            <YIcon
+              class="cycles-page__copy-icon"
+              name="copy"
+              :height="16"
+              :width="16"
+            />
+          </template>
+          <template #default>Создать копию</template>
+        </YButton>
+
+        <YButton
+          class="cycles-page__button"
+          data-testid="CyclesPage-EditBtn"
+          size="small"
+          :disabled="!selectedCycleId || isSaving"
+          @click="goToEdit"
+        >
+          <template #left-icon>
+            <YIcon name="editing" :height="16" :width="16" />
+          </template>
+          <template #default>Редактировать</template>
+        </YButton>
+      </div>
     </template>
   </BasePage>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
-import ModalConfirm from '@/UI/ModalConfirm.vue';
+import CycleArchiveTable from './components/CycleArchiveTable.vue';
 import { useCycleStore } from '@/stores/cycle';
+import type { ICycle } from '@/stores/interfaces/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
@@ -162,34 +92,58 @@ import { showMessage } from '@/utils';
 
 defineOptions({ name: 'CyclesPage' });
 
+const columns = [
+  {
+    key: 'Active',
+    isArchived: false,
+    emptyText: 'Нет актуальных циклов'
+  },
+  {
+    key: 'Archive',
+    isArchived: true,
+    emptyText: 'Нет архивных циклов'
+  }
+];
+
 const router = useRouter();
 const cycleStore = useCycleStore();
 const opVarStore = useOperationVariableStore();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 
-const searchQuery = ref('');
-const searchStr = ref('');
+const activeSearch = ref('');
+const archiveSearch = ref('');
+const activeRows = ref<ICycle[]>([]);
+const archivedRows = ref<ICycle[]>([]);
 const selectedCycleId = ref<number | null>(null);
+const draggedCycle = ref<ICycle | null>(null);
+const dropTarget = ref<boolean | null>(null);
 const isLoading = ref(false);
-const isDeleting = ref(false);
-const isShowDeleteConfirm = ref(false);
+const isSaving = ref(false);
 
-const selectedCycleName = computed<string>(() => {
-  return (
-    cycleStore.allCycles.find(cycle => cycle.id === selectedCycleId.value)
-      ?.name ?? ''
+const syncRows = (): void => {
+  const matches = (cycle: ICycle, query: string): boolean =>
+    cycle.name.toLowerCase().includes(query.trim().toLowerCase());
+
+  activeRows.value = cycleStore.allCycles.filter(
+    cycle => !cycle.isArchived && matches(cycle, activeSearch.value)
   );
+  archivedRows.value = cycleStore.allCycles.filter(
+    cycle => cycle.isArchived && matches(cycle, archiveSearch.value)
+  );
+};
+
+watch([() => cycleStore.allCycles, activeSearch, archiveSearch], syncRows, {
+  deep: true,
+  immediate: true
 });
 
-const filteredCycles = computed(() => {
-  const q = searchStr.value.trim().toLowerCase();
-  if (!q) return cycleStore.allCycles;
-  return cycleStore.allCycles.filter(c => c.name.toLowerCase().includes(q));
-});
-
-const onSearch = (value: string): void => {
-  searchStr.value = value;
+const onSearch = (value: string, isArchived: boolean): void => {
+  if (isArchived) {
+    archiveSearch.value = value;
+  } else {
+    activeSearch.value = value;
+  }
 };
 
 const selectCycle = (id: number): void => {
@@ -211,40 +165,69 @@ const goToCopy = (): void => {
 
 const goToEdit = (): void => {
   if (!selectedCycleId.value) return;
+
   router.push({ name: 'cycles-editor', params: { id: selectedCycleId.value } });
 };
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof Error && error.message) return error.message;
+
   return fallback;
 };
 
-const handleDelete = (): void => {
-  if (!selectedCycleId.value) return;
+const transferCycle = async (
+  cycle: ICycle,
+  isArchived: boolean
+): Promise<void> => {
+  if (isSaving.value || Boolean(cycle.isArchived) === isArchived) {
+    syncRows();
+    return;
+  }
 
-  isShowDeleteConfirm.value = true;
-};
-
-const hideDeleteConfirm = (): void => {
-  isShowDeleteConfirm.value = false;
-};
-
-const confirmDelete = async (): Promise<void> => {
-  const cycleId = selectedCycleId.value;
-  if (!cycleId || isDeleting.value) return;
-
-  isDeleting.value = true;
+  isSaving.value = true;
 
   try {
-    await cyclesApi.deleteCycle(cycleId);
-    cycleStore.deleteCycle(cycleId);
-    selectedCycleId.value = null;
-    showMessage('', 'Цикл удалён', 's');
+    const saved = await cyclesApi.setCycleArchived(
+      cycle.id,
+      isArchived,
+      opVarStore.allOperations
+    );
+    cycleStore.upsertCycle(saved);
+    selectedCycleId.value = saved.id;
+    showMessage(
+      '',
+      isArchived ? 'Цикл перенесён в архив' : 'Цикл возвращён в актуальные',
+      's'
+    );
   } catch (error) {
-    showMessage('', getErrorMessage(error, 'Не удалось удалить цикл'), 'e');
+    showMessage('', getErrorMessage(error, 'Не удалось переместить цикл'), 'e');
   } finally {
-    isDeleting.value = false;
+    syncRows();
+    isSaving.value = false;
   }
+};
+
+const startCycleDrag = (cycle: ICycle): void => {
+  draggedCycle.value = cycle;
+  dropTarget.value = null;
+};
+
+const endCycleDrag = async (): Promise<void> => {
+  const cycle = draggedCycle.value;
+  const isArchived = dropTarget.value;
+
+  draggedCycle.value = null;
+  dropTarget.value = null;
+
+  if (cycle && isArchived !== null) {
+    if (Boolean(cycle.isArchived) !== isArchived) {
+      await transferCycle(cycle, isArchived);
+    }
+
+    return;
+  }
+
+  syncRows();
 };
 
 const loadCycles = async (): Promise<void> => {
@@ -256,7 +239,7 @@ const loadCycles = async (): Promise<void> => {
     const operations = await operationsApi.fetchOperations();
     opVarStore.setOperations(operations);
 
-    const cycles = await cyclesApi.fetchCycles(operations);
+    const cycles = await cyclesApi.fetchCycles(operations, true);
     cycleStore.setCycles(cycles);
 
     if (
@@ -276,85 +259,25 @@ onMounted(loadCycles);
 </script>
 
 <style scoped>
+.cycles-page {
+  padding-right: clamp(64px, 12vw, 240px);
+}
+
 .cycles-page__content {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 
 .cycles-page__column {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-radius: 5px;
-  max-width: 600px;
+  min-width: 0;
 }
 
-.cycles-page__list-wrapper {
-  padding: 15px 3px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-  border-radius: 5px;
-  background-color: var(--white);
-}
-
-.cycles-page__table {
-  height: calc(100vh - 331px);
-}
-
-.cycles-page__th {
-  line-height: 100%;
-  word-wrap: break-word;
-  hyphens: auto;
-  --th-vertical-padding: 26px;
-  --th-horizontal-padding: 2px;
-}
-
-.cycles-page__cell:first-child {
-  width: 64px;
-  text-align: center;
-}
-
-.cycles-page__cell:nth-child(2) {
-  width: 160px;
-}
-
-.cycles-page__cell:nth-child(3) {
-  width: auto;
-}
-
-.cycles-page__search {
-  max-height: 40px;
-}
-
-:deep(.table__search-th) {
-  --th-vertical-padding: 4.5px;
-}
-
-.cycles-page__row {
-  cursor: pointer;
-}
-
-.cycles-page__row_active {
-  background-color: var(--primary-hover-light-color);
-}
-
-.cycles-page__td {
-  hyphens: auto;
-}
-
-.cycles-page__td_center {
-  text-align: center;
-}
-
-/* ══════════════════════════ BUTTONS ════════════════════════════════════════ */
 .cycles-page__buttons {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  height: 40px;
+  margin-top: 10px;
 }
 
 .cycles-page__button {
@@ -362,11 +285,17 @@ onMounted(loadCycles);
   gap: 10px;
 }
 
-.cycles-page__button-icon {
-  display: flex;
-}
-
 :deep(.cycles-page__copy-icon path) {
   fill: currentColor;
+}
+
+@media (max-width: 760px) {
+  .cycles-page {
+    padding-right: 0;
+  }
+
+  .cycles-page__content {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

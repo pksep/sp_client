@@ -44,6 +44,7 @@ export interface IOperationWaitAssignment {
 
 export type OperationCompareOperator =
   | 'eq'
+  | 'reached'
   | 'ne'
   | 'gt'
   | 'gte'
