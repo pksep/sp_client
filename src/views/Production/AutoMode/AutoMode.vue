@@ -443,21 +443,23 @@ const restoreSelectedCycle = () => {
 
   const savedCycleId = localStorage.getItem(SELECTED_CYCLE_STORAGE_KEY);
   if (!savedCycleId) {
-    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
+    cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
     return;
   }
 
   const cycleId = Number(savedCycleId);
   if (!Number.isFinite(cycleId)) {
     localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
-    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
+    cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
     return;
   }
 
-  const cycleExists = cycleStore.allCycles.some(cycle => cycle.id === cycleId);
+  const cycleExists = cycleStore.activeCycles.some(
+    cycle => cycle.id === cycleId
+  );
   if (!cycleExists) {
     localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
-    cycleStore.selectCycle(cycleStore.allCycles[0]?.id ?? null);
+    cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
     return;
   }
 

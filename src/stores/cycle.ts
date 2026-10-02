@@ -64,9 +64,16 @@ export const useCycleStore = defineStore('cycle', {
   getters: {
     allCycles: (state): ICycle[] => state._cycles,
 
+    activeCycles: (state): ICycle[] =>
+      state._cycles.filter(cycle => !cycle.isArchived),
+
     selectedCycle: (state): ICycle | null => {
       if (state._selectedCycleId === null) return null;
-      return state._cycles.find(c => c.id === state._selectedCycleId) ?? null;
+      return (
+        state._cycles.find(
+          cycle => cycle.id === state._selectedCycleId && !cycle.isArchived
+        ) ?? null
+      );
     },
 
     cycleStatus: (state): CycleStatus => state._cycleStatus,
@@ -103,10 +110,12 @@ export const useCycleStore = defineStore('cycle', {
 
     /** Опции для YBaseFilter */
     cycleOptions: (state): { key: string; value: string }[] => {
-      return state._cycles.map(c => ({
-        key: String(c.id),
-        value: c.name
-      }));
+      return state._cycles
+        .filter(cycle => !cycle.isArchived)
+        .map(c => ({
+          key: String(c.id),
+          value: c.name
+        }));
     }
   },
 

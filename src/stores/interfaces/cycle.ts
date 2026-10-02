@@ -22,6 +22,7 @@ export interface ICycle {
   id: number;
   name: string;
   description: string;
+  isArchived?: boolean;
   actions: ICycleAction[];
   stopActions: ICycleAction[];
   pauseActions: ICycleAction[];
