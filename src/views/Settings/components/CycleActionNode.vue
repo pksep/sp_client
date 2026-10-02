@@ -6,8 +6,11 @@
       'cycle-action-node--action': !data.isFixed && operation,
       'cycle-action-node--stop': data.isStopTrigger,
       'cycle-action-node--pause': data.isPauseTrigger,
-      'cycle-action-node--outdated': data.isOperationOutdated
+      'cycle-action-node--outdated': data.isOperationOutdated,
+      'cycle-action-node--chain-highlighted': data.isChainHighlighted
     }"
+    :data-cycle-action-id="data.cycleActionId"
+    :data-cycle-branch="data.branch"
   >
     <Handle id="input" type="target" :position="Position.Left" />
     <Handle
@@ -212,11 +215,14 @@ import type { VariableUnit } from '@/stores/interfaces/variable';
 const props = defineProps<{
   data: {
     nodeId: string;
+    cycleActionId?: string;
+    branch?: 'main' | 'stop' | 'pause';
     title: string;
     description: string;
     operationId?: number;
     operationSnapshot?: IOperation;
     isOperationOutdated?: boolean;
+    isChainHighlighted?: boolean;
     isFixed?: boolean;
     isLast?: boolean;
     isStart?: boolean;
@@ -304,6 +310,7 @@ const variableUnitLabels: Record<VariableUnit, string> = {
 
 const compareOperatorLabels: Record<OperationCompareOperator, string> = {
   eq: '=',
+  reached: 'Достигло или пересекло значение',
   ne: '!=',
   lt: '<',
   gt: '>',
@@ -459,6 +466,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.cycle-action-node--chain-highlighted {
+  outline: 3px solid #4d7cfe;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 7px #4d7cfe1a;
+}
+
 .cycle-action-node {
   position: relative;
   min-width: 220px;

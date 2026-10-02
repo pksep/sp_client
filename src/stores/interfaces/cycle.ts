@@ -13,6 +13,7 @@ export interface ICycleAction {
   description: string;
   duration: number;
   operationId?: number;
+  cycleActionId?: string;
   variableValues?: ICycleActionVariableOverride[];
   operationSnapshot?: IOperation;
   isOperationOutdated?: boolean;

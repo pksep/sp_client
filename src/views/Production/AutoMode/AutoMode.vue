@@ -56,7 +56,6 @@
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending"
-            :stop-request-state="stopRequestState"
             :is-stop-selection-disabled="
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
             "
@@ -65,7 +64,8 @@
             :result-statuses="cycleStore.resultStatuses"
             :result-target-values="cycleStore.resultTargetValues"
             :result-timers="cycleStore.resultTimers"
-            :selected-stop-operation-id="selectedStopAtOperationId"
+            :selected-stop-cycle-action-id="selectedStopAtCycleActionId"
+            :stop-request-state="stopRequestState"
             :total-elapsed="cycleStore.totalElapsed"
             @pause="pauseCycle"
             @select-stop-action="selectStopAction"
@@ -178,7 +178,7 @@ const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
 const isLoadingCycles = ref(false);
 const isCycleCommandPending = ref(false);
 const isStopSelectionMode = ref(false);
-const selectedStopAtOperationId = ref<number | undefined>();
+const selectedStopAtCycleActionId = ref<string | undefined>();
 const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
@@ -259,7 +259,7 @@ const ensureCycleCommandSuccess = (
 
 const clearStopSelection = () => {
   isStopSelectionMode.value = false;
-  selectedStopAtOperationId.value = undefined;
+  selectedStopAtCycleActionId.value = undefined;
 };
 
 const toggleStopSelection = () => {
@@ -267,7 +267,7 @@ const toggleStopSelection = () => {
     return;
   }
 
-  if (isStopSelectionMode.value || selectedStopAtOperationId.value) {
+  if (isStopSelectionMode.value || selectedStopAtCycleActionId.value) {
     clearStopSelection();
     return;
   }
@@ -275,8 +275,8 @@ const toggleStopSelection = () => {
   isStopSelectionMode.value = true;
 };
 
-const selectStopAction = (operationId: number | undefined) => {
-  selectedStopAtOperationId.value = operationId;
+const selectStopAction = (cycleActionId: string | undefined): void => {
+  selectedStopAtCycleActionId.value = cycleActionId;
   isStopSelectionMode.value = true;
 };
 
@@ -300,10 +300,10 @@ const startCycle = async () => {
     }
 
     const commandOptions =
-      selectedStopAtOperationId.value === undefined
+      selectedStopAtCycleActionId.value === undefined
         ? { scheduleIds: selectedScheduleIds.value }
         : {
-            stopAtOperationId: selectedStopAtOperationId.value,
+            stopAtCycleActionId: selectedStopAtCycleActionId.value,
             scheduleIds: selectedScheduleIds.value
           };
     const response = shouldContinuePausedCycle

@@ -224,8 +224,12 @@ export const useCycleStore = defineStore('cycle', {
         this._cycleStatus = 'running';
         this._startElapsedTimer();
 
-        if (progress.currentActionId) {
-          this._activateServerAction(progress.currentActionId, 'running');
+        if (progress.currentActionId !== undefined) {
+          this._activateServerAction(
+            progress.currentActionId,
+            'running',
+            progress.currentCycleActionId
+          );
         }
         return;
       }
@@ -249,7 +253,8 @@ export const useCycleStore = defineStore('cycle', {
 
       this._activateServerAction(
         progress.actionId,
-        SERVER_ACTION_STATUS_MAP[progress.status]
+        SERVER_ACTION_STATUS_MAP[progress.status],
+        progress.cycleActionId
       );
 
       if (progress.status === 'error') {
@@ -286,11 +291,18 @@ export const useCycleStore = defineStore('cycle', {
       this._incrementRunningResultTimers(action);
     },
 
-    _activateServerAction(serverActionId: number, status: CycleStatus): void {
+    _activateServerAction(
+      serverActionId: number,
+      status: CycleStatus,
+      cycleActionId?: string
+    ): void {
       const cycle = this.selectedCycle;
       if (!cycle) return;
 
-      const actionIndex = this._findActionIndexByServerActionId(serverActionId);
+      const actionIndex = this._findActionIndexByServerActionId(
+        serverActionId,
+        cycleActionId
+      );
       if (actionIndex === -1) return;
 
       const action = cycle.actions[actionIndex];
@@ -309,25 +321,34 @@ export const useCycleStore = defineStore('cycle', {
       this._setAllResultStatuses(action, status);
     },
 
-    _findActionIndexByServerActionId(serverActionId: number): number {
+    _findActionIndexByServerActionId(
+      serverActionId: number,
+      cycleActionId?: string
+    ): number {
       const cycle = this.selectedCycle;
       if (!cycle) return -1;
 
-      return cycle.actions.findIndex(
-        action =>
-          action.operationId === serverActionId || action.id === serverActionId
+      return cycle.actions.findIndex(action =>
+        cycleActionId
+          ? action.cycleActionId === cycleActionId
+          : action.operationId === serverActionId ||
+            action.id === serverActionId
       );
     },
 
-    _findActionByServerActionId(serverActionId: number): ICycleAction | null {
+    _findActionByServerActionId(
+      serverActionId: number,
+      cycleActionId?: string
+    ): ICycleAction | null {
       const cycle = this.selectedCycle;
       if (!cycle) return null;
 
       return (
-        cycle.actions.find(
-          action =>
-            action.operationId === serverActionId ||
-            action.id === serverActionId
+        cycle.actions.find(action =>
+          cycleActionId
+            ? action.cycleActionId === cycleActionId
+            : action.operationId === serverActionId ||
+              action.id === serverActionId
         ) ?? null
       );
     },
@@ -440,11 +461,16 @@ export const useCycleStore = defineStore('cycle', {
     },
 
     _applyActionStepProgress(progress: ActionProgressEvent): void {
-      const action = this._findActionByServerActionId(progress.actionId);
+      const action = this._findActionByServerActionId(
+        progress.actionId,
+        progress.cycleActionId
+      );
       if (!action || !progress.currentStepType) return;
 
       const resultVariables = this._getActionResultVariables(action);
       const resultIndex = resultVariables.findIndex(resultVariable => {
+        if (progress.currentStepOrder !== undefined)
+          return resultVariable.sortOrder === progress.currentStepOrder;
         if (
           progress.currentStepId &&
           resultVariable.id === progress.currentStepId

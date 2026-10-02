@@ -14,6 +14,7 @@ export interface CycleProgressEvent {
   cycleId: number;
   status: ServerCycleStatus;
   currentActionId?: number;
+  currentCycleActionId?: string;
   currentActionName?: string;
   completedActions: number;
   totalActions: number;
@@ -23,11 +24,13 @@ export interface CycleProgressEvent {
 export interface ActionProgressEvent {
   cycleId: number;
   actionId: number;
+  cycleActionId?: string;
   actionName: string;
   status: ServerActionStatus;
   completedResults: number;
   totalResults: number;
   currentStepId?: number;
+  currentStepOrder?: number;
   currentStepName?: string;
   currentStepType?: 'write' | 'compare' | 'wait';
   currentStepStatus?: 'running' | 'completed' | 'error';
@@ -47,6 +50,7 @@ export interface CycleSocketCommandResponse {
 
 export interface CycleSocketActionData {
   actionId: number;
+  cycleActionId?: string;
   variableValues?: {
     variableId: number;
     value: number;
@@ -60,6 +64,7 @@ export interface CycleSocketStartPayload {
   infinite?: boolean;
   iterationCount?: number;
   stopAtOperationId?: number;
+  stopAtCycleActionId?: string;
   scheduleIds?: number[];
 }
 
@@ -68,6 +73,7 @@ export interface CycleSocketContinuePayload {
   type: 'continue';
   actionData?: CycleSocketActionData[];
   stopAtOperationId?: number;
+  stopAtCycleActionId?: string;
   scheduleIds?: number[];
 }
 

@@ -4,6 +4,7 @@
   "packageManager": "bun@1.2.4",
   "private": true,
   "scripts": {
+    "test:operation-order": "bun test tests/operation-variable-order.test.mjs",
     "start:dev": "vite --mode development --open",
     "start:dev:tauri": "vite --mode development --host 127.0.0.1",
     "build": "vite build",
@@ -19,7 +20,10 @@
     "package:win": "bash scripts/package.sh win",
     "package:rpi": "bash scripts/package.sh rpi",
     "package:mac": "bash scripts/package.sh mac",
-    "package:linux": "bash scripts/package.sh linux"
+    "package:linux": "bash scripts/package.sh linux",
+    "test:cycle-actions": "bun test tests/cycle-actions.test.mjs tests/operation-variable-order.test.mjs",
+    "test:operation-crossing": "bun test tests/operation-crossing.test.mjs",
+    "test:operation-validation": "bun test tests/operation-validation.test.mjs"
   },
   "type": "module",
   "dependencies": {

@@ -189,7 +189,9 @@ export const mapServerOperation = (operation: IServerOperation): IOperation => {
     id: operation.id,
     name: operation.name,
     description: operation.description ?? '',
-    resultVariables: [...writeResultVariables, ...compareResultVariables],
+    resultVariables: [...writeResultVariables, ...compareResultVariables].sort(
+      (left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0)
+    ),
     characteristicVariables: assignments
       .filter(
         assignment =>

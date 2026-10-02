@@ -21,7 +21,9 @@
           :min-zoom="0.3"
           :node-types="nodeTypes"
           :nodes="nodes"
+          @node-click="selectNodeChain"
           @nodes-change="onNodesChange"
+          @pane-click="clearChainSelection"
         >
           <Background pattern-color="#ddd" :gap="20" :size="1" />
           <Controls position="bottom-left" />
@@ -236,22 +238,13 @@
       <OperationEditModal
         v-if="editPopup.show"
         data-testid-prefix="CycleEditorEditModal"
-        title="Редактирование действия"
+        title="Редактирование действия цикла"
+        cycle-action-mode
         wide
         :form="editPopup.form"
         :show="editPopup.show"
         @close="closeEditPopup"
         @save="confirmEditAction"
-      />
-
-      <VariableEditModal
-        v-if="variableEditPopup.open"
-        data-testid-prefix="CycleEditorVariableModal"
-        :form="variableEditPopup.form"
-        :is-saving="isVariableSaving"
-        :show="variableEditPopup.open"
-        @close="closeVariableEditPopup"
-        @save="saveVariableFromEditor"
       />
     </template>
   </BasePage>
@@ -286,7 +279,6 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
 import OperationEditModal from './components/OperationEditModal.vue';
-import VariableEditModal from './components/VariableEditModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
@@ -304,7 +296,6 @@ import type {
 } from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
 import type { IOperationVariable } from '@/stores/interfaces/operation';
-import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'CycleEditorPage' });
 
@@ -329,20 +320,9 @@ const copySourceId: number | null =
     ? copySourceIdValue
     : null;
 const isSaving = ref(false);
-const isVariableSaving = ref(false);
 const isDescriptionExpanded = ref(false);
 
 const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
-
-const variablesByRegisterAddress = computed(
-  () =>
-    new Map(
-      opVarStore.allVariables.map(variable => [
-        variable.registerAddress,
-        variable.id
-      ])
-    )
-);
 
 // ─── Типы нод ──────────────────────────────────────────────────────────────
 const nodeTypes = {
@@ -361,6 +341,14 @@ const edges = ref<Edge[]>([]);
 const cycleNodeDragHandle = '.cycle-action-node__header';
 type CycleBranch = 'main' | 'pause' | 'stop';
 
+const cycleBranchColors: Record<CycleBranch, string> = {
+  main: '#4d7cfe',
+  pause: '#f59e0b',
+  stop: 'var(--error-color, #ff4d4f)'
+};
+
+const selectedBranch = ref<CycleBranch | null>(null);
+
 const MAIN_BRANCH_Y = 150;
 const PAUSE_BRANCH_Y = 480;
 const STOP_BRANCH_Y = 810;
@@ -370,6 +358,7 @@ let nodeIdCounter = 0;
 const generateNodeId = (): string => `node_${++nodeIdCounter}`;
 
 const setCycleGraph = (nextNodes: Node[], nextEdges: Edge[]): void => {
+  selectedBranch.value = null;
   nodes.value = nextNodes;
   edges.value = nextEdges;
   updateNodeFlags();
@@ -395,7 +384,7 @@ const createCycleEdge = (
   animated: true,
   data: { branch },
   style: {
-    stroke: branch === 'pause' ? '#f59e0b' : '#4d7cfe',
+    stroke: cycleBranchColors[branch],
     strokeWidth: 2
   }
 });
@@ -644,7 +633,7 @@ const loadCycleForEdit = (cycleId: number): void => {
     const liveOperation = action.operationId
       ? opVarStore.getOperationById(action.operationId)
       : null;
-    const delayOperation = liveOperation ?? action.operationSnapshot;
+    const delayOperation = action.operationSnapshot ?? liveOperation;
     const isDelay = !!delayOperation && isDelayOperation(delayOperation);
     const delaySeconds = isDelay
       ? (delayOperation.waitAssignments?.[0]?.waitMs ?? 0) / 1000
@@ -663,6 +652,9 @@ const loadCycleForEdit = (cycleId: number): void => {
         title: isDelay ? 'Задержка' : action.title,
         description: action.description,
         operationId: action.operationId,
+        cycleActionId: copySourceId
+          ? crypto.randomUUID()
+          : action.cycleActionId ?? crypto.randomUUID(),
         operationSnapshot: action.operationSnapshot,
         isOperationOutdated: action.isOperationOutdated,
         isFixed: false,
@@ -795,35 +787,17 @@ const closeDelayPopup = (): void => {
   delayPopup.show = false;
 };
 
-// «Задержка» = операция из одного wait-шага. Реюзаем существующую с тем же
-// временем, иначе создаём новую (бэкенд исполняет wait-шаг в авто-режиме).
-const resolveDelayOperation = async (
-  seconds: number
-): Promise<IOperation | null> => {
-  const waitMs = Math.round(seconds * 1000);
-  if (waitMs < 100) return null;
-
-  const existing = opVarStore.allOperations.find(
-    candidate =>
-      isDelayOperation(candidate) &&
-      candidate.waitAssignments?.[0]?.waitMs === waitMs
-  );
-  if (existing) return existing;
-
-  const created = await operationsApi.createOperation(
-    {
-      name: `Задержка ${seconds} с`,
-      description: '',
-      resultVariables: [],
-      characteristicVariables: [],
-      compareAssignments: [],
-      waitAssignments: [{ stepType: 'wait', waitMs, sortOrder: 0 }]
-    },
-    variablesByRegisterAddress.value
-  );
-  opVarStore.upsertOperation(created);
-  return created;
-};
+const createDelaySnapshot = (seconds: number): IOperation => ({
+  id: 0,
+  name: 'Задержка',
+  description: '',
+  resultVariables: [],
+  characteristicVariables: [],
+  compareAssignments: [],
+  waitAssignments: [
+    { stepType: 'wait', waitMs: Math.round(seconds * 1000), sortOrder: 0 }
+  ]
+});
 
 const confirmAddDelay = (): void => {
   const seconds = Number(delayPopup.seconds);
@@ -864,190 +838,110 @@ const editPopup = reactive({
   }
 });
 
-const handleUpdateDelay = (nodeId: string, seconds: number) => {
+const handleUpdateDelay = (nodeId: string, seconds: number): void => {
   const node = nodes.value.find(n => n.id === nodeId);
   if (!node) return;
-  node.data = { ...node.data, delaySeconds: seconds, duration: seconds };
+  node.data = {
+    ...node.data,
+    delaySeconds: seconds,
+    duration: seconds,
+    operationSnapshot: createDelaySnapshot(seconds)
+  };
 };
 
-const handleEditNode = (nodeId: string) => {
+const handleEditNode = (nodeId: string): void => {
   const node = nodes.value.find(n => n.id === nodeId);
-  if (!node || node.data.isDelay) return;
+  const snapshot = node?.data.operationSnapshot as IOperation | undefined;
+  if (!node || node.data.isFixed || node.data.isDelay || !snapshot) return;
 
-  editPopup.nodeId = nodeId;
-  editPopup.form.name = node.data.title as string;
-  editPopup.form.description = node.data.description as string;
-
-  if (node.data.operationId) {
-    const op = opVarStore.getOperationById(node.data.operationId as number);
-    editPopup.form.resultVariables = op
-      ? op.resultVariables.map(v => ({ ...v }))
-      : [];
-    editPopup.form.characteristicVariables = op
-      ? op.characteristicVariables.map(v => ({ ...v }))
-      : [];
-  } else {
-    editPopup.form.resultVariables = [];
-    editPopup.form.characteristicVariables = [];
+  const operation = createCycleOperationSnapshot(snapshot);
+  const values = nodeOverrides.getNodeOverrides(node.id);
+  for (const variable of [
+    ...operation.resultVariables,
+    ...operation.characteristicVariables
+  ]) {
+    if (
+      variable.variableId !== undefined &&
+      values[variable.variableId] !== undefined
+    )
+      variable.value = values[variable.variableId];
   }
-
+  editPopup.nodeId = nodeId;
+  editPopup.form = {
+    name: operation.name,
+    description: operation.description,
+    resultVariables: operation.resultVariables,
+    characteristicVariables: operation.characteristicVariables
+  };
   editPopup.show = true;
 };
 
-const closeEditPopup = () => {
+const closeEditPopup = (): void => {
   editPopup.show = false;
 };
 
-const confirmEditAction = async (data: {
+const confirmEditAction = (data: {
   name: string;
   description: string;
   resultVariables: IOperationVariable[];
   characteristicVariables: IOperationVariable[];
-}) => {
+}): void => {
   const node = nodes.value.find(n => n.id === editPopup.nodeId);
-  if (!node) return;
+  const snapshot = node?.data.operationSnapshot as IOperation | undefined;
+  if (!node || !snapshot) return;
 
+  const operation = createCycleOperationSnapshot({
+    ...snapshot,
+    ...data,
+    name: data.name.trim()
+  });
   node.data = {
     ...node.data,
-    title: data.name,
-    description: data.description
+    title: operation.name,
+    description: operation.description,
+    operationSnapshot: operation
   };
-
-  if (node.data.operationId) {
-    const op = opVarStore.getOperationById(node.data.operationId as number);
-    if (op) {
-      op.resultVariables = data.resultVariables.map(v => ({ ...v }));
-      op.characteristicVariables = data.characteristicVariables.map(v => ({
-        ...v
-      }));
-
-      try {
-        const { id, ...operationData } = op;
-        const payload = {
-          ...operationData,
-          name: data.name.trim(),
-          description: data.description
-        };
-        const updated = await operationsApi.updateOperation(
-          id,
-          payload,
-          variablesByRegisterAddress.value
-        );
-        opVarStore.upsertOperation(updated);
-      } catch (error) {
-        showMessage(
-          '',
-          error instanceof Error
-            ? error.message
-            : 'Не удалось сохранить действие',
-          'e'
-        );
-      }
-    }
-  }
-
+  nodeOverrides.setNodeOverrides(node.id, {});
+  setFlowNodes(nodes.value);
   closeEditPopup();
 };
 
-const variableEditPopup = reactive<{
-  open: boolean;
-  editId: number | null;
-  form: Omit<IVariable, 'id'>;
-}>({
-  open: false,
-  editId: null,
-  form: {
-    name: '',
-    description: '',
-    plcId: null,
-    registerAddress: 0,
-    fieldType: 'Number',
-    unit: 'none',
-    minValue: null,
-    maxValue: null,
-    targetMechanism: 'none'
-  }
-});
-
-const openVariableEditPopup = (variableId: number) => {
-  const variable = opVarStore.getVariableById(variableId);
-  if (!variable) {
-    showMessage('', 'Переменная не найдена', 'w');
-    return;
-  }
-
-  variableEditPopup.editId = variable.id;
-  variableEditPopup.form.name = variable.name;
-  variableEditPopup.form.description = variable.description;
-  variableEditPopup.form.plcId = variable.plcId;
-  variableEditPopup.form.registerAddress = variable.registerAddress;
-  variableEditPopup.form.fieldType = variable.fieldType;
-  variableEditPopup.form.unit = variable.unit;
-  variableEditPopup.form.minValue = variable.minValue;
-  variableEditPopup.form.maxValue = variable.maxValue;
-  variableEditPopup.form.targetMechanism = variable.targetMechanism;
-  variableEditPopup.open = true;
-};
-
-const closeVariableEditPopup = () => {
-  variableEditPopup.open = false;
-};
-
-const syncVariableInOperations = (variable: IVariable) => {
-  opVarStore.allOperations.forEach(operation => {
-    [
-      ...operation.resultVariables,
-      ...operation.characteristicVariables
-    ].forEach(operationVariable => {
-      if (operationVariable.variableId !== variable.id) return;
-
-      operationVariable.name = variable.name;
-      operationVariable.description = variable.description;
-      operationVariable.registerAddress = variable.registerAddress;
-    });
-
-    operation.resultVariables.forEach(operationVariable => {
-      if (operationVariable.compareRightVariableId !== variable.id) return;
-
-      operationVariable.compareRightVariableName = variable.name;
-    });
+const refreshChainHighlight = (): void => {
+  const branch = selectedBranch.value;
+  const selectedEdges = branch
+    ? edges.value.filter(edge => getEdgeBranch(edge) === branch)
+    : [];
+  const chainNodes = new Set(
+    selectedEdges.flatMap(edge => [edge.source, edge.target])
+  );
+  nodes.value.forEach(node => {
+    node.data = { ...node.data, isChainHighlighted: chainNodes.has(node.id) };
   });
+  edges.value.forEach(edge => {
+    edge.style = {
+      stroke: cycleBranchColors[getEdgeBranch(edge)],
+      strokeWidth: branch === getEdgeBranch(edge) ? 4 : 2,
+      opacity: branch && branch !== getEdgeBranch(edge) ? 0.35 : 1
+    };
+  });
+  setFlowNodes(nodes.value);
+  setFlowEdges(edges.value);
 };
 
-const saveVariableFromEditor = async (payload: Omit<IVariable, 'id'>) => {
-  if (!variableEditPopup.editId) return;
-  if (!payload.name.trim()) return;
-  if (isVariableSaving.value) return;
+const selectNodeChain = ({ node }: { node: Node }): void => {
+  selectedBranch.value = node.data.isFinish
+    ? selectedBranch.value ?? 'main'
+    : getNodeBranch(node);
+  refreshChainHighlight();
+};
 
-  if (payload.unit === 'tons' && payload.targetMechanism === 'none') {
-    showMessage('', 'Выберите целевой механизм для тонн', 'w');
-    return;
-  }
-
-  isVariableSaving.value = true;
-
-  try {
-    const variable = await variablesApi.updateVariable(
-      variableEditPopup.editId,
-      payload
-    );
-    opVarStore.upsertVariable(variable);
-    syncVariableInOperations(variable);
-    showMessage('', 'Переменная обновлена', 's');
-    closeVariableEditPopup();
-  } catch (error) {
-    showMessage(
-      '',
-      getErrorMessage(error, 'Не удалось сохранить переменную'),
-      'e'
-    );
-  } finally {
-    isVariableSaving.value = false;
-  }
+const clearChainSelection = (): void => {
+  selectedBranch.value = null;
+  refreshChainHighlight();
 };
 
 // ─── Обработчики нод ───────────────────────────────────────────────────────
-const onNodesChange = (changes: NodeChange[]) => {
+const onNodesChange = (changes: NodeChange[]): void => {
   for (const change of changes) {
     if (change.type === 'position' && change.position) {
       const node = nodes.value.find(n => n.id === change.id);
@@ -1106,8 +1000,11 @@ const insertAction = (
       nodeId: newId,
       title: op?.name ?? '',
       description: op?.description ?? '',
-      operationId: op?.id,
-      operationSnapshot: op ? createCycleOperationSnapshot(op) : undefined,
+      operationId: op?.id ?? 0,
+      cycleActionId: crypto.randomUUID(),
+      operationSnapshot: op
+        ? createCycleOperationSnapshot(op)
+        : createDelaySnapshot(Number(extraData.delaySeconds)),
       isFixed: false,
       isLast: false,
       ...extraData,
@@ -1208,6 +1105,8 @@ const updateNodeFlags = (): void => {
       canAddDelay: node.data.isDelay !== true && nextNode?.data.isDelay !== true
     };
   }
+
+  refreshChainHighlight();
 };
 
 // ─── Сохранение / Навигация ────────────────────────────────────────────────
@@ -1264,35 +1163,12 @@ const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
 
   for (let index = 0; index < ordered.length; index++) {
     const node = ordered[index];
-    let operationId = node.data.operationId
-      ? Number(node.data.operationId)
-      : undefined;
-
-    // Задержка: операция определяется по текущему (возможно отредактированному
-    // прямо в ноде) времени — find-or-create wait-операции.
-    if (node.data.isDelay) {
-      const seconds = Number(node.data.delaySeconds);
-      const delayOp =
-        Number.isFinite(seconds) && seconds > 0
-          ? await resolveDelayOperation(seconds)
-          : null;
-      operationId = delayOp?.id ?? operationId;
-    }
-
-    const liveOperation = operationId
-      ? opVarStore.getOperationById(operationId)
-      : null;
-    const storedSnapshot = node.data.operationSnapshot as
+    const operationId = node.data.isFixed
+      ? undefined
+      : Number(node.data.operationId ?? 0);
+    const operationSnapshot = node.data.operationSnapshot as
       | IOperation
       | undefined;
-    const operationSnapshot = node.data.isDelay
-      ? liveOperation
-        ? createCycleOperationSnapshot(liveOperation)
-        : storedSnapshot
-      : storedSnapshot ??
-        (liveOperation
-          ? createCycleOperationSnapshot(liveOperation)
-          : undefined);
 
     actions.push({
       id: index + 1,
@@ -1300,6 +1176,7 @@ const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
       description: String(node.data.description ?? ''),
       duration: Number(node.data.duration) || (operationId ? 10 : 5),
       operationId,
+      cycleActionId: node.data.cycleActionId as string | undefined,
       operationSnapshot,
       variableValues:
         operationSnapshot && !node.data.isDelay
@@ -1399,7 +1276,7 @@ const onNodeEvent = (event: CustomEvent) => {
       break;
     case 'edit-variable':
       if (typeof variableId === 'number') {
-        openVariableEditPopup(variableId);
+        handleEditNode(nodeId);
       }
       break;
   }
