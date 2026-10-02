@@ -1,3 +1,30 @@
+# [1.14.0](https://github.com/pksep/sp_client/compare/v1.13.2...v1.14.0) (2026-10-02)
+
+
+### Bug Fixes
+
+* align sensor reading order with chart timeline ([f91efe5](https://github.com/pksep/sp_client/commit/f91efe517c86f50a2ee757e1b779011b44c3a7c6))
+* configure backend proxy per deployment ([b8a7013](https://github.com/pksep/sp_client/commit/b8a7013d656eb33f8ecaf507a49fb2345da1b04e))
+* isolate cycle actions and validate action editing ([4358383](https://github.com/pksep/sp_client/commit/4358383fcf66bde807bc22475fb0289058e582eb))
+* keep work-mode navigation responsive ([b6a2d9c](https://github.com/pksep/sp_client/commit/b6a2d9c655c91d0bbd5da59fa36cd996e43f7e7e))
+* refresh manual dashboard values every 100ms ([90a126c](https://github.com/pksep/sp_client/commit/90a126c6d03f03ce761d564982edcf28165ba814))
+* use compact panel collapse control for cycle description ([b2d13bd](https://github.com/pksep/sp_client/commit/b2d13bd139c50f15532a9bca8bdd086eb1310615))
+* use safe dashboard polling interval ([e27ef4d](https://github.com/pksep/sp_client/commit/e27ef4d145f9749bbb22d4b013caa2c23de353bd))
+
+
+### Features
+
+* collapse cycle description by default ([08d1e92](https://github.com/pksep/sp_client/commit/08d1e925602ac21692f61aef3f419f41e5761458))
+* configure separate toggle actions for on and off ([cfa39ad](https://github.com/pksep/sp_client/commit/cfa39ad158dd206514c1951dd05b7ac28ff3f241))
+* connect physical controls to automatic cycles ([b3a5fba](https://github.com/pksep/sp_client/commit/b3a5fba787444f24a0a25e78dbe8cf0088cf2841))
+* improve press cycles, charts and production reports ([cae80e1](https://github.com/pksep/sp_client/commit/cae80e16031ee9326a45a17c23590f3c05b8e032))
+* improve production workflows and cycle configuration ([fa2e357](https://github.com/pksep/sp_client/commit/fa2e357ab881b6f15adc4783b7b07455be6c6fc9))
+* move cycles between current and archive tables ([59dc998](https://github.com/pksep/sp_client/commit/59dc9981dc8b6aae6300a3b4202da4e75aa43972))
+* recover interface after backend restart ([3bfbd6f](https://github.com/pksep/sp_client/commit/3bfbd6fb58ec61b9f4ec0c76c176907ded3a969f))
+* redesign backup management ([9df4de9](https://github.com/pksep/sp_client/commit/9df4de9aabc21725d94fbb1f8ee2895976b65b5f))
+* save manual mode numeric values with Enter ([89360a2](https://github.com/pksep/sp_client/commit/89360a2713a0b0f59e68ef3ae60143d06b859502))
+* stream gauge values outside cycle without recording ([336f460](https://github.com/pksep/sp_client/commit/336f4601e5ac287acf634d2f6b32b6fbff3ecd92))
+
 ## [1.13.2](https://github.com/pksep/sp_client/compare/v1.13.1...v1.13.2) (2026-09-18)
 
 
