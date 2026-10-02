@@ -40,6 +40,7 @@ export type ManualModeControlType =
 export type ManualModeToggleMode =
   | 'twoCycles'
   | 'singleCycle'
+  | 'operation'
   | 'writeVariable';
 
 export type ManualModeSystemBinding =
@@ -126,6 +127,8 @@ export interface ManualModeToggleControl extends ManualModeControlBase {
   cycleId?: number;
   onCycleId?: number;
   offCycleId?: number;
+  onOperationId?: number;
+  offOperationId?: number;
   variableId?: number;
   onValue?: number;
   offValue?: number;

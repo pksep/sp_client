@@ -777,6 +777,7 @@
                     <div
                       v-if="!selectedControl.systemBinding"
                       class="manual-builder__field"
+                      data-testid="ManualModeEditor-ToggleMode"
                     >
                       <div class="manual-builder__label">Режим</div>
                       <YBaseFilter
@@ -837,6 +838,42 @@
                             "
                           />
                         </div>
+                      </div>
+                    </template>
+
+                    <template
+                      v-else-if="
+                        !selectedControl.systemBinding &&
+                        selectedControl.mode === 'operation'
+                      "
+                    >
+                      <div
+                        v-for="binding in toggleOperationFields"
+                        :key="binding.field"
+                        class="manual-builder__field"
+                        :data-testid="`ManualModeEditor-Toggle-${binding.field}`"
+                      >
+                        <div class="manual-builder__label">
+                          {{ binding.label }}
+                        </div>
+                        <YBaseFilter
+                          class="manual-builder__filter"
+                          default-option="Не выбрано"
+                          title=""
+                          is-search
+                          :model-value="
+                            String(selectedControl[binding.field] || '')
+                          "
+                          :options="operationOptions"
+                          @update:model-value="
+                            value =>
+                              setControlNumberField(
+                                selectedControl,
+                                binding.field,
+                                value
+                              )
+                          "
+                        />
                       </div>
                     </template>
 
@@ -1408,7 +1445,16 @@ const controlPaletteItems: ControlPaletteItem[] = [
 const toggleModeOptions: Array<{ key: ManualModeToggleMode; value: string }> = [
   { key: 'twoCycles', value: 'Два цикла' },
   { key: 'singleCycle', value: 'Один цикл' },
+  { key: 'operation', value: 'Действие' },
   { key: 'writeVariable', value: 'Запись переменной' }
+];
+
+const toggleOperationFields: Array<{
+  field: 'onOperationId' | 'offOperationId';
+  label: string;
+}> = [
+  { field: 'onOperationId', label: 'Действие ВКЛ' },
+  { field: 'offOperationId', label: 'Действие ВЫКЛ' }
 ];
 
 const buttonModeOptions: Array<{ key: ManualModeButtonMode; value: string }> = [
@@ -1874,7 +1920,8 @@ const createControlId = (type: ManualModeControlType): string =>
 
 const getFirstVariableId = () => variables.value[0]?.id ?? 0;
 const getFirstCycleId = () => cycles.value[0]?.id ?? 0;
-const getFirstOperationId = () => operations.value[0]?.id ?? 0;
+const getFirstOperationId = (): number =>
+  operations.value.find(operation => !isDelayOperation(operation))?.id ?? 0;
 
 const normalizeControlSpan = (span?: number): 1 | 2 | undefined =>
   span === 1 || span === 2 ? span : undefined;
@@ -2247,7 +2294,7 @@ const getOperationName = (operationId?: number) =>
   operations.value.find(operation => operation.id === operationId)?.name ??
   (operationId ? `Действие ${operationId}` : 'Не выбрано');
 
-const getControlSubtitle = (control: ManualModeControl) => {
+const getControlSubtitle = (control: ManualModeControl): string => {
   if (control.type === 'heading') return 'Текстовый элемент';
 
   if (control.systemBinding) return 'Системный элемент блока';
@@ -2271,6 +2318,10 @@ const getControlSubtitle = (control: ManualModeControl) => {
   if (control.mode === 'writeVariable')
     return getVariableName(control.variableId);
   if (control.mode === 'singleCycle') return getCycleName(control.cycleId);
+
+  if (control.mode === 'operation') {
+    return `${getOperationName(control.onOperationId)} / ${getOperationName(control.offOperationId)}`;
+  }
 
   return `${getCycleName(control.onCycleId)} / ${getCycleName(control.offCycleId)}`;
 };
@@ -2946,15 +2997,34 @@ const handleDashboardDeleteControl = (payload: {
 
 const setControlNumberField = (
   control: ManualModeControl,
-  field: 'variableId' | 'cycleId' | 'operationId' | 'onCycleId' | 'offCycleId',
+  field:
+    | 'variableId'
+    | 'cycleId'
+    | 'operationId'
+    | 'onCycleId'
+    | 'offCycleId'
+    | 'onOperationId'
+    | 'offOperationId',
   value: string | number
-) => {
+): void => {
+  if (control.type === 'heading') return;
+
   const parsed = Number(value);
-  (control as unknown as Record<string, number>)[field] = Number.isFinite(
-    parsed
-  )
-    ? parsed
-    : 0;
+  const numericValue = Number.isFinite(parsed) ? parsed : 0;
+
+  if (field === 'variableId') {
+    control.variableId = numericValue;
+    return;
+  }
+
+  if (
+    control.type === 'button' &&
+    (field === 'cycleId' || field === 'operationId')
+  ) {
+    control[field] = numericValue;
+  } else if (control.type === 'toggle' && field !== 'operationId') {
+    control[field] = numericValue;
+  }
 };
 
 const normalizeFiniteNumber = (value: unknown): number | undefined => {
@@ -3078,13 +3148,14 @@ const setToggleWriteValue = (
   control[field] = normalizeFiniteNumber(value);
 };
 
-const setToggleMode = (control: ManualModeControl, value: string | number) => {
+const setToggleMode = (
+  control: ManualModeControl,
+  value: string | number
+): void => {
   if (control.type !== 'toggle') return;
 
-  const mode = value as ManualModeToggleMode;
-  control.mode = toggleModeOptions.some(option => option.key === mode)
-    ? mode
-    : 'twoCycles';
+  control.mode =
+    toggleModeOptions.find(option => option.key === value)?.key ?? 'twoCycles';
 
   if (control.mode === 'twoCycles') {
     if (!control.onCycleId) control.onCycleId = getFirstCycleId();
@@ -3093,6 +3164,11 @@ const setToggleMode = (control: ManualModeControl, value: string | number) => {
 
   if (control.mode === 'singleCycle' && !control.cycleId) {
     control.cycleId = getFirstCycleId();
+  }
+
+  if (control.mode === 'operation') {
+    if (!control.onOperationId) control.onOperationId = getFirstOperationId();
+    if (!control.offOperationId) control.offOperationId = getFirstOperationId();
   }
 
   if (control.mode === 'writeVariable') {
@@ -3179,7 +3255,7 @@ const normalizeControlsForPayload = (
       .map(control => control.variableId)
       .filter((variableId): variableId is number => Boolean(variableId))
   );
-  const normalizeLinkedVariableIds = (variableIds: number[] = []) =>
+  const normalizeLinkedVariableIds = (variableIds: number[] = []): number[] =>
     Array.from(new Set(variableIds)).filter(variableId =>
       inputVariableIds.has(variableId)
     );
@@ -3372,6 +3448,21 @@ const normalizeControlsForPayload = (
       };
     }
 
+    if (control.mode === 'operation') {
+      return {
+        id: control.id,
+        type: control.type,
+        label: control.label.trim(),
+        mode: control.mode,
+        span: normalizeToggleSpan(control.span),
+        ...stylePayload,
+        onOperationId: control.onOperationId,
+        offOperationId: control.offOperationId,
+        variableIds: normalizeLinkedVariableIds(control.variableIds),
+        defaultValue: control.defaultValue === true
+      };
+    }
+
     return {
       id: control.id,
       type: control.type,
@@ -3441,7 +3532,10 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
-const validateControl = (control: ManualModeControl, blockName: string) => {
+const validateControl = (
+  control: ManualModeControl,
+  blockName: string
+): boolean => {
   if (!control.label.trim()) {
     showMessage('', `В блоке "${blockName}" есть элемент без названия`, 'w');
     return false;
@@ -3531,6 +3625,21 @@ const validateControl = (control: ManualModeControl, blockName: string) => {
   }
 
   if (control.type !== 'toggle') return true;
+
+  if (
+    control.mode === 'operation' &&
+    (!Number.isInteger(control.onOperationId) ||
+      control.onOperationId < 1 ||
+      !Number.isInteger(control.offOperationId) ||
+      control.offOperationId < 1)
+  ) {
+    showMessage(
+      '',
+      `Выберите действия для положений ВКЛ и ВЫКЛ тумблера "${control.label}"`,
+      'w'
+    );
+    return false;
+  }
 
   if (
     control.mode === 'twoCycles' &&
@@ -4592,6 +4701,19 @@ onBeforeUnmount(() => {
   .manual-builder__settings-panel {
     height: min(640px, calc(100vh - 160px));
     max-height: min(640px, calc(100vh - 160px));
+  }
+
+  .manual-builder__right > .manual-builder__inspector-panel,
+  .manual-builder__right:has(.manual-builder__block-panel:not([open]))
+    .manual-builder__elements-panel,
+  .manual-builder__right:has(.manual-builder__block-panel:not([open]))
+    .manual-builder__settings-panel {
+    flex: 0 0 auto;
+  }
+
+  .manual-builder__elements-panel > .manual-builder__panel-body,
+  .manual-builder__elements-panel .manual-builder__panel-scroll {
+    flex: 0 0 auto;
   }
 }
 </style>
