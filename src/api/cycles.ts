@@ -16,6 +16,7 @@ interface IServerCycleActionData {
 interface IServerCycle {
   id: number;
   name: string;
+  isArchived?: boolean;
   description?: string | null;
   actionIds?: number[] | null;
   actionData?: IServerCycleActionData[] | null;
@@ -238,6 +239,7 @@ export const mapServerCycle = (
     id: cycle.id,
     name: cycle.name,
     description: cycle.description ?? '',
+    isArchived: cycle.isArchived === true,
     actions,
     stopActions: [
       {
@@ -310,12 +312,16 @@ const useCyclesApi = () => {
   const basePath = '/automatic-mode';
 
   const fetchCycles = async (
-    operations: IOperation[] = []
+    operations: IOperation[] = [],
+    includeArchived = false
   ): Promise<ICycle[]> => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.get(basePath, { parsed: true });
+    const res = await serverApi.get(
+      includeArchived ? `${basePath}?includeArchived=true` : basePath,
+      { parsed: true }
+    );
     return (res as IServerCycle[]).map(cycle =>
       mapServerCycle(cycle, operationsById)
     );
@@ -367,6 +373,23 @@ const useCyclesApi = () => {
     await serverApi.delete(`${basePath}/${id}`, { parsed: true });
   };
 
+  const setCycleArchived = async (
+    id: number,
+    isArchived: boolean,
+    operations: IOperation[] = []
+  ): Promise<ICycle> => {
+    const operationsById = new Map(
+      operations.map(operation => [operation.id, operation])
+    );
+    const res = await serverApi.put(
+      `${basePath}/${id}`,
+      { isArchived },
+      { parsed: true }
+    );
+
+    return mapServerCycle(res as IServerCycle, operationsById);
+  };
+
   const runCycle = async (
     id: number,
     payload: ICycleRunPayload = {}
@@ -409,6 +432,7 @@ const useCyclesApi = () => {
     createCycle,
     updateCycle,
     deleteCycle,
+    setCycleArchived,
     runCycle,
     continueCycle,
     stopCycle,
