@@ -1,3 +1,10 @@
+## [1.14.1](https://github.com/pksep/sp_client/compare/v1.14.0...v1.14.1) (2026-10-05)
+
+
+### Bug Fixes
+
+* keep dashboard navigation responsive ([72e2279](https://github.com/pksep/sp_client/commit/72e22797346f80a7ddfa32c2166bb3d26df60a85))
+
 # [1.14.0](https://github.com/pksep/sp_client/compare/v1.13.2...v1.14.0) (2026-10-02)
 
 
