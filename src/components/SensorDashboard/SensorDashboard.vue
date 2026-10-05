@@ -1121,7 +1121,9 @@ const handleVariableValues = (values: VariableValueEvent[]): void => {
     if (!props.showLiveGaugeValuesOutsideRecording) return;
 
     const gaugeVariableIds = new Set(getActiveGaugeVariableIds());
-    const nextGaugeValues = { ...variableValues.value };
+    const nextGaugeValues = pendingVariableValues ?? {
+      ...variableValues.value
+    };
     let hasGaugeValues = false;
 
     values.forEach(item => {
@@ -1131,7 +1133,10 @@ const handleVariableValues = (values: VariableValueEvent[]): void => {
       hasGaugeValues = true;
     });
 
-    if (hasGaugeValues) variableValues.value = nextGaugeValues;
+    if (hasGaugeValues) {
+      pendingVariableValues = nextGaugeValues;
+      scheduleChartRender();
+    }
     return;
   }
 
