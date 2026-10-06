@@ -431,6 +431,13 @@ const normalizeLayout = (layout: LayoutItem[]): LayoutItem[] =>
 
 const roundOneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
+const formatGaugeValue = (value: number): string => {
+  if (!Number.isFinite(value)) return '0';
+
+  const roundedValue = Math.round((value + Number.EPSILON) * 1000) / 1000;
+  return String(Object.is(roundedValue, -0) ? 0 : roundedValue);
+};
+
 const makeGaugeOption = (
   value: number,
   range: number,
@@ -489,7 +496,7 @@ const makeGaugeOption = (
         fontSize: 22,
         fontWeight: 'bold' as const,
         formatter: (current: number) =>
-          `${roundOneDecimal(current)}${unit ? ` ${unit}` : ''}`
+          `${formatGaugeValue(current)}${unit ? ` ${unit}` : ''}`
       },
       data: [{ value }]
     }
