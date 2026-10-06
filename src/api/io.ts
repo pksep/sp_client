@@ -462,6 +462,7 @@ const useIOApi = () => {
     payload: IPlcInputUpdatePayload
   ): Promise<IPlcInput> => {
     const serverPayload = {
+      id: inputId,
       ...payload,
       ...(payload.sensorType !== undefined
         ? { sensorType: String(payload.sensorType) }
