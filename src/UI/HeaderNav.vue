@@ -2,17 +2,16 @@
   <header class="header" data-testid="Header">
     <div></div>
     <div class="header__user-menu" data-testid="Header-UserMenu">
-      <!-- <a target="_blank" :href="state.chatUrl">
-        <button class="header__icon" data-testid="Header-UserMenu-Message">
-          <YIcon name="message" />
-        </button>
-      </a>
-      <div
-        class="header__icon notification"
-        data-testid="Header-UserMenu-Notification"
+      <button
+        aria-label="Открыть поддержку"
+        class="header__icon"
+        data-testid="Header-UserMenu-Message"
+        title="Поддержка"
+        type="button"
+        @click="openSupport"
       >
-        <YIcon name="notification" />
-      </div> -->
+        <YIcon name="message" />
+      </button>
       <YUserMenu
         class="header__profile"
         data-testid="Header-UserMenu-Block"
@@ -24,6 +23,11 @@
     </div>
   </header>
   <Teleport to="body">
+    <SupportChatModal
+      v-if="state.supportOpened"
+      :open="state.supportChatOpen"
+      @close="state.supportChatOpen = false"
+    />
     <QrAuth
       data-testid="Header-QrAuth"
       :open="state.authQrModalOpen"
@@ -40,6 +44,7 @@ import i18n from '@/langs/config';
 import { $tt } from '@/utils/translate';
 import useFile from '@/extensions/file/use-file';
 import QrAuth from './QrAuth/QrAuth.vue';
+import SupportChatModal from '@/components/SupportChat/SupportChatModal.vue';
 import { MenuTypeEnum } from '@pksep/yui';
 import { DEFAULT_AVATAR } from '@/utils/path';
 import {
@@ -52,6 +57,8 @@ const authStore = useAuthStore();
 const { getLoadFile } = useFile();
 
 const state = reactive({
+  supportOpened: false,
+  supportChatOpen: false,
   authQrModalOpen: false,
   getAuth: computed(() => authStore.getAuth),
   chatUrl: computed(
@@ -59,6 +66,19 @@ const state = reactive({
   ),
   avatarUrl: DEFAULT_AVATAR
 });
+
+const openSupport = (): void => {
+  state.supportOpened = true;
+  state.supportChatOpen = true;
+};
+
+watch(
+  () => authStore.getAuth?.id,
+  (): void => {
+    state.supportChatOpen = false;
+    state.supportOpened = false;
+  }
+);
 
 const context = computed(() => ({
   user: {
