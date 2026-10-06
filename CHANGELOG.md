@@ -1,3 +1,10 @@
+## [1.15.1](https://github.com/pksep/sp_client/compare/v1.15.0...v1.15.1) (2026-10-06)
+
+
+### Bug Fixes
+
+* include input id in PLC settings update ([3fbbcc0](https://github.com/pksep/sp_client/commit/3fbbcc0c8bd8652c0c38c845c9fddcff57cedd1f))
+
 # [1.15.0](https://github.com/pksep/sp_client/compare/v1.14.1...v1.15.0) (2026-10-06)
 
 
