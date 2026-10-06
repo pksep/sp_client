@@ -1,3 +1,10 @@
+## [1.15.2](https://github.com/pksep/sp_client/compare/v1.15.1...v1.15.2) (2026-10-06)
+
+
+### Bug Fixes
+
+* show gauge values with three decimals ([33a0df6](https://github.com/pksep/sp_client/commit/33a0df6a54e585fe7330910515028cd01e1747ec))
+
 ## [1.15.1](https://github.com/pksep/sp_client/compare/v1.15.0...v1.15.1) (2026-10-06)
 
 
