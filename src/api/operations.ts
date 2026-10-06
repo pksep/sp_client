@@ -103,6 +103,8 @@ const mapAssignmentVariable = (
     registerAddress: variable?.registerAddress ?? 0,
     value: assignment.value ?? 0,
     editable: assignment.allowUserOverride ?? false,
+    fieldType: variable?.fieldType,
+    readOnly: variable?.readOnly,
     sortOrder: assignment.sortOrder ?? 0
   };
 };
@@ -152,6 +154,8 @@ const mapCompareVariable = (
     registerAddress: variable?.registerAddress ?? 0,
     value: assignment.compareRightValue ?? 0,
     editable: false,
+    fieldType: variable?.fieldType,
+    readOnly: variable?.readOnly,
     compareValueSource,
     compareOperator: assignment.compareOperator ?? 'eq',
     compareRightVariableId: assignment.compareRightVariableId ?? null,

@@ -114,7 +114,8 @@
                   <td class="table-yui-kit__td left operations-modal__td-name">
                     <span
                       :class="{
-                        'operations-modal__variable-link link': !cycleActionMode
+                        'operations-modal__variable-link link':
+                          !cycleActionMode && !v.readOnly
                       }"
                       @click.stop="openVariableEditPopup(v)"
                     >
@@ -136,7 +137,7 @@
                         :default-option="
                           getValueConditionLabel(v.compareValueSource)
                         "
-                        :options="valueConditionLabels"
+                        :options="getValueConditionLabels(v)"
                         @change="label => setValueCondition(v, String(label))"
                       />
                     </div>
@@ -154,25 +155,37 @@
                             v.compareOperator === 'reached'
                         }"
                       >
-                        <OperationValueInput
-                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                          :model-value="v.value"
-                          @update:model-value="
-                            value => setVariableValue(v, value)
-                          "
-                        />
                         <YDropdown
-                          :key="`operator-${inx}-${v.compareOperator}`"
-                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
-                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
-                          :default-option="
-                            getCompareOperatorLabel(v.compareOperator)
-                          "
-                          :options="compareOperatorLabels"
+                          v-if="v.fieldType === 'Boolean'"
+                          :key="`boolean-${inx}-${v.value}`"
+                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_boolean"
+                          :default-option="getBooleanInputLabel(v)"
+                          :options="booleanInputLabels"
                           @change="
-                            label => setCompareOperator(v, String(label))
+                            label => setBooleanInputValue(v, String(label))
                           "
                         />
+                        <template v-else>
+                          <OperationValueInput
+                            :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                            :model-value="v.value"
+                            @update:model-value="
+                              value => setVariableValue(v, value)
+                            "
+                          />
+                          <YDropdown
+                            :key="`operator-${inx}-${v.compareOperator}`"
+                            class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
+                            :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
+                            :default-option="
+                              getCompareOperatorLabel(v.compareOperator)
+                            "
+                            :options="compareOperatorLabels"
+                            @change="
+                              label => setCompareOperator(v, String(label))
+                            "
+                          />
+                        </template>
                       </div>
                       <div
                         v-else-if="getValueCondition(v) === 'compare-variable'"
@@ -537,6 +550,7 @@ const valueConditionOptions: {
   { label: 'Запись', value: 'write' }
 ];
 const valueConditionLabels = valueConditionOptions.map(item => item.label);
+const booleanInputLabels = ['Не сработал', 'Сработал'];
 type VariableListKey = 'resultVariables' | 'characteristicVariables';
 
 const getValueCondition = (
@@ -648,6 +662,7 @@ const openVariableEditPopup = (operationVariable: IOperationVariable): void => {
     showMessage('', 'Переменная не найдена', 'w');
     return;
   }
+  if (variable.readOnly) return;
 
   variableEditPopup.editId = variable.id;
   variableEditPopup.form.name = variable.name;
@@ -748,7 +763,11 @@ const addVariablePopup = reactive({
 
 const filteredAvailableVariables = computed(() => {
   const q = addVariablePopup.search.trim().toLowerCase();
-  const vars = store.allVariables;
+  const vars =
+    addVariablePopup.mode === 'add' &&
+    addVariablePopup.targetList === 'characteristicVariables'
+      ? store.allVariables.filter(variable => !variable.readOnly)
+      : store.allVariables;
   if (!q) return vars;
   return vars.filter(
     v =>
@@ -815,9 +834,7 @@ const confirmAddVariable = () => {
   }
 
   const targetVariables = internalForm[addVariablePopup.targetList];
-  const alreadyAdded = targetVariables.some(
-    item => item.registerAddress === v.registerAddress
-  );
+  const alreadyAdded = targetVariables.some(item => item.variableId === v.id);
   if (alreadyAdded) {
     closeAddVariablePopup();
     return;
@@ -829,11 +846,13 @@ const confirmAddVariable = () => {
     description: v.description,
     registerAddress: v.registerAddress,
     value: 0,
-    editable: true
+    editable: !v.readOnly,
+    fieldType: v.fieldType,
+    readOnly: v.readOnly
   };
 
   if (addVariablePopup.targetList === 'resultVariables') {
-    nextVariable.compareValueSource = 'write';
+    nextVariable.compareValueSource = v.readOnly ? 'compare-number' : 'write';
     nextVariable.compareOperator = 'eq';
     nextVariable.compareRightVariableId = null;
     nextVariable.compareRightVariableName = '';
@@ -882,9 +901,32 @@ const getValueConditionLabel = (source?: OperationValueCondition) => {
   );
 };
 
+const getValueConditionLabels = (variable: IOperationVariable): string[] =>
+  variable.readOnly
+    ? valueConditionOptions
+        .filter(option => option.value !== 'write')
+        .map(option => option.label)
+    : valueConditionLabels;
+
+const getBooleanInputLabel = (variable: IOperationVariable): string =>
+  (variable.compareRightValue ?? variable.value) === 1
+    ? 'Сработал'
+    : 'Не сработал';
+
+const setBooleanInputValue = (
+  variable: IOperationVariable,
+  label: string
+): void => {
+  const value = label === 'Сработал' ? 1 : 0;
+  variable.value = value;
+  variable.compareRightValue = value;
+  variable.compareOperator = 'eq';
+};
+
 const setValueCondition = (variable: IOperationVariable, label: string) => {
   const source =
     valueConditionOptions.find(item => item.label === label)?.value ?? 'write';
+  if (variable.readOnly && source === 'write') return;
   variable.compareValueSource = source;
   variable.compareOperator = variable.compareOperator ?? 'eq';
 

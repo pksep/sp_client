@@ -33,7 +33,10 @@
         </YButton>
       </div>
 
-      <div v-if="!plcOptions.length && !isLoadingPlcs" class="plc-inputs-page__empty">
+      <div
+        v-if="!plcOptions.length && !isLoadingPlcs"
+        class="plc-inputs-page__empty"
+      >
         ПЛК не найдены
       </div>
 
@@ -46,16 +49,22 @@
           >
             <template #head>
               <YHeadTableRowNew>
-                <YTableTh class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__number">
+                <YTableTh
+                  class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__number"
+                >
                   №
                 </YTableTh>
                 <YTableTh class="plc-inputs-page__th plc-inputs-page__cell">
                   Датчик
                 </YTableTh>
-                <YTableTh class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__type">
+                <YTableTh
+                  class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__type"
+                >
                   Вид
                 </YTableTh>
-                <YTableTh class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__state">
+                <YTableTh
+                  class="plc-inputs-page__th plc-inputs-page__cell plc-inputs-page__state"
+                >
                   Текущее состояние
                 </YTableTh>
               </YHeadTableRowNew>
@@ -72,22 +81,33 @@
                 :data-testid="`PlcInputsPage-Row-${input.id}`"
                 @click="selectInput(input.id)"
               >
-                <YTableTd class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__number">
+                <YTableTd
+                  class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__number"
+                >
                   {{ input.systemNumber }}
                 </YTableTd>
 
                 <YTableTd class="plc-inputs-page__td plc-inputs-page__cell">
-                  <div class="plc-inputs-page__input-name">{{ input.name }}</div>
-                  <div v-if="input.description" class="plc-inputs-page__input-description">
+                  <div class="plc-inputs-page__input-name">
+                    {{ input.name }}
+                  </div>
+                  <div
+                    v-if="input.description"
+                    class="plc-inputs-page__input-description"
+                  >
                     {{ input.description }}
                   </div>
                 </YTableTd>
 
-                <YTableTd class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__type">
+                <YTableTd
+                  class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__type"
+                >
                   {{ inputTypeLabel(input) }}
                 </YTableTd>
 
-                <YTableTd class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__state">
+                <YTableTd
+                  class="plc-inputs-page__td plc-inputs-page__cell plc-inputs-page__state"
+                >
                   <span :class="currentValueClass(input)">
                     {{ currentValueLabel(input) }}
                   </span>
@@ -96,19 +116,27 @@
             </template>
           </YTableNew>
 
-          <div v-if="!inputs.length && !isLoadingInputs" class="plc-inputs-page__empty plc-inputs-page__empty_table">
+          <div
+            v-if="!inputs.length && !isLoadingInputs"
+            class="plc-inputs-page__empty plc-inputs-page__empty_table"
+          >
             Входы не найдены
           </div>
         </section>
 
-        <aside class="plc-inputs-page__configuration" aria-label="Параметры входа">
+        <aside
+          class="plc-inputs-page__configuration"
+          aria-label="Параметры входа"
+        >
           <template v-if="selectedInput">
             <h2 class="plc-inputs-page__configuration-title">
               {{ selectedInput.name }}
             </h2>
 
             <div class="plc-inputs-page__field">
-              <label class="plc-inputs-page__label" for="plc-input-name">Название</label>
+              <label class="plc-inputs-page__label" for="plc-input-name"
+                >Название</label
+              >
               <YInput
                 id="plc-input-name"
                 v-model="configurationForm.name"
@@ -118,8 +146,135 @@
               />
             </div>
 
+            <div
+              v-if="selectedInput.inputType === 'universal'"
+              class="plc-inputs-page__field"
+            >
+              <span class="plc-inputs-page__label">Режим входа</span>
+              <div
+                class="plc-inputs-page__mode"
+                role="group"
+                aria-label="Режим входа"
+              >
+                <button
+                  type="button"
+                  :class="{
+                    'plc-inputs-page__mode-button_active':
+                      configurationForm.universalOperationMode === 'analog'
+                  }"
+                  class="plc-inputs-page__mode-button"
+                  @click="configurationForm.universalOperationMode = 'analog'"
+                >
+                  Аналоговый
+                </button>
+                <button
+                  type="button"
+                  :class="{
+                    'plc-inputs-page__mode-button_active':
+                      configurationForm.universalOperationMode === 'discrete'
+                  }"
+                  class="plc-inputs-page__mode-button"
+                  @click="configurationForm.universalOperationMode = 'discrete'"
+                >
+                  Дискретный
+                </button>
+              </div>
+            </div>
+
+            <template v-if="isUniversalAnalogMode">
+              <div class="plc-inputs-page__field">
+                <label class="plc-inputs-page__label">Тип датчика</label>
+                <YBaseFilter
+                  v-model="selectedSensorTypeKey"
+                  class="plc-inputs-page__configuration-filter"
+                  default-option="Выберите тип датчика"
+                  is-search
+                  :options="sensorTypeOptions"
+                  title="Тип датчика"
+                />
+              </div>
+
+              <div class="plc-inputs-page__field-grid">
+                <div class="plc-inputs-page__field">
+                  <label class="plc-inputs-page__label" for="plc-input-lower"
+                    >Нижняя граница</label
+                  >
+                  <YInputNumber
+                    id="plc-input-lower"
+                    v-model="configurationForm.measurementLowerBound"
+                    class="minor plc-inputs-page__configuration-number"
+                    input-message=""
+                    :step="0.1"
+                  />
+                </div>
+                <div class="plc-inputs-page__field">
+                  <label class="plc-inputs-page__label" for="plc-input-upper"
+                    >Верхняя граница</label
+                  >
+                  <YInputNumber
+                    id="plc-input-upper"
+                    v-model="configurationForm.measurementUpperBound"
+                    class="minor plc-inputs-page__configuration-number"
+                    input-message=""
+                    :step="0.1"
+                  />
+                </div>
+              </div>
+
+              <div class="plc-inputs-page__field">
+                <label class="plc-inputs-page__label" for="plc-input-filter"
+                  >Сглаживание, с</label
+                >
+                <YInputNumber
+                  id="plc-input-filter"
+                  v-model="configurationForm.filterTimeConstant"
+                  class="minor plc-inputs-page__configuration-number"
+                  input-message=""
+                  :max="60"
+                  :min="0.01"
+                  :step="0.01"
+                />
+              </div>
+            </template>
+
+            <div
+              v-if="isUniversalDiscreteMode"
+              class="plc-inputs-page__field-grid"
+            >
+              <div class="plc-inputs-page__field">
+                <label class="plc-inputs-page__label" for="plc-input-zero"
+                  >Уровень выключения, В</label
+                >
+                <YInputNumber
+                  id="plc-input-zero"
+                  v-model="configurationForm.logicZeroLevel"
+                  class="minor plc-inputs-page__configuration-number"
+                  input-message=""
+                  :max="8"
+                  :min="1"
+                  :step="0.1"
+                />
+              </div>
+              <div class="plc-inputs-page__field">
+                <label class="plc-inputs-page__label" for="plc-input-one"
+                  >Уровень срабатывания, В</label
+                >
+                <YInputNumber
+                  id="plc-input-one"
+                  v-model="configurationForm.logicOneLevel"
+                  class="minor plc-inputs-page__configuration-number"
+                  input-message=""
+                  :max="9"
+                  :min="2"
+                  :step="0.1"
+                />
+              </div>
+            </div>
+
             <div class="plc-inputs-page__field">
-              <label class="plc-inputs-page__label" for="plc-input-description">Описание</label>
+              <label class="plc-inputs-page__label" for="plc-input-description"
+                >Описание</label
+              >
               <YTextarea
                 id="plc-input-description"
                 v-model="configurationForm.description"
@@ -130,8 +285,13 @@
               />
             </div>
 
-            <div v-if="canConfigureDebounce(selectedInput)" class="plc-inputs-page__field">
-              <label class="plc-inputs-page__label" for="plc-input-debounce">Задержка, мс</label>
+            <div
+              v-if="canConfigureDebounce(selectedInput)"
+              class="plc-inputs-page__field"
+            >
+              <label class="plc-inputs-page__label" for="plc-input-debounce"
+                >Задержка, мс</label
+              >
               <YInputNumber
                 id="plc-input-debounce"
                 v-model="configurationForm.debounceTime"
@@ -144,7 +304,10 @@
               />
             </div>
 
-            <div v-if="canConfigureInversion(selectedInput)" class="plc-inputs-page__field">
+            <div
+              v-if="canConfigureInversion(selectedInput)"
+              class="plc-inputs-page__field"
+            >
               <span class="plc-inputs-page__label">Инвертировать сигнал</span>
               <div class="plc-inputs-page__switch" @click.stop>
                 <OnOffSwitch v-model="configurationForm.inversion" />
@@ -154,7 +317,9 @@
             <div class="plc-inputs-page__configuration-actions">
               <YButton
                 data-testid="PlcInputsPage-Save"
-                :disabled="isSavingConfiguration || !configurationForm.name.trim()"
+                :disabled="
+                  isSavingConfiguration || !configurationForm.name.trim()
+                "
                 @click="saveInputConfiguration"
               >
                 Сохранить
@@ -162,7 +327,10 @@
             </div>
           </template>
 
-          <div v-else class="plc-inputs-page__empty plc-inputs-page__empty_configuration">
+          <div
+            v-else
+            class="plc-inputs-page__empty plc-inputs-page__empty_configuration"
+          >
             Выберите датчик
           </div>
         </aside>
@@ -220,8 +388,50 @@ const configurationForm = reactive({
   name: '',
   description: '',
   debounceTime: null as number | null,
-  inversion: false
+  inversion: false,
+  universalOperationMode: 'discrete' as 'analog' | 'discrete',
+  sensorType: null as number | null,
+  filterTimeConstant: null as number | null,
+  measurementLowerBound: null as number | null,
+  measurementUpperBound: null as number | null,
+  logicZeroLevel: null as number | null,
+  logicOneLevel: null as number | null
 });
+
+const sensorTypeLabels = [
+  '0–300 кОм',
+  '0–10 В',
+  '4–20 мА',
+  'Pt500 (α = 0,00385)',
+  '500П (α = 0,00391)',
+  'Cu500 (α = 0,00426)',
+  '500М (α = 0,00428)',
+  'Ni500 (α = 0,00617)',
+  'Cu1000 (α = 0,00426)',
+  '1000М (α = 0,00428)',
+  'Pt1000 (α = 0,00385)',
+  '1000П (α = 0,00391)',
+  'Ni1000 (α = 0,00617)',
+  'NTC1008, 2 кОм',
+  'NTC8016, 3 кОм',
+  'NTC8016, 5 кОм',
+  'NTC8016, 10 кОм',
+  'NTC8018, 30 кОм',
+  'NTC2901, 50 кОм',
+  'NTC3435, 10 кОм',
+  'NTC3977, 10 кОм',
+  'KTY82-110',
+  'KTY82-120',
+  'KTY82-121',
+  'KTY82-122',
+  'KTY82-150',
+  'KTY82-151',
+  'KTY82-152'
+];
+const sensorTypeOptions = sensorTypeLabels.map((value, key) => ({
+  key: String(key),
+  value
+}));
 
 const plcOptions = computed(() =>
   plcStore.allPlcs.map(plc => ({ key: String(plc.id), value: plc.name }))
@@ -232,6 +442,26 @@ const currentValuesByInputId = computed(
 const selectedInput = computed(
   () => inputs.value.find(input => input.id === selectedInputId.value) ?? null
 );
+const isUniversalAnalogMode = computed(
+  () =>
+    selectedInput.value?.inputType === 'universal' &&
+    configurationForm.universalOperationMode === 'analog'
+);
+const isUniversalDiscreteMode = computed(
+  () =>
+    selectedInput.value?.inputType === 'universal' &&
+    configurationForm.universalOperationMode === 'discrete'
+);
+const selectedSensorTypeKey = computed({
+  get: () =>
+    configurationForm.sensorType === null
+      ? ''
+      : String(configurationForm.sensorType),
+  set: value => {
+    const nextValue = Array.isArray(value) ? value[0] : value;
+    configurationForm.sensorType = nextValue === '' ? null : Number(nextValue);
+  }
+});
 const selectedPlcKey = computed({
   get: () => (selectedPlcId.value === null ? '' : String(selectedPlcId.value)),
   set: value => {
@@ -277,7 +507,8 @@ const currentValueClass = (input: IPlcInput): string => {
 };
 
 const canConfigureDebounce = (input: IPlcInput): boolean =>
-  input.inputType !== 'universal' || input.universalOperationMode === 'discrete';
+  input.inputType !== 'universal' ||
+  configurationForm.universalOperationMode === 'discrete';
 
 const canConfigureInversion = (input: IPlcInput): boolean =>
   input.inversionRegister !== null;
@@ -287,6 +518,16 @@ const updateConfigurationForm = (input: IPlcInput | null): void => {
   configurationForm.description = input?.description ?? '';
   configurationForm.debounceTime = input?.debounceTime ?? null;
   configurationForm.inversion = input?.inversion ?? false;
+  configurationForm.universalOperationMode =
+    input?.universalOperationMode ?? 'discrete';
+  configurationForm.sensorType = input?.sensorType ?? null;
+  configurationForm.filterTimeConstant = input?.filterTimeConstant ?? null;
+  configurationForm.measurementLowerBound =
+    input?.measurementLowerBound ?? null;
+  configurationForm.measurementUpperBound =
+    input?.measurementUpperBound ?? null;
+  configurationForm.logicZeroLevel = input?.logicZeroLevel ?? null;
+  configurationForm.logicOneLevel = input?.logicOneLevel ?? null;
 };
 
 const selectInput = (inputId: number): void => {
@@ -320,7 +561,11 @@ const refreshInputValues = async (showError = true): Promise<void> => {
   } catch (error) {
     currentValues.value = [];
     if (showError) {
-      showMessage('', getErrorMessage(error, 'Не удалось прочитать значения входов'), 'e');
+      showMessage(
+        '',
+        getErrorMessage(error, 'Не удалось прочитать значения входов'),
+        'e'
+      );
     }
   } finally {
     isLoadingValues.value = false;
@@ -348,7 +593,11 @@ const loadInputs = async (): Promise<void> => {
 };
 
 const saveInputConfiguration = async (): Promise<void> => {
-  if (!selectedPlcId.value || !selectedInput.value || isSavingConfiguration.value) {
+  if (
+    !selectedPlcId.value ||
+    !selectedInput.value ||
+    isSavingConfiguration.value
+  ) {
     return;
   }
 
@@ -366,6 +615,53 @@ const saveInputConfiguration = async (): Promise<void> => {
     payload.inversion = configurationForm.inversion;
   }
 
+  if (input.inputType === 'universal') {
+    payload.universalOperationMode = configurationForm.universalOperationMode;
+
+    if (isUniversalAnalogMode.value) {
+      if (
+        configurationForm.sensorType === null ||
+        configurationForm.filterTimeConstant === null ||
+        configurationForm.measurementLowerBound === null ||
+        configurationForm.measurementUpperBound === null
+      ) {
+        showMessage('', 'Заполните параметры аналогового датчика', 'w');
+        return;
+      }
+      if (
+        configurationForm.measurementLowerBound >=
+        configurationForm.measurementUpperBound
+      ) {
+        showMessage('', 'Верхняя граница должна быть больше нижней', 'w');
+        return;
+      }
+
+      payload.sensorType = configurationForm.sensorType;
+      payload.filterTimeConstant = configurationForm.filterTimeConstant;
+      payload.measurementLowerBound = configurationForm.measurementLowerBound;
+      payload.measurementUpperBound = configurationForm.measurementUpperBound;
+    } else {
+      if (
+        configurationForm.logicZeroLevel === null ||
+        configurationForm.logicOneLevel === null
+      ) {
+        showMessage('', 'Заполните уровни срабатывания входа', 'w');
+        return;
+      }
+      if (configurationForm.logicZeroLevel >= configurationForm.logicOneLevel) {
+        showMessage(
+          '',
+          'Уровень срабатывания должен быть выше уровня выключения',
+          'w'
+        );
+        return;
+      }
+
+      payload.logicZeroLevel = configurationForm.logicZeroLevel;
+      payload.logicOneLevel = configurationForm.logicOneLevel;
+    }
+  }
+
   isSavingConfiguration.value = true;
   try {
     const updatedInput = await ioApi.updatePlcInput(
@@ -379,7 +675,11 @@ const saveInputConfiguration = async (): Promise<void> => {
     updateConfigurationForm(updatedInput);
     showMessage('', 'Параметры датчика сохранены', 's');
   } catch (error) {
-    showMessage('', getErrorMessage(error, 'Не удалось сохранить параметры датчика'), 'e');
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить параметры датчика'),
+      'e'
+    );
   } finally {
     isSavingConfiguration.value = false;
   }
@@ -389,7 +689,9 @@ watch(selectedPlcId, () => {
   void loadInputs();
 });
 
-watch(selectedInput, input => updateConfigurationForm(input), { immediate: true });
+watch(selectedInput, input => updateConfigurationForm(input), {
+  immediate: true
+});
 
 onMounted(() => {
   void loadPlcs();
@@ -422,8 +724,42 @@ onMounted(() => {
 }
 
 .plc-inputs-page__plc-filter,
+.plc-inputs-page__configuration-filter,
 .plc-inputs-page__configuration-number {
   width: 100%;
+}
+
+.plc-inputs-page__field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.plc-inputs-page__mode {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid var(--border-color, #d9dde5);
+  border-radius: 5px;
+  background: var(--background-color, #f4f6f8);
+}
+
+.plc-inputs-page__mode-button {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 3px;
+  color: var(--gray, #6b7280);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.plc-inputs-page__mode-button_active {
+  color: var(--text-color, #181818);
+  background: var(--white, #fff);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+  font-weight: 700;
 }
 
 .plc-inputs-page__refresh {
@@ -577,6 +913,10 @@ onMounted(() => {
 }
 
 @media (max-width: 760px) {
+  .plc-inputs-page__field-grid {
+    grid-template-columns: 1fr;
+  }
+
   .plc-inputs-page__toolbar {
     align-items: stretch;
     flex-direction: column;

@@ -53,6 +53,12 @@ export interface IPlcInput {
   description: string;
   inputType: InputType;
   universalOperationMode: UniversalMode | null;
+  sensorType: number | null;
+  filterTimeConstant: number | null;
+  measurementLowerBound: number | null;
+  measurementUpperBound: number | null;
+  logicZeroLevel: number | null;
+  logicOneLevel: number | null;
   debounceTime: number | null;
   inversion: boolean;
   inversionRegister: number | null;
@@ -77,6 +83,13 @@ export interface IPlcInputUpdatePayload {
   description?: string;
   debounceTime?: number;
   inversion?: boolean;
+  universalOperationMode?: UniversalMode;
+  sensorType?: number;
+  filterTimeConstant?: number;
+  measurementLowerBound?: number;
+  measurementUpperBound?: number;
+  logicZeroLevel?: number;
+  logicOneLevel?: number;
 }
 
 export type PlcOutputType = 'discrete' | 'analog';
@@ -125,9 +138,7 @@ export interface IPlcOutputUpdatePayload {
   signalType?: AnalogOutputSignalType;
 }
 
-export type IPlcOutputValuePayload =
-  | { state: boolean }
-  | { value: number };
+export type IPlcOutputValuePayload = { state: boolean } | { value: number };
 
 export interface ICommonIORegister {
   id: number;

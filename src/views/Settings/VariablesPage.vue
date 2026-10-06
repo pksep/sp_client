@@ -99,7 +99,7 @@
               class="variables-page__button"
               data-testid="VariablesPage-EditBtn"
               size="small"
-              :disabled="!selectedVariableId"
+              :disabled="!selectedVariableId || selectedVariable?.readOnly"
               @click="handleEdit"
             >
               <template #left-icon>
@@ -113,7 +113,7 @@
               class="variables-page__button"
               data-testid="VariablesPage-DeleteBtn"
               size="small"
-              :disabled="!selectedVariableId"
+              :disabled="!selectedVariableId || selectedVariable?.readOnly"
               @click="handleDelete"
             >
               <template #left-icon>
@@ -183,6 +183,11 @@ const firstPlcId = computed(() => plcStore.allPlcs[0]?.id ?? null);
 const searchQuery = ref('');
 const searchStr = ref('');
 const selectedVariableId = ref<number | null>(null);
+const selectedVariable = computed(() =>
+  selectedVariableId.value
+    ? store.getVariableById(selectedVariableId.value)
+    : null
+);
 const isLoading = ref(false);
 const isSaving = ref(false);
 

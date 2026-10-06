@@ -13,6 +13,8 @@ export interface IOperationVariable {
   compareRightValue?: number | null;
   comparePollIntervalMs?: number | null;
   sortOrder?: number | null;
+  fieldType?: 'Number' | 'Float' | 'Boolean';
+  readOnly?: boolean;
 }
 
 export interface IOperation {

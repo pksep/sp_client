@@ -80,6 +80,12 @@ interface IServerPlcInput {
   description?: string | null;
   inputType: ServerInputType;
   universalOperationMode?: ServerUniversalMode | null;
+  sensorType?: string | null;
+  filterTimeConstant?: number | null;
+  measurementLowerBound?: number | null;
+  measurementUpperBound?: number | null;
+  logicZeroLevel?: number | null;
+  logicOneLevel?: number | null;
   debounceTime?: number | null;
   inversion?: boolean | null;
   inversionRegister?: number | null;
@@ -266,6 +272,12 @@ export const mapServerPlcInput = (input: IServerPlcInput): IPlcInput => ({
   universalOperationMode: input.universalOperationMode
     ? universalModeByServer(input.universalOperationMode)
     : null,
+  sensorType: input.sensorType == null ? null : Number(input.sensorType),
+  filterTimeConstant: input.filterTimeConstant ?? null,
+  measurementLowerBound: input.measurementLowerBound ?? null,
+  measurementUpperBound: input.measurementUpperBound ?? null,
+  logicZeroLevel: input.logicZeroLevel ?? null,
+  logicOneLevel: input.logicOneLevel ?? null,
   debounceTime: input.debounceTime ?? null,
   inversion: input.inversion ?? false,
   inversionRegister: input.inversionRegister ?? null
@@ -449,9 +461,15 @@ const useIOApi = () => {
     inputId: number,
     payload: IPlcInputUpdatePayload
   ): Promise<IPlcInput> => {
+    const serverPayload = {
+      ...payload,
+      ...(payload.sensorType !== undefined
+        ? { sensorType: String(payload.sensorType) }
+        : {})
+    };
     const res = await serverApi.patch(
       `/plcs/${plcId}/inputs/${inputId}`,
-      payload,
+      serverPayload,
       { parsed: true }
     );
     return mapServerPlcInput(res as IServerPlcInput);

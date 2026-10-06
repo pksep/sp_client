@@ -49,4 +49,6 @@ export interface IVariable {
   minValue: number | null;
   maxValue: number | null;
   targetMechanism: VariableTargetMechanism;
+  sourceInputId?: number | null;
+  readOnly?: boolean;
 }

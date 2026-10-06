@@ -369,7 +369,7 @@
                         default-option="Не выбрано"
                         is-search
                         :model-value="String(selectedControl.variableId || '')"
-                        :options="variableOptions"
+                        :options="readableVariableOptions"
                         @update:model-value="
                           value =>
                             setControlNumberField(
@@ -410,7 +410,7 @@
                         default-option="Не выбрано"
                         is-search
                         :model-value="String(selectedControl.variableId || '')"
-                        :options="variableOptions"
+                        :options="readableVariableOptions"
                         @update:model-value="
                           value =>
                             setControlNumberField(
@@ -1759,6 +1759,16 @@ const getDraftTitle = (widgetId: string) =>
   blockDrafts[widgetId]?.name?.trim() || getWidgetBaseLabel(widgetId);
 
 const variableOptions = computed(() => [
+  { key: '', value: 'Не выбрано' },
+  ...variables.value
+    .filter(variable => !variable.readOnly)
+    .map(variable => ({
+      key: String(variable.id),
+      value: variable.name
+    }))
+]);
+
+const readableVariableOptions = computed(() => [
   { key: '', value: 'Не выбрано' },
   ...variables.value.map(variable => ({
     key: String(variable.id),
