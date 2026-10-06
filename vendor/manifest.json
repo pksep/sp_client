@@ -1,0 +1,12 @@
+{
+  "artifacts": [
+    {
+      "name": "erp-widgets",
+      "file": "erp-widgets-2ff31c5b999be3df.tgz",
+      "sha256": "2ff31c5b999be3dfcab01cc286eb3051c85d903f55b2b4af0e935d84100fe852",
+      "sourceRepository": "pksep/sep_erp_client",
+      "sourceRevision": "eb37c8e1c03253821a496c4abb3741a3cfa1c025",
+      "sourceDirty": true
+    }
+  ]
+}

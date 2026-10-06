@@ -27,6 +27,7 @@
   },
   "type": "module",
   "dependencies": {
+    "@pksep/erp-widgets": "file:vendor/erp-widgets-2ff31c5b999be3df.tgz",
     "@babel/eslint-parser": "^7.28.6",
     "@fontsource-variable/inter": "^5.2.8",
     "@pksep/reqi": "^0.0.26",

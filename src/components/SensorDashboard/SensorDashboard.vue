@@ -2,12 +2,11 @@
   <div class="sensor-dashboard" data-testid="SensorDashboard">
     <!-- Dashboard Toolbar -->
     <div class="sensor-dashboard__tool">
-      <YDropdown
-        :key="dropdownKey"
+      <WidgetAddDropdown
         class="sensor-dashboard__dropdown"
-        :default-option="dropdownOptions[0]"
-        :options="dropdownOptions"
-        @change="onDropdownChange"
+        :widgets="dashboardWidgets"
+        :layout="localLayout"
+        @add="onWidgetAdd"
       />
     </div>
 
@@ -16,30 +15,12 @@
     </div>
 
     <!-- Customizable Drag, Drop & Resize Gauge grid using grid-layout-plus -->
-    <GridLayout
-      v-if="localLayout.length > 0"
+    <WidgetGrid
       v-model:layout="localLayout"
       class="sensor-dashboard__grid"
-      :col-num="12"
-      :is-draggable="true"
-      :is-resizable="true"
-      :row-height="65"
-      :use-css-transforms="true"
-      :vertical-compact="true"
+      :minimum-size="getMinimumSize"
     >
-      <GridItem
-        v-for="g in localLayout"
-        :key="g.i"
-        drag-allow-from=".sensor-dashboard__header"
-        drag-ignore-from=".sensor-dashboard__interactive"
-        :h="g.h"
-        :i="g.i"
-        :min-h="getGaugeMinHeight(g.i)"
-        :min-w="getGaugeMinWidth(g.i)"
-        :w="g.w"
-        :x="g.x"
-        :y="g.y"
-      >
+      <template #default="{ item: g }">
         <div
           class="sensor-dashboard__wrapper"
           :class="{
@@ -93,7 +74,7 @@
           >
             <div class="sensor-dashboard__chart-inner">
               <div class="sensor-dashboard__chart-body">
-                <VChart
+                <DashboardChart
                   class="sensor-dashboard__echart"
                   autoresize
                   :option="
@@ -172,8 +153,8 @@
             </div>
           </div>
         </div>
-      </GridItem>
-    </GridLayout>
+      </template>
+    </WidgetGrid>
   </div>
 </template>
 
@@ -186,15 +167,16 @@ import {
   onMounted,
   watch
 } from 'vue';
-import VChart from 'vue-echarts';
-import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { GaugeChart, LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
-import { GridLayout, GridItem } from 'grid-layout-plus';
+import {
+  WidgetAddDropdown,
+  WidgetGrid,
+  DashboardChart,
+  findWidgetPosition
+} from '@pksep/erp-widgets';
+import '@pksep/erp-widgets/styles';
+import type { WidgetMinimumSize } from '@pksep/erp-widgets';
 import type { EChartsOption } from 'echarts';
 
-use([CanvasRenderer, GaugeChart, LineChart, GridComponent, TooltipComponent]);
 import type { Socket } from 'socket.io-client';
 import useSchedulesApi from '@/api/schedules';
 import {
@@ -282,7 +264,6 @@ const schedulesStore = useSchedulesStore();
 // родителем только при реальном изменении состава/координат/размеров (watch ниже).
 const localLayout = ref<LayoutItem[]>([]);
 
-const dropdownKey = ref(0);
 const CHART_DEFAULT_WIDTH = 6;
 const CHART_DEFAULT_HEIGHT = 5;
 const CHART_MIN_WIDTH = 6;
@@ -331,63 +312,28 @@ const scheduleGauges = computed<GaugeItem[]>(() =>
 
 const allGauges = computed<GaugeItem[]>(() => [...scheduleGauges.value]);
 
-const availableGauges = computed<GaugeItem[]>(() => {
-  const used = localLayout.value.map(l => l.i);
-  return allGauges.value.filter(g => !used.includes(g.id));
-});
+const dashboardWidgets = computed(() =>
+  allGauges.value.map(gauge => ({
+    id: gauge.id,
+    label: getGaugeOptionLabel(gauge),
+    ...getDefaultLayoutSize(gauge)
+  }))
+);
 
-const dropdownOptions = computed<string[]>(() => {
-  return [
-    'Добавить график',
-    ...availableGauges.value.map(g => getGaugeOptionLabel(g))
-  ];
-});
-
-const onDropdownChange = (selectedLabel: string): void => {
-  if (selectedLabel === 'Добавить график') return;
-  const gauge = allGauges.value.find(
-    g => getGaugeOptionLabel(g) === selectedLabel
-  );
-  if (gauge) {
-    const { w, h } = getDefaultLayoutSize(gauge);
-
-    // Find the first available top-left slot that fits (w, h)
-    let foundX = 0;
-    let foundY = 0;
-    let found = false;
-
-    while (!found) {
-      foundX = 0;
-      while (foundX <= 12 - w) {
-        const candidate = { x: foundX, y: foundY, w, h };
-        // Check intersection with all existing grid items
-        const hasCollision = localLayout.value.some(
-          item =>
-            !(
-              item.x + item.w <= candidate.x ||
-              candidate.x + candidate.w <= item.x ||
-              item.y + item.h <= candidate.y ||
-              candidate.y + candidate.h <= item.y
-            )
-        );
-
-        if (!hasCollision) {
-          found = true;
-          break;
-        }
-        foundX++;
-      }
-      if (!found) foundY++;
-    }
-
-    const modified = [
-      ...localLayout.value,
-      { x: foundX, y: foundY, w, h, i: gauge.id }
-    ];
-    emit('update:layout', modified);
-    dropdownKey.value++;
-  }
+/** Adds the selected schedule using the same shared free-position algorithm. */
+const onWidgetAdd = (id: string): void => {
+  const gauge = allGauges.value.find(item => item.id === id);
+  if (!gauge) return;
+  const { w, h } = getDefaultLayoutSize(gauge);
+  const position = findWidgetPosition(localLayout.value, w, h);
+  emit('update:layout', [...localLayout.value, { ...position, w, h, i: id }]);
 };
+
+/** Preserves the existing schedule-specific minimum size. */
+const getMinimumSize = (id: string): WidgetMinimumSize => ({
+  w: getGaugeMinWidth(id),
+  h: getGaugeMinHeight(id)
+});
 
 const removeGauge = (id: string): void => {
   const modified = localLayout.value.filter(l => l.i !== id);

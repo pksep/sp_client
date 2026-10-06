@@ -1,11 +1,13 @@
 {
   "lockfileVersion": 1,
+  "configVersion": 0,
   "workspaces": {
     "": {
       "name": "sep_erp_client",
       "dependencies": {
         "@babel/eslint-parser": "^7.28.6",
         "@fontsource-variable/inter": "^5.2.8",
+        "@pksep/erp-widgets": "file:vendor/erp-widgets-2ff31c5b999be3df.tgz",
         "@pksep/reqi": "^0.0.26",
         "@pksep/yui": "0.1.198",
         "@pksep/zod-shared": "^0.0.507",
@@ -311,6 +313,8 @@
     "@octokit/types": ["@octokit/types@16.0.0", "", { "dependencies": { "@octokit/openapi-types": "^27.0.0" } }, "sha512-sKq+9r1Mm4efXW1FCk7hFSeJo4QKreL/tTbR0rz/qx/r1Oa2VV83LTA/H/MuCOX7uCIJmQVRKBcbmWoySjAnSg=="],
 
     "@pkgr/core": ["@pkgr/core@0.2.9", "", {}, "sha512-QNqXyfVS2wm9hweSYD2O7F0G06uurj9kZ96TRQE5Y9hU7+tgdZwIkbAKc5Ocy1HxEY2kuDQa6cQ1WRs/O5LFKA=="],
+
+    "@pksep/erp-widgets": ["@pksep/erp-widgets@vendor/erp-widgets-2ff31c5b999be3df.tgz", { "dependencies": { "echarts": "6.1.0", "grid-layout-plus": "1.1.1", "vue-echarts": "8.0.1" }, "peerDependencies": { "@pksep/yui": ">=0.1.198 <0.2.0", "vue": "^3.5.0" } }, "sha512-DbFgPgBiWpk1O7uP16bP0asSWhVcnhmDgAIXf0nBlIiGysy8K5l9k7qu7VzMUaRQlrjIwZI5jllGKV0qRHkpbQ=="],
 
     "@pksep/reqi": ["@pksep/reqi@0.0.26", "", { "dependencies": { "content-type": "^1.0.5", "lz-string": "^1.5.0" } }, "sha512-nv5833CIwHOhVnNEweGCm7rayLjBAK7zXUNBANPDepZHapH5R4dz1oo3unI0J9dVjfwJ97Xk7hPhH988L/5jnQ=="],
 
