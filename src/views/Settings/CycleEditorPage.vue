@@ -251,7 +251,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, markRaw, onMounted, onUnmounted } from 'vue';
+import {
+  ref,
+  reactive,
+  computed,
+  markRaw,
+  nextTick,
+  onMounted,
+  onUnmounted
+} from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { Panel, VueFlow, useVueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
@@ -307,7 +315,12 @@ const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
-const { setNodes: setFlowNodes, setEdges: setFlowEdges } = useVueFlow();
+const {
+  setNodes: setFlowNodes,
+  setEdges: setFlowEdges,
+  setCenter,
+  getViewport
+} = useVueFlow();
 const editId = route.params.id ? Number(route.params.id) : null;
 const copySourceIdValue =
   typeof route.query.copyFrom === 'string'
@@ -807,13 +820,20 @@ const confirmAddDelay = (): void => {
     return;
   }
 
-  insertAction(null, afterNodeId, {
+  const addedNode = insertAction(null, afterNodeId, {
     isDelay: true,
     title: 'Задержка',
     delaySeconds: seconds,
     duration: seconds
   });
+
+  if (!addedNode) {
+    showMessage('', 'Не удалось добавить задержку', 'e');
+    return;
+  }
+
   closeDelayPopup();
+  showMessage('', `Задержка ${seconds} сек добавлена`, 's');
 };
 
 // ─── Модалка редактирования ────────────────────────────────────────────────
@@ -967,9 +987,9 @@ const insertAction = (
   op: IOperation | null,
   afterNodeId: string,
   extraData: Record<string, unknown> = {}
-): void => {
+): Node | null => {
   const afterNode = nodes.value.find(n => n.id === afterNodeId);
-  if (!afterNode) return;
+  if (!afterNode) return null;
 
   const branch = getNodeBranch(afterNode);
   const edgeIndex = edges.value.findIndex(
@@ -1022,6 +1042,17 @@ const insertAction = (
   }
 
   updateNodeFlags();
+
+  void nextTick().then(() => {
+    const currentZoom = getViewport().zoom;
+    return setCenter(
+      newNode.position.x + (newNode.dimensions?.width || 280) / 2,
+      newNode.position.y + (newNode.dimensions?.height || 160) / 2,
+      { zoom: currentZoom, duration: 350 }
+    );
+  });
+
+  return newNode;
 };
 
 const shiftNodesRight = (startId: string, dx: number): void => {
