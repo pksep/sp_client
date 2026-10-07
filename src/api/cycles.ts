@@ -5,6 +5,7 @@ import type {
   ICycleActionVariableOverride
 } from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
+import { createUuid } from '@/utils/uuid';
 
 interface IServerCycleActionData {
   cycleActionId?: string;
@@ -193,7 +194,7 @@ const mapOperationActions = (
         operationSnapshot?.description ?? operation?.description ?? '',
       duration: getOperationDuration(operationSnapshot),
       operationId,
-      cycleActionId: savedActionData?.cycleActionId ?? crypto.randomUUID(),
+      cycleActionId: savedActionData?.cycleActionId ?? createUuid(),
       variableValues,
       operationSnapshot,
       isOperationOutdated: false
@@ -276,7 +277,7 @@ const mapActionsToPayload = (
     .filter(action => action.operationId != null)
     .map(action => ({
       operationId: action.operationId as number,
-      cycleActionId: action.cycleActionId ?? crypto.randomUUID(),
+      cycleActionId: action.cycleActionId ?? createUuid(),
       variableValues: action.variableValues,
       operationSnapshot: action.operationSnapshot
         ? cloneOperation(action.operationSnapshot)

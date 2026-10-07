@@ -297,6 +297,7 @@ import useCyclesApi, {
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { showMessage } from '@/utils';
+import { createUuid } from '@/utils/uuid';
 import { isDelayOperation } from '@/utils/operation';
 import type {
   ICycleAction,
@@ -666,8 +667,8 @@ const loadCycleForEdit = (cycleId: number): void => {
         description: action.description,
         operationId: action.operationId,
         cycleActionId: copySourceId
-          ? crypto.randomUUID()
-          : action.cycleActionId ?? crypto.randomUUID(),
+          ? createUuid()
+          : action.cycleActionId ?? createUuid(),
         operationSnapshot: action.operationSnapshot,
         isOperationOutdated: action.isOperationOutdated,
         isFixed: false,
@@ -1011,7 +1012,7 @@ const insertAction = (
       title: op?.name ?? '',
       description: op?.description ?? '',
       operationId: op?.id ?? 0,
-      cycleActionId: crypto.randomUUID(),
+      cycleActionId: createUuid(),
       operationSnapshot: op
         ? createCycleOperationSnapshot(op)
         : createDelaySnapshot(Number(extraData.delaySeconds)),

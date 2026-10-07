@@ -10,6 +10,7 @@ import {
 import { getSupportSession } from '@/api/support';
 import ModalRight from '@/UI/ModalRight.vue';
 import { showMessage } from '@/utils';
+import { createUuid } from '@/utils/uuid';
 import type { SupportWidgetSession } from './interfaces';
 
 const props = defineProps<{ open: boolean }>();
@@ -73,7 +74,7 @@ const connect = async (): Promise<void> => {
 
     clearTimeout(frameTimeout);
     const url = new URL(result.widgetUrl);
-    instance.value = crypto.randomUUID();
+    instance.value = createUuid();
     url.hash = new URLSearchParams({
       instance: instance.value,
       parentOrigin: location.origin,
