@@ -111,7 +111,10 @@
               data-manual-control-zone="true"
               size="small"
               type="secondary"
-              :disabled="!editable && isPending(control.id)"
+              :aria-busy="isPending(control.id)"
+              :class="{
+                'mm-custom-controls__button--pending': isPending(control.id)
+              }"
               :style="getButtonStyles(control)"
               @click.stop="pressControl(control)"
             >
@@ -222,7 +225,10 @@
             data-manual-control-zone="true"
             size="small"
             type="secondary"
-            :disabled="isPending(control.id)"
+            :aria-busy="isPending(control.id)"
+            :class="{
+              'mm-custom-controls__button--pending': isPending(control.id)
+            }"
             :style="getButtonStyles(control)"
             @click.stop="pressControl(control)"
           >
@@ -790,6 +796,10 @@ const getCellClasses = (control: ManualModeControl, kind: CellKind) => {
 .mm-custom-controls__button {
   width: 100%;
   min-width: 96px;
+}
+
+.mm-custom-controls__button--pending {
+  box-shadow: inset 0 0 0 2px rgba(37, 99, 235, 0.45);
 }
 
 :deep(button.mm-custom-controls__button.button-yui-kit) {

@@ -1012,14 +1012,15 @@ const setRuntimeControlPending = (
   const key = getRuntimeControlKey(widgetId, controlId);
 
   if (pending) {
-    if (!pendingRuntimeControls.value.includes(key)) {
-      pendingRuntimeControls.value = [...pendingRuntimeControls.value, key];
-    }
+    pendingRuntimeControls.value = [...pendingRuntimeControls.value, key];
     return;
   }
 
+  const pendingIndex = pendingRuntimeControls.value.indexOf(key);
+  if (pendingIndex === -1) return;
+
   pendingRuntimeControls.value = pendingRuntimeControls.value.filter(
-    item => item !== key
+    (_item, index) => index !== pendingIndex
   );
 };
 

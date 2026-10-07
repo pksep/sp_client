@@ -755,22 +755,12 @@ const delayPopup = reactive({
 
 const canAddDelayAfter = (nodeId: string): boolean => {
   const node = nodes.value.find(candidate => candidate.id === nodeId);
-  if (!node || node.data.isDelay) return false;
-
-  const branch = getNodeBranch(node);
-  const nextEdge = edges.value.find(
-    edge => edge.source === nodeId && getEdgeBranch(edge) === branch
-  );
-  const nextNode = nextEdge
-    ? nodes.value.find(candidate => candidate.id === nextEdge.target)
-    : undefined;
-
-  return nextNode?.data.isDelay !== true;
+  return Boolean(node && !node.data.isLast);
 };
 
 const handleAddDelay = (afterNodeId: string): void => {
   if (!canAddDelayAfter(afterNodeId)) {
-    showMessage('', 'Нельзя добавлять две задержки подряд', 'w');
+    showMessage('', 'Не удалось выбрать место для задержки', 'w');
     return;
   }
 
@@ -812,7 +802,7 @@ const confirmAddDelay = (): void => {
   const afterNodeId = delayPopup.afterNodeId;
 
   if (!canAddDelayAfter(afterNodeId)) {
-    showMessage('', 'Нельзя добавлять две задержки подряд', 'w');
+    showMessage('', 'Не удалось выбрать место для задержки', 'w');
     closeDelayPopup();
     return;
   }
@@ -1091,18 +1081,11 @@ const handleDeleteNode = (nodeId: string): void => {
 const updateNodeFlags = (): void => {
   for (const node of nodes.value) {
     const hasOutgoing = edges.value.some(e => e.source === node.id);
-    const branch = getNodeBranch(node);
-    const nextEdge = edges.value.find(
-      edge => edge.source === node.id && getEdgeBranch(edge) === branch
-    );
-    const nextNode = nextEdge
-      ? nodes.value.find(candidate => candidate.id === nextEdge.target)
-      : undefined;
 
     node.data = {
       ...node.data,
       isLast: !hasOutgoing,
-      canAddDelay: node.data.isDelay !== true && nextNode?.data.isDelay !== true
+      canAddDelay: hasOutgoing
     };
   }
 
@@ -1188,12 +1171,6 @@ const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
   return actions;
 };
 
-const hasConsecutiveDelays = (ordered: Node[]): boolean =>
-  ordered.some(
-    (node, index) =>
-      node.data.isDelay === true && ordered[index + 1]?.data.isDelay === true
-  );
-
 const saveCycle = async (): Promise<void> => {
   if (!form.name.trim()) return;
   if (isSaving.value) return;
@@ -1201,15 +1178,6 @@ const saveCycle = async (): Promise<void> => {
   const mainNodes = getBranchNodes('main');
   const stopNodes = getBranchNodes('stop');
   const pauseNodes = getBranchNodes('pause');
-
-  if (
-    hasConsecutiveDelays(mainNodes) ||
-    hasConsecutiveDelays(stopNodes) ||
-    hasConsecutiveDelays(pauseNodes)
-  ) {
-    showMessage('', 'В цикле нельзя сохранять две задержки подряд', 'w');
-    return;
-  }
 
   isSaving.value = true;
 
