@@ -37,12 +37,14 @@ test('текст, файл и ответ поддержки проходят п�
     value => localStorage.setItem('auth', JSON.stringify(value)),
     auth
   );
-  await page.goto('/tests/support-chat/fixture.html?live');
+  await page.goto('/');
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
   const frame = page.frameLocator('[data-testid="SupportChat-Frame"]');
   const editor = frame.locator('.composer .tiptap');
 
   await expect(editor).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.modal-right__title')).toHaveText('Поддержка');
+  await expect(page.locator('.support-chat-modal__header')).toHaveCount(0);
   await expect(frame.locator('.chat-header')).toHaveCount(0);
   await editor.fill(text);
   await editor.press('Enter');
@@ -132,7 +134,7 @@ test('текст, файл и ответ поддержки проходят п�
   });
   await editor.fill('Вопрос после проверки');
   await page.screenshot({ path: directory + '/support-desktop.png' });
-  await page.getByRole('button', { name: 'Закрыть чат поддержки' }).click();
+  await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
   await expect(editor).toHaveText('Вопрос после проверки');
@@ -150,4 +152,17 @@ test('текст, файл и ответ поддержки проходят п�
 
   expect(bounds?.width).toBeLessThanOrEqual(375);
   expect(errors).toEqual([]);
+
+  await page.locator('dialog[open]').press('Escape');
+  await page.route('**/api/support/session', route =>
+    route.fulfill({
+      status: 503,
+      json: { message: 'Чат поддержки ещё не настроен' }
+    })
+  );
+  await page.getByRole('button', { name: 'Открыть поддержку' }).click();
+  await expect(page.getByTestId('Notification')).toContainText(
+    'Чат поддержки ещё не настроен'
+  );
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 });

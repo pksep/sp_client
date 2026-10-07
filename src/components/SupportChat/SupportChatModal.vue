@@ -8,6 +8,8 @@ import {
   watch
 } from 'vue';
 import { getSupportSession } from '@/api/support';
+import ModalRight from '@/UI/ModalRight.vue';
+import { showMessage } from '@/utils';
 import type { SupportWidgetSession } from './interfaces';
 
 const props = defineProps<{ open: boolean }>();
@@ -18,7 +20,7 @@ const frameUrl = ref('');
 const instance = ref('');
 const loading = ref(false);
 const initialized = ref(false);
-const error = ref('');
+const connected = ref(false);
 const savedDraft = shallowRef<Record<string, unknown>>();
 let widgetWindow: Window | null = null;
 let request: AbortController | undefined;
@@ -29,12 +31,25 @@ const widgetOrigin = computed(() =>
   session.value ? new URL(session.value.widgetUrl).origin : ''
 );
 
+const closeWithError = (message: string): void => {
+  if (!props.open) return;
+
+  revision += 1;
+  request?.abort();
+  clearTimeout(frameTimeout);
+  loading.value = false;
+  connected.value = false;
+  frameUrl.value = '';
+  initialized.value = false;
+  showMessage('', message, 'e');
+  emit('close');
+};
+
 /** Секрет подключения остаётся на сервере; токен переписки передаётся только окну виджета. */
 const connect = async (): Promise<void> => {
   if (loading.value) return;
 
   loading.value = true;
-  error.value = '';
   request = new AbortController();
   const current = ++revision;
 
@@ -75,27 +90,25 @@ const connect = async (): Promise<void> => {
     }).toString();
     session.value = result;
     initialized.value = false;
+    connected.value = false;
     frameUrl.value = url.href;
     frameTimeout = setTimeout((): void => {
-      if (!initialized.value)
-        error.value = 'Виджет поддержки не загрузился. Попробуйте ещё раз.';
+      if (!connected.value)
+        closeWithError(
+          'Не удалось подключиться к поддержке. Попробуйте открыть чат ещё раз.'
+        );
     }, 15000);
   } catch (cause: unknown) {
     if (current !== revision) return;
 
-    error.value =
-      cause instanceof Error ? cause.message : 'Не удалось открыть поддержку';
+    closeWithError(
+      cause instanceof Error && !(cause instanceof TypeError)
+        ? cause.message
+        : 'Не удалось подключиться к поддержке. Попробуйте открыть чат ещё раз.'
+    );
   } finally {
     if (current === revision) loading.value = false;
   }
-};
-
-/** Повтор подключения не отправляет сообщения и сохраняет постоянную переписку. */
-const retry = (): void => {
-  clearTimeout(frameTimeout);
-  session.value = undefined;
-  frameUrl.value = '';
-  void connect();
 };
 
 const receive = (event: MessageEvent<unknown>): void => {
@@ -112,9 +125,12 @@ const receive = (event: MessageEvent<unknown>): void => {
 
   if (message.instance !== instance.value) return;
 
-  if (message.type === 'sep-manager:ready' && !initialized.value) {
+  if (
+    message.type === 'sep-manager:ready' &&
+    props.open &&
+    !initialized.value
+  ) {
     initialized.value = true;
-    clearTimeout(frameTimeout);
     frame.value?.contentWindow?.postMessage(
       {
         type: 'sep-manager:init',
@@ -158,6 +174,15 @@ const receive = (event: MessageEvent<unknown>): void => {
       operationHtml: draft.operationHtml,
       uploaded: draft.uploaded
     };
+  } else if (message.type === 'sep-manager:state' && props.open) {
+    if (message.mode === 'panel') {
+      connected.value = true;
+      clearTimeout(frameTimeout);
+    } else if (message.mode === 'hidden' && connected.value) {
+      closeWithError(
+        'Связь с поддержкой прервалась. Попробуйте открыть чат ещё раз.'
+      );
+    }
   } else if (message.type === 'sep-manager:close') emit('close');
 };
 
@@ -196,46 +221,19 @@ onBeforeUnmount((): void => {
 </script>
 
 <template>
-  <YModal
+  <ModalRight
     class="support-chat-modal"
     data-testid="SupportChat-Modal"
     height="100dvh"
     position="right"
     width="min(520px, 100vw)"
+    :loader="loading || Boolean(frameUrl && !connected)"
     :open="open"
-    @close="emit('close')"
+    @unmount-close="emit('close')"
   >
+    <template #title>Поддержка</template>
+
     <section aria-label="Поддержка" class="support-chat-modal__window">
-      <header class="support-chat-modal__header">
-        <h3>Поддержка</h3>
-        <button
-          aria-label="Закрыть чат поддержки"
-          class="support-chat-modal__close"
-          type="button"
-          @click="emit('close')"
-        >
-          ×
-        </button>
-      </header>
-      <div
-        v-if="loading && !frameUrl"
-        class="support-chat-modal__status"
-        role="status"
-      >
-        Подключаем поддержку…
-      </div>
-      <div
-        v-if="error"
-        role="alert"
-        :class="
-          frameUrl && initialized
-            ? 'support-chat-modal__notice'
-            : 'support-chat-modal__status'
-        "
-      >
-        <p>{{ error }}</p>
-        <YButton size="small" @click="retry">Попробовать ещё раз</YButton>
-      </div>
       <iframe
         v-if="frameUrl"
         ref="frame"
@@ -246,9 +244,14 @@ onBeforeUnmount((): void => {
         sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-downloads"
         title="Переписка с поддержкой"
         :src="frameUrl"
+        @error="
+          closeWithError(
+            'Не удалось загрузить чат поддержки. Попробуйте открыть его ещё раз.'
+          )
+        "
       />
     </section>
-  </YModal>
+  </ModalRight>
 </template>
 
 <style scoped>
@@ -257,36 +260,24 @@ onBeforeUnmount((): void => {
   max-height: 100dvh;
 }
 
+.support-chat-modal :deep(.modal-yui-kit__modal-content),
+.support-chat-modal :deep(.modal-right__content) {
+  width: 100%;
+  height: 100%;
+}
+
+.support-chat-modal :deep(.modal-right__main) {
+  flex: 1;
+  min-height: 0;
+}
+
 .support-chat-modal__window {
   display: flex;
   flex-direction: column;
   width: 100%;
   height: 100%;
   min-height: 0;
-}
-
-.support-chat-modal__header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px;
-  border-bottom: 1px solid var(--border-color, #e9edf4);
-}
-
-.support-chat-modal__header h3 {
-  margin: 0;
-  font-size: 20px;
-}
-
-.support-chat-modal__close {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  width: 32px;
-  height: 32px;
-  font-size: 28px;
-  cursor: pointer;
+  flex: 1;
 }
 
 .support-chat-modal__frame {
@@ -294,21 +285,5 @@ onBeforeUnmount((): void => {
   width: 100%;
   min-height: 0;
   border: 0;
-}
-
-.support-chat-modal__status {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 20px;
-  flex: 1;
-  padding: 24px;
-  text-align: center;
-}
-
-.support-chat-modal__notice {
-  padding: 12px 20px;
-  font-size: 14px;
 }
 </style>

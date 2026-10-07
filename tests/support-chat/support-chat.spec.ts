@@ -27,6 +27,7 @@ test('окно справа восстанавливает черновик по
         if (event.data.type === 'sep-manager:init') {
           document.body.dataset.ready = 'yes';
           document.querySelector('input').value = event.data.options.supportDraft?.draft || '';
+          parent.postMessage({ type: 'sep-manager:state', instance, mode: 'panel' }, location.origin);
         }
       });
       document.querySelector('input').addEventListener('input', event => parent.postMessage({
@@ -43,20 +44,22 @@ test('окно справа восстанавливает черновик по
 
   await expect(frame.locator('body')).toHaveAttribute('data-ready', 'yes');
   const box = (await page.getByTestId('SupportChat-Frame').boundingBox())!;
+  const modal = (await page.locator('dialog[open]').boundingBox())!;
   const viewport = page.viewportSize()!;
 
-  expect(Math.abs(box.x + box.width - viewport.width)).toBeLessThan(2);
+  expect(Math.abs(modal.x + modal.width - viewport.width)).toBeLessThan(2);
+  expect(modal.x + modal.width - box.x - box.width).toBeCloseTo(30);
   await frame
     .getByRole('textbox', { name: 'Черновик' })
     .fill('Неотправленный вопрос');
-  await page.getByRole('button', { name: 'Закрыть чат поддержки' }).click();
+  await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
   await expect.poll(() => sessions).toBe(2);
   await expect(frame.getByRole('textbox', { name: 'Черновик' })).toHaveValue(
     'Неотправленный вопрос'
   );
-  await page.getByRole('button', { name: 'Закрыть чат поддержки' }).click();
+  await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByTestId('SupportFixture-SwitchUser').click();
   await expect(page.getByTestId('SupportChat-Frame')).toHaveCount(0);
@@ -66,7 +69,7 @@ test('окно справа восстанавливает черновик по
   );
 });
 
-test('ошибка подключения видна пользователю и повторное нажатие повторяет запрос', async ({
+test('ошибка подключения закрывает модалку и появляется в штатном уведомлении', async ({
   page
 }): Promise<void> => {
   let attempts = 0;
@@ -80,9 +83,58 @@ test('ошибка подключения видна пользователю и
   });
   await page.goto(fixture);
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
-  await expect(page.getByRole('alert')).toContainText(
+  await expect(page.getByTestId('Notification')).toContainText(
     'Чат поддержки ещё не настроен'
   );
-  await page.getByRole('button', { name: 'Попробовать ещё раз' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Попробовать ещё раз' })
+  ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Открыть поддержку' }).click();
   await expect.poll(() => attempts).toBe(2);
+});
+
+test('сетевая ошибка сообщает понятный текст и закрывает окно', async ({
+  page
+}): Promise<void> => {
+  await page.route('**/api/support/session', route => route.abort());
+  await page.goto(fixture);
+  await page.getByRole('button', { name: 'Открыть поддержку' }).click();
+  await expect(page.getByTestId('Notification')).toContainText(
+    'Не удалось подключиться к поддержке'
+  );
+  await expect(page.getByTestId('Notification')).not.toContainText(
+    'Failed to fetch'
+  );
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('неподключившийся виджет закрывается с уведомлением по таймауту', async ({
+  page
+}): Promise<void> => {
+  await page.clock.install();
+  await page.route('**/api/support/session', route =>
+    route.fulfill({
+      json: {
+        siteId: 'smart-press-tula',
+        serviceUrl: 'http://127.0.0.1:8086',
+        widgetUrl: 'http://127.0.0.1:8086/tests/support-chat/unavailable.html',
+        sessionToken: 'a'.repeat(64)
+      }
+    })
+  );
+  await page.route('**/tests/support-chat/unavailable.html', route =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: '<!doctype html><html><body></body></html>'
+    })
+  );
+  await page.goto(fixture);
+  await page.getByRole('button', { name: 'Открыть поддержку' }).click();
+  await expect(page.getByTestId('SupportChat-Frame')).toBeAttached();
+  await page.clock.fastForward(16000);
+  await expect(page.getByTestId('Notification')).toContainText(
+    'Не удалось подключиться к поддержке'
+  );
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 });

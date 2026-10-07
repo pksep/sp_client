@@ -6,6 +6,8 @@ import '@pksep/yui/styles';
 import '@fontsource-variable/inter';
 import i18n from '../../src/langs/config';
 import HeaderNav from '../../src/UI/HeaderNav.vue';
+import PushNotification from '../../src/UI/PushNotification.vue';
+import '../../src/assets/style/style.css';
 import { useAuthStore } from '../../src/stores/auth';
 
 /** Изолированная страница собирает настоящий хедер без подключения оборудования. */
@@ -24,6 +26,7 @@ const app = createApp({
     return (): VNode =>
       h('main', [
         h(HeaderNav),
+        h(PushNotification, { isNotApp: true }),
         h(
           'button',
           {
