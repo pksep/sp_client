@@ -31,3 +31,5 @@ pnpm-debug.log*
 .playwright-mcp/
 .nanocoder
 .playwright-cli
+test-results/
+playwright-report/
