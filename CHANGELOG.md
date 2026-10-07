@@ -1,3 +1,10 @@
+## [1.15.3](https://github.com/pksep/sp_client/compare/v1.15.2...v1.15.3) (2026-10-07)
+
+
+### Bug Fixes
+
+* keep cycle delays and manual pulses responsive ([c60a9ae](https://github.com/pksep/sp_client/commit/c60a9aefa8babe15780f8ca39a0e12a8f7b7e457))
+
 ## [1.15.2](https://github.com/pksep/sp_client/compare/v1.15.1...v1.15.2) (2026-10-06)
 
 
