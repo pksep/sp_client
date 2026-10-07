@@ -9,6 +9,9 @@ test('окно справа восстанавливает черновик по
 
   await page.route('**/api/support/session', async route => {
     sessions++;
+    if (sessions > 1)
+      await new Promise<void>(resolve => setTimeout(resolve, 400));
+
     await route.fulfill({
       json: {
         siteId: 'smart-press-tula',
@@ -34,7 +37,7 @@ test('окно справа восстанавливает черновик по
         type: 'sep-manager:draft', instance,
         draft: { draft: event.target.value, files: [], operationId: '', operationHtml: '', uploaded: [] }
       }, location.origin));
-      parent.postMessage({ type: 'sep-manager:ready', instance }, location.origin);
+      setTimeout(() => parent.postMessage({ type: 'sep-manager:ready', instance }, location.origin), 800);
     </script></body></html>`
     });
   });
@@ -48,16 +51,22 @@ test('окно справа восстанавливает черновик по
   const viewport = page.viewportSize()!;
 
   expect(Math.abs(modal.x + modal.width - viewport.width)).toBeLessThan(2);
-  expect(modal.x + modal.width - box.x - box.width).toBeCloseTo(30);
+  expect(modal.x + modal.width - box.x - box.width).toBeCloseTo(0);
   await frame
     .getByRole('textbox', { name: 'Черновик' })
     .fill('Неотправленный вопрос');
+  await expect(page.locator('dialog[open]')).not.toHaveClass(
+    /slide-left-enter-active/
+  );
   await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
   await expect.poll(() => sessions).toBe(2);
   await expect(frame.getByRole('textbox', { name: 'Черновик' })).toHaveValue(
     'Неотправленный вопрос'
+  );
+  await expect(page.locator('dialog[open]')).not.toHaveClass(
+    /slide-left-enter-active/
   );
   await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);

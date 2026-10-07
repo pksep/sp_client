@@ -137,6 +137,7 @@ test('текст, файл и ответ поддержки проходят п�
   await page.locator('dialog[open]').press('Escape');
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Открыть поддержку' }).click();
+  await expect(editor).toBeVisible({ timeout: 20000 });
   await expect(editor).toHaveText('Вопрос после проверки');
   await expect(frame.getByText(reply, { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 375, height: 812 });

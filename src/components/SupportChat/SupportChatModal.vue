@@ -50,6 +50,10 @@ const connect = async (): Promise<void> => {
   if (loading.value) return;
 
   loading.value = true;
+  connected.value = false;
+  initialized.value = false;
+  frameUrl.value = '';
+  clearTimeout(frameTimeout);
   request = new AbortController();
   const current = ++revision;
 
@@ -59,19 +63,6 @@ const connect = async (): Promise<void> => {
     if (current !== revision) return;
 
     const previous = session.value;
-
-    // Продлеваем доступ; пока прежнее окно ещё открыто, его не перезагружаем.
-    if (
-      previous &&
-      frameUrl.value &&
-      initialized.value &&
-      frame.value?.contentWindow &&
-      previous.sessionToken === result.sessionToken &&
-      previous.siteId === result.siteId &&
-      previous.widgetUrl === result.widgetUrl &&
-      previous.serviceUrl === result.serviceUrl
-    )
-      return;
 
     if (
       previous &&
@@ -193,6 +184,7 @@ watch(
 
     widgetWindow = element.contentWindow;
     initialized.value = false;
+    connected.value = false;
   },
   { flush: 'post' }
 );
@@ -236,6 +228,7 @@ onBeforeUnmount((): void => {
     <section aria-label="Поддержка" class="support-chat-modal__window">
       <iframe
         v-if="frameUrl"
+        :key="instance"
         ref="frame"
         allow="clipboard-write"
         class="support-chat-modal__frame"
@@ -258,6 +251,7 @@ onBeforeUnmount((): void => {
 .support-chat-modal {
   max-width: 100vw;
   max-height: 100dvh;
+  overflow: hidden;
 }
 
 .support-chat-modal :deep(.modal-yui-kit__modal-content),
@@ -266,9 +260,20 @@ onBeforeUnmount((): void => {
   height: 100%;
 }
 
+.support-chat-modal :deep(.modal-right__content) {
+  padding: 0;
+}
+
 .support-chat-modal :deep(.modal-right__main) {
   flex: 1;
   min-height: 0;
+  gap: 0;
+}
+
+.support-chat-modal :deep(.modal-right__title) {
+  flex-shrink: 0;
+  padding: var(--modal-right-vertical-padding)
+    var(--modal-right-horizontal-padding) 15px;
 }
 
 .support-chat-modal__window {
