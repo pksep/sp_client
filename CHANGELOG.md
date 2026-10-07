@@ -1,3 +1,10 @@
+## [1.16.2](https://github.com/pksep/sp_client/compare/v1.16.1...v1.16.2) (2026-10-07)
+
+
+### Bug Fixes
+
+* support cycle editing over local HTTP ([296e319](https://github.com/pksep/sp_client/commit/296e31977381f381552e5e8177d4b3ac458a7db0))
+
 ## [1.16.1](https://github.com/pksep/sp_client/compare/v1.16.0...v1.16.1) (2026-10-07)
 
 
