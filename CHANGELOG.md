@@ -1,3 +1,16 @@
+# [1.16.0](https://github.com/pksep/sp_client/compare/v1.15.3...v1.16.0) (2026-10-07)
+
+
+### Bug Fixes
+
+* align support chat edges and reset reopened widget ([f609768](https://github.com/pksep/sp_client/commit/f6097689719e670e0079baf56d7895825164da95))
+* use standard support modal and notifications ([f3463d6](https://github.com/pksep/sp_client/commit/f3463d64b310e3f48099adec2a7a1b1b4e41ecf8))
+
+
+### Features
+
+* open Smart Press support chat from header ([4daff92](https://github.com/pksep/sp_client/commit/4daff92b4d4211dbbd4cb8af00bf5c1a39f88e49))
+
 ## [1.15.3](https://github.com/pksep/sp_client/compare/v1.15.2...v1.15.3) (2026-10-07)
 
 
