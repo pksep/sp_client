@@ -1,3 +1,10 @@
+## [1.16.1](https://github.com/pksep/sp_client/compare/v1.16.0...v1.16.1) (2026-10-07)
+
+
+### Bug Fixes
+
+* reveal newly added cycle delays ([1829f01](https://github.com/pksep/sp_client/commit/1829f018b09f8e1b6cb42ccc83c3698b42838612))
+
 # [1.16.0](https://github.com/pksep/sp_client/compare/v1.15.3...v1.16.0) (2026-10-07)
 
 
