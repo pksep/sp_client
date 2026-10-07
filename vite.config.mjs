@@ -42,7 +42,6 @@ export default defineConfig(({ mode }) => {
       })
     ],
     resolve: {
-      dedupe: ['vue', '@pksep/yui'],
       extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue'],
       alias: [
         {
