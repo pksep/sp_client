@@ -3,6 +3,14 @@ import { defineStore } from 'pinia';
 
 export type WorkMode = 'manual' | 'auto';
 
+export interface DashboardLayoutItem {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  i: string;
+}
+
 export interface ISystemSettings {
   id: number;
   bathCylinderCount: number;
@@ -10,6 +18,7 @@ export interface ISystemSettings {
   rodCylinderCount: number;
   rodCylinderDiameter: number;
   workMode: WorkMode | null;
+  automaticModeDashboardLayout: DashboardLayoutItem[];
 }
 
 export const isWorkMode = (value: unknown): value is WorkMode =>
@@ -45,6 +54,19 @@ export const useSystemSettingsStore = defineStore('systemSettings', {
       const settings = await serverApi.put(
         '/system-settings',
         { workMode },
+        { parsed: true }
+      );
+
+      this._settings = settings;
+      return settings;
+    },
+
+    async updateAutomaticModeDashboardLayout(
+      automaticModeDashboardLayout: DashboardLayoutItem[]
+    ) {
+      const settings = await serverApi.put(
+        '/system-settings',
+        { automaticModeDashboardLayout },
         { parsed: true }
       );
 

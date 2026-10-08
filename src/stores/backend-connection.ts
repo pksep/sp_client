@@ -30,7 +30,8 @@ const healthUrl = (): string => {
 export const useBackendConnectionStore = defineStore('backendConnection', {
   state: () => ({
     status: 'checking' as BackendConnectionStatus,
-    consecutiveFailures: 0
+    consecutiveFailures: 0,
+    hasBeenOnline: false
   }),
   getters: {
     isBlocking: state => state.status !== 'online',
@@ -110,6 +111,7 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
     handleSuccess(): void {
       const recovered = this.status === 'offline';
       this.consecutiveFailures = 0;
+      this.hasBeenOnline = true;
 
       if (!recovered) {
         this.status = 'online';

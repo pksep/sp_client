@@ -27,6 +27,7 @@
   </div>
   <BackendConnectionOverlay
     v-if="connectionStore.isBlocking"
+    :has-been-online="connectionStore.hasBeenOnline"
     :status="connectionStore.status"
   />
 </template>

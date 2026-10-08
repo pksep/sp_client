@@ -16,16 +16,21 @@ import type { BackendConnectionStatus } from '@/stores/backend-connection';
 import { computed } from 'vue';
 
 const props = defineProps<{
+  hasBeenOnline: boolean;
   status: BackendConnectionStatus;
 }>();
 
 const title = computed(() => {
+  if (!props.hasBeenOnline) return 'Умный пресс запускается';
   if (props.status === 'recovering') return 'Соединение восстановлено';
   if (props.status === 'checking') return 'Проверяем доступность системы';
   return 'Система временно недоступна';
 });
 
 const message = computed(() => {
+  if (!props.hasBeenOnline) {
+    return 'Подготавливаем систему. Интерфейс откроется автоматически.';
+  }
   if (props.status === 'recovering') return 'Загружаем актуальные данные';
   if (props.status === 'checking') return 'Это займёт несколько секунд';
   return 'Восстанавливаем соединение. Работа продолжится автоматически.';

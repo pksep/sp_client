@@ -88,7 +88,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue';
+import { ref, onBeforeUnmount, onMounted, watch, computed } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
@@ -100,6 +100,10 @@ import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import { showMessage } from '@/utils';
+import {
+  DashboardLayoutItem,
+  useSystemSettingsStore
+} from '@/stores/system-settings';
 import pendingIcon from '@/assets/icons/pending.svg';
 import processIcon from '@/assets/icons/process.svg';
 import pauseIcon from '@/assets/icons/pause.svg';
@@ -115,6 +119,7 @@ const opVarStore = useOperationVariableStore();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
+const systemSettingsStore = useSystemSettingsStore();
 
 useCycleBroadcast('publisher');
 
@@ -179,9 +184,11 @@ const isLoadingCycles = ref(false);
 const isCycleCommandPending = ref(false);
 const isStopSelectionMode = ref(false);
 const selectedStopAtCycleActionId = ref<string | undefined>();
-const dashboardLayout = ref<
-  { x: number; y: number; w: number; h: number; i: string }[]
->([]);
+const dashboardLayout = ref<DashboardLayoutItem[]>([]);
+const isDashboardLayoutRestored = ref(false);
+let dashboardLayoutSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let dashboardLayoutSaveSequence: Promise<void> = Promise.resolve();
+let lastSavedDashboardLayout = '[]';
 
 const selectedScheduleIds = computed<number[]>(() =>
   dashboardLayout.value
@@ -431,16 +438,94 @@ const loadAutoModeData = async () => {
   }
 };
 
-const restoreSelectedCycle = () => {
+const normalizeDashboardLayout = (value: unknown): DashboardLayoutItem[] => {
+  if (!Array.isArray(value)) return [];
+
+  return value
+    .filter(
+      (item): item is DashboardLayoutItem =>
+        typeof item === 'object' &&
+        item !== null &&
+        Number.isInteger((item as DashboardLayoutItem).x) &&
+        (item as DashboardLayoutItem).x >= 0 &&
+        Number.isInteger((item as DashboardLayoutItem).y) &&
+        (item as DashboardLayoutItem).y >= 0 &&
+        Number.isInteger((item as DashboardLayoutItem).w) &&
+        (item as DashboardLayoutItem).w >= 1 &&
+        Number.isInteger((item as DashboardLayoutItem).h) &&
+        (item as DashboardLayoutItem).h >= 1 &&
+        typeof (item as DashboardLayoutItem).i === 'string'
+    )
+    .slice(0, 24)
+    .map(({ x, y, w, h, i }) => ({ x, y, w, h, i }));
+};
+
+const readLocalDashboardLayout = (): DashboardLayoutItem[] => {
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) {
-    try {
-      dashboardLayout.value = JSON.parse(saved);
-    } catch {
-      dashboardLayout.value = [];
-    }
+  if (!saved) return [];
+
+  try {
+    return normalizeDashboardLayout(JSON.parse(saved));
+  } catch {
+    localStorage.removeItem(STORAGE_KEY);
+    return [];
+  }
+};
+
+const persistDashboardLayout = (layout: DashboardLayoutItem[]): void => {
+  const normalizedLayout = normalizeDashboardLayout(layout);
+  const serializedLayout = JSON.stringify(normalizedLayout);
+  localStorage.setItem(STORAGE_KEY, serializedLayout);
+
+  if (
+    !isDashboardLayoutRestored.value ||
+    serializedLayout === lastSavedDashboardLayout
+  ) {
+    return;
   }
 
+  if (dashboardLayoutSaveTimer !== null) {
+    clearTimeout(dashboardLayoutSaveTimer);
+  }
+
+  dashboardLayoutSaveTimer = setTimeout(() => {
+    dashboardLayoutSaveTimer = null;
+    dashboardLayoutSaveSequence = dashboardLayoutSaveSequence
+      .catch((): void => undefined)
+      .then(async () => {
+        await systemSettingsStore.updateAutomaticModeDashboardLayout(
+          normalizedLayout
+        );
+        lastSavedDashboardLayout = serializedLayout;
+      })
+      .catch(error => {
+        console.error('[AutoMode] Dashboard layout save failed', error);
+        showMessage('', 'Не удалось сохранить расположение графиков', 'e');
+      });
+  }, 500);
+};
+
+const restoreDashboardLayout = async (): Promise<void> => {
+  const localLayout = readLocalDashboardLayout();
+
+  try {
+    const settings = await systemSettingsStore.fetchCurrent();
+    const serverLayout = normalizeDashboardLayout(
+      settings?.automaticModeDashboardLayout
+    );
+
+    lastSavedDashboardLayout = JSON.stringify(serverLayout);
+    dashboardLayout.value = serverLayout.length ? serverLayout : localLayout;
+  } catch (error) {
+    console.error('[AutoMode] Dashboard layout load failed', error);
+    dashboardLayout.value = localLayout;
+  } finally {
+    isDashboardLayoutRestored.value = true;
+    persistDashboardLayout(dashboardLayout.value);
+  }
+};
+
+const restoreSelectedCycle = () => {
   const savedCycleId = localStorage.getItem(SELECTED_CYCLE_STORAGE_KEY);
   if (!savedCycleId) {
     cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
@@ -467,17 +552,28 @@ const restoreSelectedCycle = () => {
 };
 
 onMounted(async () => {
-  await loadAutoModeData();
+  await Promise.all([loadAutoModeData(), restoreDashboardLayout()]);
   restoreSelectedCycle();
 });
 
-watch(
-  dashboardLayout,
-  newVal => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newVal));
-  },
-  { deep: true }
-);
+watch(dashboardLayout, newVal => persistDashboardLayout(newVal), {
+  deep: true
+});
+
+onBeforeUnmount(() => {
+  if (dashboardLayoutSaveTimer !== null) {
+    clearTimeout(dashboardLayoutSaveTimer);
+    dashboardLayoutSaveTimer = null;
+  }
+
+  if (isDashboardLayoutRestored.value) {
+    const layout = normalizeDashboardLayout(dashboardLayout.value);
+    const serializedLayout = JSON.stringify(layout);
+    if (serializedLayout !== lastSavedDashboardLayout) {
+      void systemSettingsStore.updateAutomaticModeDashboardLayout(layout);
+    }
+  }
+});
 
 watch(
   () => selectedScheduleIds.value.join(','),
