@@ -1,3 +1,10 @@
+## [1.16.3](https://github.com/pksep/sp_client/compare/v1.16.2...v1.16.3) (2026-10-08)
+
+
+### Bug Fixes
+
+* restore automatic dashboard after restart ([128ac2a](https://github.com/pksep/sp_client/commit/128ac2a75a8c9e7404085b0c29f1d73457267f4d))
+
 ## [1.16.2](https://github.com/pksep/sp_client/compare/v1.16.1...v1.16.2) (2026-10-07)
 
 
