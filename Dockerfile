@@ -25,11 +25,16 @@ FROM nginx:stable-alpine AS production
 ENV BACKEND_UPSTREAM=https://sp-dev-server.pksep.ru
 
 # Официальный entrypoint nginx подставляет переменные окружения из templates.
-COPY nginx.conf /etc/nginx/templates/default.conf.template
+RUN sed -i '/^user[[:space:]]/d; s#^[[:space:]]*pid[[:space:]].*;#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf && \
+    chown -R nginx:nginx /etc/nginx/conf.d /var/cache/nginx /usr/share/nginx/html
+
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/templates/default.conf.template
 
 # Копируем билд из предыдущего контейнера
-COPY --from=build /app/build /usr/share/nginx/html
+COPY --chown=nginx:nginx --from=build /app/build /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080
+
+USER nginx
 
 CMD ["nginx", "-g", "daemon off;"]
