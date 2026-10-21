@@ -36,7 +36,11 @@
           @keyup.enter="login"
         />
       </div>
-      <div class="authorization__inputs" data-testid="LoginForm-Inputs-Login">
+      <div
+        v-if="showLoginField"
+        class="authorization__inputs"
+        data-testid="LoginForm-Inputs-Login"
+      >
         <label
           class="authorization__label authorization__label--darken"
           data-testid="LoginForm-Login-Label"
@@ -104,6 +108,7 @@ import Password from '@/components/Authorization/Password';
 import AuthorizationFigure from '@/components/Authorization/AuthorizationFigure.vue';
 import type { IDataTestIdProp } from './interfaces/interfaces';
 import { showMessage } from '@/utils/';
+import { isAuthLoginFieldVisible } from '@/config/auth';
 
 interface Profile {
   id?: number;
@@ -155,6 +160,7 @@ const loginState = reactive<State>({
 });
 
 const buttonLoginRef = ref(null);
+const showLoginField = isAuthLoginFieldVisible();
 
 const loginData = defineModel<LoginData | null>();
 
@@ -169,7 +175,11 @@ const findData = (): void => {
     ? arrTabels.includes(loginState.data.serviceNumber)
     : false;
 
-  if (!(arrLoginsFilter || arrTabelsFilter)) {
+  const profileFound = showLoginField
+    ? arrLoginsFilter || arrTabelsFilter
+    : arrTabelsFilter;
+
+  if (!profileFound) {
     showMessage(
       '',
       'Пользователь не найден или данные введены неправильно',
@@ -219,7 +229,7 @@ const login = (): void => {
     item => item.serviceNumber === loginState.data?.serviceNumber
   );
 
-  if (!profile.id) {
+  if (!profile?.id) {
     showMessage(
       '',
       'Пользователь не найден или данные введены неправильно',
@@ -255,12 +265,14 @@ watch(
     () => loginState.data.password
   ],
   () => {
+    const hasServiceNumber = Boolean(loginState.data.serviceNumber);
+    const hasLogin = Boolean(loginState.data.login);
+    const hasPassword = (loginState.data.password?.length ?? 0) > 2;
+
     loginState.isDisabledLogin = !(
-      loginState.data.login &&
-      loginState.data.serviceNumber &&
-      loginState.data?.login != '' &&
-      loginState.data?.serviceNumber != '' &&
-      loginState.data.password?.length > 2
+      hasServiceNumber &&
+      hasPassword &&
+      (!showLoginField || hasLogin)
     );
   }
 );

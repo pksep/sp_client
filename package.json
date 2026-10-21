@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "test:support-chat": "playwright test --config tests/support-chat/playwright.config.ts",
+    "test:auth-login-config": "bun test tests/auth-login-config.test.mjs",
     "test:operation-order": "bun test tests/operation-variable-order.test.mjs",
     "start:dev": "vite --mode development --open",
     "start:dev:tauri": "vite --mode development --host 127.0.0.1",

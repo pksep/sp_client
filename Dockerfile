@@ -12,10 +12,11 @@ COPY package.json bun.lock* ./
 RUN bun install --frozen-lockfile
 
 ARG ENV_FILE=.env.production
+ARG SHOW_LOGIN_FIELD=false
 COPY . .
 COPY ${ENV_FILE} ./.env.production
 
-RUN bun run build
+RUN VITE_AUTH_SHOW_LOGIN_FIELD=${SHOW_LOGIN_FIELD} bun run build
 
 # ---------- Production Stage ----------
 FROM nginx:stable-alpine AS production
