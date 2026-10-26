@@ -12,7 +12,7 @@ COPY package.json bun.lock* ./
 RUN bun install --frozen-lockfile
 
 ARG ENV_FILE=.env.production
-ARG SHOW_LOGIN_FIELD=false
+ARG SHOW_LOGIN_FIELD=true
 COPY . .
 COPY ${ENV_FILE} ./.env.production
 

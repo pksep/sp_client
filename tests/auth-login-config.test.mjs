@@ -16,13 +16,13 @@ describe('Smart Press authorization login field config', () => {
     }
   );
 
-  test('hides the field in Smart Press container builds by default', () => {
+  test('shows the field in Smart Press container builds by default', () => {
     const dockerfile = readFileSync(
       new URL('../Dockerfile', import.meta.url),
       'utf8'
     );
 
-    expect(dockerfile).toContain('ARG SHOW_LOGIN_FIELD=false');
+    expect(dockerfile).toContain('ARG SHOW_LOGIN_FIELD=true');
     expect(dockerfile).toContain(
       'RUN VITE_AUTH_SHOW_LOGIN_FIELD=${SHOW_LOGIN_FIELD} bun run build'
     );
