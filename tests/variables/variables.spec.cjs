@@ -1,0 +1,126 @@
+const { test, expect } = require('@playwright/test');
+
+test.beforeEach(async ({ page }) => {
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    return url.origin === 'http://127.0.0.1:8098'
+      ? route.continue()
+      : route.abort();
+  });
+  await page.goto('/tests/variables/fixture.html');
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+});
+
+test('shows PLC ownership and filters duplicate input names', async ({
+  page
+}) => {
+  await expect(page.getByTestId('VariablesPage-Row-101')).toContainText(
+    'Основной пресс'
+  );
+  await expect(page.getByTestId('VariablesPage-Row-89')).toContainText(
+    'Главный ПЛК'
+  );
+  await page.getByTestId('VariablesPage-PlcFilter-Title').click();
+  await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    3
+  );
+  await expect(page.getByTestId('VariablesPage-Row-89')).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+});
+
+test('explains protection for input and non-input system variables', async ({
+  page
+}) => {
+  await page.getByTestId('VariablesPage-Row-101').click();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
+    'Системная переменная входа: Основной пресс'
+  );
+  await page.getByTestId('VariablesPage-Row-61').click();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
+    'Системная переменная: Основной пресс'
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.fixture.requests.filter(r => r.method !== 'GET').length
+      )
+    )
+    .toBe(0);
+});
+
+test('clears hidden selection and retains ordinary variable actions', async ({
+  page
+}) => {
+  await page.getByTestId('VariablesPage-Row-131').click();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeEnabled();
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeEnabled();
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await page.getByTestId('VariablesPage-PlcFilter-Title').click();
+  await page.getByTestId('VariablesPage-PlcFilter-Options-1').click();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    1
+  );
+  await expect(page.getByTestId('VariablesPage-Row-55')).toBeVisible();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
+});
+
+test('combines PLC and name search and supports empty results', async ({
+  page
+}) => {
+  await page.getByTestId('VariablesPage-PlcFilter-Title').click();
+  await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
+  const search = page.getByPlaceholder('Поиск по названию');
+  await search.fill('AI4');
+  await search.press('Enter');
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    1
+  );
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+  await search.fill('missing');
+  await search.press('Enter');
+  await expect(page.getByTestId('VariablesPage-Empty')).toBeVisible();
+});
+
+test('mapping retains protection for older input payloads', async ({
+  page
+}) => {
+  const values = await page.evaluate(() =>
+    [
+      { sourceInputId: 1 },
+      { isSystem: true },
+      { isSystem: false },
+      { isSystem: false, sourceInputId: 1 }
+    ].map(
+      value =>
+        window.fixture.mapServerVariable({
+          id: 1,
+          name: 'Test',
+          registerAddress: 1,
+          ...value
+        }).readOnly
+    )
+  );
+  expect(values).toEqual([true, true, false, true]);
+});
+
+for (const width of [1280, 720, 390]) {
+  test(`layout fits ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.getByTestId('VariablesPage-Row-101').click();
+    await expect(
+      page.getByTestId('VariablesPage-ReadOnlyReason')
+    ).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > innerWidth + 1
+    );
+    expect(overflow).toBe(false);
+    await page.screenshot({
+      path: info.outputPath(`variables-${width}.png`),
+      fullPage: true
+    });
+  });
+}

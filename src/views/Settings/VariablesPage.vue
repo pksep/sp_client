@@ -5,9 +5,22 @@
     <template #default>
       <div class="variables-page__content">
         <div class="variables-page__column">
+          <div class="variables-page__filter">
+            <span>ПЛК</span>
+            <YBaseFilter
+              v-model="selectedPlcKey"
+              class="variables-page__plc-filter"
+              data-testid="VariablesPage-PlcFilter"
+              default-option="Все ПЛК"
+              title="ПЛК"
+              is-search
+              :options="plcOptions"
+            />
+          </div>
           <div class="variables-page__list-wrapper">
             <YTableNew
               class="variables-page__table"
+              is-show-horizontal-scroll
               is-show-vertical-scroll
               @unmount-scroll="() => {}"
             >
@@ -19,6 +32,10 @@
 
                   <YTableTh class="variables-page__th variables-page__cell">
                     Название
+                  </YTableTh>
+
+                  <YTableTh class="variables-page__th variables-page__cell">
+                    ПЛК
                   </YTableTh>
 
                   <YTableTh class="variables-page__th variables-page__cell">
@@ -63,6 +80,10 @@
                   </YTableTd>
 
                   <YTableTd class="variables-page__td variables-page__cell">
+                    {{ getPlcName(v.plcId) }}
+                  </YTableTd>
+
+                  <YTableTd class="variables-page__td variables-page__cell">
                     {{ v.description }}
                   </YTableTd>
 
@@ -74,6 +95,13 @@
                 </YTableRowNew>
               </template>
             </YTableNew>
+            <p
+              v-if="!isLoading && !filteredVariables.length"
+              class="variables-page__empty"
+              data-testid="VariablesPage-Empty"
+            >
+              Переменные не найдены
+            </p>
           </div>
 
           <div class="variables-page__buttons">
@@ -100,6 +128,7 @@
               data-testid="VariablesPage-EditBtn"
               size="small"
               :disabled="!selectedVariableId || selectedVariable?.readOnly"
+              :title="readOnlyReason || undefined"
               @click="handleEdit"
             >
               <template #left-icon>
@@ -114,6 +143,7 @@
               data-testid="VariablesPage-DeleteBtn"
               size="small"
               :disabled="!selectedVariableId || selectedVariable?.readOnly"
+              :title="readOnlyReason || undefined"
               @click="handleDelete"
             >
               <template #left-icon>
@@ -123,6 +153,14 @@
               <template #default>Удалить</template>
             </YButton>
           </div>
+          <p
+            v-if="readOnlyReason"
+            class="variables-page__read-only"
+            data-testid="VariablesPage-ReadOnlyReason"
+            role="status"
+          >
+            {{ readOnlyReason }}
+          </p>
         </div>
       </div>
 
@@ -150,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted } from 'vue';
+import { ref, computed, reactive, onMounted, watch } from 'vue';
 import {
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -159,7 +197,8 @@ import {
   TableTd as YTableTd,
   Button as YButton,
   Icon as YIcon,
-  Search as YSearch
+  Search as YSearch,
+  BaseFilter as YBaseFilter
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
@@ -188,13 +227,53 @@ const selectedVariable = computed(() =>
     ? store.getVariableById(selectedVariableId.value)
     : null
 );
+const plcFilter = ref('all');
+const selectedPlcKey = computed({
+  get: () => plcFilter.value,
+  set: (value: string | string[]) => {
+    plcFilter.value = (Array.isArray(value) ? value[0] : value) || 'all';
+  }
+});
+const plcOptions = computed(() => [
+  { key: 'all', value: 'Все ПЛК' },
+  { key: 'none', value: 'Без привязки к ПЛК' },
+  ...plcStore.allPlcs.map(plc => ({ key: String(plc.id), value: plc.name }))
+]);
+const getPlcName = (plcId: number | null) => {
+  if (plcId === null) return 'Без привязки к ПЛК';
+  return (
+    plcStore.allPlcs.find(plc => plc.id === plcId)?.name ??
+    `ПЛК #${plcId} (не найден)`
+  );
+};
+const readOnlyReason = computed(() => {
+  const variable = selectedVariable.value;
+  if (!variable?.readOnly) return '';
+  const reason =
+    variable.sourceInputId != null
+      ? 'Системная переменная входа'
+      : 'Системная переменная';
+  return `${reason}: ${getPlcName(variable.plcId)}. Редактирование и удаление запрещены.`;
+});
 const isLoading = ref(false);
 const isSaving = ref(false);
 
 const filteredVariables = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
-  if (!q) return variables.value;
-  return variables.value.filter(v => v.name.toLowerCase().includes(q));
+  return variables.value.filter(variable => {
+    const matchesPlc =
+      plcFilter.value === 'all' ||
+      (plcFilter.value === 'none'
+        ? variable.plcId === null
+        : variable.plcId === Number(plcFilter.value));
+    return matchesPlc && (!q || variable.name.toLowerCase().includes(q));
+  });
+});
+
+watch(filteredVariables, list => {
+  if (!list.some(variable => variable.id === selectedVariableId.value)) {
+    selectedVariableId.value = null;
+  }
 });
 
 const onSearch = (value: string) => {
@@ -395,14 +474,29 @@ onMounted(loadVariables);
 
 .variables-page__column {
   width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
   border-radius: 5px;
-  max-width: 760px;
+  max-width: 1040px;
+}
+
+.variables-page__filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.variables-page__plc-filter {
+  width: 320px;
+  max-width: calc(100% - 44px);
 }
 
 .variables-page__list-wrapper {
+  min-width: 0;
+  overflow: hidden;
   padding: 15px 3px 12px 12px;
   display: flex;
   flex-direction: column;
@@ -412,7 +506,11 @@ onMounted(loadVariables);
 }
 
 .variables-page__table {
-  height: calc(100vh - 331px);
+  height: max(220px, calc(100vh - 430px));
+}
+
+.variables-page__table :deep(.table__table) {
+  min-width: 760px;
 }
 
 .variables-page__th {
@@ -433,10 +531,15 @@ onMounted(loadVariables);
 }
 
 .variables-page__cell:nth-child(3) {
-  width: auto;
+  width: 200px;
 }
 
 .variables-page__cell:nth-child(4) {
+  min-width: 180px;
+  width: auto;
+}
+
+.variables-page__cell:nth-child(5) {
   width: 132px;
 }
 
@@ -458,6 +561,20 @@ onMounted(loadVariables);
 
 .variables-page__td {
   hyphens: auto;
+  overflow-wrap: anywhere;
+}
+
+.variables-page__read-only,
+.variables-page__empty {
+  margin: 0;
+  color: var(--text-secondary-color, #646a73);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.variables-page__empty {
+  padding: 12px;
 }
 
 .variables-page__td_center {
@@ -469,7 +586,8 @@ onMounted(loadVariables);
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  height: 40px;
+  min-height: 40px;
+  flex-wrap: wrap;
 }
 
 .variables-page__button {

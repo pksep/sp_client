@@ -22,6 +22,7 @@ export interface IServerVariable {
   maxValue?: number | null;
   sourceInputId?: number | null;
   bitMask?: number | null;
+  isSystem?: boolean;
 }
 
 export interface IVariableValueResult {
@@ -78,7 +79,7 @@ export const mapServerVariable = (variable: IServerVariable): IVariable => ({
   maxValue: variable.maxValue ?? null,
   targetMechanism: targetMechanismByServerVariable(variable),
   sourceInputId: variable.sourceInputId ?? null,
-  readOnly: variable.sourceInputId != null
+  readOnly: Boolean(variable.isSystem || variable.sourceInputId != null)
 });
 
 const measurementUnitByVariable = (
