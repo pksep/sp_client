@@ -5,17 +5,27 @@
     <template #default>
       <div class="variables-page__content">
         <div class="variables-page__column">
-          <div class="variables-page__filter">
-            <span>ПЛК</span>
-            <YBaseFilter
-              v-model="selectedPlcKey"
-              class="variables-page__plc-filter"
-              data-testid="VariablesPage-PlcFilter"
-              default-option="Все ПЛК"
-              title="ПЛК"
-              is-search
-              :options="plcOptions"
-            />
+          <div class="variables-page__filters">
+            <div class="variables-page__filter">
+              <span>ПЛК</span>
+              <YBaseFilter
+                v-model="selectedPlcKey"
+                class="variables-page__plc-filter"
+                data-testid="VariablesPage-PlcFilter"
+                default-option="Все ПЛК"
+                title="ПЛК"
+                is-search
+                :options="plcOptions"
+              />
+            </div>
+            <label class="variables-page__system-filter">
+              <YCheckbox
+                v-model="showSystemVariables"
+                data-testid="VariablesPage-ShowSystem"
+                size="small"
+              />
+              <span>Показывать системные</span>
+            </label>
           </div>
           <div class="variables-page__list-wrapper">
             <YTableNew
@@ -198,7 +208,8 @@ import {
   Button as YButton,
   Icon as YIcon,
   Search as YSearch,
-  BaseFilter as YBaseFilter
+  BaseFilter as YBaseFilter,
+  Checkbox as YCheckbox
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
@@ -228,6 +239,7 @@ const selectedVariable = computed(() =>
     : null
 );
 const plcFilter = ref('all');
+const showSystemVariables = ref(true);
 const selectedPlcKey = computed({
   get: () => plcFilter.value,
   set: (value: string | string[]) => {
@@ -266,7 +278,11 @@ const filteredVariables = computed(() => {
       (plcFilter.value === 'none'
         ? variable.plcId === null
         : variable.plcId === Number(plcFilter.value));
-    return matchesPlc && (!q || variable.name.toLowerCase().includes(q));
+    return (
+      (showSystemVariables.value || !variable.readOnly) &&
+      matchesPlc &&
+      (!q || variable.name.toLowerCase().includes(q))
+    );
   });
 });
 
@@ -482,8 +498,16 @@ onMounted(loadVariables);
   max-width: 1040px;
 }
 
+.variables-page__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+}
+
 .variables-page__filter {
   display: flex;
+  flex: 0 1 364px;
   align-items: center;
   gap: 10px;
   min-width: 0;
@@ -492,6 +516,16 @@ onMounted(loadVariables);
 .variables-page__plc-filter {
   width: 320px;
   max-width: calc(100% - 44px);
+}
+
+.variables-page__system-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
 }
 
 .variables-page__list-wrapper {

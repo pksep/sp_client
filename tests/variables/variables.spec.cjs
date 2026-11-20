@@ -107,6 +107,74 @@ test('mapping retains protection for older input payloads', async ({
   expect(values).toEqual([true, true, false, true]);
 });
 
+test('hides system variables without writes and clears hidden selection', async ({
+  page
+}) => {
+  const checkbox = page.getByRole('checkbox', {
+    name: 'Показывать системные'
+  });
+  await expect(checkbox).toBeChecked();
+  await page.getByTestId('VariablesPage-Row-101').click();
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(checkbox).not.toBeChecked();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    2
+  );
+  for (const id of [101, 89, 77, 61]) {
+    await expect(page.getByTestId(`VariablesPage-Row-${id}`)).toHaveCount(0);
+  }
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
+  await page.getByTestId('VariablesPage-Row-131').click();
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeEnabled();
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeEnabled();
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(checkbox).toBeChecked();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    6
+  );
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeEnabled();
+  expect(
+    await page.evaluate(() =>
+      window.fixture.requests.filter(request => request.method !== 'GET')
+    )
+  ).toEqual([]);
+});
+
+test('combines system visibility with PLC and name filters', async ({ page }) => {
+  await page.getByTestId('VariablesPage-PlcFilter-Title').click();
+  await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    1
+  );
+  await expect(page.getByTestId('VariablesPage-Row-131')).toBeVisible();
+  const search = page.getByPlaceholder('Поиск по названию');
+  await search.fill('AI4');
+  await search.press('Enter');
+  await expect(page.getByTestId('VariablesPage-Empty')).toBeVisible();
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+  await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
+    1
+  );
+  await expect(page.getByTestId('VariablesPage-Empty')).toHaveCount(0);
+});
+
+test('system visibility checkbox supports the keyboard', async ({ page }) => {
+  const checkbox = page.getByRole('checkbox', {
+    name: 'Показывать системные'
+  });
+  await checkbox.focus();
+  await checkbox.press('Space');
+  await expect(checkbox).not.toBeChecked();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toHaveCount(0);
+  await checkbox.press('Space');
+  await expect(checkbox).toBeChecked();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+});
+
 for (const width of [1280, 720, 390]) {
   test(`layout fits ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
