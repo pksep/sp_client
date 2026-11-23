@@ -8,5 +8,15 @@ import { mapServerVariable } from '../../src/api/variables';
 import { requests } from './server-api';
 
 Object.assign(window, { fixture: { requests, mapServerVariable } });
-const app = createApp(VariablesPage);
-app.use(createPinia()).use(Ylibrary).mount('#app');
+const mount = () => {
+  const app = createApp(VariablesPage);
+  app.use(createPinia()).use(Ylibrary).mount('#app');
+  return app;
+};
+let app = mount();
+Object.assign(window.fixture, {
+  remount: () => {
+    app.unmount();
+    app = mount();
+  }
+});

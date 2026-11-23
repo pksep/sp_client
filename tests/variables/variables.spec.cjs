@@ -142,7 +142,9 @@ test('hides system variables without writes and clears hidden selection', async 
   ).toEqual([]);
 });
 
-test('combines system visibility with PLC and name filters', async ({ page }) => {
+test('combines system visibility with PLC and name filters', async ({
+  page
+}) => {
   await page.getByTestId('VariablesPage-PlcFilter-Title').click();
   await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
   await page.getByText('Показывать системные', { exact: true }).click();
@@ -173,6 +175,82 @@ test('system visibility checkbox supports the keyboard', async ({ page }) => {
   await checkbox.press('Space');
   await expect(checkbox).toBeChecked();
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+});
+
+test('remembers both checkbox states after reload and reopening the section', async ({
+  page
+}) => {
+  const checkbox = page.getByRole('checkbox', {
+    name: 'Показывать системные'
+  });
+  for (const visible of [false, true]) {
+    await checkbox.setChecked(visible);
+    expect(
+      await page.evaluate(() => localStorage.getItem('variables-show-system'))
+    ).toBe(String(visible));
+
+    for (const reopen of [
+      () => page.evaluate(() => window.fixture.remount()),
+      () => page.reload()
+    ]) {
+      await reopen();
+      await expect(page.getByTestId('VariablesPage-Row-131')).toBeVisible();
+      await expect(checkbox).toBeChecked({ checked: visible });
+      await expect(page.getByTestId('VariablesPage-Row-101')).toHaveCount(
+        visible ? 1 : 0
+      );
+      expect(
+        await page.evaluate(() =>
+          window.fixture.requests.filter(request => request.method !== 'GET')
+        )
+      ).toEqual([]);
+    }
+  }
+});
+
+test('uses the default for an invalid saved value', async ({ page }) => {
+  await page.evaluate(() =>
+    localStorage.setItem('variables-show-system', 'invalid')
+  );
+  await page.reload();
+  await expect(
+    page.getByRole('checkbox', { name: 'Показывать системные' })
+  ).toBeChecked();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+});
+
+test('keeps filtering usable when browser storage is blocked', async ({
+  page
+}) => {
+  await page.addInitScript(() => {
+    const getItem = Storage.prototype.getItem;
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (key) {
+      if (key === 'variables-show-system') {
+        throw new DOMException('Storage is blocked', 'SecurityError');
+      }
+      return getItem.call(this, key);
+    };
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'variables-show-system') {
+        throw new DOMException('Storage is blocked', 'SecurityError');
+      }
+      return setItem.call(this, key, value);
+    };
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.reload();
+  const checkbox = page.getByRole('checkbox', {
+    name: 'Показывать системные'
+  });
+  await expect(checkbox).toBeChecked();
+  await checkbox.uncheck();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-Row-131')).toBeVisible();
+  await checkbox.check();
+  await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 for (const width of [1280, 720, 390]) {

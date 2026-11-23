@@ -239,7 +239,26 @@ const selectedVariable = computed(() =>
     : null
 );
 const plcFilter = ref('all');
-const showSystemVariables = ref(true);
+const SYSTEM_VISIBILITY_STORAGE_KEY = 'variables-show-system';
+const loadSystemVisibility = () => {
+  try {
+    return localStorage.getItem(SYSTEM_VISIBILITY_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+};
+const showSystemVariables = ref(loadSystemVisibility());
+watch(
+  showSystemVariables,
+  value => {
+    try {
+      localStorage.setItem(SYSTEM_VISIBILITY_STORAGE_KEY, String(value));
+    } catch {
+      // Filtering remains usable when browser storage is unavailable.
+    }
+  },
+  { flush: 'sync' }
+);
 const selectedPlcKey = computed({
   get: () => plcFilter.value,
   set: (value: string | string[]) => {
