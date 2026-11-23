@@ -169,6 +169,7 @@ import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getResultExecutionKey } from '../utils/resultExecution';
 import { getCycleActionOperation } from '@/api/cycles';
+import { getFlagStateLabel } from '@/utils/operation-flag';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
 const props = defineProps<{
@@ -258,6 +259,7 @@ const variableUnitLabels: Record<VariableUnit, string> = {
 
 const compareOperatorLabels: Record<OperationCompareOperator, string> = {
   eq: '=',
+  flag_eq: 'ожидание:',
   reached: 'Достигло или пересекло значение',
   ne: '!=',
   lt: '<',
@@ -313,7 +315,11 @@ const getResultOperator = (variable: IOperationVariable) => {
   return compareOperatorLabels[variable.compareOperator ?? 'eq'] ?? '=';
 };
 
-const getResultRightValue = (variable: IOperationVariable) => {
+const getResultRightValue = (variable: IOperationVariable): string => {
+  if (variable.compareValueSource === 'wait-flag') {
+    return getFlagStateLabel(variable.compareRightValue ?? variable.value);
+  }
+
   if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
     return getVariableNameWithUnitById(variable.compareRightVariableId);
   }
@@ -418,6 +424,10 @@ const formatCurrentVariableValueWithUnit = (
   );
   if (currentValue === null) return '-';
 
+  if (variable.compareValueSource === 'wait-flag') {
+    return getFlagStateLabel(currentValue);
+  }
+
   const sourceVariable = getVariableByOperationVariable(variable);
   const unitLabel = sourceVariable
     ? variableUnitLabels[sourceVariable.unit]
@@ -442,12 +452,18 @@ const formatResultTargetValue = (
   actionId: number,
   variable: IOperationVariable,
   variableIndex: number
-) => {
+): string => {
   const storedTargetValue = getStoredTargetValue(
     actionId,
     variable,
     variableIndex
   );
+
+  if (variable.compareValueSource === 'wait-flag') {
+    return getFlagStateLabel(
+      storedTargetValue ?? variable.compareRightValue ?? variable.value
+    );
+  }
 
   if (storedTargetValue !== undefined && storedTargetValue !== null) {
     return `${getResultOperator(variable)} ${formatVariableValue(

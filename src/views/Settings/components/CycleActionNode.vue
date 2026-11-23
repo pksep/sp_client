@@ -211,6 +211,7 @@ import type {
   OperationCompareOperator
 } from '@/stores/interfaces/operation';
 import type { VariableUnit } from '@/stores/interfaces/variable';
+import { getFlagStateLabel } from '@/utils/operation-flag';
 
 const props = defineProps<{
   data: {
@@ -310,6 +311,7 @@ const variableUnitLabels: Record<VariableUnit, string> = {
 
 const compareOperatorLabels: Record<OperationCompareOperator, string> = {
   eq: '=',
+  flag_eq: 'ожидание:',
   reached: 'Достигло или пересекло значение',
   ne: '!=',
   lt: '<',
@@ -391,7 +393,11 @@ const getResultRightVariableId = (variable: IOperationVariable) => {
   return variable.compareRightVariableId ?? null;
 };
 
-const getResultRightValue = (variable: IOperationVariable) => {
+const getResultRightValue = (variable: IOperationVariable): string => {
+  if (variable.compareValueSource === 'wait-flag') {
+    return getFlagStateLabel(variable.compareRightValue ?? variable.value);
+  }
+
   if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
     return getCompareRightVariableName(variable);
   }

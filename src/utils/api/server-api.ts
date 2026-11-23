@@ -1,5 +1,6 @@
 import PATH_TO_SERVER, { DIRECT_PATH_TO_SERVER } from '@/utils/path';
 import { Reqi } from '@pksep/reqi';
+import { workModeTabId } from '@/utils/work-mode-tab';
 
 const attachUserIdHeader = request => {
   const user = localStorage.getItem('auth')
@@ -10,6 +11,7 @@ const attachUserIdHeader = request => {
 
   if (id) {
     request.headers.set('user-id', `${id}`);
+    request.headers.set('x-work-mode-tab', workModeTabId);
   }
   return request;
 };

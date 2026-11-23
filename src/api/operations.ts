@@ -142,9 +142,12 @@ const mapCompareVariable = (
     ? mapServerVariable(assignment.compareLeftVariable)
     : null;
 
-  const compareValueSource = assignment.compareRightVariableId
-    ? 'compare-variable'
-    : 'compare-number';
+  const compareValueSource =
+    assignment.compareOperator === 'flag_eq'
+      ? 'wait-flag'
+      : assignment.compareRightVariableId
+        ? 'compare-variable'
+        : 'compare-number';
 
   return {
     id: assignment.id,
@@ -233,8 +236,11 @@ const mapVariableComparePayload = (
     variable,
     variablesByRegisterAddress
   );
-  const compareOperator = variable.compareOperator ?? 'eq';
   const compareValueSource = variable.compareValueSource ?? 'write';
+  const compareOperator =
+    compareValueSource === 'wait-flag'
+      ? 'flag_eq'
+      : variable.compareOperator ?? 'eq';
 
   if (!compareLeftVariableId) return null;
   if (compareValueSource === 'write') return null;

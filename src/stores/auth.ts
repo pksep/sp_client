@@ -210,6 +210,15 @@ export const useAuthStore = defineStore('auth', {
       this._sessionHistory = null;
       cookies.remove(`userSession-${id}`);
     },
+    async logout(): Promise<void> {
+      try {
+        await serverApi.post('/auth/logout', {}, { parsed: true });
+      } catch (error) {
+        if ((error as { status?: number })?.status !== 401) throw error;
+      }
+
+      this.unAuth();
+    },
     getSessions(): ISessionType[] {
       const allCookies = cookies.getAll();
       if (!allCookies) return [];

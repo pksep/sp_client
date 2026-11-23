@@ -56,6 +56,16 @@ export const getOperationValidationError = (
   }
 
   for (const variable of form.resultVariables) {
+    if (variable.compareValueSource === 'wait-flag') {
+      const target = variable.compareRightValue ?? variable.value;
+
+      if (target !== 0 && target !== 1) {
+        return `Переменная «${variable.name}»: выберите ожидаемое состояние флага.`;
+      }
+
+      continue;
+    }
+
     if (variable.compareValueSource === 'compare-variable') {
       if (
         !Number.isInteger(variable.compareRightVariableId) ||

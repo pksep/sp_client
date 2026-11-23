@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { workModeTabId } from '@/utils/work-mode-tab';
 import PATH_TO_SERVER from '@/utils/path';
 
 export type ServerCycleStatus =
@@ -99,6 +100,7 @@ export const createCycleSocket = (): Socket => {
     path: '/socket.io/',
     autoConnect: false,
     withCredentials: true,
+    auth: { workModeTab: workModeTabId },
     transports: ['websocket'],
     forceNew: true
   });

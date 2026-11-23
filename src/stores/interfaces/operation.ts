@@ -46,6 +46,7 @@ export interface IOperationWaitAssignment {
 
 export type OperationCompareOperator =
   | 'eq'
+  | 'flag_eq'
   | 'reached'
   | 'ne'
   | 'gt'
@@ -56,4 +57,5 @@ export type OperationCompareOperator =
 export type OperationValueCondition =
   | 'compare-number'
   | 'compare-variable'
+  | 'wait-flag'
   | 'write';

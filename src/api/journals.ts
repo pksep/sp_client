@@ -1,7 +1,9 @@
 import serverApi from '@/utils/api/server-api';
 import PATH_TO_SERVER from '@/utils/path';
+import { workModeTabId } from '@/utils/work-mode-tab';
 
 export type ProductionJournalMode = 'auto' | 'manual';
+export type ReportMode = ProductionJournalMode | 'all';
 
 export interface IJournalUser {
   id: number;
@@ -14,6 +16,7 @@ export interface IProductionJournalRecord {
   id: number;
   journal: ProductionJournalMode;
   userId: number | null;
+  sessionId?: number | null;
   action: string;
   success: boolean;
   details: Record<string, unknown> | null;
@@ -28,7 +31,8 @@ export interface IWorkModeSession {
   startedAt: string;
   endedAt: string | null;
   lastSeenAt: string;
-  closedReason: 'left' | 'interrupted' | null;
+  closeAfter?: string | null;
+  closedReason: 'left' | 'interrupted' | 'expired' | null;
   user?: IJournalUser | null;
   chartRuns?: Array<{
     id: number;
@@ -43,7 +47,7 @@ export interface IProductionJournalQuery {
   userId?: number;
   dateFrom?: string;
   dateTo?: string;
-  withoutSession?: boolean;
+  withSession?: boolean;
 }
 
 export interface IProductionJournalResponse {
@@ -60,6 +64,11 @@ export interface IWorkModeSessionsResponse {
   limit: number;
 }
 
+export type IWorkModeSessionStatus = Pick<
+  IWorkModeSession,
+  'id' | 'endedAt' | 'closedReason'
+>;
+
 const useJournalsApi = () => {
   const buildQuery = (params: IProductionJournalQuery): string => {
     const query = new URLSearchParams();
@@ -74,23 +83,26 @@ const useJournalsApi = () => {
   };
 
   const fetchJournal = async (
-    mode: ProductionJournalMode,
+    mode: ReportMode,
     params: IProductionJournalQuery = {}
   ): Promise<IProductionJournalResponse> => {
     const suffix = buildQuery(params);
-    return (await serverApi.get(`/journals/${mode}${suffix}`, {
-      parsed: true
-    })) as IProductionJournalResponse;
+    return (await serverApi.get(
+      `/journals/${mode === 'all' ? 'production' : mode}${suffix}`,
+      {
+        parsed: true
+      }
+    )) as IProductionJournalResponse;
   };
 
   const recordModeEntry = async (
     mode: ProductionJournalMode
-  ): Promise<IWorkModeSession> => {
+  ): Promise<{ id: number } | null> => {
     return (await serverApi.post(
       `/journals/${mode}/entry`,
       {},
       { parsed: true }
-    )) as IWorkModeSession;
+    )) as { id: number } | null;
   };
 
   const recordModeExit = async (
@@ -109,7 +121,7 @@ const useJournalsApi = () => {
     sessionId: number
   ): void => {
     void fetch(
-      `${PATH_TO_SERVER}api/journals/${mode}/sessions/${sessionId}/exit`,
+      `${PATH_TO_SERVER}api/journals/${mode}/sessions/${sessionId}/exit?unloadTab=${workModeTabId}`,
       {
         method: 'POST',
         credentials: 'include',
@@ -120,19 +132,8 @@ const useJournalsApi = () => {
     });
   };
 
-  const heartbeatMode = async (
-    mode: ProductionJournalMode,
-    sessionId: number
-  ): Promise<void> => {
-    await serverApi.post(
-      `/journals/${mode}/sessions/${sessionId}/heartbeat`,
-      {},
-      { parsed: true }
-    );
-  };
-
   const fetchSessions = async (
-    mode: ProductionJournalMode,
+    mode: ReportMode,
     params: IProductionJournalQuery = {}
   ): Promise<IWorkModeSessionsResponse> => {
     return (await serverApi.get(
@@ -152,14 +153,33 @@ const useJournalsApi = () => {
     )) as IProductionJournalResponse;
   };
 
+  const fetchSessionStatus = async (
+    ids: number[]
+  ): Promise<IWorkModeSessionStatus[]> => {
+    const query = new URLSearchParams({ ids: ids.join(',') });
+
+    const rows = await serverApi.get<IWorkModeSessionStatus[]>(
+      `/journals/session-status?${query}`,
+      {
+        parsed: true
+      }
+    );
+
+    if (!Array.isArray(rows)) {
+      throw new Error('Не удалось получить состояние сеансов');
+    }
+
+    return rows;
+  };
+
   return {
     fetchJournal,
     fetchSessions,
     fetchSessionEvents,
+    fetchSessionStatus,
     recordModeEntry,
     recordModeExit,
-    recordModeExitOnUnload,
-    heartbeatMode
+    recordModeExitOnUnload
   };
 };
 

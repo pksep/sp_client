@@ -26,9 +26,29 @@ defineOptions({
 </script>
 
 <style scoped>
+:global(#nav:has(> .container > .viewport-table-page)) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+:global(#nav > .container:has(> .viewport-table-page)) {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
 .base-page {
   width: 100%;
   gap: 15px;
+}
+
+.viewport-table-page,
+.viewport-table-page .base-page__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .base-page__title {
