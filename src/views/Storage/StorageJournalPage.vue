@@ -1,5 +1,9 @@
 <template>
-  <BasePage class="reports-page" data-testid="StorageJournalPage">
+  <BasePage
+    class="reports-page"
+    data-testid="StorageJournalPage"
+    :class="{ 'viewport-table-page': !selectedSession }"
+  >
     <template #title>Отчёты</template>
 
     <template #default>
@@ -32,7 +36,10 @@
         </div>
       </div>
 
-      <div class="reports-page__sections">
+      <div
+        class="reports-page__sections"
+        :class="{ 'reports-page__sections_expanded': selectedSession }"
+      >
         <YCard
           class="reports-page__section"
           :data-testid="`Reports-${activeMode}-Sessions`"
@@ -47,9 +54,10 @@
             />
           </header>
 
-          <div class="reports-page__table-wrapper">
+          <div ref="sessionTable" class="reports-page__table-wrapper">
             <YTableNew
               class="reports-page__table reports-page__sessions-table"
+              is-show-horizontal-scroll
               is-show-vertical-scroll
               @unmount-scroll="
                 event => callSessionPagination(activeMode, event)
@@ -57,14 +65,19 @@
             >
               <template #head>
                 <YHeadTableRowNew>
-                  <YTableTh class="reports-page__th">Вход</YTableTh>
-                  <YTableTh class="reports-page__th">Выход</YTableTh>
-                  <YTableTh class="reports-page__th">Длительность</YTableTh>
+                  <YTableTh class="reports-page__th">Начало сеанса</YTableTh>
+                  <YTableTh class="reports-page__th">Конец сеанса</YTableTh>
                   <YTableTh class="reports-page__th">Пользователь</YTableTh>
-                  <YTableTh class="reports-page__th">Состояние</YTableTh>
+                  <YTableTh class="reports-page__th">Режим</YTableTh>
+                  <YTableTh
+                    class="reports-page__th"
+                    title="Сеанс активен, пока открыта хотя бы одна вкладка этого режима"
+                  >
+                    Состояние
+                  </YTableTh>
                   <YTableTh class="reports-page__th">Подробности</YTableTh>
                   <YTableTh
-                    v-if="activeMode === 'auto'"
+                    v-if="activeMode !== 'manual'"
                     class="reports-page__th"
                   >
                     Движение графиков
@@ -77,18 +90,21 @@
                   v-for="session in sessionState[activeMode].records"
                   :key="session.id"
                   :data-testid="`Reports-${activeMode}-Session-${session.id}`"
+                  :type="
+                    selectedSessionId === session.id ? 'selected' : undefined
+                  "
                 >
                   <YTableTd class="reports-page__td">
                     {{ formatDate(session.startedAt) }}
                   </YTableTd>
                   <YTableTd class="reports-page__td">
-                    {{ session.endedAt ? formatDate(session.endedAt) : '—' }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ getSessionDuration(session) }}
+                    {{ session.endedAt ? formatDate(session.endedAt) : '-' }}
                   </YTableTd>
                   <YTableTd class="reports-page__td">
                     {{ getSessionUserName(session) }}
+                  </YTableTd>
+                  <YTableTd class="reports-page__td">
+                    {{ MODE_LABELS[session.mode] }}
                   </YTableTd>
                   <YTableTd class="reports-page__td">
                     <YBadges
@@ -98,7 +114,7 @@
                       :type="getSessionStatus(session).badgeType"
                     />
                   </YTableTd>
-                  <YTableTd class="reports-page__td">
+                  <YTableTd class="reports-page__td reports-page__td_details">
                     <YButton
                       :aria-expanded="selectedSessionId === session.id"
                       :size="SizesEnum.small"
@@ -106,15 +122,16 @@
                       @click="selectSession(session)"
                     >
                       {{
-                        selectedSessionId === session.id ? 'Скрыть' : 'События'
+                        selectedSessionId === session.id ? 'Скрыть' : 'Открыть'
                       }}
                     </YButton>
                   </YTableTd>
                   <YTableTd
-                    v-if="activeMode === 'auto'"
+                    v-if="activeMode !== 'manual'"
                     class="reports-page__td"
                   >
                     <YButton
+                      v-if="session.mode === 'auto'"
                       :disabled="
                         !session.chartRuns?.length ||
                         exportingSessionId !== null
@@ -131,6 +148,7 @@
                             : 'Нет графиков'
                       }}
                     </YButton>
+                    <span v-else>-</span>
                   </YTableTd>
                 </YTableRowNew>
               </template>
@@ -147,15 +165,30 @@
             </div>
           </div>
 
+          <hr v-if="selectedSession" class="reports-page__separator" />
+
           <div v-if="selectedSession" class="reports-page__session-details">
-            <h3 class="reports-page__details-title">
-              События сеанса · {{ getSessionUserName(selectedSession) }} ·
-              {{ formatDate(selectedSession.startedAt) }}
-            </h3>
+            <header class="reports-page__details-header">
+              <h3 class="reports-page__details-title">
+                {{ getSessionEventsTitle(selectedSession) }}
+              </h3>
+
+              <YButton
+                v-if="sessionEvents.count > sessionEvents.records.length"
+                class="reports-page__more-events"
+                :disabled="sessionEvents.isLoading"
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                @click="loadMoreSessionEvents"
+              >
+                Показать ещё
+              </YButton>
+            </header>
 
             <div class="reports-page__table-wrapper">
               <YTableNew
                 class="reports-page__table reports-page__events-table"
+                is-show-horizontal-scroll
                 is-show-vertical-scroll
                 @unmount-scroll="() => {}"
               >
@@ -222,119 +255,50 @@
                 В этом сеансе событий нет
               </div>
             </div>
-
-            <YButton
-              v-if="sessionEvents.count > sessionEvents.records.length"
-              :disabled="sessionEvents.isLoading"
-              :size="SizesEnum.small"
-              :type="ButtonTypeEnum.outline"
-              @click="loadMoreSessionEvents"
-            >
-              Показать ещё
-            </YButton>
           </div>
         </YCard>
+      </div>
 
-        <YCard
-          v-if="journalState[activeMode].count > 0"
-          class="reports-page__section"
-          :data-testid="`Reports-${activeMode}-Unassigned`"
+      <div class="reports-page__export-actions">
+        <YButton
+          data-testid="Reports-ExportExcel"
+          :disabled="
+            reportExport !== null || sessionState[activeMode].isLoading
+          "
+          :size="SizesEnum.small"
+          :type="ButtonTypeEnum.primary"
+          @click="exportReport('excel')"
         >
-          <header class="reports-page__section-header">
-            <h2 class="reports-page__section-title">События вне сеансов</h2>
-            <YBadges
-              disabled
-              readonly
-              :text="`${journalState[activeMode].count} событий`"
-              :type="activeSection.badgeType"
-            />
-          </header>
-
-          <div class="reports-page__table-wrapper">
-            <YTableNew
-              class="reports-page__table"
-              is-show-vertical-scroll
-              @unmount-scroll="event => callPagination(activeMode, event)"
-            >
-              <template #head>
-                <YHeadTableRowNew>
-                  <YTableTh class="reports-page__th reports-page__th_number">
-                    №
-                  </YTableTh>
-                  <YTableTh class="reports-page__th">Дата и время</YTableTh>
-                  <YTableTh class="reports-page__th">Пользователь</YTableTh>
-                  <YTableTh class="reports-page__th">Событие</YTableTh>
-                  <YTableTh class="reports-page__th">Объект</YTableTh>
-                  <YTableTh class="reports-page__th">Было</YTableTh>
-                  <YTableTh class="reports-page__th">Стало</YTableTh>
-                  <YTableTh class="reports-page__th">Результат</YTableTh>
-                </YHeadTableRowNew>
-              </template>
-
-              <template #body>
-                <YTableRowNew
-                  v-for="(record, index) in journalState[activeMode].records"
-                  :key="record.id"
-                  :data-testid="`Reports-${activeMode}-Row-${record.id}`"
-                >
-                  <YTableTd class="reports-page__td reports-page__td_center">
-                    {{ index + 1 }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ formatDate(record.createdAt) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ getUserName(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    <div class="reports-page__event">
-                      <span class="reports-page__event-label">
-                        {{ getEventLabel(record) }}
-                      </span>
-                      <span class="reports-page__event-description">
-                        {{ getEventDescription(record) }}
-                      </span>
-                    </div>
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    {{ getObjectLabel(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td reports-page__td_value">
-                    {{ getPreviousValue(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td reports-page__td_value">
-                    {{ getNewValue(record) }}
-                  </YTableTd>
-                  <YTableTd class="reports-page__td">
-                    <YBadges
-                      disabled
-                      readonly
-                      :text="getEventResult(record).label"
-                      :type="getEventResult(record).badgeType"
-                    />
-                  </YTableTd>
-                </YTableRowNew>
-              </template>
-            </YTableNew>
-
-            <div
-              v-if="
-                !journalState[activeMode].isLoading &&
-                journalState[activeMode].records.length === 0
-              "
-              class="reports-page__empty"
-            >
-              За выбранный период событий нет
-            </div>
-          </div>
-        </YCard>
+          {{ reportExport === 'excel' ? 'Подготовка...' : 'Экспорт Excel' }}
+        </YButton>
+        <YButton
+          data-testid="Reports-Print"
+          :disabled="
+            reportExport !== null ||
+            sessionState[activeMode].isLoading ||
+            (selectedSession !== null && sessionEvents.isLoading)
+          "
+          :size="SizesEnum.small"
+          :type="ButtonTypeEnum.primary"
+          @click="exportReport('print')"
+        >
+          {{ reportExport === 'print' ? 'Подготовка...' : 'Печать' }}
+        </YButton>
       </div>
     </template>
   </BasePage>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch
+} from 'vue';
 import {
   BaseFilter as YBaseFilter,
   ButtonTypeEnum,
@@ -349,26 +313,38 @@ import {
   Switch as YSwitch,
   type IRangeForDatePicker
 } from '@pksep/yui';
+import {
+  getEventLabel,
+  getEventResult,
+  getEventSource,
+  getPreviousValue,
+  getNewValue,
+  MODE_LABELS,
+  getEventDescription as describeJournalEvent,
+  getObjectLabel as describeJournalObject
+} from '@/utils/journal-presentation';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import useJournalsApi, {
   type IProductionJournalRecord,
   type IWorkModeSession,
+  type IWorkModeSessionStatus,
+  type ReportMode,
   type ProductionJournalMode
 } from '@/api/journals';
 import { useUsersStore } from '@/stores/users';
 import type { IUser } from '@/stores/interfaces/users';
 import { showMessage } from '@/utils';
 import useAutomaticChartHistoryApi from '@/api/automatic-chart-history';
+import {
+  collectReportRows,
+  downloadReport,
+  getReportCutoff,
+  printReport,
+  type ReportDocument,
+  type ReportSection
+} from '@/utils/report-export';
 
 defineOptions({ name: 'StorageJournalPage' });
-
-interface JournalSectionState {
-  records: IProductionJournalRecord[];
-  count: number;
-  page: number;
-  isLoading: boolean;
-  isScrolling: boolean;
-}
 
 interface SessionSectionState {
   records: IWorkModeSession[];
@@ -386,10 +362,11 @@ interface SessionEventsState {
 }
 
 const REPORT_SECTIONS: Array<{
-  mode: ProductionJournalMode;
+  mode: ReportMode;
   title: string;
   badgeType: 'blue' | 'violet';
 }> = [
+  { mode: 'all', title: 'Все', badgeType: 'blue' },
   {
     mode: 'manual',
     title: 'Ручной режим',
@@ -404,28 +381,6 @@ const REPORT_SECTIONS: Array<{
 
 const MODE_SWITCH_ITEMS = REPORT_SECTIONS.map(section => section.title);
 
-const EVENT_LABELS: Record<string, string> = {
-  variable_change: 'Изменение параметра',
-  cycle_start: 'Запуск',
-  cycle_stop: 'Остановка',
-  cycle_pause: 'Пауза',
-  cycle_resume: 'Продолжение',
-  cycle_complete: 'Завершение',
-  operation_start: 'Запуск действия',
-  operation_stop: 'Остановка действия',
-  operation_complete: 'Завершение действия',
-  operation_error: 'Ошибка действия',
-  mode_enter: 'Вход в режим',
-  mode_exit: 'Выход из режима',
-  mode_change: 'Изменение режима работы',
-  manual_action: 'Команда оператора'
-};
-
-const MODE_LABELS: Record<ProductionJournalMode, string> = {
-  auto: 'Автоматический',
-  manual: 'Ручной'
-};
-
 const journalsApi = useJournalsApi();
 const chartHistoryApi = useAutomaticChartHistoryApi();
 const usersStore = useUsersStore();
@@ -434,37 +389,22 @@ const userFilter = ref('');
 const dateRange = reactive<IRangeForDatePicker>({ start: null, end: null });
 const limit = 50;
 const exportingSessionId = ref<number | null>(null);
-const activeMode = ref<ProductionJournalMode>('manual');
+const reportExport = ref<'excel' | 'print' | null>(null);
+let isDisposed = false;
+const activeMode = ref<ReportMode>('all');
 const activeSection = computed(
   () => REPORT_SECTIONS.find(section => section.mode === activeMode.value)!
 );
 const selectedSessionId = ref<number | null>(null);
-const now = ref(Date.now());
+const sessionTable = ref<HTMLDivElement | null>(null);
 let clockTimer: ReturnType<typeof setInterval> | null = null;
+let refreshingStatus = false;
 let sessionEventsRequestId = 0;
-const sessionRequestIds: Record<ProductionJournalMode, number> = {
+const sessionRequestIds: Record<ReportMode, number> = {
+  all: 0,
   manual: 0,
   auto: 0
 };
-const journalRequestIds: Record<ProductionJournalMode, number> = {
-  manual: 0,
-  auto: 0
-};
-
-const createJournalSectionState = (): JournalSectionState => ({
-  records: [],
-  count: 0,
-  page: 1,
-  isLoading: false,
-  isScrolling: false
-});
-
-const journalState = reactive<
-  Record<ProductionJournalMode, JournalSectionState>
->({
-  manual: createJournalSectionState(),
-  auto: createJournalSectionState()
-});
 
 const createSessionSectionState = (): SessionSectionState => ({
   records: [],
@@ -474,9 +414,8 @@ const createSessionSectionState = (): SessionSectionState => ({
   isScrolling: false
 });
 
-const sessionState = reactive<
-  Record<ProductionJournalMode, SessionSectionState>
->({
+const sessionState = reactive<Record<ReportMode, SessionSectionState>>({
+  all: createSessionSectionState(),
   manual: createSessionSectionState(),
   auto: createSessionSectionState()
 });
@@ -494,6 +433,11 @@ const selectedSession = computed<IWorkModeSession | null>(
       session => session.id === selectedSessionId.value
     ) ?? null
 );
+
+const sessionEventContext = computed(() => ({
+  sessions: selectedSession.value ? [selectedSession.value] : [],
+  events: sessionEvents.records
+}));
 
 const userFilterOptions = computed(() =>
   users.value
@@ -519,20 +463,6 @@ const normalizeUserName = (value?: string | null): string => {
   return words.join(' ');
 };
 
-const getUserName = (record: IProductionJournalRecord): string => {
-  if (!record.user) return record.userId ? `#${record.userId}` : 'Система';
-
-  const name =
-    normalizeUserName(record.user.initial) || record.user.login?.trim();
-  const serviceNumber = record.user.serviceNumber?.trim();
-
-  if (name && serviceNumber) return `${name} (таб. № ${serviceNumber})`;
-  if (name) return name;
-  if (serviceNumber) return `Таб. № ${serviceNumber}`;
-
-  return `#${record.user.id}`;
-};
-
 const getSessionUserName = (session: IWorkModeSession): string => {
   if (!session.user) return `#${session.userId}`;
 
@@ -547,265 +477,21 @@ const getSessionUserName = (session: IWorkModeSession): string => {
   return `#${session.userId}`;
 };
 
+const getSessionEventsTitle = (session: IWorkModeSession): string =>
+  `События сеанса · ${getSessionUserName(session)} · ${formatDate(session.startedAt)}`;
+
 const getSessionStatus = (
   session: IWorkModeSession
-): { label: string; badgeType: 'green' | 'blue' | 'orange' } => {
-  if (session.endedAt) return { label: 'Завершён', badgeType: 'green' };
+): { label: 'Активный' | 'Завершён'; badgeType: 'green' | 'orange' } =>
+  session.endedAt || session.closedReason || !session.closeAfter
+    ? { label: 'Завершён', badgeType: 'orange' }
+    : { label: 'Активный', badgeType: 'green' };
 
-  const lastSeenAt = new Date(session.lastSeenAt).getTime();
-  if (
-    session.closedReason === 'interrupted' ||
-    !Number.isFinite(lastSeenAt) ||
-    now.value - lastSeenAt > 180_000
-  ) {
-    return { label: 'Выход не зафиксирован', badgeType: 'orange' };
-  }
+const getEventDescription = (record: IProductionJournalRecord): string =>
+  describeJournalEvent(record, sessionEventContext.value);
 
-  return { label: 'В работе', badgeType: 'blue' };
-};
-
-const getSessionDuration = (session: IWorkModeSession): string => {
-  if (getSessionStatus(session).label === 'Выход не зафиксирован') {
-    return '—';
-  }
-
-  const start = new Date(session.startedAt).getTime();
-  const end = session.endedAt ? new Date(session.endedAt).getTime() : now.value;
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return '—';
-
-  const seconds = Math.max(0, Math.floor((end - start) / 1000));
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-
-  if (hours) return `${hours} ч ${minutes} мин`;
-  if (minutes) return `${minutes} мин`;
-  return `${seconds} сек`;
-};
-
-const getEventType = (record: IProductionJournalRecord): string =>
-  String(record.details?.eventType ?? '');
-
-const isLegacyStoppedCycle = (record: IProductionJournalRecord): boolean =>
-  getEventType(record) === 'cycle_stop' &&
-  !record.success &&
-  !record.details?.error &&
-  /остановлен/i.test(record.action);
-
-const getEventLabel = (record: IProductionJournalRecord): string => {
-  if (isLegacyStoppedCycle(record)) return 'Прерывание выполнения';
-
-  return EVENT_LABELS[getEventType(record)] ?? 'Производственное событие';
-};
-
-const getCycleName = (record: IProductionJournalRecord): string | null => {
-  const savedName = record.details?.cycleName;
-  if (typeof savedName === 'string' && savedName.trim()) {
-    return savedName.trim();
-  }
-
-  const cycleId = record.details?.cycleId;
-  if (!cycleId) return null;
-
-  const sessionRun = selectedSession.value?.chartRuns?.find(
-    run => run.cycleId === cycleId
-  );
-  if (sessionRun?.cycleName) return sessionRun.cycleName;
-
-  const relatedStart = sessionEvents.records.find(
-    event =>
-      event.details?.cycleId === cycleId &&
-      getEventType(event) === 'cycle_start'
-  );
-  const startAction = relatedStart?.action.match(/^Запущен цикл (.+)$/i);
-
-  if (startAction?.[1]) return startAction[1].trim();
-
-  const stoppedAction = record.action.match(/^Цикл (.+) остановлен$/i);
-  if (stoppedAction?.[1] && stoppedAction[1] !== 'аварийно') {
-    return stoppedAction[1].trim();
-  }
-
-  return null;
-};
-
-const getEventDescription = (record: IProductionJournalRecord): string => {
-  const cycleName = getCycleName(record);
-  const eventType = getEventType(record);
-
-  if (isLegacyStoppedCycle(record)) {
-    return cycleName
-      ? `Выполнение цикла «${cycleName}» прервано командой СТОП`
-      : 'Выполнение цикла прервано командой СТОП';
-  }
-  if (eventType === 'cycle_stop' && record.success) {
-    return cycleName
-      ? `Цикл «${cycleName}» остановлен оператором`
-      : 'Цикл остановлен оператором';
-  }
-
-  const error = record.details?.error;
-  if (typeof error === 'string' && error.trim()) {
-    return `${record.action}: ${error}`;
-  }
-
-  return record.action;
-};
-
-const getEventResult = (
-  record: IProductionJournalRecord
-): { label: string; badgeType: 'green' | 'orange' | 'red' } => {
-  if (
-    isLegacyStoppedCycle(record) ||
-    (record.success &&
-      ['cycle_stop', 'operation_stop'].includes(getEventType(record)))
-  ) {
-    return { label: 'Остановлено', badgeType: 'orange' };
-  }
-
-  return record.success
-    ? { label: 'Успешно', badgeType: 'green' }
-    : { label: 'Ошибка', badgeType: 'red' };
-};
-
-const getEventSource = (record: IProductionJournalRecord): string => {
-  const operatorEvents = [
-    'mode_enter',
-    'mode_exit',
-    'mode_change',
-    'manual_action',
-    'cycle_start',
-    'cycle_stop',
-    'cycle_pause',
-    'cycle_resume'
-  ];
-
-  return operatorEvents.includes(getEventType(record)) &&
-    !isLegacyStoppedCycle(record)
-    ? 'Пользователь'
-    : 'Процесс';
-};
-
-const getObjectLabel = (record: IProductionJournalRecord): string => {
-  const details = record.details;
-
-  if (!details) return '—';
-  if (details.variableId) {
-    return details.variableName
-      ? `Параметр «${details.variableName}»`
-      : `Параметр #${details.variableId}`;
-  }
-  if (details.operationId) {
-    return details.operationName
-      ? `Действие «${details.operationName}»`
-      : `Действие #${details.operationId}`;
-  }
-  if (details.cycleId) {
-    const cycleName = getCycleName(record);
-
-    return cycleName ? `Цикл «${cycleName}»` : `Цикл #${details.cycleId}`;
-  }
-  if (details.blockId) {
-    return details.blockName
-      ? `Блок «${details.blockName}»`
-      : `Блок #${details.blockId}`;
-  }
-  if (getEventType(record) === 'mode_change') return 'Режим работы';
-  if (['mode_enter', 'mode_exit'].includes(getEventType(record))) {
-    return `${formatValue(details.workMode)} режим`;
-  }
-  if (record.action.toLowerCase().includes('поддержания давления')) {
-    return 'Поддержание давления';
-  }
-
-  return '—';
-};
-
-const formatValue = (value: unknown): string => {
-  if (value === null || value === undefined || value === '') {
-    return '—';
-  }
-  if (value === true) return 'Включено';
-  if (value === false) return 'Выключено';
-  if (value === 'manual') return MODE_LABELS.manual;
-  if (value === 'auto') return MODE_LABELS.auto;
-  if (value === 'running') return 'В работе';
-  if (value === 'paused') return 'На паузе';
-  if (value === 'stopped') return 'Остановлен';
-  if (value === 'completed') return 'Завершён';
-  if (value === 'error') return 'Ошибка';
-
-  return String(value);
-};
-
-const getPreviousValue = (record: IProductionJournalRecord): string => {
-  const details = record.details;
-
-  if (!details) return '—';
-  if (getEventType(record) === 'mode_change') {
-    return formatValue(details.previousWorkMode);
-  }
-
-  if (details.previousValue !== undefined) {
-    return formatValue(details.previousValue);
-  }
-
-  if (details.previousStatus !== undefined) {
-    return formatValue(details.previousStatus);
-  }
-
-  const transitions: Record<string, string> = {
-    mode_enter: 'Закрыт',
-    mode_exit: 'Открыт',
-    cycle_start: 'Не запущен',
-    cycle_resume: 'На паузе',
-    cycle_pause: 'В работе',
-    cycle_stop: 'В работе',
-    cycle_complete: 'В работе',
-    operation_start: 'Не выполняется',
-    operation_complete: 'В работе',
-    operation_stop: 'В работе',
-    operation_error: 'В работе'
-  };
-
-  return transitions[getEventType(record)] ?? '—';
-};
-
-const getNewValue = (record: IProductionJournalRecord): string => {
-  const details = record.details;
-
-  if (!details) return '—';
-  if (getEventType(record) === 'mode_change') {
-    return formatValue(details.workMode);
-  }
-  if (getEventType(record) === 'manual_action' && 'enabled' in details) {
-    return formatValue(details.enabled);
-  }
-
-  if (details.newValue !== undefined || details.value !== undefined) {
-    return formatValue(details.newValue ?? details.value);
-  }
-
-  if (details.newStatus !== undefined) {
-    return formatValue(details.newStatus);
-  }
-
-  const transitions: Record<string, string> = {
-    mode_enter: 'Открыт',
-    mode_exit: 'Закрыт',
-    cycle_start: 'В работе',
-    cycle_resume: 'В работе',
-    cycle_pause: 'На паузе',
-    cycle_stop:
-      record.success || isLegacyStoppedCycle(record) ? 'Остановлен' : 'Ошибка',
-    cycle_complete: 'Завершён',
-    operation_start: 'В работе',
-    operation_complete: 'Выполнено',
-    operation_stop: 'Остановлено',
-    operation_error: 'Ошибка'
-  };
-
-  return transitions[getEventType(record)] ?? '—';
-};
+const getObjectLabel = (record: IProductionJournalRecord): string =>
+  describeJournalObject(record, sessionEventContext.value);
 
 const buildDateParams = (): { dateFrom?: string; dateTo?: string } => {
   const params: { dateFrom?: string; dateTo?: string } = {};
@@ -822,48 +508,172 @@ const buildDateParams = (): { dateFrom?: string; dateTo?: string } => {
   return params;
 };
 
-const loadJournal = async (
-  mode: ProductionJournalMode,
-  append = false
-): Promise<void> => {
-  const state = journalState[mode];
-  if (append && state.isLoading) return;
+const buildSessionsSection = (
+  name: string,
+  sessions: readonly IWorkModeSession[],
+  mode: ReportMode
+): ReportSection => ({
+  name,
+  columns: [
+    'Начало сеанса',
+    'Конец сеанса',
+    'Пользователь',
+    'Режим',
+    'Состояние',
+    ...(mode === 'manual' ? [] : ['Движение графиков'])
+  ],
+  rows: sessions.map(session => [
+    formatDate(session.startedAt),
+    session.endedAt ? formatDate(session.endedAt) : '-',
+    getSessionUserName(session),
+    MODE_LABELS[session.mode],
+    getSessionStatus(session).label,
+    ...(mode === 'manual' ? [] : [getChartHistoryStatus(session)])
+  ])
+});
 
-  const requestId = ++journalRequestIds[mode];
-  state.isLoading = true;
+const getChartHistoryStatus = (session: IWorkModeSession): string => {
+  if (session.mode === 'manual') return '-';
+
+  return session.chartRuns?.length ? 'Графики доступны' : 'Нет графиков';
+};
+
+const buildEventsSection = (
+  name: string,
+  session: IWorkModeSession,
+  events: readonly IProductionJournalRecord[]
+): ReportSection => {
+  const context = { sessions: [session], events };
+
+  return {
+    name,
+    columns: [
+      'Дата и время',
+      'Источник',
+      'Событие',
+      'Объект',
+      'Было',
+      'Стало',
+      'Результат'
+    ],
+    rows: events.map(record => [
+      formatDate(record.createdAt),
+      getEventSource(record),
+      `${getEventLabel(record)}\n${describeJournalEvent(record, context)}`,
+      describeJournalObject(record, context),
+      getPreviousValue(record),
+      getNewValue(record),
+      getEventResult(record).label
+    ])
+  };
+};
+
+const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
+  if (reportExport.value !== null) return;
+
+  reportExport.value = type;
+  const mode = activeMode.value;
+  const session = selectedSession.value;
 
   try {
-    const response = await journalsApi.fetchJournal(mode, {
-      page: state.page,
-      limit,
-      withoutSession: true,
-      userId: Number(userFilter.value) || undefined,
-      ...buildDateParams()
-    });
-    const rows = response.rows ?? [];
+    const dates = buildDateParams();
+    const cutoff = getReportCutoff(dates.dateTo);
+    const userId = Number(userFilter.value) || undefined;
+    const userName =
+      userFilterOptions.value.find(option => Number(option.key) === userId)
+        ?.value ?? 'Все пользователи';
+    const sections: ReportSection[] = [];
 
-    if (requestId !== journalRequestIds[mode]) return;
+    if (type === 'print') {
+      sections.push(
+        buildSessionsSection(
+          'Сеансы пользователей',
+          sessionState[mode].records,
+          mode
+        )
+      );
+      if (session) {
+        sections.push(
+          buildEventsSection(
+            getSessionEventsTitle(session),
+            session,
+            sessionEvents.records
+          )
+        );
+      }
+    } else if (session) {
+      const events = await collectReportRows((page, pageLimit) =>
+        journalsApi.fetchSessionEvents(session.mode, session.id, {
+          ...dates,
+          dateTo: cutoff,
+          page,
+          limit: pageLimit
+        })
+      );
 
-    state.records = append ? [...state.records, ...rows] : rows;
-    state.count = response.count ?? 0;
+      sections.push(
+        buildSessionsSection(
+          `Выбранный сеанс № ${session.id}`,
+          [session],
+          mode
+        ),
+        buildEventsSection('События сеанса', session, events)
+      );
+    } else {
+      const sessions = await collectReportRows((page, pageLimit) =>
+        journalsApi.fetchSessions(mode, {
+          ...dates,
+          dateTo: cutoff,
+          userId,
+          page,
+          limit: pageLimit
+        })
+      );
+
+      sections.push(
+        buildSessionsSection('Сеансы пользователей', sessions, mode)
+      );
+    }
+
+    if (isDisposed) return;
+
+    const report: ReportDocument = {
+      title:
+        mode === 'all'
+          ? 'Отчёты: все режимы'
+          : `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
+      description: [
+        `Период: ${dates.dateFrom ? formatDate(dates.dateFrom) : 'С начала истории'} - ${formatDate(cutoff)}`,
+        `Пользователь: ${userName}`
+      ],
+      sections
+    };
+
+    if (type === 'excel') {
+      const fileScope = session ? `сеанс-${session.id}` : mode;
+
+      await downloadReport(
+        report,
+        `отчёты-${fileScope}-${cutoff.slice(0, 10)}`
+      );
+    } else {
+      await printReport(report);
+    }
   } catch (error) {
-    if (requestId !== journalRequestIds[mode]) return;
-    if (append) state.page -= 1;
-
-    const modeLabel = MODE_LABELS[mode].toLowerCase();
-    const message =
-      error instanceof Error && error.message
-        ? error.message
-        : `Не удалось загрузить отчёт: ${modeLabel} режим`;
-
-    showMessage('', message, 'e');
+    if (!isDisposed) {
+      showMessage(
+        '',
+        error instanceof Error ? error.message : 'Не удалось подготовить отчёт',
+        'e'
+      );
+    }
   } finally {
-    if (requestId === journalRequestIds[mode]) state.isLoading = false;
+    reportExport.value = null;
   }
 };
 
 const loadSessions = async (
-  mode: ProductionJournalMode,
+  mode: ReportMode,
   append = false
 ): Promise<void> => {
   const state = sessionState[mode];
@@ -914,6 +724,7 @@ const loadSessionEvents = async (
 
   try {
     const response = await journalsApi.fetchSessionEvents(mode, sessionId, {
+      ...buildDateParams(),
       page: sessionEvents.page,
       limit
     });
@@ -921,7 +732,7 @@ const loadSessionEvents = async (
     if (
       requestId !== sessionEventsRequestId ||
       selectedSessionId.value !== sessionId ||
-      activeMode.value !== mode
+      selectedSession.value?.mode !== mode
     ) {
       return;
     }
@@ -948,7 +759,7 @@ const loadSessionEvents = async (
   }
 };
 
-const selectSession = (session: IWorkModeSession): void => {
+const selectSession = async (session: IWorkModeSession): Promise<void> => {
   if (selectedSessionId.value === session.id) {
     selectedSessionId.value = null;
     sessionEventsRequestId += 1;
@@ -961,17 +772,38 @@ const selectSession = (session: IWorkModeSession): void => {
   sessionEvents.records = [];
   sessionEvents.count = 0;
   sessionEvents.page = 1;
-  void loadSessionEvents(activeMode.value, session.id);
+  void loadSessionEvents(session.mode, session.id);
+  await nextTick();
+
+  const scroll = sessionTable.value?.querySelector('.scroll-wrapper__slot');
+  const row = scroll?.querySelector('.table-row_active');
+  if (!scroll || !row || selectedSessionId.value !== session.id) return;
+
+  const { top, bottom } = row.getBoundingClientRect();
+  const viewport = scroll.getBoundingClientRect();
+  const headerBottom = scroll
+    .querySelector('thead')
+    ?.getBoundingClientRect().bottom;
+
+  if (bottom > viewport.bottom) {
+    scroll.scrollTop += bottom - viewport.bottom;
+  } else if (top < (headerBottom ?? viewport.top)) {
+    scroll.scrollTop += top - (headerBottom ?? viewport.top);
+  }
 };
 
 const loadMoreSessionEvents = (): void => {
   if (!selectedSession.value || sessionEvents.isLoading) return;
 
   sessionEvents.page += 1;
-  void loadSessionEvents(activeMode.value, selectedSession.value.id, true);
+  void loadSessionEvents(
+    selectedSession.value.mode,
+    selectedSession.value.id,
+    true
+  );
 };
 
-const selectMode = (mode: ProductionJournalMode): void => {
+const selectMode = (mode: ReportMode): void => {
   if (activeMode.value === mode) return;
 
   activeMode.value = mode;
@@ -979,8 +811,7 @@ const selectMode = (mode: ProductionJournalMode): void => {
   sessionEventsRequestId += 1;
   sessionEvents.isLoading = false;
   sessionState[mode].page = 1;
-  journalState[mode].page = 1;
-  void Promise.all([loadSessions(mode), loadJournal(mode)]);
+  void loadSessions(mode);
 };
 
 const onModeSwitchChange = ({ value }: { value: string }): void => {
@@ -993,16 +824,12 @@ const reloadAll = async (): Promise<void> => {
   sessionEventsRequestId += 1;
   sessionEvents.isLoading = false;
   sessionState[activeMode.value].page = 1;
-  journalState[activeMode.value].page = 1;
 
-  await Promise.all([
-    loadSessions(activeMode.value),
-    loadJournal(activeMode.value)
-  ]);
+  await loadSessions(activeMode.value);
 };
 
 const callSessionPagination = async (
-  mode: ProductionJournalMode,
+  mode: ReportMode,
   event: Event
 ): Promise<void> => {
   const state = sessionState[mode];
@@ -1024,34 +851,6 @@ const callSessionPagination = async (
 
   try {
     await loadSessions(mode, true);
-  } finally {
-    state.isScrolling = false;
-  }
-};
-
-const callPagination = async (
-  mode: ProductionJournalMode,
-  event: Event
-): Promise<void> => {
-  const state = journalState[mode];
-  if (state.isLoading || state.isScrolling) return;
-
-  const scrollElement = event.target as HTMLElement;
-  const distanceToBottom =
-    scrollElement.scrollHeight -
-    scrollElement.clientHeight -
-    scrollElement.scrollTop;
-  const shouldLoadMore =
-    distanceToBottom < scrollElement.clientHeight * 0.15 &&
-    state.count > state.records.length;
-
-  if (!shouldLoadMore) return;
-
-  state.isScrolling = true;
-  state.page += 1;
-
-  try {
-    await loadJournal(mode, true);
   } finally {
     state.isScrolling = false;
   }
@@ -1100,10 +899,54 @@ watch(userFilter, () => {
   void reloadAll();
 });
 
+const refreshSessionStatus = async (): Promise<void> => {
+  if (refreshingStatus || document.visibilityState !== 'visible') return;
+
+  const mode = activeMode.value;
+  const state = sessionState[mode];
+  const requestId = sessionRequestIds[mode];
+  const ids = state.records
+    .filter(session =>
+      Boolean(session.closeAfter && !session.endedAt && !session.closedReason)
+    )
+    .map(session => session.id);
+  if (!ids.length) return;
+
+  refreshingStatus = true;
+
+  try {
+    const updates = new Map<number, IWorkModeSessionStatus>();
+
+    for (let offset = 0; offset < ids.length; offset += 200) {
+      const rows = await journalsApi.fetchSessionStatus(
+        ids.slice(offset, offset + 200)
+      );
+      if (
+        isDisposed ||
+        activeMode.value !== mode ||
+        requestId !== sessionRequestIds[mode]
+      )
+        return;
+
+      rows.forEach(row => updates.set(row.id, row));
+    }
+
+    state.records = state.records.map(session => {
+      const update = updates.get(session.id);
+
+      return update ? { ...session, ...update } : session;
+    });
+  } catch {
+    // Следующая сверка обновит данные после восстановления связи.
+  } finally {
+    refreshingStatus = false;
+  }
+};
+
 onMounted(async (): Promise<void> => {
   clockTimer = setInterval((): void => {
-    now.value = Date.now();
-  }, 30_000);
+    void refreshSessionStatus();
+  }, 15_000);
 
   try {
     users.value = (await usersStore.getAllUsersList()) ?? [];
@@ -1115,13 +958,19 @@ onMounted(async (): Promise<void> => {
 });
 
 onUnmounted((): void => {
+  isDisposed = true;
   if (clockTimer !== null) clearInterval(clockTimer);
 });
 </script>
 
 <style scoped>
+.reports-page {
+  min-width: 0;
+}
+
 .reports-page__filters {
   display: flex;
+  flex: none;
   align-items: flex-end;
   flex-wrap: wrap;
   gap: 10px;
@@ -1132,6 +981,18 @@ onUnmounted((): void => {
   flex: 0 0 auto;
   width: fit-content;
   min-width: 220px;
+  max-width: 100%;
+}
+
+.reports-page__calendar {
+  box-sizing: border-box;
+  height: 44px;
+  padding-block: 3px;
+}
+
+.reports-page__calendar :deep(.date-picker-yui-kit__header-btn_range-view) {
+  box-sizing: border-box;
+  height: 36px;
 }
 
 .reports-page__filter :deep(.filter__header) {
@@ -1148,21 +1009,37 @@ onUnmounted((): void => {
   min-height: 44px;
 }
 
+.reports-page__export-actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
 .reports-page__sections {
-  display: grid;
-  gap: 12px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .reports-page__section {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  align-items: stretch;
   gap: 10px;
   min-width: 0;
+  min-height: 0;
   padding: 12px 3px 10px 12px;
 }
 
 .reports-page__section-header {
   display: flex;
+  flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1180,19 +1057,63 @@ onUnmounted((): void => {
 
 .reports-page__table-wrapper {
   position: relative;
-  min-height: 180px;
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reports-page__sections_expanded .reports-page__table-wrapper {
+  flex: none;
+  height: max(200px, 39dvh);
+}
+
+.reports-page__sections_expanded
+  .reports-page__session-details
+  .reports-page__table-wrapper {
+  height: max(220px, 43dvh);
 }
 
 .reports-page__table {
-  height: 280px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.reports-page__table :deep(.scroll-wrapper__horizont-wrapper) {
+  min-width: 0;
+}
+
+.reports-page__table :deep(.table__table) {
+  min-width: 980px;
 }
 
 .reports-page__session-details {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 9px 4px 0;
-  border-top: 1px solid var(--text-neutral-color);
+  min-width: 0;
+  min-height: 0;
+}
+
+.reports-page__separator {
+  flex: none;
+  margin: 0 9px 0 0;
+  border: 0;
+  border-top: 1px solid var(--border-color);
+}
+
+.reports-page__details-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex: none;
+  padding-right: 9px;
 }
 
 .reports-page__details-title {
@@ -1200,10 +1121,11 @@ onUnmounted((): void => {
   color: var(--text-color);
   font-size: 14px;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.reports-page__events-table {
-  height: 320px;
+.reports-page__more-events {
+  flex: none;
 }
 
 .reports-page__th {
@@ -1213,23 +1135,25 @@ onUnmounted((): void => {
   --th-horizontal-padding: 6px;
 }
 
-.reports-page__th_number {
-  width: 44px;
-}
-
 .reports-page__td {
   padding: 8px 6px;
   hyphens: auto;
   vertical-align: top;
-}
-
-.reports-page__td_center {
-  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .reports-page__td_value {
   font-weight: 600;
   white-space: nowrap;
+}
+
+.reports-page__td_details {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.reports-page__td_details :deep(button) {
+  margin-inline: auto;
 }
 
 .reports-page__event {
@@ -1257,18 +1181,80 @@ onUnmounted((): void => {
   justify-content: center;
   color: var(--text-neutral-color);
   font-size: 14px;
+  text-align: center;
   pointer-events: none;
 }
 
-@media (max-width: 900px) {
-  .reports-page__section-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
+@media (max-height: 700px), (max-width: 640px) {
+  .reports-page__filters {
+    margin-bottom: 8px;
   }
 
-  .reports-page__table {
-    min-width: 980px;
+  .reports-page__section {
+    gap: 6px;
+    padding-block: 8px;
+  }
+
+  .reports-page__session-details {
+    gap: 6px;
+  }
+
+  .reports-page__th {
+    --th-vertical-padding: 10px;
+  }
+
+  .reports-page__export-actions {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .reports-page__calendar,
+  .reports-page__filter,
+  .reports-page__mode-filter,
+  .reports-page__mode-switch,
+  .reports-page__export-actions {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .reports-page__filter :deep(.filter__header) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .reports-page__filter :deep(.filter__options) {
+    width: calc(100vw - 50px);
+  }
+
+  .reports-page__calendar {
+    position: relative;
+  }
+
+  .reports-page__calendar :deep(.date-picker-yui-kit__wrapper),
+  .reports-page__calendar :deep(.popover-wrapper) {
+    position: static;
+  }
+
+  .reports-page__calendar :deep(.popover-bottom-start) {
+    top: 100% !important;
+    left: 0 !important;
+    margin-top: 4px;
+    transform: none !important;
+  }
+
+  .reports-page__mode-switch {
+    align-items: stretch;
+  }
+
+  .reports-page__mode-switch :deep(.switch-yui-kit-item) {
+    flex: 1;
+    min-width: 0;
+    height: auto;
+    min-height: 32px;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
   }
 }
 </style>

@@ -46,6 +46,7 @@ import { useGlobalStore } from '@/stores/global';
 import { closeActiveWorkModeSession } from '@/router/index';
 import BackendConnectionOverlay from '@/UI/BackendConnectionOverlay.vue';
 import { useBackendConnectionStore } from '@/stores/backend-connection';
+import { showMessage } from '@/utils';
 
 const authStore = useAuthStore();
 const route = useRoute();
@@ -96,9 +97,14 @@ const routesSelect = item => {
 const unAuth = async (): Promise<void> => {
   try {
     await closeActiveWorkModeSession();
-  } finally {
-    authStore.unAuth();
+    await authStore.logout();
     await router.push('/');
+  } catch (error) {
+    showMessage(
+      '',
+      error instanceof Error ? error.message : 'Не удалось завершить сеанс',
+      'e'
+    );
   }
 };
 </script>

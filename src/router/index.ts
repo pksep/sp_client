@@ -21,7 +21,6 @@ const router = createRouter({
 
 const routerSseEvents = new RouterSseEvents();
 const journalsApi = useJournalsApi();
-const HEARTBEAT_INTERVAL_MS = 30_000;
 
 interface ActiveWorkModeSession {
   id: number;
@@ -29,85 +28,99 @@ interface ActiveWorkModeSession {
 }
 
 let activeWorkModeSession: ActiveWorkModeSession | null = null;
-let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+let requestedMode: ProductionJournalMode | null = null;
 let modeSessionTransition: Promise<void> = Promise.resolve();
+let refreshPending = false;
+let pageUnloading = false;
 
-const stopHeartbeat = (): void => {
-  if (heartbeatTimer !== null) clearInterval(heartbeatTimer);
-  heartbeatTimer = null;
-};
-
-const startHeartbeat = (session: ActiveWorkModeSession): void => {
-  stopHeartbeat();
-
-  heartbeatTimer = setInterval((): void => {
-    if (activeWorkModeSession?.id !== session.id) return;
-
-    void journalsApi.heartbeatMode(session.mode, session.id).catch(error => {
-      console.error('Не удалось подтвердить активность рабочего режима', error);
-    });
-  }, HEARTBEAT_INTERVAL_MS);
-};
-
-const recordModeExitWithoutBlocking = (
-  session: ActiveWorkModeSession
-): void => {
-  void journalsApi.recordModeExit(session.mode, session.id).catch(error => {
-    console.error('Не удалось зафиксировать выход из режима', error);
-  });
-};
-
-const transitionWorkMode = (
-  nextMode: ProductionJournalMode | null
-): Promise<void> => {
+const syncModeSession = (refresh: boolean): Promise<void> => {
   const transition = modeSessionTransition.then(async (): Promise<void> => {
-    if (activeWorkModeSession?.mode === nextMode) return;
+    if (pageUnloading) return;
 
-    if (activeWorkModeSession) {
-      const previous = activeWorkModeSession;
-      activeWorkModeSession = null;
-      stopHeartbeat();
-
-      if (!nextMode) {
-        recordModeExitWithoutBlocking(previous);
-        return;
-      }
-
+    const nextMode = requestedMode;
+    const previous = activeWorkModeSession;
+    if (previous && previous.mode !== nextMode) {
       try {
         await journalsApi.recordModeExit(previous.mode, previous.id);
+        activeWorkModeSession = null;
       } catch (error) {
         console.error('Не удалось зафиксировать выход из режима', error);
       }
     }
 
-    if (!nextMode) return;
+    if (!nextMode || pageUnloading || (!refresh && previous?.mode === nextMode))
+      return;
 
     const session = await journalsApi.recordModeEntry(nextMode);
-    activeWorkModeSession = {
-      id: session.id,
-      mode: nextMode
-    };
-    startHeartbeat(activeWorkModeSession);
+    if (!session) return;
+
+    if (pageUnloading) {
+      journalsApi.recordModeExitOnUnload(nextMode, session.id);
+      return;
+    }
+
+    activeWorkModeSession = { id: session.id, mode: nextMode };
   });
 
   modeSessionTransition = transition.catch(error => {
-    console.error('Не удалось обновить сеанс рабочего режима', error);
-    showMessage('', 'Не удалось начать запись работы в режиме', 'e');
+    console.error('Не удалось подтвердить сеанс рабочего режима', error);
   });
 
   return transition;
 };
 
+const transitionWorkMode = async (
+  nextMode: ProductionJournalMode | null
+): Promise<void> => {
+  requestedMode = nextMode;
+
+  try {
+    await syncModeSession(false);
+  } catch {
+    showMessage('', 'Не удалось начать запись работы в режиме', 'e');
+  }
+};
+
 export const closeActiveWorkModeSession = (): Promise<void> =>
   transitionWorkMode(null);
 
-window.addEventListener('pagehide', (): void => {
-  if (!activeWorkModeSession) return;
+const refreshWorkMode = async (): Promise<void> => {
+  if (
+    (!requestedMode && !activeWorkModeSession) ||
+    pageUnloading ||
+    refreshPending
+  )
+    return;
 
+  refreshPending = true;
+
+  try {
+    await syncModeSession(true);
+  } catch {
+    // Соединение с сервером проверяется отдельно, регистрация повторится.
+  } finally {
+    refreshPending = false;
+  }
+};
+
+window.setInterval((): void => {
+  void refreshWorkMode();
+}, 30_000);
+window.addEventListener('online', (): void => {
+  void refreshWorkMode();
+});
+document.addEventListener('visibilitychange', (): void => {
+  if (document.visibilityState === 'visible') void refreshWorkMode();
+});
+window.addEventListener('pageshow', (): void => {
+  pageUnloading = false;
+  void refreshWorkMode();
+});
+window.addEventListener('pagehide', (): void => {
+  pageUnloading = true;
   const session = activeWorkModeSession;
   activeWorkModeSession = null;
-  stopHeartbeat();
-  journalsApi.recordModeExitOnUnload(session.mode, session.id);
+  if (session) journalsApi.recordModeExitOnUnload(session.mode, session.id);
 });
 
 router.beforeEach(async (to, from) => {
@@ -138,16 +151,16 @@ router.beforeEach(async (to, from) => {
 
     const authorization = await isAuth(to, from);
 
-    if (authorization === 'unavailable') return true;
+    const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
+    if (authorization === 'unavailable') {
+      requestedMode = nextMode;
+      return true;
+    }
 
     if (authorization === true) {
-      const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
-
-      try {
-        await transitionWorkMode(nextMode);
-      } catch {
-        // Навигация остаётся доступной, ошибка записи показана отдельно.
-      }
+      await transitionWorkMode(nextMode);
+    } else {
+      await transitionWorkMode(null);
     }
 
     return authorization;

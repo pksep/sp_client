@@ -155,38 +155,43 @@
                             v.compareOperator === 'reached'
                         }"
                       >
-                        <YDropdown
-                          v-if="v.fieldType === 'Boolean'"
-                          :key="`boolean-${inx}-${v.value}`"
-                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_boolean"
-                          :default-option="getBooleanInputLabel(v)"
-                          :options="booleanInputLabels"
-                          @change="
-                            label => setBooleanInputValue(v, String(label))
+                        <OperationValueInput
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                          :model-value="v.value"
+                          @update:model-value="
+                            value => setVariableValue(v, value)
                           "
                         />
-                        <template v-else>
-                          <OperationValueInput
-                            :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                            :model-value="v.value"
-                            @update:model-value="
-                              value => setVariableValue(v, value)
-                            "
-                          />
-                          <YDropdown
-                            :key="`operator-${inx}-${v.compareOperator}`"
-                            class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
-                            :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
-                            :default-option="
-                              getCompareOperatorLabel(v.compareOperator)
-                            "
-                            :options="compareOperatorLabels"
-                            @change="
-                              label => setCompareOperator(v, String(label))
-                            "
-                          />
-                        </template>
+                        <YDropdown
+                          :key="`operator-${inx}-${v.compareOperator}`"
+                          class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
+                          :default-option="
+                            getCompareOperatorLabel(v.compareOperator)
+                          "
+                          :options="compareOperatorLabels"
+                          @change="
+                            label => setCompareOperator(v, String(label))
+                          "
+                        />
                       </div>
+                      <YDropdown
+                        v-else-if="getValueCondition(v) === 'wait-flag'"
+                        :key="`flag-${inx}-${v.value}`"
+                        class="operations-modal__compare-dropdown"
+                        :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}FlagState-${inx}`"
+                        :default-option="
+                          getFlagStateLabel(v.compareRightValue ?? v.value)
+                        "
+                        :options="flagStateLabels"
+                        @change="
+                          label =>
+                            setVariableValue(
+                              v,
+                              label === flagStateLabels[1] ? 1 : 0
+                            )
+                        "
+                      />
                       <div
                         v-else-if="getValueCondition(v) === 'compare-variable'"
                         class="operations-modal__compare-row operations-modal__compare-row_variable"
@@ -470,6 +475,7 @@ import { showMessage } from '@/utils';
 import useVariablesApi from '@/api/variables';
 import { assignOperationVariableOrder } from '@/utils/operation-variable-order';
 import { getOperationValidationError } from '@/utils/operation-validation';
+import { flagStateLabels, getFlagStateLabel } from '@/utils/operation-flag';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
   IOperationVariable,
@@ -547,10 +553,10 @@ const valueConditionOptions: {
 }[] = [
   { label: 'Сравнение с Числом', value: 'compare-number' },
   { label: 'Сравнение с Переменной', value: 'compare-variable' },
+  { label: 'Ожидание флага', value: 'wait-flag' },
   { label: 'Запись', value: 'write' }
 ];
-const valueConditionLabels = valueConditionOptions.map(item => item.label);
-const booleanInputLabels = ['Не сработал', 'Сработал'];
+
 type VariableListKey = 'resultVariables' | 'characteristicVariables';
 
 const getValueCondition = (
@@ -563,13 +569,14 @@ const normalizeOperationVariable = (
   variable: IOperationVariable
 ): IOperationVariable => {
   const compareSource =
-    variable.compareValueSource ??
-    (variable.compareRightVariableId
-      ? 'compare-variable'
-      : variable.compareRightValue !== undefined &&
-          variable.compareRightValue !== null
-        ? 'compare-number'
-        : 'write');
+    variable.compareOperator === 'flag_eq'
+      ? 'wait-flag'
+      : variable.compareValueSource ??
+        (variable.compareRightVariableId
+          ? 'compare-variable'
+          : variable.compareRightValue != null
+            ? 'compare-number'
+            : 'write');
 
   return {
     ...variable,
@@ -578,7 +585,7 @@ const normalizeOperationVariable = (
     compareRightVariableId: variable.compareRightVariableId ?? null,
     compareRightVariableName: variable.compareRightVariableName ?? '',
     compareRightValue:
-      compareSource === 'compare-number'
+      compareSource === 'compare-number' || compareSource === 'wait-flag'
         ? variable.compareRightValue ?? variable.value
         : null,
     comparePollIntervalMs:
@@ -875,7 +882,10 @@ const setVariableValue = (
 ): void => {
   variable.value = value;
 
-  if (getValueCondition(variable) === 'compare-number') {
+  if (
+    getValueCondition(variable) === 'compare-number' ||
+    getValueCondition(variable) === 'wait-flag'
+  ) {
     variable.compareRightValue = value;
   }
 };
@@ -901,34 +911,43 @@ const getValueConditionLabel = (source?: OperationValueCondition) => {
   );
 };
 
-const getValueConditionLabels = (variable: IOperationVariable): string[] =>
-  variable.readOnly
-    ? valueConditionOptions
-        .filter(option => option.value !== 'write')
-        .map(option => option.label)
-    : valueConditionLabels;
+const getValueConditionLabels = (variable: IOperationVariable): string[] => {
+  const definition = variable.variableId
+    ? store.getVariableById(variable.variableId)
+    : undefined;
+  const isFlag = (definition?.fieldType ?? variable.fieldType) === 'Boolean';
 
-const getBooleanInputLabel = (variable: IOperationVariable): string =>
-  (variable.compareRightValue ?? variable.value) === 1
-    ? 'Сработал'
-    : 'Не сработал';
+  return valueConditionOptions
+    .filter(
+      option =>
+        (option.value !== 'write' ||
+          !(definition?.readOnly ?? variable.readOnly)) &&
+        (option.value !== 'wait-flag' || isFlag)
+    )
+    .map(option => option.label);
+};
 
-const setBooleanInputValue = (
+const setValueCondition = (
   variable: IOperationVariable,
   label: string
 ): void => {
-  const value = label === 'Сработал' ? 1 : 0;
-  variable.value = value;
-  variable.compareRightValue = value;
-  variable.compareOperator = 'eq';
-};
+  if (!getValueConditionLabels(variable).includes(label)) return;
 
-const setValueCondition = (variable: IOperationVariable, label: string) => {
   const source =
     valueConditionOptions.find(item => item.label === label)?.value ?? 'write';
-  if (variable.readOnly && source === 'write') return;
   variable.compareValueSource = source;
-  variable.compareOperator = variable.compareOperator ?? 'eq';
+
+  if (source === 'wait-flag') {
+    variable.compareOperator = 'flag_eq';
+    variable.compareRightVariableId = null;
+    variable.compareRightVariableName = '';
+    setVariableValue(variable, 1);
+    return;
+  }
+
+  if (!variable.compareOperator || variable.compareOperator === 'flag_eq') {
+    variable.compareOperator = 'eq';
+  }
 
   if (source === 'compare-number') {
     variable.compareRightVariableId = null;

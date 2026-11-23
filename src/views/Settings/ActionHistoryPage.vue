@@ -1,5 +1,8 @@
 <template>
-  <BasePage class="action-history-page" data-testid="ActionHistoryPage">
+  <BasePage
+    class="action-history-page viewport-table-page"
+    data-testid="ActionHistoryPage"
+  >
     <template #title>История действий</template>
 
     <template #default>
@@ -29,6 +32,7 @@
               class="action-history-page__filter"
               data-testid="ActionHistory-EventFilter"
               default-option="Все события"
+              title=""
               :options="eventFilterOptions"
             />
           </div>
@@ -37,12 +41,17 @@
           <div class="action-history-page__list-wrapper">
             <YTableNew
               class="action-history-page__table"
+              is-show-horizontal-scroll
               is-show-vertical-scroll
               @unmount-scroll="callPagination"
             >
               <template #head>
                 <YHeadTableRowNew class="action-history-page__head-row">
-                  <YTableTh class="action-history-page__th">№</YTableTh>
+                  <YTableTh
+                    class="action-history-page__th action-history-page__th_number"
+                  >
+                    №
+                  </YTableTh>
                   <YTableTh class="action-history-page__th"
                     >Дата и время</YTableTh
                   >
@@ -51,7 +60,11 @@
                   >
                   <YTableTh class="action-history-page__th">Действие</YTableTh>
                   <YTableTh class="action-history-page__th">Объект</YTableTh>
-                  <YTableTh class="action-history-page__th">Описание</YTableTh>
+                  <YTableTh
+                    class="action-history-page__th action-history-page__th_description"
+                  >
+                    Описание
+                  </YTableTh>
                 </YHeadTableRowNew>
               </template>
 
@@ -79,7 +92,9 @@
                   <YTableTd class="action-history-page__td">
                     {{ getEntityLabel(record) }}
                   </YTableTd>
-                  <YTableTd class="action-history-page__td">
+                  <YTableTd
+                    class="action-history-page__td action-history-page__td_description"
+                  >
                     {{ getDescription(record) }}
                   </YTableTd>
                 </YTableRowNew>
@@ -91,12 +106,23 @@
           <div class="action-history-page__buttons">
             <YButton
               class="action-history-page__button"
-              data-testid="ActionHistory-Refresh"
-              size="small"
-              type="outline"
-              @click="reload"
+              data-testid="ActionHistory-ExportExcel"
+              :disabled="reportExport !== null"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.primary"
+              @click="exportHistory('excel')"
             >
-              Обновить
+              {{ reportExport === 'excel' ? 'Подготовка...' : 'Экспорт Excel' }}
+            </YButton>
+            <YButton
+              class="action-history-page__button"
+              data-testid="ActionHistory-Print"
+              :disabled="reportExport !== null"
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.primary"
+              @click="exportHistory('print')"
+            >
+              {{ reportExport === 'print' ? 'Подготовка...' : 'Печать' }}
             </YButton>
           </div>
         </div>
@@ -106,9 +132,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   BaseFilter as YBaseFilter,
+  ButtonTypeEnum,
   Button as YButton,
   Calendar as YCalendar,
   HeadTableRowNew as YHeadTableRowNew,
@@ -116,6 +143,7 @@ import {
   TableRowNew as YTableRowNew,
   TableTd as YTableTd,
   TableTh as YTableTh,
+  SizesEnum,
   type IRangeForDatePicker
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
@@ -126,6 +154,13 @@ import { handleScroll } from '@/utils/pagination';
 import { showMessage } from '@/utils';
 import { useUsersStore } from '@/stores/users';
 import type { IUser } from '@/stores/interfaces/users';
+import {
+  collectReportRows,
+  downloadReport,
+  getReportCutoff,
+  printReport,
+  type ReportDocument
+} from '@/utils/report-export';
 
 defineOptions({ name: 'ActionHistoryPage' });
 
@@ -164,6 +199,8 @@ const count = ref(0);
 const page = ref(1);
 const limit = ref(50);
 const isLoading = ref(false);
+const reportExport = ref<'excel' | 'print' | null>(null);
+let isDisposed = false;
 const eventFilter = ref('');
 const userFilter = ref('');
 const users = ref<IUser[]>([]);
@@ -213,7 +250,7 @@ const getDescription = (record: IActionHistoryRecord): string =>
     .filter(Boolean)
     .join('; ') || '—';
 
-const getErrorMessage = (error: unknown, fallback: string) =>
+const getErrorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error && error.message ? error.message : fallback;
 
 // Период из календаря → ISO-параметры; конец дня включительно.
@@ -227,6 +264,78 @@ const buildDateParams = (): { dateFrom?: string; dateTo?: string } => {
     params.dateTo = end.toISOString();
   }
   return params;
+};
+
+const exportHistory = async (type: 'excel' | 'print'): Promise<void> => {
+  if (reportExport.value !== null) return;
+
+  reportExport.value = type;
+
+  try {
+    const dates = buildDateParams();
+    const cutoff = getReportCutoff(dates.dateTo);
+    const userId = Number(userFilter.value) || undefined;
+    const eventType = eventFilter.value || undefined;
+    const userName =
+      userFilterOptions.value.find(option => Number(option.key) === userId)
+        ?.value ?? 'Все пользователи';
+    const params = { ...dates, dateTo: cutoff, userId, eventType };
+
+    const allRecords = await collectReportRows((pageNumber, pageLimit) =>
+      actionHistoryApi.fetchActionHistory({
+        ...params,
+        page: pageNumber,
+        limit: pageLimit
+      })
+    );
+
+    if (isDisposed) return;
+
+    const report: ReportDocument = {
+      title: 'История действий',
+      description: [
+        `Период: ${dates.dateFrom ? formatDate(dates.dateFrom) : 'С начала истории'} - ${formatDate(cutoff)}`,
+        `Пользователь: ${userName}`,
+        `Событие: ${eventType ? getEventLabel(eventType) : 'Все события'}`
+      ],
+      sections: [
+        {
+          name: 'История действий',
+          columns: [
+            '№',
+            'Дата и время',
+            'Пользователь',
+            'Действие',
+            'Объект',
+            'Описание'
+          ],
+          rows: allRecords.map((record, index) => [
+            index + 1,
+            formatDate(record.createdAt),
+            getUserName(record),
+            getEventLabel(record.eventType),
+            getEntityLabel(record),
+            getDescription(record)
+          ])
+        }
+      ]
+    };
+
+    if (type === 'excel') {
+      await downloadReport(report, `история-действий-${cutoff.slice(0, 10)}`);
+    } else {
+      await printReport(report);
+    }
+  } catch (error) {
+    if (!isDisposed)
+      showMessage(
+        '',
+        getErrorMessage(error, 'Не удалось подготовить историю действий'),
+        'e'
+      );
+  } finally {
+    reportExport.value = null;
+  }
 };
 
 const load = async (append = false): Promise<void> => {
@@ -273,11 +382,6 @@ const callPagination = (event: Event): void => {
   });
 };
 
-const reload = (): void => {
-  page.value = 1;
-  load();
-};
-
 const onFilterChange = (): void => {
   page.value = 1;
   load();
@@ -303,15 +407,26 @@ onMounted(async () => {
     await load();
   }
 });
+
+onUnmounted((): void => {
+  isDisposed = true;
+});
 </script>
 
 <style scoped>
+.action-history-page {
+  min-width: 0;
+}
+
 .action-history-page__content {
   display: flex;
-  gap: 20px;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
 }
 
 .action-history-page__column {
+  min-width: 0;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -321,8 +436,9 @@ onMounted(async () => {
 
 .action-history-page__filters {
   display: flex;
+  flex: none;
   align-items: flex-end;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 10px;
   overflow: visible;
 }
@@ -333,19 +449,47 @@ onMounted(async () => {
   min-width: 0;
 }
 
+.action-history-page__calendar {
+  box-sizing: border-box;
+  height: 44px;
+  padding-block: 3px;
+}
+
+.action-history-page__calendar
+  :deep(.date-picker-yui-kit__header-btn_range-view) {
+  box-sizing: border-box;
+  height: 36px;
+}
+
 .action-history-page__filter :deep(.filter__header) {
   --filter-padding: 0 10px;
   height: 44px;
 }
 
 .action-history-page__list-wrapper {
+  display: grid;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
   padding: 15px 3px 12px 12px;
   border-radius: 5px;
   background-color: var(--white);
 }
 
 .action-history-page__table {
-  height: calc(100vh - 360px);
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.action-history-page__table :deep(.scroll-wrapper__horizont-wrapper) {
+  min-width: 0;
+}
+
+.action-history-page__table :deep(.table__table) {
+  min-width: 900px;
 }
 
 .action-history-page__th {
@@ -353,6 +497,16 @@ onMounted(async () => {
   word-wrap: break-word;
   --th-vertical-padding: 18px;
   --th-horizontal-padding: 6px;
+}
+
+.action-history-page__th_number {
+  box-sizing: border-box;
+  width: 4rem;
+}
+
+.action-history-page__th_description {
+  box-sizing: border-box;
+  width: 36%;
 }
 
 .action-history-page__td {
@@ -365,16 +519,54 @@ onMounted(async () => {
   text-align: center;
 }
 
+.action-history-page__td_description {
+  overflow-wrap: anywhere;
+}
+
 .action-history-page__buttons {
   display: flex;
+  flex: none;
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
-  height: 40px;
+  flex-wrap: wrap;
+  min-height: 40px;
 }
 
 .action-history-page__button {
-  padding: 10.5px 13px;
   gap: 10px;
+}
+
+@media (max-width: 640px) {
+  .action-history-page__calendar,
+  .action-history-page__filter {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .action-history-page__filter :deep(.filter__header) {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .action-history-page__filter :deep(.filter__options) {
+    width: calc(100vw - 50px);
+  }
+
+  .action-history-page__calendar {
+    position: relative;
+  }
+
+  .action-history-page__calendar :deep(.date-picker-yui-kit__wrapper),
+  .action-history-page__calendar :deep(.popover-wrapper) {
+    position: static;
+  }
+
+  .action-history-page__calendar :deep(.popover-bottom-start) {
+    top: 100% !important;
+    left: 0 !important;
+    margin-top: 4px;
+    transform: none !important;
+  }
 }
 </style>
