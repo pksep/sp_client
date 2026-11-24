@@ -14,5 +14,7 @@ jobs:
           registry-url: 'https://registry.npmjs.org'
       - name: Install deps
         run: bun install
+      - name: Test backend connection response cleanup
+        run: bun run test:backend-connection
       - name: Lint
         run: bun run lint
