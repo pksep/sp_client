@@ -53,6 +53,7 @@
             :action-timers="cycleStore.actionTimers"
             :can-continue-paused-cycle="canContinuePausedCycle"
             :current-action-index="cycleStore.currentActionIndex"
+            :current-iteration="cycleStore.currentIteration"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending"
@@ -60,6 +61,7 @@
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
             "
             :is-stop-selection-mode="isStopSelectionMode"
+            :iteration-count="iterationCount"
             :result-actual-values="cycleStore.resultActualValues"
             :result-statuses="cycleStore.resultStatuses"
             :result-target-values="cycleStore.resultTargetValues"
@@ -67,11 +69,13 @@
             :selected-stop-cycle-action-id="selectedStopAtCycleActionId"
             :stop-request-state="stopRequestState"
             :total-elapsed="cycleStore.totalElapsed"
+            :total-iterations="cycleStore.totalIterations"
             @pause="pauseCycle"
             @select-stop-action="selectStopAction"
             @start="startCycle"
             @stop="stopCycle"
             @toggle-stop-selection="toggleStopSelection"
+            @update:iteration-count="iterationCount = $event"
           />
         </div>
 
@@ -109,6 +113,7 @@ import processIcon from '@/assets/icons/process.svg';
 import pauseIcon from '@/assets/icons/pause.svg';
 import stopIcon from '@/assets/icons/stop.svg';
 import completedIcon from '@/assets/icons/completed.svg';
+import { isValidCycleIterationCount } from './cycle-iterations';
 
 defineOptions({
   name: 'AutoMode'
@@ -125,9 +130,14 @@ useCycleBroadcast('publisher');
 
 const canContinuePausedCycle = ref(false);
 const stopRequestState = ref<'pending' | 'unconfirmed' | null>(null);
+const iterationCount = ref(1);
 let confirmedStopCycleId: number | null = null;
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
+    if (isValidCycleIterationCount(progress.totalIterations)) {
+      iterationCount.value = progress.totalIterations;
+    }
+
     if (progress.status === 'emergency') {
       confirmedStopCycleId = progress.cycleId;
     }
@@ -291,6 +301,15 @@ const startCycle = async () => {
   const cycle = cycleStore.selectedCycle;
   if (!cycle || isCycleCommandPending.value) return;
 
+  if (!isValidCycleIterationCount(iterationCount.value)) {
+    showMessage(
+      '',
+      'Количество повторов должно быть целым числом больше 0',
+      'e'
+    );
+    return;
+  }
+
   const shouldResetProgress =
     cycleStore.cycleStatus === 'completed' ||
     cycleStore.cycleStatus === 'error' ||
@@ -315,7 +334,10 @@ const startCycle = async () => {
           };
     const response = shouldContinuePausedCycle
       ? await cycleSocket.continueCycle(cycle.id, commandOptions)
-      : await cycleSocket.startCycle(cycle.id, commandOptions);
+      : await cycleSocket.startCycle(cycle.id, {
+          ...commandOptions,
+          iterationCount: iterationCount.value
+        });
     const fallbackMessage = shouldContinuePausedCycle
       ? 'Не удалось продолжить цикл'
       : 'Не удалось запустить цикл';
@@ -604,6 +626,7 @@ watch(
     clearStopSelection();
     canContinuePausedCycle.value = false;
     stopRequestState.value = null;
+    iterationCount.value = 1;
 
     if (cycleId === null) {
       localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);

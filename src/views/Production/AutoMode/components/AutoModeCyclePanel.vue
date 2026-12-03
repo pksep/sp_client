@@ -15,6 +15,12 @@
           <span class="auto-cycle-panel__progress">
             {{ actionProgressLabel }}
           </span>
+          <span
+            v-if="iterationProgressLabel"
+            class="auto-cycle-panel__progress"
+          >
+            {{ iterationProgressLabel }}
+          </span>
           <span class="auto-cycle-panel__time">
             прошло {{ formatTime(totalElapsed) }}
           </span>
@@ -23,6 +29,22 @@
           </span>
         </div>
       </div>
+      <label class="auto-cycle-panel__iterations">
+        <span>Количество повторов</span>
+        <YInputNumber
+          class="auto-cycle-panel__iterations-input"
+          data-testid="AutoModeCyclePanel-IterationCount"
+          input-message=""
+          :disabled="
+            isCommandPending || ['running', 'paused'].includes(cycleStatus)
+          "
+          :min="1"
+          :model-value="iterationCount"
+          :size="SizesEnum.small"
+          :step="1"
+          @update:model-value="updateIterationCount"
+        />
+      </label>
       <AutoModeControlButtons
         :can-continue-paused-cycle="canContinuePausedCycle"
         :cycle-status="cycleStatus"
@@ -60,11 +82,16 @@ import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 import AutoModeControlButtons from './AutoModeControlButtons.vue';
 import AutoModeActionList from './AutoModeActionList.vue';
+import { InputNumber as YInputNumber, SizesEnum } from '@pksep/yui';
+import { parseCycleIterationCount } from '../cycle-iterations';
 
 const props = defineProps<{
   cycle: ICycle;
   cycleStatus: CycleStatus;
   currentActionIndex: number;
+  currentIteration: number;
+  totalIterations: number | null;
+  iterationCount: number;
   totalElapsed: number;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
@@ -87,7 +114,10 @@ const totalCycleDuration = computed(() => {
 const remainingTime = computed(() => {
   if (props.cycleStatus === 'completed') return 0;
 
-  return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
+  return Math.max(
+    totalCycleDuration.value * props.iterationCount - props.totalElapsed,
+    0
+  );
 });
 
 const currentActionNumber = computed(() => {
@@ -100,13 +130,28 @@ const actionProgressLabel = computed(() => {
   return `Действие ${currentActionNumber.value} из ${props.cycle.actions.length}`;
 });
 
+const iterationProgressLabel = computed(() => {
+  const totalIterations = props.totalIterations ?? props.iterationCount;
+  if (totalIterations <= 1) return '';
+
+  return `Повтор ${Math.min(props.currentIteration, totalIterations)} из ${totalIterations}`;
+});
+
 const emit = defineEmits<{
   (e: 'start'): void;
   (e: 'pause'): void;
   (e: 'stop'): void;
   (e: 'toggleStopSelection'): void;
   (e: 'selectStopAction', cycleActionId: string | undefined): void;
+  (e: 'update:iterationCount', value: number): void;
 }>();
+
+const updateIterationCount = (value: unknown): void => {
+  const parsedValue = parseCycleIterationCount(value);
+  if (parsedValue !== null) {
+    emit('update:iterationCount', parsedValue);
+  }
+};
 
 const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
@@ -140,6 +185,19 @@ const formatTime = (seconds: number): string => {
   border-bottom: 1px solid #f3f4f6;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+.auto-cycle-panel__iterations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+  color: var(--auto-mode-description-color);
+  font-size: 13px;
+}
+
+.auto-cycle-panel__iterations-input {
+  width: 150px;
 }
 
 .auto-cycle-panel__info {
