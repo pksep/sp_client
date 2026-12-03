@@ -1,252 +1,303 @@
 <template>
   <section ref="panel" class="timeline" data-testid="ReportsTimeline">
     <header class="timeline__toolbar">
-      <div class="timeline__date">
-        <button type="button" aria-label="Предыдущий день" @click="moveDay(-1)">
-          ‹
-        </button>
-        <input
-          v-model="day"
-          type="date"
-          aria-label="Дата графика"
-          :max="today"
-        />
-        <button
-          type="button"
-          aria-label="Следующий день"
-          :disabled="day >= today"
-          @click="moveDay(1)"
-        >
-          ›
-        </button>
-        <button type="button" @click="jumpToNow">Сейчас</button>
-      </div>
+      <YButton
+        :type="ButtonTypeEnum.outline"
+        :size="SizesEnum.small"
+        aria-label="Предыдущий день"
+        @click="moveDay(-1)"
+        >Предыдущий день</YButton
+      >
+      <YCalendar
+        :key="calendarKey"
+        data-testid="TimelineCalendar"
+        :set-date="calendarDate"
+        :end-date="calendarLimit"
+        @change="pickDate"
+      />
+      <YButton
+        :type="ButtonTypeEnum.outline"
+        :size="SizesEnum.small"
+        aria-label="Следующий день"
+        :disabled="day >= today"
+        @click="moveDay(1)"
+        >Следующий день</YButton
+      >
+      <YButton
+        :type="ButtonTypeEnum.outline"
+        :size="SizesEnum.small"
+        @click="jumpToNow"
+        >Сейчас</YButton
+      >
       <time
-        class="timeline__clock"
         data-testid="ReportsTimeline-Time"
         :datetime="new Date(cursor).toISOString()"
+        >{{ formatTime(cursor) }}</time
       >
-        {{ formatTime(cursor) }}
-      </time>
-      <button
+      <YButton
         v-if="fullscreenAvailable"
-        type="button"
+        :type="ButtonTypeEnum.outline"
+        :size="SizesEnum.small"
         @click="toggleFullscreen"
       >
         {{ fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран' }}
-      </button>
+      </YButton>
     </header>
 
     <div
       v-if="overviewError || windowError"
-      class="timeline__error"
+      class="timeline__toolbar"
       role="alert"
     >
       {{ overviewError || windowError }}
-      <button type="button" @click="retry">Повторить</button>
+      <YButton
+        :type="ButtonTypeEnum.outline"
+        :size="SizesEnum.small"
+        @click="retry"
+        >Повторить</YButton
+      >
     </div>
 
-    <div class="timeline__overview">
-      <div class="timeline__axis">
-        <span v-for="tick in ticks" :key="tick">{{ tick }}</span>
-      </div>
-      <div
-        class="timeline__lanes"
-        @pointerdown="startScrubbing"
-        @pointermove="scrub"
-        @lostpointercapture="releaseScrubbing"
-      >
-        <div class="timeline__lane">
-          <span>Переменные</span>
-          <div ref="dayTrack" class="timeline__track">
-            <div
-              v-for="bucket in variableBuckets"
-              :key="bucket.bucket"
-              class="timeline__bar timeline__bar_variables"
-              :style="
-                bucketStyle(bucket.bucket, bucket.variables, maxVariables)
-              "
-            />
-            <div class="timeline__cursor" :style="{ left: position(cursor) }" />
+    <div class="timeline__plots">
+      <YCard class="timeline__card">
+        <header class="timeline__heading">
+          <h2>Активность за сутки</h2>
+          <div class="timeline__legend">
+            <YBadges disabled text="Изменения" :type="BadgesTypeEnum.violet" />
+            <YBadges disabled text="Действия" :type="BadgesTypeEnum.orange" />
+            <YBadges disabled text="Сеансы" :type="BadgesTypeEnum.green" />
           </div>
-        </div>
-        <div class="timeline__lane">
-          <span>Действия</span>
-          <div class="timeline__track">
-            <div
-              v-for="bucket in actionBuckets"
-              :key="bucket.bucket"
-              class="timeline__bar timeline__bar_actions"
-              :style="bucketStyle(bucket.bucket, bucket.actions, maxActions)"
-            />
-            <div class="timeline__cursor" :style="{ left: position(cursor) }" />
-          </div>
-        </div>
-        <div class="timeline__lane">
-          <span>Сеансы</span>
-          <div class="timeline__track">
-            <span
-              v-for="session in sessions"
-              :key="session.id"
-              class="timeline__session"
-              :class="'timeline__session_' + session.mode"
-              :style="sessionStyle(session)"
-              :title="`${session.name} · ${sessionLabel(session)}`"
-            />
-            <div class="timeline__cursor" :style="{ left: position(cursor) }" />
-          </div>
-        </div>
-      </div>
-      <div class="timeline__lane">
-        <span>Время</span>
-        <input
-          type="range"
-          class="timeline__range"
+        </header>
+        <VChart
+          ref="dayChart"
+          class="timeline__chart"
+          autoresize
+          data-testid="TimelineDayChart"
+          :option="dayOption"
+          @zr:mousemove="seekOnChart(dayChart, $event, startOfDay, endOfDay)"
+          @zr:click="seekOnChart(dayChart, $event, startOfDay, endOfDay)"
+        />
+        <YRange
           aria-label="Время в течение дня"
           :aria-valuetext="formatTime(cursor)"
-          :min="startOfDay"
-          :max="endOfDay - 1"
-          :value="cursor"
-          @input="seekFromInput"
+          :min="0"
+          :max="Math.round((endOfDay - startOfDay) / 1000) - 1"
+          :step="1"
+          :model-value="Math.floor((cursor - startOfDay) / 1000)"
+          @unmount-change="seek(startOfDay + $event * 1000)"
         />
-      </div>
-    </div>
+      </YCard>
 
-    <div class="timeline__minute">
-      <span>{{ formatTime(windowStart) }}</span>
-      <div class="timeline__minute-track">
-        <div class="timeline__minute-markers" aria-hidden="true">
-          <span
-            v-for="marker in minuteMarkers"
-            :key="marker.second"
-            :class="{ timeline__mark_action: marker.action }"
-            :style="{ left: `${(100 * marker.second) / 60}%` }"
+      <YCard class="timeline__card">
+        <header class="timeline__heading">
+          <h2>Показания за минуту</h2>
+          <YBaseFilter
+            v-model="selectedVariable"
+            class="timeline__filter"
+            data-testid="TimelineVariableFilter"
+            title="Переменная"
+            default-option="Выберите переменную"
+            is-search
+            :options="variableOptions"
           />
-        </div>
-        <input
-          type="range"
-          class="timeline__range"
+        </header>
+        <VChart
+          ref="minuteChart"
+          class="timeline__chart"
+          autoresize
+          data-testid="TimelineMinuteChart"
+          :option="minuteOption"
+          @zr:mousemove="
+            seekOnChart(minuteChart, $event, windowStart, windowEnd)
+          "
+          @zr:click="seekOnChart(minuteChart, $event, windowStart, windowEnd)"
+        />
+        <YRange
           aria-label="Время в выбранной минуте"
           :aria-valuetext="formatTime(cursor)"
-          :min="windowStart"
-          :max="windowEnd - 1"
-          :value="cursor"
-          @input="seekFromInput"
+          :min="0"
+          :max="59"
+          :step="1"
+          :model-value="Math.floor((cursor - windowStart) / 1000)"
+          @unmount-change="seek(windowStart + $event * 1000)"
         />
-      </div>
-      <span>{{ formatTime(windowEnd) }}</span>
+      </YCard>
     </div>
 
     <div class="timeline__details" :aria-busy="loadingWindow">
-      <section class="timeline__pane" aria-labelledby="timeline-variables">
-        <div class="timeline__pane-header">
-          <h2 id="timeline-variables">Значения переменных</h2>
-          <input
-            v-model="search"
-            type="search"
-            aria-label="Поиск переменной"
-            placeholder="Поиск переменной"
-          />
-        </div>
-        <div class="timeline__scroll">
-          <p v-if="loadingWindow && !detail" class="timeline__empty">
-            Загрузка значений…
-          </p>
-          <template v-else>
-            <p v-if="readings.length && !hasReadings" class="timeline__empty">
-              На это время показания отсутствуют
-            </p>
-            <table v-if="filteredReadings.length" class="timeline__values">
-              <thead>
-                <tr>
-                  <th scope="col">Переменная</th>
-                  <th scope="col">Значение</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="reading in filteredReadings"
-                  :key="reading.id"
-                  :class="{
-                    timeline__value_changed: isSelectedSecond(reading.changedAt)
-                  }"
-                >
-                  <td>
-                    {{ reading.name }}
-                    <small v-if="duplicateNames.has(reading.name)"
-                      >№{{ reading.id }}</small
-                    >
-                  </td>
-                  <td :class="{ timeline__muted: reading.value === null }">
-                    {{ displayValue(reading) }}
-                    <small v-if="reading.archived">архив графика</small>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <p v-else-if="!windowError" class="timeline__empty">
-              {{ search ? 'Переменные не найдены' : 'Переменных нет' }}
-            </p>
+      <YCard class="timeline__card timeline__readings">
+        <h2>Значения переменных</h2>
+        <YSearch
+          v-model="search"
+          placeholder="Поиск переменной"
+          data-testid="TimelineSearch"
+        />
+        <p v-if="detail && readings.length && !hasReadings">
+          На это время показания отсутствуют
+        </p>
+        <YTableNew
+          class="timeline__table"
+          is-show-vertical-scroll
+          @unmount-scroll="() => {}"
+        >
+          <template #head>
+            <YHeadTableRowNew>
+              <YTableTh>Переменная</YTableTh>
+              <YTableTh>Значение</YTableTh>
+            </YHeadTableRowNew>
           </template>
-        </div>
-      </section>
-
-      <section
-        class="timeline__pane timeline__pane_events"
-        aria-labelledby="timeline-events"
-      >
-        <div class="timeline__pane-header">
-          <h2 id="timeline-events">События выбранной минуты</h2>
-        </div>
-        <div class="timeline__scroll">
-          <ul v-if="events.length" class="timeline__events">
-            <li v-for="event in events" :key="event.key">
-              <button
-                type="button"
-                class="timeline__event"
-                :class="{
-                  timeline__event_selected: isSelectedSecond(event.time)
-                }"
-                @click="seek(event.time)"
+          <template #body>
+            <YTableRowNew
+              v-for="reading in filteredReadings"
+              :key="reading.id"
+              :type="
+                isSelectedSecond(reading.changedAt) ? 'selected' : 'default'
+              "
+            >
+              <YTableTd
+                >{{ reading.name }}
+                <small v-if="duplicateNames.has(reading.name)"
+                  >№{{ reading.id }}</small
+                ></YTableTd
               >
-                <time>{{ formatTime(event.time) }}</time>
-                <span>
-                  <strong>{{ event.text }}</strong>
-                  <small>{{ event.context }}</small>
-                </span>
-              </button>
-            </li>
-          </ul>
-          <p v-else-if="!windowError" class="timeline__empty">
-            {{
-              loadingWindow ? 'Загрузка событий…' : 'В эту минуту событий нет'
-            }}
-          </p>
-          <p v-if="detail?.extraEvents" class="timeline__empty">
-            Ещё {{ detail.extraEvents }} событий этой минуты доступно в журналах
-          </p>
-
-          <h3 class="timeline__subheading">Сеансы на выбранный момент</h3>
-          <ul v-if="activeSessions.length" class="timeline__active">
-            <li v-for="session in activeSessions" :key="session.id">
-              <strong>{{ session.name }}</strong>
-              <span
-                >{{ sessionLabel(session) }} · №{{ session.id }} · с
-                {{ formatTime(Date.parse(session.startedAt)) }}</span
+              <YTableTd
+                >{{ displayValue(reading) }}
+                <small v-if="reading.archived">архив графика</small></YTableTd
               >
-            </li>
-          </ul>
-          <p v-else-if="!overviewError" class="timeline__empty">
-            Активных сеансов нет
-          </p>
-        </div>
-      </section>
+            </YTableRowNew>
+            <YTableRowNew v-if="!filteredReadings.length"
+              ><YTableTd colspan="2">
+                {{
+                  loadingWindow
+                    ? 'Загрузка значений…'
+                    : search
+                      ? 'Переменные не найдены'
+                      : 'Переменных нет'
+                }}
+              </YTableTd></YTableRowNew
+            >
+          </template>
+        </YTableNew>
+      </YCard>
+
+      <YCard class="timeline__card">
+        <h2>События выбранной минуты</h2>
+        <YTableNew
+          class="timeline__table"
+          is-show-vertical-scroll
+          @unmount-scroll="() => {}"
+        >
+          <template #head>
+            <YHeadTableRowNew>
+              <YTableTh>Время</YTableTh>
+              <YTableTh>Событие</YTableTh>
+            </YHeadTableRowNew>
+          </template>
+          <template #body>
+            <YTableRowNew
+              v-for="event in events"
+              :key="event.key"
+              :type="isSelectedSecond(event.time) ? 'selected' : 'default'"
+              @click="seek(event.time)"
+            >
+              <YTableTd
+                ><YButton
+                  :size="SizesEnum.small"
+                  :type="ButtonTypeEnum.outline"
+                  @click.stop="seek(event.time)"
+                  >{{ formatTime(event.time) }}</YButton
+                ></YTableTd
+              >
+              <YTableTd
+                >{{ event.text
+                }}<small class="timeline__context">{{
+                  event.context
+                }}</small></YTableTd
+              >
+            </YTableRowNew>
+            <YTableRowNew v-if="!events.length && !windowError"
+              ><YTableTd colspan="2">
+                {{
+                  loadingWindow
+                    ? 'Загрузка событий…'
+                    : 'В эту минуту событий нет'
+                }}
+              </YTableTd></YTableRowNew
+            >
+          </template>
+        </YTableNew>
+        <p v-if="detail?.extraEvents">
+          Ещё {{ detail.extraEvents }} событий этой минуты доступно в журналах
+        </p>
+      </YCard>
+
+      <YCard class="timeline__card">
+        <h2>Сеансы на выбранный момент</h2>
+        <YTableNew
+          class="timeline__table"
+          is-show-vertical-scroll
+          @unmount-scroll="() => {}"
+        >
+          <template #head>
+            <YHeadTableRowNew>
+              <YTableTh>Пользователь</YTableTh>
+              <YTableTh>Сеанс</YTableTh>
+            </YHeadTableRowNew>
+          </template>
+          <template #body>
+            <YTableRowNew v-for="session in activeSessions" :key="session.id">
+              <YTableTd>{{ session.name }}</YTableTd>
+              <YTableTd
+                >{{ sessionLabel(session) }} · №{{ session.id }}
+                <small class="timeline__context"
+                  >с {{ formatTime(Date.parse(session.startedAt)) }}</small
+                >
+              </YTableTd>
+            </YTableRowNew>
+            <YTableRowNew v-if="!activeSessions.length && !overviewError"
+              ><YTableTd colspan="2"
+                >Активных сеансов нет</YTableTd
+              ></YTableRowNew
+            >
+          </template>
+        </YTableNew>
+      </YCard>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import VChart from 'vue-echarts';
+import { use } from 'echarts/core';
+import { CanvasRenderer } from 'echarts/renderers';
+import { LineChart } from 'echarts/charts';
+import { GridComponent, TooltipComponent } from 'echarts/components';
+import type { LineSeriesOption } from 'echarts';
+import {
+  Badges as YBadges,
+  BadgesTypeEnum,
+  Button as YButton,
+  ButtonTypeEnum,
+  SizesEnum,
+  Calendar as YCalendar,
+  Range as YRange,
+  Search as YSearch,
+  Card as YCard,
+  BaseFilter as YBaseFilter,
+  TableNew as YTableNew,
+  TableRowNew as YTableRowNew,
+  HeadTableRowNew as YHeadTableRowNew,
+  TableTd as YTableTd,
+  TableTh as YTableTh,
+  type IRangeForDatePicker
+} from '@pksep/yui';
+import {
+  reportChartOption,
+  overviewSeries,
+  readingSeries,
+  markerSeries
+} from '@/utils/report-timeline-chart';
 import type { ReportMode } from '@/api/journals';
 import {
   fetchTimelineOverview,
@@ -262,6 +313,8 @@ import {
   getNewValue
 } from '@/utils/journal-presentation';
 import { replayTimeline, type DisplayReading } from '@/utils/timeline-readings';
+
+use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
 
 const props = defineProps<{ mode: ReportMode; userId: string }>();
 
@@ -287,7 +340,12 @@ function dateInput(date: Date): string {
 }
 
 const panel = ref<HTMLElement | null>(null);
-const dayTrack = ref<HTMLElement | null>(null);
+type ReportChart = InstanceType<typeof VChart>;
+
+const dayChart = ref<ReportChart | null>(null);
+const minuteChart = ref<ReportChart | null>(null);
+const selectedVariable = ref('');
+const calendarKey = ref(0);
 const now = ref(Date.now());
 const today = computed(() => dateInput(new Date(now.value)));
 const day = ref(today.value);
@@ -307,7 +365,6 @@ let overviewRequest: AbortController | undefined;
 let windowRequest: AbortController | undefined;
 let seekTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
-let scrubbingPointer: number | null = null;
 
 const startOfDay = computed(() => Date.parse(day.value + 'T00:00:00'));
 const endOfDay = computed(() => {
@@ -321,15 +378,8 @@ const windowEnd = computed(() => windowStart.value + MINUTE);
 const windowKey = computed(
   () => `${windowStart.value}/${props.mode}/${props.userId}`
 );
-const ticks = computed(() =>
-  Array.from({ length: 5 }, (_, index) => {
-    if (index === 4) return '24:00';
-    const at =
-      startOfDay.value + ((endOfDay.value - startOfDay.value) * index) / 4;
-
-    return formatTime(at).slice(0, 5);
-  })
-);
+const calendarDate = computed(() => new Date(startOfDay.value));
+const calendarLimit = computed(() => new Date(today.value + 'T23:59:59'));
 
 const sessions = computed(() => overview.value?.sessions ?? []);
 const activeSessions = computed(() =>
@@ -340,18 +390,6 @@ const activeSessions = computed(() =>
         ? Date.parse(session.endedAt) > cursor.value
         : cursor.value <= now.value)
   )
-);
-const variableBuckets = computed(
-  () => overview.value?.buckets.filter(bucket => bucket.variables) ?? []
-);
-const actionBuckets = computed(
-  () => overview.value?.buckets.filter(bucket => bucket.actions) ?? []
-);
-const maxVariables = computed(() =>
-  Math.max(1, ...variableBuckets.value.map(bucket => bucket.variables))
-);
-const maxActions = computed(() =>
-  Math.max(1, ...actionBuckets.value.map(bucket => bucket.actions))
 );
 const readings = computed(() =>
   detail.value ? replayTimeline(detail.value, cursor.value) : []
@@ -436,52 +474,115 @@ const events = computed(() => {
   return rows.sort((a, b) => a.time - b.time);
 });
 
-const minuteMarkers = computed(() => {
-  const seconds = new Map<number, boolean>();
-  for (const frame of detail.value?.frames ?? []) {
-    const second = Math.floor(
-      (Date.parse(frame.recordedAt) - windowStart.value) / 1000
-    );
-    if (frame.changeCount && second >= 0) seconds.set(second, false);
+const variableOptions = computed(() => {
+  const data = detail.value;
+  if (!data) return [];
+
+  const names = new Map(
+    data.variables.map(variable => [variable.id, variable.name])
+  );
+  for (const frame of data.frames) {
+    for (const change of frame.changes) {
+      if (!('removed' in change)) names.set(change.id, change.name);
+    }
   }
-  for (const event of events.value) {
-    seconds.set(Math.floor((event.time - windowStart.value) / 1000), true);
+  for (const sample of data.legacySamples) {
+    if (!names.has(sample.variableId))
+      names.set(sample.variableId, sample.variableName);
   }
 
-  return Array.from(seconds, ([second, action]) => ({ second, action }));
+  return [...names]
+    .sort(([a], [b]) => a - b)
+    .map(([id, name]) => ({ key: String(id), value: name + ' · №' + id }));
 });
+
+watch(
+  variableOptions,
+  options => {
+    if (
+      options.length &&
+      !options.some(option => option.key === selectedVariable.value)
+    ) {
+      selectedVariable.value = options[0].key;
+    }
+  },
+  { immediate: true }
+);
+
+const daySeries = computed(() =>
+  overviewSeries(
+    overview.value,
+    startOfDay.value,
+    Math.min(now.value, endOfDay.value)
+  )
+);
+const dayOption = computed(() =>
+  reportChartOption(
+    startOfDay.value,
+    endOfDay.value,
+    cursor.value,
+    (at: number): string =>
+      at === endOfDay.value ? '24:00' : formatTime(at).slice(0, 5),
+    daySeries.value
+  )
+);
+
+const minuteSeries = computed((): LineSeriesOption[] => {
+  const data = detail.value;
+  if (!data) return [];
+
+  const selected = variableOptions.value.find(
+    option => option.key === selectedVariable.value
+  );
+  const series: LineSeriesOption[] = [];
+  if (selected) {
+    series.push(
+      readingSeries(
+        data,
+        Number(selected.key),
+        selected.value,
+        windowStart.value,
+        Math.min(now.value, windowEnd.value - 1)
+      )
+    );
+  }
+  const changes = data.frames
+    .filter(frame => frame.changeCount > 0)
+    .map(frame => Date.parse(frame.recordedAt))
+    .filter(time => time >= windowStart.value);
+
+  series.push(markerSeries('Изменение переменных', changes, 0.08, '#0f766e'));
+  series.push(
+    markerSeries(
+      'Событие',
+      events.value.map(event => event.time),
+      0.18,
+      '#b45309'
+    )
+  );
+
+  return series;
+});
+const minuteOption = computed(() =>
+  reportChartOption(
+    windowStart.value,
+    windowEnd.value,
+    cursor.value,
+    formatTime,
+    minuteSeries.value
+  )
+);
+
+function pickDate(value: Date | IRangeForDatePicker | null): void {
+  if (value instanceof Date && dateInput(value) <= today.value) {
+    day.value = dateInput(value);
+  } else {
+    calendarKey.value++;
+  }
+}
 
 function formatTime(time: number): string {
   return Number.isFinite(time) ? clock.format(time) : '';
-}
-
-function position(time: number): string {
-  const ratio = (time - startOfDay.value) / (endOfDay.value - startOfDay.value);
-
-  return `${Math.max(0, Math.min(1, ratio)) * 100}%`;
-}
-
-function bucketStyle(
-  index: number,
-  count: number,
-  max: number
-): Record<string, string> {
-  const duration = overview.value?.bucketMs ?? 600_000;
-
-  return {
-    left: position(startOfDay.value + index * duration),
-    width: `${(100 * duration) / (endOfDay.value - startOfDay.value)}%`,
-    height: `${16 + 84 * Math.sqrt(count / max)}%`
-  };
-}
-
-function sessionStyle(session: TimelineSession): Record<string, string> {
-  const endedAt = session.endedAt ? Date.parse(session.endedAt) : now.value;
-
-  return {
-    left: position(Date.parse(session.startedAt)),
-    right: `calc(100% - ${position(endedAt)})`
-  };
 }
 
 function sessionLabel(session: TimelineSession): string {
@@ -508,41 +609,19 @@ function seek(time: number): void {
   cursor.value = Math.max(startOfDay.value, Math.min(endOfDay.value - 1, time));
 }
 
-function seekFromInput(event: Event): void {
-  if (event.currentTarget instanceof HTMLInputElement)
-    seek(event.currentTarget.valueAsNumber);
-}
+function seekOnChart(
+  chart: ReportChart | null,
+  event: { offsetX: number; offsetY: number },
+  from: number,
+  to: number
+): void {
+  const point = [event.offsetX, event.offsetY];
+  if (!chart?.containPixel({ gridIndex: 0 }, point)) return;
 
-function startScrubbing(event: PointerEvent): void {
-  if (
-    event.button !== 0 ||
-    !(event.target instanceof Element) ||
-    !event.target.closest('.timeline__track') ||
-    !(event.currentTarget instanceof HTMLElement)
-  )
-    return;
-
-  event.currentTarget.setPointerCapture(event.pointerId);
-  scrubbingPointer = event.pointerId;
-  scrub(event);
-}
-
-function scrub(event: PointerEvent): void {
-  if (event.pointerId !== scrubbingPointer || !dayTrack.value) return;
-
-  const track = dayTrack.value.getBoundingClientRect();
-  if (track.width === 0) return;
-  const fraction = (event.clientX - track.left) / track.width;
-
-  seek(
-    Math.round(
-      startOfDay.value + fraction * (endOfDay.value - startOfDay.value)
-    )
-  );
-}
-
-function releaseScrubbing(): void {
-  scrubbingPointer = null;
+  const time = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX);
+  if (typeof time === 'number' && Number.isFinite(time)) {
+    seek(Math.max(from, Math.min(to - 1, Math.round(time))));
+  }
 }
 
 function moveDay(offset: number): void {
@@ -701,336 +780,104 @@ onUnmounted((): void => {
 </script>
 
 <style scoped>
+.timeline,
+.timeline__card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 10px;
+}
 .timeline {
-  --timeline-border: #dce3ed;
-  --timeline-muted: #54647b;
-  --timeline-accent: #3657bd;
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: 12px;
-  min-height: 0;
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--timeline-border);
-  border-radius: 10px;
-  background: #fff;
-  color: #17243c;
-}
-
-.timeline:fullscreen {
-  box-sizing: border-box;
-  padding: 20px;
-  border: 0;
-  border-radius: 0;
-}
-
-.timeline__toolbar,
-.timeline__date,
-.timeline__pane-header,
-.timeline__minute,
-.timeline__error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.timeline__toolbar,
-.timeline__pane-header {
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-.timeline__toolbar button,
-.timeline__date input,
-.timeline__pane-header input,
-.timeline__error button {
-  min-height: 34px;
-  padding: 4px 10px;
-  border: 1px solid var(--timeline-border);
-  border-radius: 6px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-}
-
-.timeline button:not(:disabled) {
-  cursor: pointer;
-}
-.timeline button:disabled {
-  opacity: 0.5;
-}
-.timeline button:focus-visible,
-.timeline input:focus-visible {
-  outline: 2px solid var(--timeline-accent);
-  outline-offset: 2px;
-}
-.timeline__clock {
-  font-size: 26px;
-  font-weight: 650;
-}
-.timeline__clock,
-.timeline__axis,
-.timeline__minute,
-.timeline__values td:last-child,
-.timeline__event time {
-  font-variant-numeric: tabular-nums;
-}
-
-.timeline__overview {
-  --track-label: 105px;
-  padding: 10px 12px 4px;
-  border: 1px solid var(--timeline-border);
-  border-radius: 8px;
-  background: #f8faff;
-}
-
-.timeline__axis {
-  display: flex;
-  justify-content: space-between;
-  margin: 0 0 4px var(--track-label);
-  color: var(--timeline-muted);
-  font-size: 12px;
-}
-
-.timeline__lane {
-  display: grid;
-  grid-template-columns: var(--track-label) minmax(0, 1fr);
-  align-items: center;
-  min-height: 30px;
-  font-size: 13px;
-}
-
-.timeline__track {
-  position: relative;
-  height: 24px;
-  touch-action: none;
-  cursor: ew-resize;
-  background: repeating-linear-gradient(
-      90deg,
-      var(--timeline-border) 0 1px,
-      transparent 1px 25%
-    ),
-    #eef3fb;
-}
-
-.timeline__bar {
-  position: absolute;
-  bottom: 0;
-  min-width: 1px;
-  opacity: 0.85;
-}
-.timeline__bar_variables {
-  background: #256a99;
-}
-.timeline__bar_actions {
-  background: #946130;
-}
-.timeline__session {
-  position: absolute;
-  height: 5px;
-  min-width: 2px;
-  border-radius: 2px;
-  background: #6562a7;
-}
-.timeline__session_login {
-  top: 2px;
-}
-.timeline__session_manual {
-  top: 9px;
-  background: #388371;
-}
-.timeline__session_auto {
-  top: 16px;
-  background: #416ebe;
-}
-.timeline__cursor {
-  position: absolute;
-  inset-block: 0;
-  width: 2px;
-  background: #182c6f;
-  pointer-events: none;
-}
-
-.timeline__range {
-  width: 100%;
-  margin: 0;
-  accent-color: var(--timeline-accent);
-  cursor: ew-resize;
-}
-
-.timeline__minute {
-  color: var(--timeline-muted);
-  font-size: 12px;
-}
-
-.timeline__minute-track {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-}
-
-.timeline__minute-markers {
-  position: relative;
-  height: 5px;
-  margin-inline: 7px;
-}
-
-.timeline__minute-markers span {
-  position: absolute;
-  width: 3px;
-  height: 5px;
-  border-radius: 2px;
-  background: #256a99;
-}
-
-.timeline__minute-markers .timeline__mark_action {
-  background: #946130;
-}
-
-.timeline__details {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-  flex: 1;
-  min-height: 0;
-}
-
-.timeline__pane {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border: 1px solid var(--timeline-border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.timeline__pane-header {
-  min-height: 52px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--timeline-border);
-}
-.timeline__pane h2,
-.timeline__subheading {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 650;
-}
-.timeline__pane-header input {
-  max-width: 100%;
-}
-.timeline__scroll {
-  min-height: 0;
   overflow: auto;
 }
-.timeline__values {
-  width: 100%;
-  border-spacing: 0;
-  text-align: left;
-  font-size: 13px;
+.timeline:fullscreen {
+  padding: 16px;
+  background: var(--white, #fff);
 }
-.timeline__values th,
-.timeline__values td {
-  padding: 8px 12px;
-  border-bottom: 1px solid #edf0f5;
+.timeline__toolbar,
+.timeline__heading,
+.timeline__legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.timeline__toolbar time {
+  margin-inline-start: auto;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.timeline__heading {
+  justify-content: space-between;
+  min-height: 48px;
+}
+.timeline__legend {
+  gap: 6px;
+}
+.timeline__filter {
+  width: fit-content;
+  max-width: 100%;
+}
+.timeline__plots,
+.timeline__details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.timeline__plots {
+  flex: none;
+}
+.timeline__details {
+  flex: 1;
+  min-height: 250px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.timeline__card {
+  align-items: stretch;
+  padding: 12px;
+}
+.timeline__card h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-color);
+}
+.timeline__card p {
+  margin: 0;
+  color: var(--text-neutral-color);
+}
+.timeline__chart {
+  width: 100%;
+  height: clamp(140px, 20vh, 250px);
+  margin-top: auto;
+}
+.timeline__table {
+  flex: 1;
+  min-height: 0;
+}
+.timeline__table :deep(th),
+.timeline__table :deep(td) {
+  padding: 6px 8px;
+  text-align: left;
   overflow-wrap: anywhere;
 }
-.timeline__values th {
-  position: sticky;
-  top: 0;
-  background: #f8faff;
-}
-.timeline__values th:last-child {
-  width: 38%;
-}
-.timeline__value_changed {
-  background: #e4f4ed;
-}
-.timeline__empty,
-.timeline__muted {
-  color: var(--timeline-muted);
-}
-.timeline__empty {
-  margin: 0;
-  padding: 12px;
-  font-size: 13px;
-}
-.timeline__values small {
+.timeline__context {
   display: block;
-  color: var(--timeline-muted);
+  color: var(--text-neutral-color);
 }
-.timeline__events,
-.timeline__active {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.timeline__event {
-  display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  width: 100%;
-  height: auto;
-  min-height: 48px;
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 1px solid #edf0f5;
-  background: #fff;
-  color: inherit;
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.35;
-}
-.timeline__event_selected,
-.timeline__event:hover {
-  background: #edf2ff;
-}
-.timeline__event small,
-.timeline__active span {
-  display: block;
-  margin-top: 3px;
-  color: var(--timeline-muted);
-}
-.timeline__subheading {
-  padding: 10px 12px;
-  background: #f8faff;
-  border-block: 1px solid #edf0f5;
-}
-.timeline__active li {
-  padding: 8px 12px;
-  border-bottom: 1px solid #edf0f5;
-  font-size: 13px;
-}
-.timeline__error {
-  color: #8f2929;
-  font-size: 13px;
-}
-
-@media (max-width: 720px), (max-height: 650px) {
-  .timeline {
-    min-height: 625px;
-  }
-  .timeline:fullscreen {
-    overflow: auto;
-  }
+@media (max-width: 900px) {
   .timeline__details {
-    min-height: 310px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(240px, 1fr);
   }
 }
-
-@media (max-width: 580px) {
-  .timeline {
-    padding: 10px;
-  }
-  .timeline__overview {
-    --track-label: 88px;
-  }
+@media (max-width: 640px) {
+  .timeline__plots,
   .timeline__details {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 270px 290px;
   }
 }
 </style>

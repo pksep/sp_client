@@ -1,5 +1,7 @@
 import type { TimelineReading, TimelineWindow } from '@/api/reports-timeline';
 
+export const ARCHIVE_READING_MAX_AGE_MS = 1000;
+
 export interface DisplayReading extends TimelineReading {
   changedAt: number | null;
   archived?: boolean;
@@ -60,7 +62,8 @@ export function replayTimeline(
   for (const sample of window.legacySamples) {
     const at = Date.parse(sample.recordedAt);
     if (at > cursor) break;
-    if (at < cursor - 1000 || sample.value === null) continue;
+    if (at < cursor - ARCHIVE_READING_MAX_AGE_MS || sample.value === null)
+      continue;
 
     readings.set(sample.variableId, {
       id: sample.variableId,
