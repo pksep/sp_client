@@ -2,13 +2,14 @@
   <BasePage
     class="reports-page"
     data-testid="StorageJournalPage"
-    :class="{ 'viewport-table-page': !selectedSession }"
+    :class="{ 'viewport-table-page': view === 'График' || !selectedSession }"
   >
     <template #title>Отчёты</template>
 
     <template #default>
       <div class="reports-page__filters">
         <YCalendar
+          v-show="view === 'Таблицы'"
           class="reports-page__calendar"
           data-testid="StorageJournal-DateRange"
           is-range
@@ -34,9 +35,23 @@
             @change="onModeSwitchChange"
           />
         </div>
+        <YSwitch
+          class="reports-page__mode-switch"
+          data-testid="StorageJournal-ViewSwitch"
+          default-value="Таблицы"
+          :items="VIEW_SWITCH_ITEMS"
+          @change="changeView"
+        />
       </div>
 
+      <ReportsTimeline
+        v-if="view === 'График'"
+        :mode="activeMode"
+        :user-id="userFilter"
+      />
+
       <div
+        v-show="view === 'Таблицы'"
         class="reports-page__sections"
         :class="{ 'reports-page__sections_expanded': selectedSession }"
       >
@@ -259,7 +274,7 @@
         </YCard>
       </div>
 
-      <div class="reports-page__export-actions">
+      <div v-show="view === 'Таблицы'" class="reports-page__export-actions">
         <YButton
           data-testid="Reports-ExportExcel"
           :disabled="
@@ -324,6 +339,7 @@ import {
   getObjectLabel as describeJournalObject
 } from '@/utils/journal-presentation';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ReportsTimeline from './ReportsTimeline.vue';
 import useJournalsApi, {
   type IProductionJournalRecord,
   type IWorkModeSession,
@@ -380,6 +396,12 @@ const REPORT_SECTIONS: Array<{
 ];
 
 const MODE_SWITCH_ITEMS = REPORT_SECTIONS.map(section => section.title);
+const VIEW_SWITCH_ITEMS = ['Таблицы', 'График'];
+const view = ref<'Таблицы' | 'График'>('Таблицы');
+
+const changeView = ({ value }: { value: string }): void => {
+  view.value = value === 'График' ? 'График' : 'Таблицы';
+};
 
 const journalsApi = useJournalsApi();
 const chartHistoryApi = useAutomaticChartHistoryApi();
