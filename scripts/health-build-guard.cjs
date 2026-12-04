@@ -52,43 +52,50 @@ function healthBuildGuard(root) {
   return {
     name: 'smart-press-health-response-gate',
     apply: 'build',
+    enforce: 'post',
     buildStart() {
       verifyHealthResponses(root);
     },
-    generateBundle(_options, bundle) {
-      const files = Object.fromEntries(
-        Object.entries(bundle)
-          .filter(([name]) => /\.(?:js|css)$/.test(name))
-          .map(([name, entry]) => [
-            name,
-            hash(entry.type === 'chunk' ? entry.code : entry.source)
-          ])
-      );
-      this.emitFile({
-        type: 'asset',
-        fileName: 'release-manifest.json',
-        source:
-          JSON.stringify(
-            {
-              schema: 1,
-              commit: revision(root),
-              healthResponseGate: 'passed',
-              healthSourceSha256: hash(
-                fs.readFileSync(
-                  path.join(root, 'src/stores/backend-connection.ts')
-                )
-              ),
-              regressionTestSha256: hash(
-                fs.readFileSync(
-                  path.join(root, 'tests/backend-connection-response.test.cjs')
-                )
-              ),
-              files
-            },
-            null,
-            2
-          ) + '\n'
-      });
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const files = Object.fromEntries(
+          Object.entries(bundle)
+            .filter(([name]) => /\.(?:js|css)$/.test(name))
+            .map(([name, entry]) => [
+              name,
+              hash(entry.type === 'chunk' ? entry.code : entry.source)
+            ])
+        );
+        this.emitFile({
+          type: 'asset',
+          fileName: 'release-manifest.json',
+          source:
+            JSON.stringify(
+              {
+                schema: 1,
+                commit: revision(root),
+                healthResponseGate: 'passed',
+                healthSourceSha256: hash(
+                  fs.readFileSync(
+                    path.join(root, 'src/stores/backend-connection.ts')
+                  )
+                ),
+                regressionTestSha256: hash(
+                  fs.readFileSync(
+                    path.join(
+                      root,
+                      'tests/backend-connection-response.test.cjs'
+                    )
+                  )
+                ),
+                files
+              },
+              null,
+              2
+            ) + '\n'
+        });
+      }
     }
   };
 }

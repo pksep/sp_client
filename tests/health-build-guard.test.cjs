@@ -57,7 +57,7 @@ test('build-only plugin emits source, test and actual bundle hashes', () => {
   const plugin = healthBuildGuard(root);
   assert.equal(plugin.apply, 'build');
   let emitted;
-  plugin.generateBundle.call(
+  plugin.generateBundle.handler.call(
     {
       emitFile: value => {
         emitted = value;
@@ -81,4 +81,52 @@ test('build-only plugin emits source, test and actual bundle hashes', () => {
     'assets/test.js': hash('example-code'),
     'assets/test.css': hash('example-style')
   });
+});
+
+test('real Vite build hashes final CSS and JS after normal generateBundle hooks', async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-manifest-test-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.writeFileSync(
+    path.join(tmp, 'index.html'),
+    '<script type="module" src="/entry.js"></script>'
+  );
+  fs.writeFileSync(
+    path.join(tmp, 'entry.js'),
+    'import "./style.css"; console.log("fixture");'
+  );
+  fs.writeFileSync(path.join(tmp, 'style.css'), 'body { color: red }');
+  const { build } = await import('vite');
+  const result = await build({
+    root: tmp,
+    configFile: false,
+    logLevel: 'silent',
+    plugins: [
+      healthBuildGuard(root),
+      {
+        name: 'synthetic-final-transform',
+        generateBundle(_options, bundle) {
+          for (const entry of Object.values(bundle)) {
+            if (entry.type === 'chunk') entry.code += '\n/* final transform */';
+            else if (entry.fileName.endsWith('.css'))
+              entry.source += '\n/* final transform */';
+          }
+        }
+      }
+    ],
+    build: { write: false }
+  });
+  const output = result.output;
+  const manifest = JSON.parse(
+    output.find(entry => entry.fileName === 'release-manifest.json').source
+  );
+  for (const [file, digest] of Object.entries(manifest.files)) {
+    const entry = output.find(asset => asset.fileName === file);
+    assert.equal(
+      hash(entry.type === 'chunk' ? entry.code : entry.source),
+      digest,
+      file
+    );
+  }
+  assert.ok(Object.keys(manifest.files).some(file => file.endsWith('.css')));
+  assert.ok(Object.keys(manifest.files).some(file => file.endsWith('.js')));
 });
