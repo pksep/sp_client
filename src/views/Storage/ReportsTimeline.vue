@@ -2,9 +2,9 @@
   <section class="timeline" data-testid="ReportsTimeline">
     <YCard class="timeline__card timeline__overview">
       <header class="timeline__heading">
-        <h2>Активность за сутки</h2>
         <YCalendar
           :key="calendarKey"
+          class="timeline__calendar"
           data-testid="TimelineCalendar"
           :set-date="calendarDate"
           :end-date="calendarLimit"
@@ -45,6 +45,8 @@
       <VChart
         ref="dayChart"
         class="timeline__chart"
+        role="img"
+        aria-label="Суточный график"
         autoresize
         data-testid="TimelineDayChart"
         :option="dayOption"
@@ -634,6 +636,11 @@ onUnmounted((): void => {
   font-size: 18px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.timeline__calendar :deep(.date-picker-yui-kit__header-btn) {
+  box-sizing: border-box;
+  height: var(--reports-calendar-height);
+  padding-block: 0;
 }
 .timeline__fullscreen {
   width: 40px;

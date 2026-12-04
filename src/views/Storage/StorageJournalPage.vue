@@ -440,7 +440,7 @@ const changeView = ({ value }: { value: string }): void => {
   if (view.value === next) return;
 
   view.value = next;
-  void setFullscreen(next === 'График');
+  if (next === 'Таблицы' && fullscreen.value) void setFullscreen(false);
 };
 
 const journalsApi = useJournalsApi();
@@ -1031,6 +1031,7 @@ onUnmounted((): void => {
 
 <style scoped>
 .reports-page {
+  --reports-calendar-height: 44px;
   min-width: 0;
 }
 
@@ -1064,7 +1065,7 @@ onUnmounted((): void => {
 
 .reports-page__calendar {
   box-sizing: border-box;
-  height: 44px;
+  height: var(--reports-calendar-height);
   padding-block: 3px;
 }
 

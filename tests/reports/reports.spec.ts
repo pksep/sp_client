@@ -222,7 +222,7 @@ test.afterEach(async ({ page }): Promise<void> => {
   }
 });
 
-test('суточный график разворачивается и восстанавливает данные после ошибки загрузки', async ({
+test('суточный график открывается в ширину страницы и восстанавливает данные после ошибки загрузки', async ({
   page
 }): Promise<void> => {
   let overviewCalls = 0;
@@ -254,11 +254,31 @@ test('суточный график разворачивается и восст
 
   await page.goto('/storage');
   const views = page.getByTestId('StorageJournal-ViewSwitch');
+  const tableCalendar = page.locator('.reports-page__calendar');
+  await expect(tableCalendar).toBeVisible();
+  const calendarHeight = (await tableCalendar.boundingBox())!.height;
   await views.getByText('График', { exact: true }).click();
   const timeline = page.getByTestId('ReportsTimeline');
+  const expand = timeline.getByRole('button', {
+    name: 'На весь экран',
+    exact: true
+  });
+  await expect(expand).toBeVisible();
+  expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(
+    false
+  );
+  await expect(page.getByTestId('StorageJournalPage')).not.toHaveClass(
+    /reports-page_fullscreen/
+  );
   await expect(
-    timeline.getByRole('button', { name: 'Выйти из полноэкранного режима' })
-  ).toBeVisible();
+    timeline.getByRole('heading', { name: 'Активность за сутки' })
+  ).toHaveCount(0);
+  await expect(
+    timeline.locator('.timeline__calendar button').first()
+  ).toHaveCSS('height', `${calendarHeight}px`);
+  expect(
+    (await timeline.locator('.timeline__overview').boundingBox())!.width
+  ).toBeCloseTo((await timeline.boundingBox())!.width, 0);
   await expect(timeline.locator('canvas')).toHaveCount(1);
   await expect(timeline.getByRole('alert')).toHaveCount(0);
   await expect(timeline.getByRole('button', { name: 'Повторить' })).toHaveCount(
@@ -278,6 +298,10 @@ test('суточный график разворачивается и восст
   await tables.first().getByPlaceholder('Поиск переменной').fill('Отсутствует');
   await expect(timeline.locator('tbody tr')).toHaveCount(0);
 
+  await expand.click();
+  await expect(
+    timeline.getByRole('button', { name: 'Выйти из полноэкранного режима' })
+  ).toBeVisible();
   await views.getByText('Таблицы', { exact: true }).click();
   await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
   await expect
