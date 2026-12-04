@@ -1,6 +1,8 @@
 name: Check
 on: push
 jobs:
+  health-check:
+    uses: ./.github/workflows/health-check.yml
   lint:
     runs-on: self-hosted
     steps:

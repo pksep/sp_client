@@ -6,11 +6,14 @@ on:
       - main
 
 jobs:
+  health-check:
+    uses: ./.github/workflows/health-check.yml
   call-deploy:
+    needs: health-check
     uses: Denis112345/actions/.github/workflows/deploy-template.yml@main
     with:
-      app_name: "sp-client"
-      deploy_env: "dev"
+      app_name: 'sp-client'
+      deploy_env: 'dev'
     secrets:
       DEV_SSH_HOST: ${{ secrets.DEV_SSH_HOST }}
       DEV_SSH_USER: ${{ secrets.DEV_SSH_USER }}

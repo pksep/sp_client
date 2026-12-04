@@ -19,10 +19,12 @@ const compiled = ts.transpileModule(source, {
   }
 }).outputText;
 
-function fixture(responseFactory) {
+function fixture(responseFactory, lifecycle = false) {
   const calls = [];
   const timers = new Map();
   const requests = [];
+  const listeners = new Map();
+  const storage = new Map();
   let nextTimer = 0;
   const exports = {};
   const context = vm.createContext({
@@ -30,7 +32,20 @@ function fixture(responseFactory) {
     module: { exports },
     URL,
     AbortController,
-    window: { location: { origin: 'http://fixture.invalid' } },
+    sessionStorage: {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value)
+    },
+    window: {
+      location: {
+        origin: 'http://fixture.invalid',
+        reload: () => calls.push('reload')
+      },
+      addEventListener: (name, fn) => listeners.set(name, fn),
+      removeEventListener: (name, fn) => {
+        if (listeners.get(name) === fn) listeners.delete(name);
+      }
+    },
     require(name) {
       if (name === '@/utils/path') {
         return { __esModule: true, default: '/__fixture/' };
@@ -53,15 +68,32 @@ function fixture(responseFactory) {
   });
   vm.runInContext(compiled, context);
   const store = exports.useBackendConnectionStore;
-  const state = {
-    ...store.state(),
-    handleSuccess: () => calls.push('success'),
-    handleFailure: () => calls.push('failure')
-  };
+  const state = { ...store.state() };
+  for (const [name, action] of Object.entries(store.actions)) {
+    state[name] = action.bind(state);
+  }
+  for (const [name, label] of [
+    ['handleSuccess', 'success'],
+    ['handleFailure', 'failure']
+  ]) {
+    const action = state[name];
+    state[name] = () => {
+      calls.push(label);
+      if (lifecycle) action();
+    };
+  }
   return {
     calls,
     timers,
     requests,
+    state,
+    listeners,
+    storage,
+    fireTimer(id) {
+      const { fn } = timers.get(id);
+      timers.delete(id);
+      return fn();
+    },
     check: () => store.actions.performHealthCheck.call(state)
   };
 }
@@ -80,6 +112,98 @@ test('health response body is released before marking the backend online', async
   assert.equal(f.requests[0].options.method, 'GET');
   assert.equal(f.requests[0].options.headers.Accept, 'application/json');
   assert.equal(new URL(f.requests[0].url).pathname, '/__fixture/api/health');
+});
+
+test('parallel checks and repeated start use one request and one next-check timer', async () => {
+  let release;
+  const f = fixture(
+    () =>
+      new Promise(resolve => {
+        release = resolve;
+      }),
+    true
+  );
+  f.state.start();
+  f.state.start();
+  const pending = Array.from({ length: 20 }, () => f.state.checkNow());
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.listeners.size, 2);
+  assert.equal(f.timers.size, 1);
+  release({ ok: true, body: { cancel: async () => f.calls.push('cancel') } });
+  await Promise.all(pending);
+  assert.deepEqual(f.calls, ['cancel', 'success']);
+  assert.equal(f.state.status, 'online');
+  assert.deepEqual(
+    [...f.timers.values()].map(t => t.ms),
+    [5000]
+  );
+  f.state.stop();
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.listeners.size, 0);
+});
+
+test('stop during a request still releases its body without scheduling another check', async () => {
+  let release;
+  const f = fixture(
+    () =>
+      new Promise(resolve => {
+        release = resolve;
+      }),
+    true
+  );
+  f.state.start();
+  const pending = f.state.checkNow();
+  f.state.stop();
+  release({ ok: true, body: { cancel: async () => f.calls.push('cancel') } });
+  await pending;
+  assert.deepEqual(f.calls, ['cancel', 'success']);
+  assert.equal(f.timers.size, 0);
+  assert.equal(f.listeners.size, 0);
+  f.state.start();
+  assert.equal(f.requests.length, 2);
+  const restarted = f.state.checkNow();
+  release({ ok: true, body: null });
+  await restarted;
+  f.state.stop();
+});
+
+test('offline/online events preserve single-flight checks, recovery and reload cooldown', async () => {
+  let healthy = false;
+  const f = fixture(
+    () => ({
+      ok: healthy,
+      status: healthy ? 200 : 503,
+      body: { cancel: async () => f.calls.push('cancel') }
+    }),
+    true
+  );
+  f.state.start();
+  await f.state.checkNow();
+  assert.equal(f.state.status, 'checking');
+  assert.deepEqual(
+    [...f.timers.values()].map(t => t.ms),
+    [1000]
+  );
+  f.listeners.get('offline')();
+  assert.equal(f.state.status, 'offline');
+  assert.equal(f.timers.size, 1);
+  healthy = true;
+  f.listeners.get('online')();
+  await f.state.checkNow();
+  assert.equal(f.state.status, 'recovering');
+  const reload = [...f.timers].find(([, timer]) => timer.ms === 700);
+  assert.ok(reload);
+  f.fireTimer(reload[0]);
+  assert.equal(f.calls.filter(c => c === 'reload').length, 1);
+  f.state.stop();
+  assert.equal(f.timers.size, 0);
+  f.state.status = 'offline';
+  f.state.start();
+  await f.state.checkNow();
+  assert.equal(f.state.status, 'online');
+  assert.ok([...f.timers.values()].every(t => t.ms !== 700));
+  assert.equal(f.calls.filter(c => c === 'cancel').length, f.requests.length);
+  f.state.stop();
 });
 
 test('an HTTP error also releases its response before recording failure', async () => {
