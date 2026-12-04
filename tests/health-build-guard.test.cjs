@@ -12,6 +12,20 @@ const {
 const root = path.resolve(__dirname, '..');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
 
+test('real Vite configuration loads the guard through its ESM config bundler', async () => {
+  const { resolveConfig } = await import('vite');
+  const config = await resolveConfig(
+    { root, configFile: path.join(root, 'vite.config.mjs') },
+    'build',
+    'production'
+  );
+  assert.ok(
+    config.plugins.some(
+      plugin => plugin.name === 'smart-press-health-response-gate'
+    )
+  );
+});
+
 test('build gate accepts real source but rejects the old leaking source', t => {
   verifyHealthResponses(root);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-health-negative-'));
