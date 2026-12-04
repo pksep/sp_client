@@ -1,8 +1,12 @@
 <template>
   <BasePage
+    ref="reportsPage"
     class="reports-page"
     data-testid="StorageJournalPage"
-    :class="{ 'viewport-table-page': view === 'График' || !selectedSession }"
+    :class="{
+      'viewport-table-page': view === 'График' || !selectedSession,
+      'reports-page_fullscreen': view === 'График' && fullscreen
+    }"
   >
     <template #title>Отчёты</template>
 
@@ -48,6 +52,8 @@
         v-if="view === 'График'"
         :mode="activeMode"
         :user-id="userFilter"
+        :fullscreen="fullscreen"
+        @toggle-fullscreen="setFullscreen(!fullscreen)"
       />
 
       <div
@@ -398,9 +404,43 @@ const REPORT_SECTIONS: Array<{
 const MODE_SWITCH_ITEMS = REPORT_SECTIONS.map(section => section.title);
 const VIEW_SWITCH_ITEMS = ['Таблицы', 'График'];
 const view = ref<'Таблицы' | 'График'>('Таблицы');
+const reportsPage = ref<InstanceType<typeof BasePage> | null>(null);
+const fullscreen = ref(false);
+
+function syncFullscreen(): void {
+  fullscreen.value = document.fullscreenElement === reportsPage.value?.$el;
+}
+
+function onFullscreenEscape(event: KeyboardEvent): void {
+  if (event.key === 'Escape' && !document.fullscreenElement)
+    fullscreen.value = false;
+}
+
+async function setFullscreen(expand: boolean): Promise<void> {
+  const page = reportsPage.value?.$el;
+  if (!(page instanceof HTMLElement)) return;
+
+  fullscreen.value = expand;
+  try {
+    if (expand && document.fullscreenEnabled && !document.fullscreenElement) {
+      await page.requestFullscreen();
+      if (view.value !== 'График' && document.fullscreenElement === page)
+        await document.exitFullscreen();
+    } else if (!expand && document.fullscreenElement === page) {
+      await document.exitFullscreen();
+    }
+  } catch {
+    // В окружениях с ограниченным Fullscreen API разворачиваем страницу средствами CSS.
+    fullscreen.value = view.value === 'График' && expand;
+  }
+}
 
 const changeView = ({ value }: { value: string }): void => {
-  view.value = value === 'График' ? 'График' : 'Таблицы';
+  const next = value === 'График' ? 'График' : 'Таблицы';
+  if (view.value === next) return;
+
+  view.value = next;
+  void setFullscreen(next === 'График');
 };
 
 const journalsApi = useJournalsApi();
@@ -966,6 +1006,8 @@ const refreshSessionStatus = async (): Promise<void> => {
 };
 
 onMounted(async (): Promise<void> => {
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('keydown', onFullscreenEscape);
   clockTimer = setInterval((): void => {
     void refreshSessionStatus();
   }, 15_000);
@@ -980,6 +1022,8 @@ onMounted(async (): Promise<void> => {
 });
 
 onUnmounted((): void => {
+  document.removeEventListener('fullscreenchange', syncFullscreen);
+  document.removeEventListener('keydown', onFullscreenEscape);
   isDisposed = true;
   if (clockTimer !== null) clearInterval(clockTimer);
 });
@@ -988,6 +1032,18 @@ onUnmounted((): void => {
 <style scoped>
 .reports-page {
   min-width: 0;
+}
+
+.reports-page_fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100dvh;
+  padding: 12px;
+  background: var(--white, #fff);
+  overflow: auto;
 }
 
 .reports-page__filters {
@@ -1205,6 +1261,25 @@ onUnmounted((): void => {
   font-size: 14px;
   text-align: center;
   pointer-events: none;
+}
+
+@media (min-width: 641px) and (max-width: 1120px) {
+  .reports-page__filters {
+    column-gap: 6px;
+  }
+
+  .reports-page__mode-switch,
+  .reports-page__mode-switch :deep(.switch-yui-kit-item) {
+    transition-property: background-color, color;
+  }
+
+  .reports-page__mode-switch {
+    gap: 4px;
+  }
+
+  .reports-page__mode-switch :deep(.switch-yui-kit-item) {
+    padding-inline: 6px;
+  }
 }
 
 @media (max-height: 700px), (max-width: 640px) {

@@ -222,6 +222,69 @@ test.afterEach(async ({ page }): Promise<void> => {
   }
 });
 
+test('суточный график разворачивается и восстанавливает данные после ошибки загрузки', async ({
+  page
+}): Promise<void> => {
+  let overviewCalls = 0;
+  let windowCalls = 0;
+  await page.route('**/api/reports/timeline?**', route => {
+    overviewCalls++;
+
+    return route.fulfill({
+      status: overviewCalls === 1 ? 503 : 200,
+      json: { bucketMs: 600_000, buckets: [], sessions: [] }
+    });
+  });
+  await page.route('**/api/reports/timeline/window?**', route => {
+    windowCalls++;
+
+    return route.fulfill({
+      status: windowCalls === 1 ? 503 : 200,
+      json: {
+        variables: [{ id: 1, name: 'Давление', unit: 'number' }],
+        frames: [],
+        legacySamples: [],
+        events: [],
+        actions: [],
+        extraEvents: 0,
+        maxReadingAgeMs: 15_000
+      }
+    });
+  });
+
+  await page.goto('/storage');
+  const views = page.getByTestId('StorageJournal-ViewSwitch');
+  await views.getByText('График', { exact: true }).click();
+  const timeline = page.getByTestId('ReportsTimeline');
+  await expect(
+    timeline.getByRole('button', { name: 'Выйти из полноэкранного режима' })
+  ).toBeVisible();
+  await expect(timeline.locator('canvas')).toHaveCount(1);
+  await expect(timeline.getByRole('alert')).toHaveCount(0);
+  await expect(timeline.getByRole('button', { name: 'Повторить' })).toHaveCount(
+    0
+  );
+
+  const tables = timeline.getByRole('table');
+  await expect(tables).toHaveCount(3);
+  await expect(timeline.locator('th input')).toHaveCount(3);
+  const reading = tables
+    .first()
+    .getByRole('row')
+    .filter({ hasText: 'Давление' });
+  await expect(reading).toBeVisible({ timeout: 12_000 });
+  expect(overviewCalls).toBeGreaterThan(1);
+  await expect(reading.getByRole('cell').last()).toBeEmpty();
+  await tables.first().getByPlaceholder('Поиск переменной').fill('Отсутствует');
+  await expect(timeline.locator('tbody tr')).toHaveCount(0);
+
+  await views.getByText('Таблицы', { exact: true }).click();
+  await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(false);
+});
+
 for (const mode of ['manual', 'auto'] as const) {
   test(`reports ${mode}: selected row, all its events in Excel, and displayed events in print`, async ({
     page

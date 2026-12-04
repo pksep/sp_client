@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { replayTimeline } from '../src/utils/timeline-readings.ts';
-import {
-  overviewSeries,
-  readingSeries
-} from '../src/utils/report-timeline-chart.ts';
+import { overviewSeries } from '../src/utils/report-timeline-chart.ts';
 
 const variable = { id: 1, name: 'Давление', unit: 'number' };
 const time = Date.parse('2026-12-03T08:05:00.000Z');
@@ -63,9 +60,6 @@ describe('Воспроизведение показаний', () => {
       changedAt: null
     });
   });
-});
-
-describe('Графики отчёта', () => {
   test('показывает короткое изменение и обрыв связи в момент записи', () => {
     const source = {
       ...window,
@@ -75,22 +69,17 @@ describe('Графики отчёта', () => {
         { ...window.frames[0], recordedAt: iso(850) }
       ]
     };
-    const { data } = readingSeries(
-      source,
-      variable.id,
-      variable.name,
-      time,
-      time + 20_000
-    );
-    const values = new Map(data);
+    const valueAt = offset => replayTimeline(source, time + offset)[0]?.value;
 
-    expect(values.get(time + 250)).toBe(42);
-    expect(values.get(time + 849)).toBe(42);
-    expect(values.get(time + 850)).toBe(0);
-    expect(values.get(time + 15_850)).toBe(0);
-    expect(values.get(time + 15_851)).toBeNull();
+    expect(valueAt(250)).toBe(42);
+    expect(valueAt(849)).toBe(42);
+    expect(valueAt(850)).toBe(0);
+    expect(valueAt(15_850)).toBe(0);
+    expect(valueAt(15_851)).toBeNull();
   });
+});
 
+describe('График активности за сутки', () => {
   test('учитывает сеанс с предыдущих суток и точное время выхода', () => {
     const source = {
       bucketMs: 600_000,

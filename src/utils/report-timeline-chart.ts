@@ -1,9 +1,5 @@
 import type { EChartsOption, LineSeriesOption } from 'echarts';
-import type { TimelineOverview, TimelineWindow } from '@/api/reports-timeline';
-import {
-  ARCHIVE_READING_MAX_AGE_MS,
-  replayTimeline
-} from './timeline-readings';
+import type { TimelineOverview } from '@/api/reports-timeline';
 
 type Point = [number, number | null];
 
@@ -35,15 +31,12 @@ export function reportChartOption(
         label: { show: false }
       }
     },
-    yAxis: [
-      {
-        type: 'value',
-        scale: true,
-        splitNumber: 3,
-        splitLine: { lineStyle: { color: '#e2e8f0' } }
-      },
-      { type: 'value', min: 0, max: 1, show: false }
-    ],
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      splitNumber: 3,
+      splitLine: { lineStyle: { color: '#e2e8f0' } }
+    },
     series
   };
 }
@@ -110,77 +103,4 @@ export function overviewSeries(
     stepSeries('Действия', actions, '#b45309'),
     stepSeries('Сеансы', sessions, '#0f766e')
   ];
-}
-
-export function readingSeries(
-  window: TimelineWindow,
-  id: number,
-  name: string,
-  from: number,
-  until: number
-): LineSeriesOption {
-  const singleVariable: TimelineWindow = {
-    ...window,
-    variables: window.variables.filter(variable => variable.id === id),
-    frames: window.frames.map(frame => ({
-      ...frame,
-      changes: frame.changes.filter(change => change.id === id)
-    })),
-    legacySamples: window.legacySamples.filter(
-      sample => sample.variableId === id
-    )
-  };
-  const times = new Set<number>([from, until]);
-
-  function addReadingBoundaries(recordedAt: string, maxAge: number): void {
-    const time = Date.parse(recordedAt);
-    const expires = time + maxAge + 1;
-    // Если показание пропало, линия заканчивается на последнем известном значении.
-    for (const boundary of [time - 1, time, expires - 1, expires]) {
-      if (from <= boundary && boundary <= until) times.add(boundary);
-    }
-  }
-
-  for (const frame of singleVariable.frames) {
-    addReadingBoundaries(frame.recordedAt, window.maxReadingAgeMs);
-  }
-  for (const sample of singleVariable.legacySamples) {
-    addReadingBoundaries(sample.recordedAt, ARCHIVE_READING_MAX_AGE_MS);
-  }
-
-  const points: Point[] =
-    until < from
-      ? []
-      : [...times]
-          .sort((a, b) => a - b)
-          .map(time => [
-            time,
-            replayTimeline(singleVariable, time)[0]?.value ?? null
-          ]);
-
-  return {
-    ...stepSeries(name, points, '#6366f1'),
-    showSymbol: true,
-    symbol: 'circle',
-    symbolSize: 3
-  };
-}
-
-export function markerSeries(
-  name: string,
-  times: number[],
-  verticalPosition: number,
-  color: string
-): LineSeriesOption {
-  return {
-    name,
-    type: 'line',
-    yAxisIndex: 1,
-    data: times.map(time => [time, verticalPosition]),
-    symbol: 'circle',
-    symbolSize: 6,
-    lineStyle: { opacity: 0 },
-    itemStyle: { color },
-    tooltip: { valueFormatter: (): string => name }
-  };
 }
