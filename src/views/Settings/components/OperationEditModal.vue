@@ -357,6 +357,23 @@
           }}
         </h3>
 
+        <label
+          v-if="canSelectSystemVariables"
+          class="var-add-modal__system-filter"
+        >
+          <YCheckbox
+            v-model="showSystemVariables"
+            :data-testid="`${dataTestidPrefix}-ShowSystemVariables`"
+          />
+          <span>Показывать системные</span>
+        </label>
+        <div
+          v-if="hiddenSelectedVariable"
+          :data-testid="`${dataTestidPrefix}-HiddenSelectedVariable`"
+        >
+          Выбрано: {{ hiddenSelectedVariable.name }}
+        </div>
+
         <YTableNew
           class="var-add-modal__table"
           is-show-vertical-scroll
@@ -476,6 +493,7 @@ import useVariablesApi from '@/api/variables';
 import { assignOperationVariableOrder } from '@/utils/operation-variable-order';
 import { getOperationValidationError } from '@/utils/operation-validation';
 import { flagStateLabels, getFlagStateLabel } from '@/utils/operation-flag';
+import { getSelectableVariables } from '@/utils/variable-visibility';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
   IOperationVariable,
@@ -768,13 +786,28 @@ const addVariablePopup = reactive({
   targetIndex: null as number | null
 });
 
+const showSystemVariables = ref(false);
+const canSelectSystemVariables = computed(
+  () =>
+    addVariablePopup.mode !== 'add' ||
+    addVariablePopup.targetList !== 'characteristicVariables'
+);
+const selectableVariables = computed(() =>
+  getSelectableVariables(
+    store.allVariables,
+    showSystemVariables.value && canSelectSystemVariables.value
+  )
+);
+const hiddenSelectedVariable = computed(() => {
+  const id = addVariablePopup.selectedId;
+  return id && !selectableVariables.value.some(variable => variable.id === id)
+    ? store.getVariableById(id)
+    : null;
+});
+
 const filteredAvailableVariables = computed(() => {
   const q = addVariablePopup.search.trim().toLowerCase();
-  const vars =
-    addVariablePopup.mode === 'add' &&
-    addVariablePopup.targetList === 'characteristicVariables'
-      ? store.allVariables.filter(variable => !variable.readOnly)
-      : store.allVariables;
+  const vars = selectableVariables.value;
   if (!q) return vars;
   return vars.filter(
     v =>
@@ -784,6 +817,7 @@ const filteredAvailableVariables = computed(() => {
 });
 
 const openAddVariablePopup = (targetList: VariableListKey) => {
+  showSystemVariables.value = false;
   addVariablePopup.mode = 'add';
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
@@ -796,6 +830,7 @@ const openAddVariablePopup = (targetList: VariableListKey) => {
 };
 
 const openCompareVariablePopup = (index: number) => {
+  showSystemVariables.value = false;
   const currentVariable = internalForm.resultVariables[index];
   addVariablePopup.mode = 'compareRight';
   addVariablePopup.search = '';
@@ -822,6 +857,7 @@ const confirmAddVariable = () => {
   if (!addVariablePopup.selectedId) return;
   const v = store.getVariableById(addVariablePopup.selectedId);
   if (!v) return;
+  if (!canSelectSystemVariables.value && v.readOnly) return;
 
   if (
     addVariablePopup.mode === 'compareRight' &&
@@ -1390,6 +1426,16 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   margin: 0 0 15px;
   font-weight: bold;
   font-size: 20px;
+}
+
+.var-add-modal__system-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
 }
 
 .var-add-modal__table {

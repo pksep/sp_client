@@ -364,12 +364,10 @@
                           <span>Показать ЕИ</span>
                         </label>
                       </div>
-                      <YBaseFilter
+                      <VariableSelect
                         class="manual-builder__filter"
-                        default-option="Не выбрано"
-                        is-search
                         :model-value="String(selectedControl.variableId || '')"
-                        :options="readableVariableOptions"
+                        :variables="variables"
                         @update:model-value="
                           value =>
                             setControlNumberField(
@@ -405,12 +403,10 @@
                       class="manual-builder__field"
                     >
                       <div class="manual-builder__label">Переменная</div>
-                      <YBaseFilter
+                      <VariableSelect
                         class="manual-builder__filter"
-                        default-option="Не выбрано"
-                        is-search
                         :model-value="String(selectedControl.variableId || '')"
-                        :options="readableVariableOptions"
+                        :variables="variables"
                         @update:model-value="
                           value =>
                             setControlNumberField(
@@ -1210,6 +1206,7 @@ import {
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalRight from '@/UI/ModalRight.vue';
+import VariableSelect from './components/VariableSelect.vue';
 import ManualModeBlockDashboard from '@/views/Production/ManualMode/components/ManualModeBlockDashboard.vue';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
@@ -1766,14 +1763,6 @@ const variableOptions = computed(() => [
       key: String(variable.id),
       value: variable.name
     }))
-]);
-
-const readableVariableOptions = computed(() => [
-  { key: '', value: 'Не выбрано' },
-  ...variables.value.map(variable => ({
-    key: String(variable.id),
-    value: variable.name
-  }))
 ]);
 
 const variableUnitMap = computed<Record<number, string>>(() =>

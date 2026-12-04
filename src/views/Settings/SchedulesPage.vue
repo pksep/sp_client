@@ -154,13 +154,11 @@
 
             <div class="schedules-modal__filter-field">
               <div class="schedules-modal__label">Переменная:</div>
-              <YBaseFilter
+              <VariableSelect
                 v-model="modalState.form.variableId"
                 class="schedules-modal__filter"
                 data-testid="SchedulesModal-Variable"
-                default-option="Не выбрано"
-                is-search
-                :options="variableOptions"
+                :variables="variables"
               />
             </div>
           </div>
@@ -217,6 +215,7 @@ import {
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
 import ModalRight from '@/UI/ModalRight.vue';
+import VariableSelect from './components/VariableSelect.vue';
 import useSchedulesApi from '@/api/schedules';
 import useVariablesApi from '@/api/variables';
 import { useSchedulesStore } from '@/stores/schedules';
@@ -226,6 +225,7 @@ import type {
   ScheduleType
 } from '@/stores/interfaces/schedule';
 import { showMessage } from '@/utils';
+import { getSelectableVariables } from '@/utils/variable-visibility';
 
 defineOptions({ name: 'SchedulesPage' });
 
@@ -247,13 +247,6 @@ const scheduleTypeOptions: Array<{ key: ScheduleType; value: string }> = [
   { key: 'linear', value: 'Линейный график' },
   { key: 'step', value: 'Спидометр' }
 ];
-
-const variableOptions = computed(() =>
-  variables.value.map(variable => ({
-    key: String(variable.id),
-    value: variable.name
-  }))
-);
 
 const filteredSchedules = computed(() => {
   const q = searchStr.value.trim().toLowerCase();
@@ -302,9 +295,8 @@ const resetForm = () => {
   modalState.form.name = '';
   modalState.form.description = '';
   modalState.form.type = 'linear';
-  modalState.form.variableId = variables.value[0]
-    ? String(variables.value[0].id)
-    : '';
+  const firstVariable = getSelectableVariables(variables.value)[0];
+  modalState.form.variableId = firstVariable ? String(firstVariable.id) : '';
 };
 
 const handleCreate = () => {

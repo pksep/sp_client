@@ -4,6 +4,8 @@
   "packageManager": "bun@1.2.4",
   "private": true,
   "scripts": {
+    "test:backend-connection": "node --test tests/backend-connection-response.test.cjs",
+    "test:health-regression": "node --test tests/backend-connection-response.test.cjs tests/health-build-guard.test.cjs tests/white-screen-host.test.cjs tests/white-screen-fd.test.cjs",
     "test:support-chat": "playwright test --config tests/support-chat/playwright.config.ts",
     "test:reports": "playwright test --config tests/reports/playwright.config.ts",
     "test:auth-login-config": "bun test tests/auth-login-config.test.mjs",
@@ -25,7 +27,6 @@
     "package:mac": "bash scripts/package.sh mac",
     "package:linux": "bash scripts/package.sh linux",
     "test:cycle-actions": "bun test tests/cycle-actions.test.mjs tests/operation-variable-order.test.mjs",
-    "test:cycle-iterations": "bun test tests/cycle-iterations.test.mjs tests/cycle-iteration-progress.test.mjs",
     "test:operation-crossing": "bun test tests/operation-crossing.test.mjs",
     "test:operation-validation": "bun test tests/operation-validation.test.mjs"
   },

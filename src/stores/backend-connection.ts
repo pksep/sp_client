@@ -98,6 +98,9 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
           signal: controller.signal
         });
 
+        // Only the HTTP status is needed; release the unread response stream.
+        await response.body?.cancel();
+
         if (!response.ok) throw new Error(`Health check: ${response.status}`);
 
         this.handleSuccess();

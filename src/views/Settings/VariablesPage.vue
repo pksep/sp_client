@@ -242,9 +242,9 @@ const plcFilter = ref('all');
 const SYSTEM_VISIBILITY_STORAGE_KEY = 'variables-show-system';
 const loadSystemVisibility = () => {
   try {
-    return localStorage.getItem(SYSTEM_VISIBILITY_STORAGE_KEY) !== 'false';
+    return localStorage.getItem(SYSTEM_VISIBILITY_STORAGE_KEY) === 'true';
   } catch {
-    return true;
+    return false;
   }
 };
 const showSystemVariables = ref(loadSystemVisibility());

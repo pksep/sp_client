@@ -10,7 +10,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  health-check:
+    uses: ./.github/workflows/health-check.yml
   release:
+    needs: health-check
     name: Semantic release
     runs-on: ubuntu-latest
     permissions:
