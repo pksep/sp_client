@@ -1074,6 +1074,11 @@ onUnmounted((): void => {
   height: 36px;
 }
 
+.reports-page :deep(.date-picker-close-yui-kit) {
+  min-height: auto;
+  padding: 0;
+}
+
 .reports-page__filter :deep(.filter__header) {
   --filter-padding: 0 10px;
   height: 44px;

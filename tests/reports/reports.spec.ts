@@ -257,6 +257,9 @@ test('суточный график открывается в ширину ст�
   const tableCalendar = page.locator('.reports-page__calendar');
   await expect(tableCalendar).toBeVisible();
   const calendarHeight = (await tableCalendar.boundingBox())!.height;
+  const calendarInset = await tableCalendar.evaluate(
+    field => getComputedStyle(field).paddingInlineStart
+  );
   await views.getByText('График', { exact: true }).click();
   const timeline = page.getByTestId('ReportsTimeline');
   const expand = timeline.getByRole('button', {
@@ -273,9 +276,16 @@ test('суточный график открывается в ширину ст�
   await expect(
     timeline.getByRole('heading', { name: 'Активность за сутки' })
   ).toHaveCount(0);
-  await expect(
-    timeline.locator('.timeline__calendar button').first()
-  ).toHaveCSS('height', `${calendarHeight}px`);
+  const dateField = timeline.locator(
+    '.timeline__calendar .date-picker-yui-kit__header-btn'
+  );
+  await expect(dateField).toHaveCSS('height', `${calendarHeight}px`);
+  await expect(dateField).toHaveCSS('padding-inline-start', calendarInset);
+  await expect(dateField).toHaveCSS('padding-inline-end', calendarInset);
+  const clearDate = dateField.locator('.date-picker-close-yui-kit');
+  await expect(clearDate).toHaveCSS('width', '24px');
+  await expect(clearDate).toHaveCSS('height', '24px');
+  await expect(clearDate).toHaveCSS('padding', '0px');
   expect(
     (await timeline.locator('.timeline__overview').boundingBox())!.width
   ).toBeCloseTo((await timeline.boundingBox())!.width, 0);

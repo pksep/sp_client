@@ -640,7 +640,7 @@ onUnmounted((): void => {
 .timeline__calendar :deep(.date-picker-yui-kit__header-btn) {
   box-sizing: border-box;
   height: var(--reports-calendar-height);
-  padding-block: 0;
+  padding: var(--header-padding, 10px);
 }
 .timeline__fullscreen {
   width: 40px;
