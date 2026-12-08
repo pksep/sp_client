@@ -17,6 +17,9 @@ export interface CycleProgressEvent {
   currentActionId?: number;
   currentCycleActionId?: string;
   currentActionName?: string;
+  currentIteration?: number;
+  totalIterations?: number | null;
+  infinite?: boolean;
   completedActions: number;
   totalActions: number;
   timestamp: string | Date;

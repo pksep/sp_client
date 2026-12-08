@@ -20,6 +20,8 @@ interface CycleState {
   _resultTimers: Record<string, number>;
   _resultActualValues: Record<string, number>;
   _resultTargetValues: Record<string, number>;
+  _currentIteration: number;
+  _totalIterations: number | null;
   _totalElapsed: number;
   _timerInterval: ReturnType<typeof setInterval> | null;
 }
@@ -57,6 +59,8 @@ export const useCycleStore = defineStore('cycle', {
     _resultTimers: {},
     _resultActualValues: {},
     _resultTargetValues: {},
+    _currentIteration: 1,
+    _totalIterations: 1,
     _totalElapsed: 0,
     _timerInterval: null
   }),
@@ -95,6 +99,10 @@ export const useCycleStore = defineStore('cycle', {
 
     resultTargetValues: (state): Record<string, number> =>
       state._resultTargetValues,
+
+    currentIteration: (state): number => state._currentIteration,
+
+    totalIterations: (state): number | null => state._totalIterations,
 
     totalElapsed: (state): number => state._totalElapsed,
 
@@ -228,6 +236,15 @@ export const useCycleStore = defineStore('cycle', {
       if (!cycle || cycle.id !== progress.cycleId) return;
 
       const status = SERVER_CYCLE_STATUS_MAP[progress.status];
+      const currentIteration = progress.currentIteration ?? 1;
+
+      if (status === 'running' && currentIteration > this._currentIteration) {
+        this._resetIterationActionState();
+      }
+
+      this._currentIteration = currentIteration;
+      this._totalIterations =
+        progress.totalIterations === undefined ? 1 : progress.totalIterations;
 
       if (status === 'running') {
         this._cycleStatus = 'running';
@@ -435,6 +452,8 @@ export const useCycleStore = defineStore('cycle', {
         this._resultTimers = {};
         this._resultActualValues = {};
         this._resultTargetValues = {};
+        this._currentIteration = 1;
+        this._totalIterations = 1;
         this._currentActionIndex = 0;
         this._currentResultIndex = 0;
         this._totalElapsed = 0;
@@ -444,6 +463,39 @@ export const useCycleStore = defineStore('cycle', {
       this._currentActionIndex = 0;
       this._currentResultIndex = 0;
       this._totalElapsed = 0;
+      this._actionStatuses = {};
+      this._actionTimers = {};
+      this._resultStatuses = {};
+      this._resultTimers = {};
+      this._resultActualValues = {};
+      this._resultTargetValues = {};
+      this._currentIteration = 1;
+      this._totalIterations = 1;
+
+      for (const action of cycle.actions) {
+        this._actionStatuses[action.id] = 'idle';
+        this._actionTimers[action.id] = 0;
+
+        const resultVariables = this._getActionResultVariables(action);
+        resultVariables.forEach((resultVariable, resultIndex) => {
+          const resultKey = getResultExecutionKey(
+            action.id,
+            resultVariable.registerAddress,
+            resultIndex
+          );
+
+          this._resultStatuses[resultKey] = 'idle';
+          this._resultTimers[resultKey] = 0;
+        });
+      }
+    },
+
+    _resetIterationActionState(): void {
+      const cycle = this.selectedCycle;
+      if (!cycle) return;
+
+      this._currentActionIndex = 0;
+      this._currentResultIndex = 0;
       this._actionStatuses = {};
       this._actionTimers = {};
       this._resultStatuses = {};
