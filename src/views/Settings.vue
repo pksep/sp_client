@@ -5,6 +5,15 @@
     <template #default>
       <div class="settings-block" data-testid="SettingsPage">
         <router-link
+          data-testid="SettingsPage-Link-Emploee"
+          :to="{ name: 'employee' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
+            <template #default>{{ $tt('settings.staff') }}</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Cycles"
           :to="{ name: 'cycles' }"
         >
@@ -31,15 +40,6 @@
             data-testid="SettingsPage-Card-ManualModeEditor"
           >
             <template #default>Конструктор ручного режима</template>
-          </Card>
-        </router-link>
-
-        <router-link
-          data-testid="SettingsPage-Link-Emploee"
-          :to="{ name: 'employee' }"
-        >
-          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
-            <template #default>{{ $tt('settings.staff') }}</template>
           </Card>
         </router-link>
 
