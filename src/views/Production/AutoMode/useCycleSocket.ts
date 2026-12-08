@@ -15,10 +15,12 @@ interface UseCycleSocketOptions {
   onActionProgress: (progress: ActionProgressEvent) => void;
   onError?: (message: string) => void;
   onPhysicalControlAvailable?: () => void;
+  onEmergencyButton: (response: CycleSocketCommandResponse) => void;
 }
 
 interface UseCycleSocketResult {
   isConnected: Ref<boolean>;
+  pressEmergencyButton: () => Promise<CycleSocketCommandResponse>;
   startCycle: (
     cycleId: number,
     options?: CycleSocketStartOptions
@@ -41,6 +43,7 @@ interface UseCycleSocketResult {
 }
 
 type CycleSocketCommand =
+  | { event: 'equipment:emergency-stop'; payload: Record<string, never> }
   | {
       event: 'cycle:start';
       payload: CycleSocketStartPayload;
@@ -201,6 +204,7 @@ export const useCycleSocket = (
       options.onError?.(error.message || 'Не удалось подключиться к сокету');
     });
 
+    socket.on('equipment:emergency-stop-result', options.onEmergencyButton);
     socket.on('cycle:progress', options.onCycleProgress);
     socket.on('action:progress', options.onActionProgress);
     if (options.onPhysicalControlAvailable) {
@@ -213,6 +217,7 @@ export const useCycleSocket = (
   });
 
   onBeforeUnmount(() => {
+    socket?.off('equipment:emergency-stop-result', options.onEmergencyButton);
     socket?.off('cycle:progress', options.onCycleProgress);
     socket?.off('action:progress', options.onActionProgress);
     if (options.onPhysicalControlAvailable) {
@@ -232,6 +237,8 @@ export const useCycleSocket = (
     continueCycle,
     pauseCycle,
     emergencyStopCycle,
+    pressEmergencyButton: () =>
+      emitCommand({ event: 'equipment:emergency-stop', payload: {} }),
     updateChartSelection,
     bindPhysicalControl,
     unbindPhysicalControl

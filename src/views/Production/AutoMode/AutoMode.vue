@@ -8,6 +8,15 @@
         <!-- LEFT 40%: cycle panel or placeholder -->
         <div class="auto-mode__left">
           <div class="auto-mode__selector">
+            <button
+              class="auto-mode__emergency-stop"
+              data-testid="AutoMode-EmergencyStop"
+              type="button"
+              :disabled="emergencyButtonPending"
+              @click="pressEmergencyButton"
+            >
+              Аварийный Стоп
+            </button>
             <YBaseFilter
               v-model="selectedCycleFilterValue"
               class="auto-mode__filter"
@@ -37,6 +46,9 @@
             </div>
           </div>
 
+          <div v-if="emergencyButtonMessage" role="status">
+            {{ emergencyButtonMessage }}
+          </div>
           <!-- Состояние: цикл не выбран -->
           <div v-if="!cycleStore.selectedCycle" class="auto-mode__placeholder">
             <template v-if="isLoadingCycles">Загрузка циклов...</template>
@@ -55,7 +67,8 @@
             :current-action-index="cycleStore.currentActionIndex"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
-            :is-command-pending="isCycleCommandPending"
+            :is-command-pending="isCycleCommandPending || isSendingStop"
+            :is-stop-pending="isSendingStop"
             :is-stop-selection-disabled="
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
             "
@@ -125,17 +138,17 @@ useCycleBroadcast('publisher');
 
 const canContinuePausedCycle = ref(false);
 const stopRequestState = ref<'pending' | 'unconfirmed' | null>(null);
-let confirmedStopCycleId: number | null = null;
+const isSendingStop = ref(false);
+const emergencyButtonPending = ref(false);
+const emergencyButtonMessage = ref('');
+let stopSequence = 0;
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
-    if (progress.status === 'emergency') {
-      confirmedStopCycleId = progress.cycleId;
-    }
-
     if (
       cycleStore.selectedCycle?.id === progress.cycleId &&
       ['emergency', 'completed', 'error'].includes(progress.status)
     ) {
+      stopSequence += 1;
       stopRequestState.value = null;
     }
 
@@ -153,7 +166,10 @@ const cycleSocket = useCycleSocket({
   },
   onActionProgress: progress => cycleStore.applyActionProgress(progress),
   onError: message => showMessage('', message, 'e'),
-  onPhysicalControlAvailable: () => syncPhysicalBinding()
+  onPhysicalControlAvailable: () => syncPhysicalBinding(),
+  onEmergencyButton: result => {
+    emergencyButtonMessage.value = result.message;
+  }
 });
 
 const STATUS_MAP: Record<string, { label: string; icon: string }> = {
@@ -301,6 +317,7 @@ const startCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
+    const sequence = stopSequence;
     if (shouldResetProgress) {
       cycleStore.resetCycleProgress();
       canContinuePausedCycle.value = false;
@@ -321,7 +338,7 @@ const startCycle = async () => {
       : 'Не удалось запустить цикл';
 
     ensureCycleCommandSuccess(response, fallbackMessage);
-    cycleStore.startCycle();
+    if (sequence === stopSequence) cycleStore.startCycle();
   } catch (error) {
     showMessage(
       '',
@@ -345,7 +362,9 @@ const pauseCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
+    const sequence = stopSequence;
     const response = await cycleSocket.pauseCycle(cycle.id);
+    if (sequence !== stopSequence) return;
     ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
     canContinuePausedCycle.value = false;
     cycleStore.pauseCycle();
@@ -360,19 +379,30 @@ const pauseCycle = async () => {
   }
 };
 
-const stopCycle = async () => {
-  const cycle = cycleStore.selectedCycle;
-  if (
-    !cycle ||
-    isCycleCommandPending.value ||
-    !['running', 'paused'].includes(cycleStore.cycleStatus)
-  ) {
-    return;
-  }
+async function pressEmergencyButton(): Promise<void> {
+  if (emergencyButtonPending.value) return;
 
-  isCycleCommandPending.value = true;
+  stopSequence += 1;
+  emergencyButtonPending.value = true;
+  emergencyButtonMessage.value = 'Аварийный Стоп. Ожидание ответа контроллера';
+  try {
+    const response = await cycleSocket.pressEmergencyButton();
+    emergencyButtonMessage.value = response.message;
+  } catch {
+    emergencyButtonMessage.value =
+      'Нет подтверждения аварийной остановки. Проверьте оборудование.';
+  } finally {
+    emergencyButtonPending.value = false;
+  }
+}
+
+const stopCycle = async (): Promise<void> => {
+  const cycle = cycleStore.selectedCycle;
+  if (!cycle || isSendingStop.value) return;
+
+  stopSequence += 1;
+  isSendingStop.value = true;
   stopRequestState.value = 'pending';
-  confirmedStopCycleId = null;
   let hasCommandResponse = false;
 
   try {
@@ -383,17 +413,8 @@ const stopCycle = async () => {
     if (cycleStore.selectedCycle?.id === cycle.id) cycleStore.stopCycle();
     stopRequestState.value = null;
   } catch (error) {
-    if (confirmedStopCycleId === cycle.id) {
-      stopRequestState.value = null;
-      return;
-    }
-
-    stopRequestState.value =
-      !hasCommandResponse &&
-      cycleStore.selectedCycle?.id === cycle.id &&
-      cycleStore.cycleStatus === 'running'
-        ? 'unconfirmed'
-        : null;
+    if (cycleStore.selectedCycle?.id === cycle.id)
+      stopRequestState.value = 'unconfirmed';
     showMessage(
       '',
       hasCommandResponse
@@ -402,7 +423,7 @@ const stopCycle = async () => {
       'e'
     );
   } finally {
-    isCycleCommandPending.value = false;
+    isSendingStop.value = false;
   }
 };
 
@@ -638,6 +659,17 @@ watch(
   gap: 16px;
   flex-wrap: wrap;
   margin-bottom: 12px;
+}
+
+.auto-mode__emergency-stop {
+  background: #b42318;
+  color: white;
+  border: 0;
+  border-radius: 4px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .auto-mode__filter {

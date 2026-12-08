@@ -67,6 +67,13 @@
           </Card>
         </router-link>
 
+        <router-link
+          data-testid="SettingsPage-Link-StopButton"
+          :to="{ name: 'stop-button' }"
+        >
+          <Card class="setting-card">Аварийный Стоп</Card>
+        </router-link>
+
         <router-link data-testid="SettingsPage-Link-Plc" :to="{ name: 'plc' }">
           <Card class="setting-card" data-testid="SettingsPage-Card-Plc">
             <template #default>ПЛК</template>

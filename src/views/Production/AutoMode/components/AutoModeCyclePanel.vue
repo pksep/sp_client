@@ -28,6 +28,7 @@
         :cycle-status="cycleStatus"
         :has-stop-selection="Boolean(selectedStopCycleActionId)"
         :is-command-pending="isCommandPending"
+        :is-stop-pending="isStopPending"
         @pause="emit('pause')"
         @start="emit('start')"
         @stop="emit('stop')"
@@ -74,6 +75,7 @@ const props = defineProps<{
   resultActualValues: Record<string, number>;
   resultTargetValues: Record<string, number>;
   isCommandPending?: boolean;
+  isStopPending?: boolean;
   stopRequestState?: 'pending' | 'unconfirmed' | null;
   canContinuePausedCycle?: boolean;
   isStopSelectionDisabled?: boolean;
