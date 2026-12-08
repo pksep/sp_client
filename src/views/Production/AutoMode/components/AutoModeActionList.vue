@@ -1,5 +1,10 @@
 <template>
-  <div class="auto-action-list" data-testid="AutoModeActionList">
+  <div
+    ref="actionList"
+    class="auto-action-list"
+    data-testid="AutoModeActionList"
+    :class="{ 'auto-action-list--following': followedAction }"
+  >
     <div
       v-for="(action, index) in actions"
       :key="action.id"
@@ -159,7 +164,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef, watchPostEffect } from 'vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type {
   IOperationVariable,
@@ -176,6 +181,7 @@ const props = defineProps<{
   actions: ICycleAction[];
   currentActionIndex: number;
   cycleStatus: CycleStatus;
+  followCurrentAction?: boolean;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
@@ -192,6 +198,38 @@ const emit = defineEmits<{
 }>();
 
 const opVarStore = useOperationVariableStore();
+
+const actionList = useTemplateRef<HTMLDivElement>('actionList');
+
+const followedAction = computed(() =>
+  props.followCurrentAction && props.cycleStatus !== 'idle'
+    ? props.actions[props.currentActionIndex]
+    : undefined
+);
+
+watchPostEffect(onCleanup => {
+  const list = actionList.value;
+  if (!list || !props.followCurrentAction) return;
+
+  if (!followedAction.value) {
+    list.scrollTop = 0;
+    return;
+  }
+
+  const item = list.children[props.currentActionIndex];
+  if (!item) return;
+
+  const centerAction = (): void => {
+    const row = item.getBoundingClientRect();
+    const spaceAbove = Math.max(0, (list.clientHeight - row.height) / 2);
+    list.scrollTop += row.top - list.getBoundingClientRect().top - spaceAbove;
+  };
+
+  const observer = new ResizeObserver(centerAction);
+  observer.observe(list);
+  observer.observe(item);
+  onCleanup(() => observer.disconnect());
+});
 
 type VariableGroup = {
   key: 'result' | 'characteristics';
@@ -575,6 +613,19 @@ const getResultItemClass = (
 
 .auto-action-list::-webkit-scrollbar {
   display: none;
+}
+
+.auto-action-list--following::before,
+.auto-action-list--following::after {
+  content: '';
+  flex: 0 0 50%;
+}
+
+@media (max-width: 1050px) {
+  .auto-action-list--following {
+    height: 50dvh;
+    flex: none;
+  }
 }
 
 .auto-action-item {

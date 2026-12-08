@@ -37,6 +37,7 @@
 
     <!-- Список действий -->
     <AutoModeActionList
+      follow-current-action
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
       :actions="cycle.actions"
