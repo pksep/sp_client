@@ -3,7 +3,10 @@
     ref="actionList"
     class="auto-action-list"
     data-testid="AutoModeActionList"
-    :class="{ 'auto-action-list--following': followedAction }"
+    :class="{
+      'auto-action-list--auto-mode': followCurrentAction,
+      'auto-action-list--following': followedAction
+    }"
   >
     <div
       v-for="(action, index) in actions"
@@ -542,6 +545,11 @@ const getActionItemClass = (
   const isCompleted = props.cycleStatus === 'completed';
 
   return {
+    'auto-action-item--active':
+      props.followCurrentAction &&
+      props.cycleStatus === 'running' &&
+      index === props.currentActionIndex &&
+      props.actionStatuses[action.id] !== 'completed',
     'auto-action-item--current':
       (!isIdle && index === props.currentActionIndex) ||
       (isCompleted && index === props.currentActionIndex),
@@ -645,8 +653,12 @@ const getResultItemClass = (
   border-bottom: none;
 }
 
+.auto-action-list--auto-mode .auto-action-item,
 .auto-action-item--current {
-  padding: 10px 12px;
+  padding-inline: 12px;
+}
+
+.auto-action-item--current {
   margin: 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #f8fbff 0%, #eef6ff 100%);
@@ -655,6 +667,12 @@ const getResultItemClass = (
 .auto-action-item--outdated {
   border: 1px solid var(--error-color);
   border-radius: 10px;
+}
+
+.auto-action-item--active {
+  border-radius: 0;
+  outline: 3px solid #2563eb;
+  outline-offset: -3px;
 }
 
 .auto-action-item__outdated-message {
@@ -775,7 +793,8 @@ const getResultItemClass = (
     opacity 0.22s ease;
 }
 
-.auto-action-item__variable--current {
+.auto-action-list:not(.auto-action-list--auto-mode)
+  .auto-action-item__variable--current {
   transform: translateX(2px);
 }
 
@@ -861,7 +880,9 @@ const getResultItemClass = (
   transition: font-size 0.22s ease;
 }
 
-.auto-action-item--current .auto-action-item__variable-group-icon {
+.auto-action-list:not(.auto-action-list--auto-mode)
+  .auto-action-item--current
+  .auto-action-item__variable-group-icon {
   transform: scale(1.1);
   transition: transform 0.22s ease;
 }
