@@ -12,24 +12,21 @@
         @input="changeSeconds"
       />
     </label>
-    <button
-      class="action-timeout__switch"
-      role="switch"
-      type="button"
-      :aria-checked="modelValue != null"
-      @click="
-        emit('update:modelValue', modelValue == null ? Number(seconds) : null)
-      "
-    >
-      <YToggle aria-hidden="true" inert :model-value="modelValue != null" />
+    <label class="action-timeout__option">
+      <YCheckbox
+        :model-value="modelValue != null"
+        @update:model-value="
+          emit('update:modelValue', $event ? Number(seconds) : null)
+        "
+      />
       Авария при превышении времени выполнения
-    </button>
+    </label>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, watch } from 'vue';
-import { Toggle as YToggle } from '@pksep/yui';
+import { Checkbox as YCheckbox } from '@pksep/yui';
 
 const props = defineProps<{ modelValue?: number | null }>();
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
@@ -55,15 +52,14 @@ function changeSeconds(event: Event): void {
 <style scoped>
 .action-timeout {
   display: grid;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 8px;
+  gap: 12px;
+  padding: 12px;
   border-top: 1px solid var(--border-table, #e5e7eb);
   font-size: 13px;
 }
 
 .action-timeout__field,
-.action-timeout__switch {
+.action-timeout__option {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -86,13 +82,12 @@ function changeSeconds(event: Event): void {
   outline: 1px solid var(--border-hover, var(--border-primary-color));
 }
 
-.action-timeout__switch {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
+.action-timeout__option {
+  line-height: 1.4;
   cursor: pointer;
+}
+
+.action-timeout__option input {
+  flex-shrink: 0;
 }
 </style>

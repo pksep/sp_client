@@ -190,7 +190,13 @@ const onAdd = (event: { originalEvent?: Event }): void => {
 }
 
 .cycle-archive-table__row {
+  height: 44px;
   cursor: pointer;
+}
+
+.cycle-archive-table__row .cycle-archive-table__cell {
+  --td-vertical-padding: 12px;
+  vertical-align: middle;
 }
 
 .cycle-archive-table__row_selected {
