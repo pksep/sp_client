@@ -68,6 +68,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   seek: [time: number, mode: 'hover' | 'pinned', onMarker?: boolean];
+  session: [id: number, time: number];
   resetRange: [];
   escape: [];
   selectRange: [from: number, to: number];
@@ -241,23 +242,38 @@ function point(event: MouseEvent, mode: 'hover' | 'pinned'): void {
   const lane = props.lanes[index];
   const at = timeAt(px);
   const mark =
-    lane && index > 0 && px >= gutter.value
+    lane && !lane.intervals && px >= gutter.value
       ? timeOnMark(
           lane.marks,
           at,
           ((props.to - props.from) * markWidth) / plotWidth.value
         )
       : undefined;
+  const hitWidth = ((props.to - props.from) * markWidth) / plotWidth.value;
+  const item = lane?.items?.find(
+    i =>
+      at >= i.start - hitWidth / 6 && at <= Math.max(i.end, i.start + hitWidth)
+  );
   tip.value =
     px < gutter.value
       ? lane?.name ?? ''
-      : mark !== undefined && lane
-        ? lane.name + ' · ' + seconds.format(mark)
-        : '';
+      : item
+        ? item.label
+        : mark !== undefined && lane
+          ? lane.name + ' · ' + seconds.format(mark)
+          : '';
   tipX.value = Math.max(3, Math.min(px + 10, width.value - 188));
   tipY.value = Math.max(2, Math.min(py + 9, height.value - 27));
   if (px < gutter.value || (mode === 'hover' && props.pinned)) return;
 
+  if (mode === 'pinned' && item?.sessionId !== undefined) {
+    emit(
+      'session',
+      item.sessionId,
+      Math.max(item.start, Math.min(item.end, at))
+    );
+    return;
+  }
   const onMarker = Math.abs(px - x(props.cursor)) <= 3 || mark === props.cursor;
   emit('seek', mark ?? at, mode, onMarker);
 }
@@ -385,9 +401,9 @@ function draw(): void {
       );
       ctx.fillRect(
         left,
-        Math.round(y) - 2,
+        Math.round(y) - (lane.alarm ? 5 : 2),
         Math.max(markWidth, x(Math.min(props.to, end)) - left),
-        4
+        lane.alarm ? 10 : 4
       );
     }
   }

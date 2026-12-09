@@ -37,11 +37,11 @@
             :items="VIEW_SWITCH_ITEMS"
             @change="changeView"
           />
-          <div class="reports-page__mode-filter">
+          <div v-if="view === 'Таблицы'" class="reports-page__mode-filter">
             <YSwitch
               class="reports-page__mode-switch"
               data-testid="StorageJournal-ModeSwitch"
-              :default-value="REPORT_SECTIONS[0].title"
+              :default-value="activeSection.title"
               :items="MODE_SWITCH_ITEMS"
               @change="onModeSwitchChange"
             />
@@ -58,7 +58,8 @@
         v-if="view === 'График'"
         :range="dateRange"
         :toolbar="chartTools"
-        :mode="activeMode"
+        :initial-time="graphTime"
+        :initial-session="graphSession"
         :user-id="userFilter"
         :fullscreen="fullscreen"
         @toggle-fullscreen="setFullscreen(!fullscreenRequested)"
@@ -214,7 +215,13 @@
             <summary>Аварии вне сеансов ({{ unassignedCount }})</summary>
             <ul>
               <li v-for="event in unassignedEvents" :key="event.id">
-                <strong>{{ formatDate(event.createdAt) }}</strong>
+                <button
+                  type="button"
+                  class="reports-page__time-link"
+                  @click="openGraph(event.createdAt)"
+                >
+                  {{ formatDate(event.createdAt) }}
+                </button>
                 · {{ emergencyDescription(event) }}
               </li>
             </ul>
@@ -227,6 +234,28 @@
             >
           </details>
 
+          <details v-if="systemAlarms.length" class="reports-page__unassigned">
+            <summary>Системные аварии вне сеансов</summary>
+            <ul>
+              <li v-for="alarm in systemAlarms" :key="alarm.id">
+                <button
+                  type="button"
+                  class="reports-page__time-link"
+                  @click="openGraph(alarm.createdAt)"
+                >
+                  {{ formatDate(alarm.createdAt) }}
+                </button>
+                · {{ alarm.title }} {{ alarm.description }}
+              </li>
+            </ul>
+            <YButton
+              v-if="systemAlarmCursor"
+              :disabled="loadingSystemAlarms"
+              :size="SizesEnum.small"
+              @click="loadSystemAlarms(true)"
+              >Показать ещё</YButton
+            >
+          </details>
           <hr v-if="selectedSession" class="reports-page__separator" />
 
           <div v-if="selectedSession" class="reports-page__session-details">
@@ -235,6 +264,16 @@
                 {{ getSessionEventsTitle(selectedSession) }}
               </h3>
 
+              <YButton
+                :size="SizesEnum.small"
+                @click="
+                  openGraph(
+                    tableTime ?? selectedSession.startedAt,
+                    selectedSession
+                  )
+                "
+                >На графике</YButton
+              >
               <YButton
                 v-if="sessionEvents.count > sessionEvents.records.length"
                 class="reports-page__more-events"
@@ -251,11 +290,20 @@
               v-if="selectedSession.lastEmergency"
               class="reports-page__last-emergency"
             >
-              <strong
-                >Последняя авария сеанса ·
+              <button
+                class="reports-page__time-link"
+                type="button"
+                @click="
+                  openGraph(
+                    selectedSession.lastEmergency.createdAt,
+                    selectedSession
+                  )
+                "
+              >
+                Последняя авария сеанса ·
                 {{
                   formatDate(selectedSession.lastEmergency.createdAt)
-                }}</strong
+                }}</button
               ><br />
               {{ emergencyDescription(selectedSession.lastEmergency) }}
             </p>
@@ -316,10 +364,17 @@
                 <template #body>
                   <YTableRowNew
                     v-for="record in sessionEvents.records"
+                    @click="tableTime = record.createdAt"
                     :key="record.id"
                   >
                     <YTableTd class="reports-page__td">
-                      {{ formatDate(record.createdAt) }}
+                      <button
+                        type="button"
+                        class="reports-page__time-link"
+                        @click.stop="tableTime = record.createdAt"
+                      >
+                        {{ formatDate(record.createdAt) }}
+                      </button>
                     </YTableTd>
                     <YTableTd class="reports-page__td">
                       {{ getEventSource(record) }}
@@ -355,6 +410,12 @@
                 </template>
               </YTableNew>
             </div>
+            <ReportVariableReadings
+              v-if="tableTime && view === 'Таблицы'"
+              :detail="tableWindow"
+              :cursor="Date.parse(tableTime)"
+              :from="Date.parse(selectedSession.startedAt)"
+            />
           </div>
         </section>
       </div>
@@ -427,6 +488,13 @@ import {
 } from '@/utils/journal-presentation';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ReportsTimeline from './ReportsTimeline.vue';
+import ReportVariableReadings from './ReportVariableReadings.vue';
+import {
+  fetchTimelineWindow,
+  type TimelineWindow,
+  type TimelineSession
+} from '@/api/reports-timeline';
+import { loadMonitoring, type MonitoringEvent } from '@/api/system-messages';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import useJournalsApi, {
@@ -515,6 +583,28 @@ watch(
   },
   { immediate: true }
 );
+const graphTime = ref<number>();
+const graphSession = ref<TimelineSession>();
+const tableTime = ref<string>();
+const tableWindow = ref<TimelineWindow | null>(null);
+function openGraph(time: string, session?: IWorkModeSession): void {
+  const at = Date.parse(time);
+  const end =
+    session?.endedAt ??
+    (session?.closeAfter && Date.parse(session.closeAfter) <= Date.now()
+      ? session.closeAfter
+      : session && (!session.closeAfter || session.closedReason)
+        ? session.lastSeenAt
+        : null);
+  graphTime.value = at;
+  graphSession.value =
+    session &&
+    Date.parse(session.startedAt) <= at &&
+    (!end || at <= Date.parse(end))
+      ? { ...session, name: getSessionUserName(session), endedAt: end }
+      : undefined;
+  void router.replace({ query: { ...route.query, view: 'chart' } });
+}
 const chartTools = ref<HTMLElement | null>(null);
 const reportsPage = ref<InstanceType<typeof BasePage> | null>(null);
 const fullscreen = ref(false);
@@ -586,6 +676,8 @@ async function setFullscreen(expand: boolean): Promise<void> {
 
 const changeView = ({ value }: { value: string }): void => {
   if (view.value === value) return;
+  graphTime.value = undefined;
+  graphSession.value = undefined;
   const next = value === 'График' ? 'chart' : 'tables';
   void router.replace({ query: { ...route.query, view: next } });
 };
@@ -618,6 +710,35 @@ const sessionRequestIds: Record<ProductionJournalMode, number> = {
   auto: 0
 };
 
+watch(
+  () =>
+    [
+      view.value,
+      selectedSessionId.value,
+      tableTime.value ? Math.floor(Date.parse(tableTime.value) / 60000) : null
+    ] as const,
+  async ([section, id, minute], _, onCleanup): Promise<void> => {
+    tableWindow.value = null;
+    if (section !== 'Таблицы' || id == null || minute == null) return;
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    try {
+      const data = await fetchTimelineWindow(
+        {
+          from: minute * 60000,
+          to: (minute + 1) * 60000,
+          mode: 'all',
+          userId: ''
+        },
+        controller.signal
+      );
+      if (!controller.signal.aborted) tableWindow.value = data;
+    } catch {
+      if (!controller.signal.aborted)
+        showMessage('', 'Не удалось загрузить показания', 'e');
+    }
+  }
+);
 const createSessionSectionState = (): SessionSectionState => ({
   records: [],
   count: 0,
@@ -798,6 +919,58 @@ const buildEventsSection = (
   };
 };
 
+const systemAlarms = ref<MonitoringEvent[]>([]);
+const systemAlarmCursor = ref<string | null>(null);
+const loadingSystemAlarms = ref(false);
+let systemAlarmRequest: AbortController | undefined;
+
+function systemAlarmQuery(
+  cursor?: string | null,
+  cutoff?: string
+): URLSearchParams {
+  const dates = buildDateParams();
+  const params = new URLSearchParams({ modes: 'false', severity: 'emergency' });
+  if (dates.dateFrom) params.set('from', dates.dateFrom);
+  const end = cutoff ?? dates.dateTo;
+  if (end) params.set('to', new Date(Date.parse(end) + 1).toISOString());
+  if (cursor) params.set('cursor', cursor);
+  return params;
+}
+
+async function loadSystemAlarms(append = false): Promise<void> {
+  if (append && (loadingSystemAlarms.value || !systemAlarmCursor.value)) return;
+  systemAlarmRequest?.abort();
+  const request = new AbortController();
+  systemAlarmRequest = request;
+  if (!append) {
+    systemAlarms.value = [];
+    systemAlarmCursor.value = null;
+  }
+  loadingSystemAlarms.value = true;
+  try {
+    const page = await loadMonitoring(
+      systemAlarmQuery(systemAlarmCursor.value),
+      request.signal
+    );
+    if (request.signal.aborted) return;
+    systemAlarms.value = append
+      ? [...systemAlarms.value, ...page.rows]
+      : page.rows;
+    systemAlarmCursor.value = page.next;
+  } catch {
+    if (!request.signal.aborted)
+      showMessage('', 'Не удалось загрузить системные аварии', 'e');
+  } finally {
+    if (!request.signal.aborted) loadingSystemAlarms.value = false;
+  }
+}
+watch(
+  () => [view.value, dateRange.start, dateRange.end],
+  () => {
+    if (view.value === 'Таблицы') void loadSystemAlarms();
+  },
+  { immediate: true }
+);
 const unassignedEvents = ref<IProductionJournalRecord[]>([]);
 const unassignedCount = ref(0);
 const unassignedLoading = ref(false);
@@ -942,6 +1115,31 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
 
     if (isDisposed) return;
 
+    if (!session) {
+      let alarms = systemAlarms.value;
+      if (type === 'excel') {
+        alarms = [];
+        let cursor: string | null = null;
+        do {
+          const page = await loadMonitoring(
+            systemAlarmQuery(cursor, cutoff),
+            new AbortController().signal
+          );
+          alarms.push(...page.rows);
+          cursor = page.next;
+        } while (cursor && !isDisposed);
+      }
+      if (alarms.length)
+        sections.push({
+          name: 'Системные аварии вне сеансов',
+          columns: ['Дата и время', 'Авария', 'Описание'],
+          rows: alarms.map(a => [
+            formatDate(a.createdAt),
+            a.title,
+            a.description
+          ])
+        });
+    }
     const report: ReportDocument = {
       title: `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
       description: [
@@ -1072,6 +1270,7 @@ const selectSession = async (session: IWorkModeSession): Promise<void> => {
 
   sessionEventsRequestId += 1;
   selectedSessionId.value = session.id;
+  tableTime.value = session.lastEmergency?.createdAt ?? session.startedAt;
   sessionEvents.records = [];
   sessionEvents.count = 0;
   sessionEvents.page = 1;
@@ -1273,12 +1472,22 @@ onUnmounted((): void => {
   document.removeEventListener('fullscreenchange', syncBrowserFullscreen);
   document.removeEventListener('keydown', onFullscreenEscape);
   isDisposed = true;
+  systemAlarmRequest?.abort();
   void setFullscreen(false);
   if (clockTimer !== null) clearInterval(clockTimer);
 });
 </script>
 
 <style scoped>
+.reports-page__time-link {
+  color: var(--primary-color, #245fa0);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-decoration: underline;
+  font: inherit;
+}
 .reports-page {
   --reports-calendar-height: 44px;
   min-width: 0;

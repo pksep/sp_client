@@ -4,6 +4,14 @@ export interface TimelineLane {
   name: string;
   color: string;
   marks: TimelineMark[];
+  intervals?: boolean;
+  alarm?: boolean;
+  items?: Array<{
+    start: number;
+    end: number;
+    label: string;
+    sessionId?: number;
+  }>;
 }
 
 export function mergeTimelineActivity(
@@ -23,6 +31,15 @@ export function mergeTimelineActivity(
 
   return {
     from: history.from,
+    alarms: [...new Set([...(history.alarms ?? []), ...(today.alarms ?? [])])],
+    runs: [
+      ...new Map(
+        [...(history.runs ?? []), ...(today.runs ?? [])].map(run => [
+          run.id,
+          run
+        ])
+      ).values()
+    ],
     variables: [...variables.values()],
     events: [...history.events, ...today.events],
     sessions: [...sessions.values()].sort(
@@ -57,16 +74,29 @@ export function activityLanes(
   from: number,
   until: number
 ): TimelineLane[] {
-  const sessions: TimelineMark[] = [];
-  const events: TimelineMark[] = [...(activity?.events ?? [])];
-  for (const session of activity?.sessions ?? []) {
-    const start = Date.parse(session.startedAt);
-    const end = session.endedAt ? Date.parse(session.endedAt) : until;
-    if (start > until || end < from) continue;
-    sessions.push([Math.max(from, start), Math.min(until, end)]);
-    if (start >= from) events.push([start, start]);
-    if (session.endedAt && end >= from && end <= until) events.push([end, end]);
+  function interval(started: string, ended: string | null): TimelineMark[] {
+    const start = Math.max(from, Date.parse(started));
+    const end = ended ? Math.min(until, Date.parse(ended)) : until;
+    return end < start ? [] : [[start, end]];
   }
+
+  const sessions = activity?.sessions ?? [];
+  const modeLanes: TimelineLane[] = (['manual', 'auto'] as const).map(mode => ({
+    name: mode === 'manual' ? 'Ручной режим' : 'Автоматический режим',
+    color: mode === 'manual' ? '#218453' : '#7453a7',
+    intervals: true,
+    items: sessions
+      .filter(s => s.mode === mode)
+      .map(s => ({
+        start: Date.parse(s.startedAt),
+        end: s.endedAt ? Date.parse(s.endedAt) : until,
+        label: s.name + ' · №' + s.id,
+        sessionId: s.id
+      })),
+    marks: sessions
+      .filter(s => s.mode === mode)
+      .flatMap(s => interval(s.startedAt, s.endedAt))
+  }));
 
   const tracks = (activity?.variables ?? [])
     .filter(variable => variable.marks.length)
@@ -82,8 +112,27 @@ export function activityLanes(
   }
 
   return [
-    { name: 'Сеансы', color: '#218453', marks: sessions },
-    { name: 'События', color: '#b86a12', marks: events },
+    ...modeLanes,
+    {
+      name: 'Циклы',
+      color: '#476882',
+      items: (activity?.runs ?? []).map(r => ({
+        start: Date.parse(r.startedAt),
+        end: r.endedAt ? Date.parse(r.endedAt) : until,
+        label: r.cycleName + ' · №' + r.id
+      })),
+      intervals: true,
+      marks: (activity?.runs ?? []).flatMap(r =>
+        interval(r.startedAt, r.endedAt)
+      )
+    },
+    { name: 'События', color: '#b86a12', marks: activity?.events ?? [] },
+    {
+      name: 'Аварии',
+      alarm: true,
+      color: '#c32738',
+      marks: (activity?.alarms ?? []).map(at => [at, at])
+    },
     ...tracks.map(track => ({
       name: duplicates.has(track.name)
         ? track.name + ' №' + track.id

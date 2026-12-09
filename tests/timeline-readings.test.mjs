@@ -64,7 +64,7 @@ describe('Воспроизведение показаний', () => {
       changedAt: null
     });
   });
-  test('сохраняет последнее показание после перерыва любой длины', () => {
+  test('отличает последнее известное показание от текущего после перерыва', () => {
     const source = {
       ...window,
       frames: [
@@ -79,7 +79,11 @@ describe('Воспроизведение показаний', () => {
     expect(valueAt(849)).toBe(42);
     expect(valueAt(850)).toBe(0);
     expect(valueAt(15_850)).toBe(0);
-    expect(valueAt(86_400_000)).toBe(0);
+    expect(replayTimeline(source, time + 86_400_000)[0]).toMatchObject({
+      value: null,
+      lastValue: 0,
+      lastAt: time + 850
+    });
   });
 
   test('пропускает пустые показания и учитывает время архивного замера', () => {
@@ -104,14 +108,57 @@ describe('Воспроизведение показаний', () => {
     };
     expect(replayTimeline(source, time - 110_000)).toEqual([]);
     expect(replayTimeline(source, time - 1)[0]).toMatchObject({
-      value: 12,
+      value: null,
+      lastValue: 12,
+      lastAt: time - 100_000,
       archived: true
     });
-    expect(replayTimeline(source, time + 80_000)[0]?.value).toBe(0);
+    expect(replayTimeline(source, time + 80_000)[0]).toMatchObject({
+      value: null,
+      unavailable: true,
+      lastValue: 0,
+      lastAt: time
+    });
     expect(replayTimeline(source, time + 100_000)[0]).toMatchObject({
       value: 12,
       archived: true
     });
+  });
+});
+
+test('две границы импульса между опросами видны на момент аварии и после неё', () => {
+  const write = (offset, previous, value) => ({
+    variableId: 1,
+    name: variable.name,
+    unit: variable.unit,
+    at: iso(offset),
+    previous,
+    value,
+    raw: false
+  });
+  const source = {
+    ...window,
+    frames: [window.frames[0], window.frames[2]],
+    writes: [write(200, 0, 1), write(300, 1, 1), write(675, 1, 0)]
+  };
+  expect(replayTimeline(source, time + 199)[0]).toMatchObject({
+    value: 0,
+    changes: 0
+  });
+  expect(replayTimeline(source, time + 475)[0]).toMatchObject({
+    previousValue: 0,
+    value: 1,
+    changes: 1
+  });
+  expect(replayTimeline(source, time + 8000)[0]).toMatchObject({
+    previousValue: 0,
+    value: 0,
+    changes: 2
+  });
+  const singleWrite = { ...source, writes: [write(200, 0, 1)] };
+  expect(replayTimeline(singleWrite, time + 8000)[0]).toMatchObject({
+    value: 0,
+    changes: 2
   });
 });
 
@@ -124,24 +171,17 @@ describe('Дорожки суточного графика', () => {
       ],
       events: [[time + 100, time + 100]],
       sessions: [
-        { startedAt: iso(-1000), endedAt: iso(900) },
-        { startedAt: iso(300), endedAt: null }
+        { mode: 'manual', startedAt: iso(-1000), endedAt: iso(900) },
+        { mode: 'auto', startedAt: iso(300), endedAt: null }
       ]
     };
-    const [sessions, events, changes, ...other] = activityLanes(
-      data,
-      time,
-      time + 10000
-    );
-    expect(sessions.marks).toEqual([
-      [time, time + 900],
-      [time + 300, time + 10000]
-    ]);
-    expect(events.marks).toEqual([
-      [time + 100, time + 100],
-      [time + 900, time + 900],
-      [time + 300, time + 300]
-    ]);
+    const [manual, auto, runs, events, alarms, changes, ...other] =
+      activityLanes(data, time, time + 10000);
+    expect(manual.marks).toEqual([[time, time + 900]]);
+    expect(auto.marks).toEqual([[time + 300, time + 10000]]);
+    expect(events.marks).toEqual([[time + 100, time + 100]]);
+    expect(runs.marks).toEqual([]);
+    expect(alarms.alarm).toBe(true);
     expect(changes.name).toBe('Давление');
     expect(changes.marks).toEqual([[time + 500, time + 500]]);
     expect(other).toEqual([]);

@@ -17,6 +17,7 @@ export interface TimelineReading extends TimelineVariable {
 }
 
 export interface TimelineFrame {
+  seed?: boolean;
   recordedAt: string;
   checkpoint: boolean;
   changes: Array<TimelineReading | { id: number; removed: true }>;
@@ -36,7 +37,34 @@ export interface TimelineSession {
 
 export type TimelineMark = [number, number];
 
+export interface TimelineRun {
+  id: number;
+  cycleName: string;
+  sessionId: number | null;
+  startedAt: string;
+  endedAt: string | null;
+}
+
+export interface TimelineAlarm {
+  id: string;
+  source: 'manual' | 'auto' | 'system';
+  createdAt: string;
+  title: string;
+  description: string;
+  sessionId: number | null;
+}
+
+export interface TimelineWrite extends Omit<TimelineVariable, 'id'> {
+  variableId: number;
+  at: string;
+  previous: number | null;
+  value: number;
+  raw: boolean;
+}
+
 export interface TimelineActivity {
+  alarms?: number[];
+  runs?: TimelineRun[];
   from: string;
   variables: Array<
     TimelineVariable & { marks: TimelineMark[]; lastAt: number }
@@ -46,6 +74,8 @@ export interface TimelineActivity {
 }
 
 export interface TimelineWindow {
+  alarms?: TimelineAlarm[];
+  writes?: TimelineWrite[];
   variables: TimelineVariable[];
   frames: TimelineFrame[];
   legacySamples: Array<{
