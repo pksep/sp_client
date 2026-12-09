@@ -274,7 +274,11 @@ function point(event: MouseEvent, mode: 'hover' | 'pinned'): void {
     );
     return;
   }
-  const onMarker = Math.abs(px - x(props.cursor)) <= 3 || mark === props.cursor;
+  const onMarker =
+    !lane?.alarm &&
+    (mark === undefined
+      ? Math.abs(px - x(props.cursor)) <= 3
+      : mark === props.cursor);
   emit('seek', mark ?? at, mode, onMarker);
 }
 

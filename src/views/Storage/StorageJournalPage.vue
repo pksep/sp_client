@@ -235,7 +235,7 @@
           </details>
 
           <details v-if="systemAlarms.length" class="reports-page__unassigned">
-            <summary>Системные аварии вне сеансов</summary>
+            <summary>Системные аварии без привязки к сеансу</summary>
             <ul>
               <li v-for="alarm in systemAlarms" :key="alarm.id">
                 <button
@@ -1131,7 +1131,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       }
       if (alarms.length)
         sections.push({
-          name: 'Системные аварии вне сеансов',
+          name: 'Системные аварии без привязки к сеансу',
           columns: ['Дата и время', 'Авария', 'Описание'],
           rows: alarms.map(a => [
             formatDate(a.createdAt),
