@@ -630,7 +630,6 @@ const getResultItemClass = (
   display: none;
 }
 
-.auto-action-list--following::before,
 .auto-action-list--following::after {
   content: '';
   flex: 0 0 50%;
