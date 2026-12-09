@@ -509,6 +509,7 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
             startedAt: createdAt,
             endedAt: createdAt,
             closedReason: 'left',
+            chartRuns: [{ id: 1, cycleId: 6, cycleName: 'Тест' }],
             lastEmergency: fault
           }
         ],
@@ -528,6 +529,13 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
   ).toBeVisible();
   const session = page.getByTestId('Reports-all-Session-101');
   await expect(session).toContainText('Завершён с аварией');
+  await page.route('**/automatic-chart-history/sessions/101/export', route =>
+    route.fulfill({ contentType: 'application/octet-stream', body: 'fixture' })
+  );
+  const download = page.waitForEvent('download');
+  await session.getByRole('button', { name: 'Скачать Excel' }).click();
+  await download;
+  await expect(session.getByRole('button', { name: /Подробности сеанса/ })).toHaveAttribute('aria-expanded', 'false');
   await session
     .getByRole('button', { name: 'Подробности сеанса № 101' })
     .press('Enter');
