@@ -1,4 +1,4 @@
-name: Release
+name: Web version and changelog
 
 on:
   push:
@@ -11,12 +11,10 @@ concurrency:
 
 jobs:
   release:
-    name: Semantic release
+    name: Update web version, changelog and Git tag
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      issues: write
-      pull-requests: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,7 +33,7 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Release
+      - name: Update web version
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEBUG: semantic-release:*

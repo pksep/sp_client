@@ -1,7 +1,6 @@
 import { IUserForm } from '@/components/Users/interfaces/interfaces';
 import { TUserFormErrorClass } from '@/extensions/interface/interface';
 import { useUsersStore } from '@/stores/users';
-import cacheedDecorator from '@/utils/cache/cached-decorator';
 import {
   EnumRequisitesUserType,
   RequisiteUserZodType
@@ -120,8 +119,6 @@ const useUsersForm = () => {
     }
   );
 
-  const hashedGetUnicUserTabel = cacheedDecorator(userStore.getUnicUserTabel);
-
   const checkName = (): boolean => {
     if (user.value.initial.length < 2) {
       userErrors.value.initial = 'Имя не должно быть меньше 2 символов';
@@ -138,10 +135,9 @@ const useUsersForm = () => {
     }
 
     if (isCreate) {
-      // @ts-ignore: DTO in zod-shared assumes tabel but backend expects serviceNumber now
-      const isExist = await hashedGetUnicUserTabel({
+      const isExist = await userStore.getUnicUserTabel({
         serviceNumber: user.value.serviceNumber
-      } as any);
+      });
 
       if (isExist !== 0) {
         userErrors.value.serviceNumber = 'Табель уже существует';

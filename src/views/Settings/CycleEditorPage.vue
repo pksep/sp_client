@@ -272,7 +272,7 @@ const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
-const { setNodes: setFlowNodes, setCenter, getViewport } = useVueFlow();
+const { findNode, setNodes: setFlowNodes, setCenter, getViewport } = useVueFlow();
 const editId = route.params.id ? Number(route.params.id) : null;
 const copySourceIdValue =
   typeof route.query.copyFrom === 'string'
@@ -351,11 +351,19 @@ const MAIN_BRANCH_Y = 150;
 const PAUSE_BRANCH_Y = 480;
 const STOP_BRANCH_Y = 810;
 const NODE_HORIZONTAL_GAP = 320;
+const BRANCH_VERTICAL_GAP = 40;
+const initialBranchY = {
+  main: MAIN_BRANCH_Y,
+  pause: PAUSE_BRANCH_Y,
+  stop: STOP_BRANCH_Y
+};
+let branchY = { ...initialBranchY };
 let nodeIdCounter = 0;
 
 const generateNodeId = (): string => `node_${++nodeIdCounter}`;
 
 const setCycleGraph = (nextNodes: Node[], nextEdges: Edge[]): void => {
+  branchY = { ...initialBranchY };
   selectedBranch.value = null;
   nodes.value = nextNodes;
   edges.value = nextEdges;
@@ -401,13 +409,6 @@ const getEdgeBranch = (edge: Edge): CycleBranch => {
 };
 
 // ─── Инициализация ─────────────────────────────────────────────────────────
-const getBranchY = (branch: CycleBranch): number => {
-  if (branch === 'pause') return PAUSE_BRANCH_Y;
-  if (branch === 'stop') return STOP_BRANCH_Y;
-
-  return MAIN_BRANCH_Y;
-};
-
 const createDefaultNodes = (): void => {
   const startId = generateNodeId();
   const stopId = generateNodeId();
@@ -642,7 +643,7 @@ const loadCycleForEdit = (cycleId: number): void => {
       dragHandle: cycleNodeDragHandle,
       position: {
         x: 50 + index * NODE_HORIZONTAL_GAP,
-        y: getBranchY(branch)
+        y: initialBranchY[branch]
       },
       data: {
         nodeId: id,
@@ -871,6 +872,46 @@ const clearChainSelection = (): void => {
 };
 
 // ─── Обработчики нод ───────────────────────────────────────────────────────
+const spaceBranchRows = (): void => {
+  const height = { main: 0, pause: 0 };
+
+  for (const node of nodes.value) {
+    const branch = getNodeBranch(node);
+    if (branch === 'stop' || node.position.y !== branchY[branch]) continue;
+
+    height[branch] = Math.max(
+      height[branch],
+      findNode(node.id)?.dimensions.height ?? 0
+    );
+  }
+
+  const pause = Math.max(
+    PAUSE_BRANCH_Y,
+    MAIN_BRANCH_Y + height.main + BRANCH_VERTICAL_GAP
+  );
+  const stop =
+    pause +
+    Math.max(
+      STOP_BRANCH_Y - PAUSE_BRANCH_Y,
+      height.pause + BRANCH_VERTICAL_GAP
+    );
+  if (pause === branchY.pause && stop === branchY.stop) return;
+
+  const next = { main: MAIN_BRANCH_Y, pause, stop };
+  for (const node of nodes.value) {
+    const branch = getNodeBranch(node);
+    if (
+      node.position.y === branchY[branch] &&
+      next[branch] !== branchY[branch]
+    ) {
+      node.position = { ...node.position, y: next[branch] };
+    }
+  }
+
+  branchY = next;
+  setFlowNodes(nodes.value);
+};
+
 const onNodesChange = (changes: NodeChange[]): void => {
   for (const change of changes) {
     if (change.type === 'position' && change.position) {
@@ -880,6 +921,8 @@ const onNodesChange = (changes: NodeChange[]): void => {
       }
     }
   }
+
+  if (changes.some(change => change.type === 'dimensions')) spaceBranchRows();
 };
 
 const handleAddNode = (afterNodeId: string) => {

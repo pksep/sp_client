@@ -5,6 +5,15 @@
     <template #default>
       <div class="settings-block" data-testid="SettingsPage">
         <router-link
+          data-testid="SettingsPage-Link-Emploee"
+          :to="{ name: 'employee' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
+            <template #default>{{ $tt('settings.staff') }}</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Cycles"
           :to="{ name: 'cycles' }"
         >
@@ -35,15 +44,6 @@
         </router-link>
 
         <router-link
-          data-testid="SettingsPage-Link-Emploee"
-          :to="{ name: 'employee' }"
-        >
-          <Card class="setting-card" data-testid="SettingsPage-Card-Staff">
-            <template #default>{{ $tt('settings.staff') }}</template>
-          </Card>
-        </router-link>
-
-        <router-link
           data-testid="SettingsPage-Link-Calibration"
           :to="{ name: 'calibration' }"
         >
@@ -65,6 +65,13 @@
           >
             <template #default>Регулировочный клапан</template>
           </Card>
+        </router-link>
+
+        <router-link
+          data-testid="SettingsPage-Link-StopButton"
+          :to="{ name: 'stop-button' }"
+        >
+          <Card class="setting-card">Аварийный Стоп</Card>
         </router-link>
 
         <router-link data-testid="SettingsPage-Link-Plc" :to="{ name: 'plc' }">

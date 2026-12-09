@@ -5,7 +5,6 @@ const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 import {
   GetUsersDto,
   IGetArchiveEntities,
-  CheckTabelUniqueDto,
   IPaginationReturnData
 } from '@pksep/zod-shared';
 import { IUser, IUserData } from '@/stores/interfaces/users';
@@ -225,10 +224,12 @@ export const useUsersStore = defineStore('users', {
     /**
      *  Функция проверки существует ли данный табель в системе.
      *
-     * @param {CheckTabelUniqueDto} data
+     * @param data
      * @returns {number} возвращает 0, если нет, и возвращает id пользователя с данным табелем
      */
-    async getUnicUserTabel(data: CheckTabelUniqueDto): Promise<number> {
+    async getUnicUserTabel(
+      data: Pick<IUser, 'serviceNumber'>
+    ): Promise<number> {
       try {
         const res = await serverApi.post('/users/tabel/unique', data, {
           parsed: true

@@ -120,6 +120,8 @@ import { useAuthStore } from '@/stores/auth';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import UserTableListNew from '@/components/Users/UserTableListNew.vue';
 import useUsersTable from '@/components/Users/extensions/use-users-table';
+import { normalizeUserRequisites } from '@/components/Users/extensions/use-users-form';
+import { isEqual } from 'lodash';
 import { IUser, IUserData } from '@/stores/interfaces/users';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
 import { showMessage } from '@/utils';
@@ -228,9 +230,18 @@ const unmountsSaveUser = async (
     initial: form.initial,
     login: form.login,
     serviceNumber: form.serviceNumber,
-    role: form.role,
-    requisites: form.requisites
+    role: form.role
   };
+
+  if (
+    state.selectStatus === 'create' ||
+    !isEqual(
+      form.requisites,
+      normalizeUserRequisites(state.userData?.requisites)
+    )
+  ) {
+    payload.requisites = form.requisites;
+  }
 
   if (files.avatar) {
     const imageData = new FormData();
@@ -273,16 +284,17 @@ const unmountsSaveUser = async (
 
     const res = await usersStore.updateUser(payload);
 
-    if (res) {
-      const newUser = await usersStore.getUserById(res.id);
-      const user = users.value.find(user => user.id === state.selectUser.id);
-      if (user) {
-        Object.assign(user, newUser);
-      }
-
-      state.userData = newUser;
-      showMessage('', 'Пользователь успешно обновлен', 's');
+    if (!res) {
+      state.loader = false;
+      return;
     }
+
+    const newUser = await usersStore.getUserById(res.id);
+    const user = users.value.find(user => user.id === state.selectUser.id);
+    if (user) Object.assign(user, newUser);
+
+    state.userData = newUser;
+    showMessage('', 'Пользователь успешно обновлен', 's');
   } else if (state.selectStatus === 'create') {
     if (form.newPassword) {
       payload.password = form.newPassword;

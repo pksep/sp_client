@@ -1,3 +1,22 @@
+# [1.17.0](https://github.com/pksep/sp_client/compare/v1.16.3...v1.17.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* outline the running action and keep action rows aligned ([ab55551](https://github.com/pksep/sp_client/commit/ab55551711502c6b0fa61fedb80361c58414d211))
+* persist system variable visibility in browser ([d7dd1f0](https://github.com/pksep/sp_client/commit/d7dd1f09140c86f7cc15ccac82f7d62157725c22))
+* prioritize employees in settings and retain staff edits ([9348067](https://github.com/pksep/sp_client/commit/9348067c0013a274868fa99428239fc83a2892ce))
+* show PLC ownership and protected variable reason ([0f92019](https://github.com/pksep/sp_client/commit/0f92019237e2f83e34855d97842c37aec48c107f))
+* подключить разбор настроек для настольных сборок ([b229408](https://github.com/pksep/sp_client/commit/b229408b1cc2b8b2ed496911c2445a6aa40d9bf7))
+
+
+### Features
+
+* center the current action in automatic mode ([5a0da81](https://github.com/pksep/sp_client/commit/5a0da8141d5476decb14c9f601604c0fa215958a))
+* configure Smart Press login field visibility ([fc765e8](https://github.com/pksep/sp_client/commit/fc765e838150e6a1e7cdd11ea7c5731a368d74d3))
+* improve work session reports and flag conditions ([7905ecf](https://github.com/pksep/sp_client/commit/7905ecf601ad98600420ce8cbaec1ff5051a4898))
+* toggle system variables visibility ([3457d44](https://github.com/pksep/sp_client/commit/3457d442cb38c8ca82edb9c4424f0e6ff190211d))
+
 ## [1.16.3](https://github.com/pksep/sp_client/compare/v1.16.2...v1.16.3) (2026-10-08)
 
 
