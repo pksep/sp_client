@@ -89,11 +89,17 @@ const useJournalsApi = () => {
     return query.size ? `?${query.toString()}` : '';
   };
 
+  const fetchUserList = async (path: string): Promise<IJournalUser[]> => {
+    const users = await serverApi.get<IJournalUser[]>(path, { parsed: true });
+    if (!Array.isArray(users))
+      throw new Error('Не удалось загрузить список сотрудников');
+
+    return users;
+  };
+
   const fetchReportUsers = async (): Promise<IJournalUser[]> => {
     try {
-      return await serverApi.get<IJournalUser[]>('/users/list/report', {
-        parsed: true
-      });
+      return await fetchUserList('/users/list/report');
     } catch (error) {
       if (
         !(
@@ -103,7 +109,7 @@ const useJournalsApi = () => {
         throw error;
       }
 
-      return serverApi.get<IJournalUser[]>('/users/list', { parsed: true });
+      return fetchUserList('/users/list');
     }
   };
 
