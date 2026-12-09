@@ -1,64 +1,63 @@
 <template>
-  <BasePage data-testid="MainPage">
+  <BasePage class="main-page" data-testid="MainPage">
     <template #title> Главная панель / Навигация </template>
 
     <template #default>
-      <div class="main-page__content-wrapper">
-        <!-- Настройки (Фильтры) - в левом верхнем углу -->
-        <div v-if="!authStore.isOperator" class="main-page__settings">
-          <YBaseFilter
-            :key="selectedMode || 'all'"
-            class="main-page__filter"
-            title="Режим работы:"
-            is-posible-to-clear
-            :default-option="selectedModeLabel"
-            :options="modeOptions"
-            @change="handleModeChange"
-          />
+      <!-- Настройки (Фильтры) - в левом верхнем углу -->
+      <div v-if="!authStore.isOperator" class="main-page__settings">
+        <YBaseFilter
+          :key="selectedMode || 'all'"
+          class="main-page__filter"
+          title="Режим работы:"
+          is-posible-to-clear
+          :default-option="selectedModeLabel"
+          :options="modeOptions"
+          @change="handleModeChange"
+        />
 
-          <YBaseFilter
-            class="main-page__filter"
-            default-option="Любое управление"
-            title="Управление:"
-            is-posible-to-clear
-            :options="controlOptions"
-            @change="handleControlChange"
-          />
-          <YButton
-            v-if="authStore.isAdmin"
-            class="main-page__testing"
-            data-testid="MainPage-Testing"
-            @click="router.push({ name: 'equipment-testing' })"
+        <YBaseFilter
+          class="main-page__filter"
+          default-option="Любое управление"
+          title="Управление:"
+          is-posible-to-clear
+          :options="controlOptions"
+          @change="handleControlChange"
+        />
+        <YButton
+          v-if="authStore.isAdmin"
+          class="main-page__testing"
+          data-testid="MainPage-Testing"
+          @click="router.push({ name: 'equipment-testing' })"
+        >
+          Тестирование
+        </YButton>
+      </div>
+    </template>
+
+    <template #navigation>
+      <div class="main-page__sections">
+        <!-- Верхний ряд (Ручной/Авто) -->
+        <div v-if="topFilteredCards.length" class="main-page__row">
+          <YCard
+            v-for="(card, index) in topFilteredCards"
+            :key="index"
+            class="main-page__card"
+            @click="handleCardClick(card)"
           >
-            Тестирование
-          </YButton>
+            <span class="main-page__card-text">{{ card.title }}</span>
+          </YCard>
         </div>
 
-        <!-- Отображаемые карточки на синем фоне -->
-        <div class="main-page__sections">
-          <!-- Верхний ряд (Ручной/Авто) -->
-          <div v-if="topFilteredCards.length" class="main-page__row">
-            <YCard
-              v-for="(card, index) in topFilteredCards"
-              :key="index"
-              class="main-page__card"
-              @click="handleCardClick(card)"
-            >
-              <span class="main-page__card-text">{{ card.title }}</span>
-            </YCard>
-          </div>
-
-          <!-- Нижний ряд (Отчёты/Наблюдатель) -->
-          <div v-if="bottomFilteredCards.length" class="main-page__row">
-            <YCard
-              v-for="(card, index) in bottomFilteredCards"
-              :key="index"
-              class="main-page__card"
-              @click="handleCardClick(card)"
-            >
-              <span class="main-page__card-text">{{ card.title }}</span>
-            </YCard>
-          </div>
+        <!-- Нижний ряд (Отчёты/Наблюдатель) -->
+        <div v-if="bottomFilteredCards.length" class="main-page__row">
+          <YCard
+            v-for="(card, index) in bottomFilteredCards"
+            :key="index"
+            class="main-page__card"
+            @click="handleCardClick(card)"
+          >
+            <span class="main-page__card-text">{{ card.title }}</span>
+          </YCard>
         </div>
       </div>
     </template>
@@ -206,15 +205,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.main-page__content-wrapper {
+:global(.container:has(> .main-page)) {
   display: flex;
-  flex-direction: column;
-  width: 100%;
-  margin-top: 24px;
-  gap: 30px;
+  box-sizing: border-box;
+  height: calc(100dvh - var(--desktop-header-height));
+}
+
+.main-page {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(max-content, 1fr) auto minmax(0, 1fr);
+  gap: 0;
+}
+
+.main-page :deep(.base-page__content) {
+  padding-bottom: 16px;
 }
 
 .main-page__settings {
+  margin-top: 24px;
   display: flex;
   flex-wrap: wrap;
   align-items: stretch;
@@ -257,7 +268,7 @@ onMounted(() => {
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
-  align-self: center;
+  justify-self: center;
 }
 
 .main-page__row {

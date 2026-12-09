@@ -10,6 +10,7 @@
       </h3>
       <slot />
     </div>
+    <slot name="navigation" />
   </main>
 </template>
 
