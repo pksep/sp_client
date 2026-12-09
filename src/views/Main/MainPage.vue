@@ -24,6 +24,13 @@
             :options="controlOptions"
             @change="handleControlChange"
           />
+          <YButton
+            v-if="authStore.isAdmin"
+            data-testid="MainPage-Testing"
+            @click="router.push({ name: 'equipment-testing' })"
+          >
+            Тестирование
+          </YButton>
         </div>
 
         <!-- Отображаемые карточки на синем фоне -->
@@ -201,6 +208,7 @@ onMounted(() => {
 
 .main-page__settings {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 24px;
 }
