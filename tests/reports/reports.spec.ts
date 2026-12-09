@@ -375,6 +375,15 @@ test('суточный график открывается в ширину ст�
   await expect(timeline.locator('tbody tr')).toHaveCount(0);
 
   await expand.click();
+  const reportPage = page.getByTestId('StorageJournalPage');
+  await expect
+    .poll(() => reportPage.evaluate(el => document.fullscreenElement === el))
+    .toBe(true);
+  expect(
+    await reportPage.evaluate(
+      el => getComputedStyle(el, '::backdrop').backgroundColor
+    )
+  ).toBe('rgb(255, 255, 255)');
   await expect(chart).toHaveCSS('height', '360px');
   await expect(
     toolbar.getByRole('button', { name: 'Выйти из полноэкранного режима' })

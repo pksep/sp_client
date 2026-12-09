@@ -3,6 +3,7 @@ fn main() {
         "can_shutdown_computer",
         "shutdown_computer",
         "exit_kiosk",
+        "set_report_fullscreen",
         "restart_after_update",
         "write_application_log",
         "open_log_folder",

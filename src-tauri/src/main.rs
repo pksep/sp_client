@@ -2,6 +2,7 @@
 
 mod journal;
 mod power;
+mod report_window;
 
 use tauri::Manager;
 
@@ -48,10 +49,12 @@ fn main() {
         })
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
         .append_invoke_initialization_script(include_str!("webview-log.js"))
+        .manage(report_window::ReportWindowState::default())
         .invoke_handler(tauri::generate_handler![
             can_shutdown_computer,
             shutdown_computer,
             exit_kiosk,
+            report_window::set_report_fullscreen,
             restart_after_update,
             journal::write_application_log,
             journal::open_log_folder

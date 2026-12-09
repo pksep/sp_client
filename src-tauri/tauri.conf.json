@@ -18,6 +18,7 @@
         "height": 900,
         "maximized": true,
         "decorations": false,
+        "backgroundColor": "#ffffff",
         "devtools": false
       }
     ],
