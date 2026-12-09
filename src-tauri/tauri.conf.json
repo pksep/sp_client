@@ -16,12 +16,8 @@
         "title": "Smart Press",
         "width": 1440,
         "height": 900,
-        "resizable": false,
-        "fullscreen": true,
+        "maximized": true,
         "decorations": false,
-        "minimizable": false,
-        "maximizable": false,
-        "closable": false,
         "devtools": false
       }
     ],

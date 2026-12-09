@@ -1,7 +1,18 @@
 <template>
-  <header class="header" data-testid="Header">
-    <div></div>
-    <div class="header__user-menu" data-testid="Header-UserMenu">
+  <header
+    class="header"
+    data-testid="Header"
+    :class="{ 'header--desktop': desktop }"
+  >
+    <div
+      class="header__space"
+      :data-tauri-drag-region="desktop ? '' : undefined"
+    ></div>
+    <div
+      v-if="!windowOnly"
+      class="header__user-menu"
+      data-testid="Header-UserMenu"
+    >
       <button
         aria-label="Открыть поддержку"
         class="header__icon"
@@ -36,8 +47,9 @@
         @unmount-qr-auth="unmountQrAuth"
       />
     </div>
+    <DesktopWindowControls v-if="desktop" />
   </header>
-  <Teleport to="body">
+  <Teleport v-if="!windowOnly" to="body">
     <NotificationModal
       :open="state.notificationModalOpen"
       @close="state.notificationModalOpen = false"
@@ -57,6 +69,8 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
+import DesktopWindowControls from './DesktopWindowControls.vue';
+import { isDesktopApp } from '@/utils/desktop';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
 import i18n from '@/langs/config';
@@ -73,6 +87,9 @@ import {
   isAdminRole
 } from '@/components/Users/constants/roles';
 
+defineProps<{ windowOnly?: boolean }>();
+
+const desktop = isDesktopApp();
 const router = useRouter();
 const authStore = useAuthStore();
 const inbox = useSystemMessageInbox();
@@ -184,7 +201,7 @@ watch(
 
 <style scoped>
 .header {
-  min-width: 100vw;
+  inset-inline: 0;
   height: 60px;
   padding-block: 10px;
   display: grid;
@@ -199,6 +216,18 @@ watch(
   background-color: var(--white);
   display: flex;
   justify-content: space-between;
+}
+
+.header--desktop {
+  box-sizing: border-box;
+  height: var(--desktop-header-height);
+  gap: 0;
+  padding-block: 0;
+}
+
+.header__space {
+  flex: 1;
+  align-self: stretch;
 }
 
 .logo__text {
