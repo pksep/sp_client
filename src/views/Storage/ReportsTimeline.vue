@@ -227,6 +227,7 @@ import {
   type TimelineWindow
 } from '@/api/reports-timeline';
 import {
+  reportUserName,
   getEventDescription,
   getEventResult,
   getEventType,
@@ -357,7 +358,14 @@ const windowEnd = computed(() => windowStart.value + MINUTE);
 const windowKey = computed(
   () => `${windowStart.value}/${props.mode}/${props.userId}`
 );
-const sessions = computed(() => overview.value?.sessions ?? []);
+const sessions = computed(() =>
+  (overview.value?.sessions ?? []).map(session => ({
+    ...session,
+    name:
+      reportUserName({ initial: session.initial, login: session.name }) ||
+      `#${session.userId}`
+  }))
+);
 
 const readings = computed(() => {
   const available = new Map<number, DisplayReading>();
@@ -413,8 +421,7 @@ const events = computed(() => {
   const rows: TimelineEvent[] = [];
   for (const event of detail.value?.events ?? []) {
     const user =
-      event.user?.login ||
-      event.user?.initial ||
+      reportUserName(event.user) ||
       (event.userId ? `#${event.userId}` : 'Система');
     const scope = event.sessionId ? ` · сеанс №${event.sessionId}` : '';
     const value =
@@ -435,8 +442,7 @@ const events = computed(() => {
       key: `action-${event.id}`,
       time: Date.parse(event.createdAt),
       text: event.action.map(item => item.text).join(' '),
-      context:
-        event.responsible?.login || event.responsible?.initial || 'Система'
+      context: reportUserName(event.responsible) || 'Система'
     });
   }
   for (const session of sessions.value) {

@@ -27,6 +27,7 @@ export interface TimelineSession {
   id: number;
   userId: number;
   name: string;
+  initial?: string | null;
   mode: ProductionJournalMode | 'login';
   startedAt: string;
   endedAt: string | null;

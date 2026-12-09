@@ -4,6 +4,29 @@ import type {
   ProductionJournalMode
 } from '@/api/journals';
 
+export function reportUserName(
+  user?: { initial?: string | null; login?: string } | null
+): string {
+  const fullName = user?.initial?.trim() ?? '';
+  const [surname, ...givenNames] = fullName.split(/\s+/);
+
+  if (
+    !surname ||
+    [surname, ...givenNames].every(word =>
+      /^(администратор|оператор|admin|operator)$/i.test(word)
+    )
+  ) {
+    return user?.login?.trim() ?? '';
+  }
+
+  const initials = givenNames
+    .flatMap(part => part.split('.'))
+    .filter(Boolean)
+    .map(part => part[0].toLocaleUpperCase('ru') + '.');
+
+  return [surname, initials.join('')].filter(Boolean).join(' ');
+}
+
 export interface JournalPresentationContext {
   sessions?: readonly IWorkModeSession[];
   events?: readonly IProductionJournalRecord[];

@@ -30,6 +30,13 @@
             is-search
             :options="userFilterOptions"
           />
+          <YSwitch
+            class="reports-page__mode-switch"
+            data-testid="StorageJournal-ViewSwitch"
+            :default-value="view"
+            :items="VIEW_SWITCH_ITEMS"
+            @change="changeView"
+          />
           <div class="reports-page__mode-filter">
             <YSwitch
               class="reports-page__mode-switch"
@@ -39,13 +46,6 @@
               @change="onModeSwitchChange"
             />
           </div>
-          <YSwitch
-            class="reports-page__mode-switch"
-            data-testid="StorageJournal-ViewSwitch"
-            :default-value="view"
-            :items="VIEW_SWITCH_ITEMS"
-            @change="changeView"
-          />
         </div>
         <div
           v-if="view === 'График'"
@@ -115,9 +115,9 @@
                   <YTableTh
                     role="columnheader"
                     scope="col"
-                    v-if="activeMode === 'all'"
+                    v-if="activeMode === 'auto'"
                     class="reports-page__th"
-                    >Режим</YTableTh
+                    >Название цикла</YTableTh
                   >
                   <YTableTh
                     role="columnheader"
@@ -130,7 +130,7 @@
                   <YTableTh
                     role="columnheader"
                     scope="col"
-                    v-if="activeMode !== 'manual'"
+                    v-if="activeMode === 'auto'"
                     class="reports-page__th"
                   >
                     Движение графиков
@@ -167,10 +167,10 @@
                     {{ getSessionUserName(session) }}
                   </YTableTd>
                   <YTableTd
-                    v-if="activeMode === 'all'"
+                    v-if="activeMode === 'auto'"
                     class="reports-page__td"
                   >
-                    {{ MODE_LABELS[session.mode] }}
+                    {{ getCycleNames(session) }}
                   </YTableTd>
                   <YTableTd class="reports-page__td">
                     <YBadges
@@ -181,11 +181,10 @@
                     />
                   </YTableTd>
                   <YTableTd
-                    v-if="activeMode !== 'manual'"
+                    v-if="activeMode === 'auto'"
                     class="reports-page__td"
                   >
                     <YButton
-                      v-if="session.mode === 'auto'"
                       :disabled="
                         !session.chartRuns?.length ||
                         exportingSessionId !== null
@@ -202,7 +201,6 @@
                             : 'Нет графиков'
                       }}
                     </YButton>
-                    <span v-else>-</span>
                   </YTableTd>
                 </YTableRowNew>
               </template>
@@ -216,12 +214,7 @@
             <summary>Аварии вне сеансов ({{ unassignedCount }})</summary>
             <ul>
               <li v-for="event in unassignedEvents" :key="event.id">
-                <strong
-                  >{{ formatDate(event.createdAt)
-                  }}<template v-if="activeMode === 'all'">
-                    · {{ MODE_LABELS[event.journal] }}</template
-                  ></strong
-                >
+                <strong>{{ formatDate(event.createdAt) }}</strong>
                 · {{ emergencyDescription(event) }}
               </li>
             </ul>
@@ -421,6 +414,7 @@ import {
   type IRangeForDatePicker
 } from '@pksep/yui';
 import {
+  reportUserName,
   emergencyDescription,
   getEventLabel,
   getEventResult,
@@ -436,14 +430,12 @@ import ReportsTimeline from './ReportsTimeline.vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import useJournalsApi, {
+  type IJournalUser,
   type IProductionJournalRecord,
   type IWorkModeSession,
   type IWorkModeSessionStatus,
-  type ReportMode,
   type ProductionJournalMode
 } from '@/api/journals';
-import { useUsersStore } from '@/stores/users';
-import type { IUser } from '@/stores/interfaces/users';
 import { showMessage } from '@/utils';
 import useAutomaticChartHistoryApi from '@/api/automatic-chart-history';
 import {
@@ -473,11 +465,10 @@ interface SessionEventsState {
 }
 
 const REPORT_SECTIONS: Array<{
-  mode: ReportMode;
+  mode: ProductionJournalMode;
   title: string;
   badgeType: 'blue' | 'violet';
 }> = [
-  { mode: 'all', title: 'Все', badgeType: 'blue' },
   {
     mode: 'manual',
     title: 'Ручной режим',
@@ -567,15 +558,14 @@ watch(view, next => {
 
 const journalsApi = useJournalsApi();
 const chartHistoryApi = useAutomaticChartHistoryApi();
-const usersStore = useUsersStore();
-const users = ref<IUser[]>([]);
+const users = ref<IJournalUser[]>([]);
 const userFilter = ref('');
 const dateRange = reactive<IRangeForDatePicker>({ start: null, end: null });
 const limit = 50;
 const exportingSessionId = ref<number | null>(null);
 const reportExport = ref<'excel' | 'print' | null>(null);
 let isDisposed = false;
-const activeMode = ref<ReportMode>('all');
+const activeMode = ref<ProductionJournalMode>('manual');
 const activeSection = computed(
   () => REPORT_SECTIONS.find(section => section.mode === activeMode.value)!
 );
@@ -584,8 +574,7 @@ const sessionTable = ref<HTMLDivElement | null>(null);
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 let refreshingStatus = false;
 let sessionEventsRequestId = 0;
-const sessionRequestIds: Record<ReportMode, number> = {
-  all: 0,
+const sessionRequestIds: Record<ProductionJournalMode, number> = {
   manual: 0,
   auto: 0
 };
@@ -598,8 +587,9 @@ const createSessionSectionState = (): SessionSectionState => ({
   isScrolling: false
 });
 
-const sessionState = reactive<Record<ReportMode, SessionSectionState>>({
-  all: createSessionSectionState(),
+const sessionState = reactive<
+  Record<ProductionJournalMode, SessionSectionState>
+>({
   manual: createSessionSectionState(),
   auto: createSessionSectionState()
 });
@@ -627,7 +617,7 @@ const userFilterOptions = computed(() =>
   users.value
     .map(user => ({
       key: String(user.id),
-      value: user.login || user.initial || `#${user.id}`
+      value: reportUserName(user) || `#${user.id}`
     }))
     .sort((left, right) => left.value.localeCompare(right.value, 'ru'))
 );
@@ -638,20 +628,10 @@ const formatDate = (iso: string): string => {
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString('ru-RU');
 };
 
-const normalizeUserName = (value?: string | null): string => {
-  const words = value?.trim().split(/\s+/).filter(Boolean) ?? [];
-  if (words.length > 1 && words.every(word => word === words[0])) {
-    return words[0];
-  }
-
-  return words.join(' ');
-};
-
 const getSessionUserName = (session: IWorkModeSession): string => {
   if (!session.user) return `#${session.userId}`;
 
-  const name =
-    normalizeUserName(session.user.initial) || session.user.login?.trim();
+  const name = reportUserName(session.user);
   const serviceNumber = session.user.serviceNumber?.trim();
 
   if (name && serviceNumber) return `${name} (таб. № ${serviceNumber})`;
@@ -703,14 +683,14 @@ const buildDateParams = (): { dateFrom?: string; dateTo?: string } => {
 const buildSessionsSection = (
   name: string,
   sessions: readonly IWorkModeSession[],
-  mode: ReportMode
+  mode: ProductionJournalMode
 ): ReportSection => ({
   name,
   columns: [
     'Начало сеанса',
     'Конец сеанса',
     'Пользователь',
-    ...(mode === 'all' ? ['Режим'] : []),
+    ...(mode === 'auto' ? ['Название цикла'] : []),
     'Состояние',
     ...(mode === 'manual' ? [] : ['Движение графиков'])
   ],
@@ -718,7 +698,7 @@ const buildSessionsSection = (
     formatDate(session.startedAt),
     session.endedAt ? formatDate(session.endedAt) : '-',
     getSessionUserName(session),
-    ...(mode === 'all' ? [MODE_LABELS[session.mode]] : []),
+    ...(mode === 'auto' ? [getCycleNames(session)] : []),
     [
       getSessionStatus(session).label,
       session.lastEmergency &&
@@ -731,6 +711,17 @@ const buildSessionsSection = (
     ...(mode === 'manual' ? [] : [getChartHistoryStatus(session)])
   ])
 });
+
+const getCycleNames = (session: IWorkModeSession): string => {
+  const names = [
+    ...(session.cycleNames ?? []),
+    ...(session.chartRuns ?? []).map(run => run.cycleName)
+  ]
+    .map(name => name.trim())
+    .filter(Boolean);
+
+  return [...new Set(names)].join(', ') || '-';
+};
 
 const getChartHistoryStatus = (session: IWorkModeSession): string => {
   if (session.mode === 'manual') return '-';
@@ -813,15 +804,13 @@ async function loadUnassigned(append = false): Promise<void> {
 }
 
 function buildUnassignedSection(
-  events: readonly IProductionJournalRecord[],
-  mode: ReportMode
+  events: readonly IProductionJournalRecord[]
 ): ReportSection {
   return {
     name: 'Аварии вне сеансов',
-    columns: ['Дата и время', ...(mode === 'all' ? ['Режим'] : []), 'Авария'],
+    columns: ['Дата и время', 'Авария'],
     rows: events.map(event => [
       formatDate(event.createdAt),
-      ...(mode === 'all' ? [MODE_LABELS[event.journal]] : []),
       emergencyDescription(event)
     ])
   };
@@ -895,7 +884,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
     }
 
     if (type === 'print' && unassignedEvents.value.length) {
-      sections.push(buildUnassignedSection(unassignedEvents.value, mode));
+      sections.push(buildUnassignedSection(unassignedEvents.value));
     } else if (type === 'excel' && !session) {
       const events = await collectReportRows((page, pageLimit) =>
         journalsApi.fetchJournal(mode, {
@@ -909,16 +898,13 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       );
       const emergencies = events.filter(event => event.isEmergency === true);
       if (emergencies.length)
-        sections.push(buildUnassignedSection(emergencies, mode));
+        sections.push(buildUnassignedSection(emergencies));
     }
 
     if (isDisposed) return;
 
     const report: ReportDocument = {
-      title:
-        mode === 'all'
-          ? 'Отчёты: все режимы'
-          : `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
+      title: `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
       description: [
         `Период: ${dates.dateFrom ? formatDate(dates.dateFrom) : 'С начала истории'} - ${formatDate(cutoff)}`,
         `Пользователь: ${userName}`
@@ -950,7 +936,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
 };
 
 const loadSessions = async (
-  mode: ReportMode,
+  mode: ProductionJournalMode,
   append = false
 ): Promise<void> => {
   const state = sessionState[mode];
@@ -1081,7 +1067,7 @@ const loadMoreSessionEvents = (): void => {
   );
 };
 
-const selectMode = (mode: ReportMode): void => {
+const selectMode = (mode: ProductionJournalMode): void => {
   if (activeMode.value === mode) return;
 
   activeMode.value = mode;
@@ -1107,7 +1093,7 @@ const reloadAll = async (): Promise<void> => {
 };
 
 const callSessionPagination = async (
-  mode: ReportMode,
+  mode: ProductionJournalMode,
   event: Event
 ): Promise<void> => {
   const state = sessionState[mode];
@@ -1236,7 +1222,7 @@ onMounted(async (): Promise<void> => {
   }, 15_000);
 
   try {
-    users.value = (await usersStore.getAllUsersList()) ?? [];
+    users.value = await journalsApi.fetchReportUsers();
   } catch {
     users.value = [];
   }

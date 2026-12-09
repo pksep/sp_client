@@ -1,3 +1,4 @@
+import { NotFoundError } from '@pksep/reqi';
 import serverApi from '@/utils/api/server-api';
 import { workModeTabId } from '@/utils/work-mode-tab';
 
@@ -38,6 +39,7 @@ export interface IWorkModeSession {
     IProductionJournalRecord,
     'id' | 'action' | 'createdAt' | 'details'
   > | null;
+  cycleNames?: string[];
   chartRuns?: Array<{
     id: number;
     cycleId: number | null;
@@ -71,7 +73,7 @@ export interface IWorkModeSessionsResponse {
 
 export type IWorkModeSessionStatus = Pick<
   IWorkModeSession,
-  'id' | 'endedAt' | 'closedReason' | 'lastEmergency'
+  'id' | 'endedAt' | 'closedReason' | 'lastEmergency' | 'cycleNames'
 >;
 
 const useJournalsApi = () => {
@@ -85,6 +87,18 @@ const useJournalsApi = () => {
     });
 
     return query.size ? `?${query.toString()}` : '';
+  };
+
+  const fetchReportUsers = async (): Promise<IJournalUser[]> => {
+    try {
+      return await serverApi.get<IJournalUser[]>('/users/list/report', {
+        parsed: true
+      });
+    } catch (error) {
+      if (!(error instanceof NotFoundError)) throw error;
+
+      return serverApi.get<IJournalUser[]>('/users/list', { parsed: true });
+    }
   };
 
   const fetchJournal = async (
@@ -177,6 +191,7 @@ const useJournalsApi = () => {
   };
 
   return {
+    fetchReportUsers,
     fetchJournal,
     fetchSessions,
     fetchSessionEvents,

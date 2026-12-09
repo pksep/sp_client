@@ -162,7 +162,12 @@ test.beforeEach(async ({ page, baseURL }): Promise<void> => {
               endedAt: '2026-11-20T08:00:30.000Z',
               lastSeenAt: '2026-11-20T08:00:30.000Z',
               closedReason: 'left',
-              user: { id: auth.id, initial: 'Тестовый оператор' }
+              cycleNames: mode === 'auto' ? ['Первый цикл', 'Второй цикл'] : [],
+              user: {
+                id: auth.id,
+                initial: 'Смирнов Иван Андреевич',
+                login: 'operator42'
+              }
             }
           ],
           count: 1,
@@ -336,14 +341,20 @@ test('суточный график открывается в ширину ст�
   );
   await expect(timeline.locator('canvas')).toHaveCount(1);
   await expect(
-    page.getByRole('status').filter({ hasText: 'Не удалось загрузить график за период' })
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Не удалось загрузить график за период' })
   ).toBeVisible();
   await expect(
-    page.getByRole('status').filter({ hasText: 'Не удалось загрузить показания и события' })
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Не удалось загрузить показания и события' })
   ).toBeVisible();
   await expect(timeline.getByRole('alert')).toHaveCount(0);
   await expect
-    .poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight), { timeout: 12000 })
+    .poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight), {
+      timeout: 12000
+    })
     .toBe(true);
   await expect(chart).toHaveCSS('height', '360px');
   await expect(timeline.getByRole('button', { name: 'Повторить' })).toHaveCount(
@@ -369,9 +380,9 @@ test('суточный график открывается в ширину ст�
     toolbar.getByRole('button', { name: 'Выйти из полноэкранного режима' })
   ).toBeVisible();
   await views.getByText('Таблицы', { exact: true }).click();
-  await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
+  await expect(page.getByTestId('Reports-manual-Sessions')).toBeVisible();
   await expect(toolbar.getByTestId('TimelineToolbar')).toHaveCount(0);
-  await expect(page.getByTestId('Reports-all-Sessions')).not.toHaveClass(
+  await expect(page.getByTestId('Reports-manual-Sessions')).not.toHaveClass(
     /card-yui-kit/
   );
   await expect
@@ -498,7 +509,7 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
     success: true,
     details: { emergency: true, source: 'physical_panel' }
   };
-  await page.route('**/api/journals/all/sessions?**', route =>
+  await page.route('**/api/journals/auto/sessions?**', route =>
     route.fulfill({
       json: {
         rows: [
@@ -509,7 +520,13 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
             startedAt: createdAt,
             endedAt: createdAt,
             closedReason: 'left',
-            chartRuns: [{ id: 1, cycleId: 6, cycleName: 'Тест' }],
+            user: {
+              id: 42,
+              initial: 'Администратор Администратор Администратор',
+              login: 'Admin.A.A'
+            },
+            cycleNames: ['Первый цикл', 'Второй цикл'],
+            chartRuns: [{ id: 1, cycleId: 6, cycleName: 'Первый цикл' }],
             lastEmergency: fault
           }
         ],
@@ -517,25 +534,34 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
       }
     })
   );
-  await page.route('**/api/journals/production?**', route =>
+  await page.route('**/api/journals/auto?**', route =>
     route.fulfill({ json: { rows: [panel], count: 1 } })
   );
   await page.route('**/api/journals/auto/sessions/101/events?**', route =>
     route.fulfill({ json: { rows: [fault], count: 1 } })
   );
   await page.goto('/storage');
+  await page.getByTestId('StorageJournal-ModeSwitch-Item1').click();
   await expect(
-    page.getByRole('columnheader', { name: 'Режим', exact: true })
+    page.getByRole('columnheader', { name: 'Название цикла', exact: true })
   ).toBeVisible();
-  const session = page.getByTestId('Reports-all-Session-101');
+  const session = page.getByTestId('Reports-auto-Session-101');
   await expect(session).toContainText('Завершён с аварией');
+  await expect(
+    session.getByRole('cell', { name: 'Admin.A.A', exact: true })
+  ).toBeVisible();
+  await expect(
+    session.getByRole('cell', { name: 'Первый цикл, Второй цикл', exact: true })
+  ).toBeVisible();
   await page.route('**/automatic-chart-history/sessions/101/export', route =>
     route.fulfill({ contentType: 'application/octet-stream', body: 'fixture' })
   );
   const download = page.waitForEvent('download');
   await session.getByRole('button', { name: 'Скачать Excel' }).click();
   await download;
-  await expect(session.getByRole('button', { name: /Подробности сеанса/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(
+    session.getByRole('button', { name: /Подробности сеанса/ })
+  ).toHaveAttribute('aria-expanded', 'false');
   await session
     .getByRole('button', { name: 'Подробности сеанса № 101' })
     .press('Enter');
@@ -562,8 +588,8 @@ for (const mode of ['manual', 'auto'] as const) {
     await page
       .getByTestId(
         mode === 'auto'
-          ? 'StorageJournal-ModeSwitch-Item2'
-          : 'StorageJournal-ModeSwitch-Item1'
+          ? 'StorageJournal-ModeSwitch-Item1'
+          : 'StorageJournal-ModeSwitch-Item0'
       )
       .click();
 
@@ -572,6 +598,15 @@ for (const mode of ['manual', 'auto'] as const) {
     await expect(
       page.getByRole('columnheader', { name: 'Режим', exact: true })
     ).toHaveCount(0);
+    await expect(
+      page.getByRole('columnheader', { name: 'Название цикла' })
+    ).toHaveCount(mode === 'auto' ? 1 : 0);
+    await expect(
+      page.getByTestId('StorageJournal-ModeSwitch').getByRole('listitem')
+    ).toHaveText(['Ручной режим', 'Автоматический режим']);
+    await expect(
+      page.locator('.reports-page__filter + .reports-page__mode-switch')
+    ).toHaveAttribute('data-testid', 'StorageJournal-ViewSwitch');
     await expect(
       page.getByRole('columnheader', { name: 'Подробности' })
     ).toHaveCount(0);
@@ -584,7 +619,7 @@ for (const mode of ['manual', 'auto'] as const) {
       return getComputedStyle(row).backgroundColor;
     });
 
-    await session.getByText('Тестовый оператор').click();
+    await session.getByText('Смирнов И.А.').click();
     await page.mouse.move(0, 0);
     await expect(session).toHaveCSS('background-color', hoverColor);
     const hide = session.getByRole('button', { name: /Подробности сеанса/ });
@@ -622,7 +657,12 @@ for (const mode of ['manual', 'auto'] as const) {
     ]);
 
     expect(sections[0].rows).toHaveLength(1);
-    expect(sections[0].rows[0]).toContain('Тестовый оператор');
+    expect(sections[0].columns.includes('Название цикла')).toBe(
+      mode === 'auto'
+    );
+    expect(sections[0].rows[0]).toContain('Смирнов И.А.');
+    if (mode === 'auto')
+      expect(sections[0].rows[0]).toContain('Первый цикл, Второй цикл');
     expect(sections[1].rows).toHaveLength(215);
     expect(sections[1].rows[0][4]).toBe('0');
     await expect(
@@ -638,7 +678,8 @@ for (const mode of ['manual', 'auto'] as const) {
 
     expect(printed).toHaveLength(2);
     expect(printed[0].name).toBe('Сеансы пользователей');
-    expect(printed[1].name).toContain('События сеанса · Тестовый оператор');
+    expect(printed[0].rows).toEqual(sections[0].rows);
+    expect(printed[1].name).toContain('События сеанса · Смирнов И.А.');
     expect(printed[1].columns).toEqual(sections[1].columns);
     expect(printed[1].rows).toEqual(sections[1].rows.slice(0, 50));
     await hide.click();
@@ -656,12 +697,12 @@ test('reports fill the viewport until a session opens with taller tables', async
   page
 }): Promise<void> => {
   await page.setViewportSize({ width: 1056, height: 893 });
-  await page.route('**/api/journals/all/sessions?**', async route => {
+  await page.route('**/api/journals/manual/sessions?**', async route => {
     const rows = Array.from({ length: 14 }, (_, index) => ({
       id: 101 + index,
       mode: 'manual',
       userId: 42,
-      user: { id: 42, initial: 'Тестовый оператор' },
+      user: { id: 42, initial: 'Смирнов Иван Андреевич', login: 'operator42' },
       startedAt: '2026-11-20T08:00:00.000Z',
       endedAt: '2026-11-20T08:10:00.000Z',
       closedReason: 'left'
@@ -671,7 +712,7 @@ test('reports fill the viewport until a session opens with taller tables', async
   });
   await page.goto('/storage');
   const report = page.getByTestId('StorageJournalPage');
-  const session = page.getByTestId('Reports-all-Session-107');
+  const session = page.getByTestId('Reports-manual-Session-107');
   const open = session.getByRole('button', { name: /Подробности сеанса/ });
   await expect(open).toBeInViewport();
 
@@ -691,7 +732,7 @@ test('reports fill the viewport until a session opens with taller tables', async
 
   await open.click();
   await expect(
-    report.getByRole('heading', { name: /События сеанса.*Тестовый оператор/ })
+    report.getByRole('heading', { name: /События сеанса.*Смирнов И/ })
   ).toBeVisible();
   await expect(separator).toHaveCSS('border-top-color', 'rgb(231, 231, 231)');
   const hide = session.getByRole('button', { name: /Подробности сеанса/ });
@@ -848,13 +889,13 @@ test('Excel exports events from the selected session within the date filter', as
   page
 }): Promise<void> => {
   await page.clock.install({ time: new Date('2026-11-23T09:00:00.000Z') });
-  await page.route('**/api/users/list', async route => {
+  await page.route('**/api/users/list/report', async route => {
     await route.fulfill({
       json: [
         {
           id: 42,
           login: 'Оператор фильтра',
-          initial: 'Оператор фильтра',
+          initial: 'Иванов Степан Сергеевич',
           serviceNumber: 'filter-42',
           ban: false
         }
@@ -863,7 +904,7 @@ test('Excel exports events from the selected session within the date filter', as
   });
   const included = records('manual', 42).map(record => ({
     ...record,
-    user: { id: 42, initial: 'Оператор фильтра' }
+    user: { id: 42, initial: 'Иванов Степан Сергеевич' }
   }));
   const dataset = [
     ...included,
@@ -902,7 +943,7 @@ test('Excel exports events from the selected session within the date filter', as
               endedAt: '2026-11-20T08:00:30.000Z',
               lastSeenAt: '2026-11-20T08:00:30.000Z',
               closedReason: 'left',
-              user: { id: 42, initial: 'Оператор фильтра' }
+              user: { id: 42, initial: 'Иванов Степан Сергеевич' }
             }
           ],
           count: 1,
@@ -935,12 +976,12 @@ test('Excel exports events from the selected session within the date filter', as
     });
   });
   await page.goto('/storage');
-  await page.getByTestId('StorageJournal-ModeSwitch-Item1').click();
+  await page.getByTestId('StorageJournal-ModeSwitch-Item0').click();
   await expect(page.getByTestId('Reports-manual-Session-101')).toBeVisible();
   await page.getByText('Все пользователи', { exact: true }).click();
   await page
     .locator('.filter__options:visible')
-    .getByText('Оператор фильтра', { exact: true })
+    .getByText('Иванов С.С.', { exact: true })
     .click();
   await page
     .getByTestId(
@@ -990,7 +1031,7 @@ test('Excel exports events from the selected session within the date filter', as
   expect(sections[1].rows).toHaveLength(215);
   expect(fileText).not.toContain('Чужой пользователь вне выборки');
   expect(fileText).not.toContain('Старая дата вне выборки');
-  expect(fileText).toContain('Пользователь: Оператор фильтра');
+  expect(fileText).toContain('Пользователь: Иванов С.С.');
   expect(fileText).toContain('20.11.2026');
   expect(fileText).toContain('22.11.2026');
   expect(exportQueries).toHaveLength(2);
@@ -1015,7 +1056,7 @@ test('with details closed, Excel exports only sessions and print uses the loaded
 
   const sessionRows = [
     { ...sample, id: 101, mode: 'manual' },
-    { ...sample, id: 102, mode: 'auto', endedAt: '2026-11-20T08:10:00.000Z' },
+    { ...sample, id: 102, mode: 'manual', endedAt: '2026-11-20T08:10:00.000Z' },
     ...Array.from({ length: 50 }, (_, index) => ({
       ...sample,
       id: 103 + index,
@@ -1032,7 +1073,7 @@ test('with details closed, Excel exports only sessions and print uses the loaded
       journalRequests.push(path);
     }
   });
-  await page.route('**/api/journals/all/sessions?**', async route => {
+  await page.route('**/api/journals/manual/sessions?**', async route => {
     const query = new URL(route.request().url()).searchParams;
     const limit = Number(query.get('limit') ?? 50);
     const offset = (Number(query.get('page') ?? 1) - 1) * limit;
@@ -1046,16 +1087,13 @@ test('with details closed, Excel exports only sessions and print uses the loaded
   });
 
   await page.goto('/storage');
-  await expect(page.getByTestId('Reports-all-Session-101')).toContainText(
-    'Ручной'
-  );
-  await expect(page.getByTestId('Reports-all-Session-102')).toContainText(
-    'Автоматический'
-  );
-  await expect(page.getByTestId('Reports-all-Session-101')).toContainText(
+  await expect(
+    page.getByRole('columnheader', { name: 'Название цикла' })
+  ).toHaveCount(0);
+  await expect(page.getByTestId('Reports-manual-Session-101')).toContainText(
     'Активный'
   );
-  await expect(page.getByTestId('Reports-all-Session-102')).toContainText(
+  await expect(page.getByTestId('Reports-manual-Session-102')).toContainText(
     'Завершён'
   );
   const download = page.waitForEvent('download');
@@ -1065,10 +1103,7 @@ test('with details closed, Excel exports only sessions and print uses the loaded
   const [sessions] = workbookSections(workbook, ['Сеансы пользователей']);
 
   expect(sessions.rows).toHaveLength(52);
-  expect(sessions.rows.slice(0, 2).map(row => row[3])).toEqual([
-    'Ручной',
-    'Автоматический'
-  ]);
+  expect(sessions.columns).not.toContain('Режим');
   expect(XLSX.utils.sheet_to_csv(workbook.Sheets.Отчёт)).not.toContain(
     'События сеанса'
   );
@@ -1077,18 +1112,18 @@ test('with details closed, Excel exports only sessions and print uses the loaded
     .poll(() => printedSections(page))
     .toEqual([{ ...sessions, rows: sessions.rows.slice(0, 50) }]);
   expect(
-    journalRequests.filter(path => path === '/api/journals/production')
+    journalRequests.filter(path => path === '/api/journals/manual')
   ).toHaveLength(2);
   expect(
-    journalRequests.filter(path => path !== '/api/journals/production')
-  ).toEqual(['/api/journals/all/sessions', '/api/journals/all/sessions']);
+    journalRequests.filter(path => path !== '/api/journals/manual')
+  ).toEqual(['/api/journals/manual/sessions', '/api/journals/manual/sessions']);
 });
 
 test('a failed second page shows a notification and never downloads a partial report', async ({
   page
 }): Promise<void> => {
   await page.goto('/storage');
-  await page.getByTestId('StorageJournal-ModeSwitch-Item1').click();
+  await page.getByTestId('StorageJournal-ModeSwitch-Item0').click();
   await page.getByTestId('Reports-manual-Session-101').click();
   await page.route(
     '**/api/journals/manual/sessions/101/events?**',
@@ -1156,7 +1191,8 @@ test('график показывает все сеансы и переменн�
         sessions: [
           {
             id: 44,
-            name: 'Оператор',
+            name: 'operator42',
+            initial: 'Смирнов Иван Андреевич',
             mode: 'manual',
             startedAt: new Date(start).toISOString(),
             endedAt: new Date(end).toISOString()
@@ -1234,6 +1270,7 @@ test('график показывает все сеансы и переменн�
   await expect(values.locator('tbody tr')).toHaveCount(1);
   await expect(values.getByRole('cell').last()).toHaveText('0');
   await values.getByPlaceholder('Поиск переменной').fill('');
+  await expect(tables.nth(1)).toContainText('Смирнов И.А.');
   await tables
     .nth(1)
     .getByRole('button', { name: 'Показать сеанс №44' })
@@ -1285,6 +1322,8 @@ test('период общий для таблиц и графика, после�
   const timeline = page.getByTestId('ReportsTimeline');
   const views = page.getByTestId('StorageJournal-ViewSwitch');
   const calendar = 'StorageJournal-DateRange-DataPickerRange-';
+  await page.getByTestId('StorageJournal-ModeSwitch-Item1').click();
+  await expect.poll(() => requests.at(-1)?.get('mode')).toBe('auto');
   await page
     .getByTestId(calendar + 'Component-Start-Choose-HeaderBtn-Trigger')
     .click();
@@ -1321,7 +1360,7 @@ test('период общий для таблиц и графика, после�
   await expect(row.getByRole('cell').nth(2)).toHaveText('23:00:00 / 01:00:00');
   const tableRequest = page.waitForRequest(
     req =>
-      req.url().includes('/journals/all/sessions?') &&
+      req.url().includes('/journals/auto/sessions?') &&
       new URL(req.url()).searchParams.get('dateFrom') === start.toISOString()
   );
   await views.getByText('Таблицы', { exact: true }).click();
@@ -1336,7 +1375,7 @@ test('период общий для таблиц и графика, после�
   await views.getByText('Таблицы', { exact: true }).click();
   await expect(timeline).toHaveCount(0);
   await page.goto('/storage');
-  await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
+  await expect(page.getByTestId('Reports-manual-Sessions')).toBeVisible();
   await expect(timeline).toHaveCount(0);
 });
 
@@ -1561,7 +1600,8 @@ test('мониторинг отдельно фильтрует системны�
         source: 'auto',
         severity: 'emergency',
         title: 'Сработал аварийный стоп',
-        description: 'Не удалось прочитать регистр 16466: Req timed out; err: Timeout'
+        description:
+          'Не удалось прочитать регистр 16466: Req timed out; err: Timeout'
       }
     ].filter(row =>
       row.source === 'system'
@@ -1579,7 +1619,9 @@ test('мониторинг отдельно фильтрует системны�
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
   const toggle = page.getByRole('switch', { name: 'Аварии режимов' });
   const rows = page.getByRole('table').locator('tbody tr');
-  await expect(rows.filter({ hasText: '16466' })).toContainText('контроллер не прислал ответ');
+  await expect(rows.filter({ hasText: '16466' })).toContainText(
+    'контроллер не прислал ответ'
+  );
   await expect(rows).toHaveCount(3);
   await expect(toggle).toBeChecked();
   expect(queries[0].get('from')).toBe(new Date(2026, 10, 24).toISOString());
