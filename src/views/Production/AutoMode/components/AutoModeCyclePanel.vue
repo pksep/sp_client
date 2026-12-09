@@ -4,9 +4,9 @@
     <div class="auto-cycle-panel__header">
       <div class="auto-cycle-panel__info">
         <span class="auto-cycle-panel__name">{{ cycle.name }}</span>
-        <span class="auto-cycle-panel__description">{{
-          cycle.description
-        }}</span>
+        <span v-if="cycle.description" class="auto-cycle-panel__description">
+          {{ cycle.description }}
+        </span>
         <div class="auto-cycle-panel__status-line">
           <CycleStatusBadge
             :status="cycleStatus"
@@ -16,10 +16,15 @@
             {{ actionProgressLabel }}
           </span>
           <span class="auto-cycle-panel__time">
-            прошло {{ formatTime(totalElapsed) }}
+            Общее время цикла {{ formatTime(totalCycleDuration) }}
+          </span>
+        </div>
+        <div class="auto-cycle-panel__timers">
+          <span class="auto-cycle-panel__time">
+            Прошло {{ formatTime(totalElapsed) }} ({{ totalElapsed }} сек)
           </span>
           <span class="auto-cycle-panel__time">
-            осталось {{ formatTime(remainingTime) }}
+            Осталось {{ formatTime(remainingTime) }}
           </span>
         </div>
       </div>
@@ -165,13 +170,16 @@ const formatTime = (seconds: number): string => {
   line-height: 1.2;
 }
 
-.auto-cycle-panel__status-line {
+.auto-cycle-panel__status-line,
+.auto-cycle-panel__timers {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .auto-cycle-panel__time {
+  white-space: nowrap;
   font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
