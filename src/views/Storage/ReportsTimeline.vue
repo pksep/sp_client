@@ -953,7 +953,7 @@ defineExpose({ canExport, exportTimeline });
   text-align: center;
 }
 .timeline__heading {
-  gap: 4px 16px;
+  gap: 2px 8px;
 }
 .timeline__legend {
   gap: 6px;
@@ -963,7 +963,7 @@ defineExpose({ canExport, exportTimeline });
   gap: 2px;
   min-height: 32px;
   line-height: 1.25;
-  font-size: 16px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
