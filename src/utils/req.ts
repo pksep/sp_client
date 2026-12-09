@@ -1,15 +1,17 @@
 import { showMessage } from '@/utils/';
 import PATH_TO_SERVER, { DIRECT_PATH_TO_SERVER } from '@/utils/path';
-import { addFieldByCondition, decompressJson } from '@pksep/zod-shared';
+import { decompressJson } from '@pksep/zod-shared';
 import { parse } from 'content-type';
-import Cookies from 'universal-cookie';
+import {
+  attachServerSession,
+  checkServerSession
+} from '@/utils/api/server-session';
 
 export interface IReqOptions extends RequestInit {
   query?: any;
 }
 
 window.REQUEST_STATE = [];
-const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 const isAbsoluteUrl = (path: string) => /^https?:\/\//i.test(path);
 
 const buildRequestUrl = (basePath: string, path: string) =>
@@ -23,11 +25,6 @@ async function requestWithBase(
   const defaultOptions: RequestInit = {
     credentials: 'include'
   };
-  const user = localStorage.getItem('auth')
-    ? JSON.parse(localStorage.getItem('auth'))
-    : null;
-
-  const id = user?.id || null;
 
   // Объединяем с пользовательскими настройками
   options = {
@@ -35,19 +32,15 @@ async function requestWithBase(
     ...options
   };
 
-  // Если есть кастомные headers, создаем Headers объект
-
-  options.headers = new Headers({
-    ...addFieldByCondition(options.headers, options.headers),
-    ...addFieldByCondition(id, { 'user-id': `${id}` })
-  });
-
   if (options.query) {
     path = `${path}?` + new URLSearchParams(options.query).toString();
     delete options.query;
   }
 
-  const newRequest = fetch(buildRequestUrl(basePath, path), options);
+  const request = new Request(buildRequestUrl(basePath, path), options);
+  const newRequest = fetch(attachServerSession(request)).then(
+    checkServerSession
+  );
 
   newRequest.catch((err: Error) => {
     if (err.name !== 'AbortError') {
@@ -57,18 +50,8 @@ async function requestWithBase(
 
   window.REQUEST_STATE.push(newRequest);
   const result = await newRequest;
-  if (!result.ok && result.statusText == 'Unauthorized') {
-    console.debug("!result.ok && result.statusText == 'Unauthorized'");
-    localStorage.removeItem('auth');
-    localStorage.removeItem('roleAssets');
-    cookies.remove('access_token', {
-      path: '/'
-    });
-
-    return result;
-  }
-
   setTimeout(() => window.watchRequest(newRequest), 1000);
+  if (result.status === 401) return result;
 
   if (options.method === 'head' || options.method === 'HEAD') {
     if (!result.ok) return false;

@@ -13,7 +13,13 @@
         />
         <Suspense>
           <template #default>
-            <router-view />
+            <FactorySettingsGate
+              v-if="route.meta.factorySettings"
+              :key="JSON.stringify([route.name, authStore.getAuth?.token])"
+            >
+              <router-view />
+            </FactorySettingsGate>
+            <router-view v-else />
           </template>
           <template #fallback>
             <Loader />
@@ -30,12 +36,34 @@
     :has-been-online="connectionStore.hasBeenOnline"
     :status="connectionStore.status"
   />
+  <ModalConfirm
+    v-if="updates.promptOpen"
+    :open="true"
+    data-testid="DesktopUpdate-Install"
+    cancel-label="Позже"
+    :confirm-label="updates.phase === 'installed' ? 'Перезапустить' : 'Установить'"
+    width="min(440px, calc(100vw - 32px))"
+    @unmount-close="updates.promptOpen = false"
+    @unmount-confirm="updates.installUpdate"
+  >
+    <template #title>Обновление Smart Press {{ updates.version }}</template>
+    {{ updates.phase === 'installed'
+      ? 'Обновление установлено. Перезапустить приложение сейчас?'
+      : 'Новая версия скачана. Установить её и перезапустить приложение?' }}
+  </ModalConfirm>
 </template>
 <script setup lang="ts">
+import ModalConfirm from '@/UI/ModalConfirm.vue';
+import FactorySettingsGate from '@/views/Settings/components/FactorySettingsGate.vue';
+import { useDesktopUpdateStore } from '@/stores/desktop-update';
+import { isDesktopApp } from '@/utils/desktop';
 import '@/assets/style/style.css';
 import HeadersNav from '@/UI/HeaderNav.vue';
 import Authorization from '@/views/Authorization';
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
+import { listenForMessages } from '@/api/system-messages';
+import { useSystemMessageInbox } from '@/stores/system-message-inbox';
+import { useNotificationsStore } from '@/stores/notifications';
 import UserActionNotificationsVue from '@/UI/UserActionNotifications';
 import PushNotification from '@/UI/PushNotification';
 import { useAuthStore } from '@/stores/auth';
@@ -54,9 +82,60 @@ const router = useRouter();
 const navigationStore = useNavigationStore();
 const globalStore = useGlobalStore();
 const connectionStore = useBackendConnectionStore();
+const updates = useDesktopUpdateStore();
+const notifications = useNotificationsStore();
+const inbox = useSystemMessageInbox();
+const notificationTypes = {
+  info: 'i',
+  warning: 'w',
+  emergency: 'e',
+  success: 's'
+} as const;
 
-onMounted(() => connectionStore.start());
-onBeforeUnmount(() => connectionStore.stop());
+watch(
+  () => authStore.getAuth?.token,
+  (token, _previous, onCleanup) => {
+    inbox.$reset();
+    if (!token) return;
+
+    const controller = new AbortController();
+    onCleanup(() => controller.abort());
+    inbox.syncReadUpdates(authStore.getAuth.id, controller.signal);
+    void listenForMessages(
+      controller.signal,
+      popup => {
+        inbox.merge([popup]);
+        notifications.addUserActionNotified(
+          {
+            id: popup.id,
+            title: popup.title,
+            message: popup.description,
+            type: notificationTypes[popup.severity]
+          },
+          true
+        );
+      },
+      items => inbox.merge(items)
+    );
+  },
+  { immediate: true, flush: 'sync' }
+);
+
+const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
+let updateTimer: number | undefined;
+
+onMounted((): void => {
+  connectionStore.start();
+  if (isDesktopApp()) {
+    void updates.checkForUpdate();
+    updateTimer = window.setInterval(updates.checkForUpdate, updateCheckIntervalMs);
+  }
+});
+
+onBeforeUnmount((): void => {
+  window.clearInterval(updateTimer);
+  connectionStore.stop();
+});
 
 const state = reactive({
   renderApplication: computed(
@@ -171,14 +250,14 @@ a {
   background-color: var(--background-light-color);
 }
 
-input {
+input:where(:not(.checkbox-yui-kit)) {
   border-radius: 5px;
   border: 1px solid #d3d3d3;
   padding: 5px;
   width: max-content;
 }
 
-input[type='checkbox'] {
+input[type='checkbox']:where(:not(.checkbox-yui-kit)) {
   padding: 0;
 }
 

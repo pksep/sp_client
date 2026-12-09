@@ -1,106 +1,95 @@
-import type { EChartsOption, LineSeriesOption } from 'echarts';
-import type { TimelineOverview } from '@/api/reports-timeline';
+import type { TimelineActivity, TimelineMark } from '@/api/reports-timeline';
 
-type Point = [number, number | null];
+export interface TimelineLane {
+  name: string;
+  color: string;
+  marks: TimelineMark[];
+}
 
-export function reportChartOption(
-  from: number,
-  to: number,
-  cursor: number,
-  formatTime: (time: number) => string,
-  series: LineSeriesOption[]
-): EChartsOption {
+export function mergeTimelineActivity(
+  history: TimelineActivity,
+  today: TimelineActivity
+): TimelineActivity {
+  const variables = new Map(history.variables.map(item => [item.id, item]));
+  for (const item of today.variables) {
+    const earlier = variables.get(item.id);
+    variables.set(
+      item.id,
+      earlier ? { ...item, marks: [...earlier.marks, ...item.marks] } : item
+    );
+  }
+  const sessions = new Map(history.sessions.map(item => [item.id, item]));
+  for (const session of today.sessions) sessions.set(session.id, session);
+
   return {
-    animation: false,
-    grid: { top: 14, right: 20, bottom: 28, left: 46 },
-    tooltip: { trigger: 'axis', confine: true, renderMode: 'richText' },
-    xAxis: {
-      type: 'time',
-      min: from,
-      max: to,
-      splitNumber: 5,
-      axisTick: { show: false },
-      axisLabel: { formatter: formatTime, hideOverlap: true },
-      axisLine: { lineStyle: { color: '#94a3b8' } },
-      splitLine: { show: true, lineStyle: { color: '#e2e8f0' } },
-      axisPointer: {
-        show: true,
-        value: cursor,
-        status: 'show',
-        snap: false,
-        label: { show: false }
-      }
-    },
-    yAxis: {
-      type: 'value',
-      minInterval: 1,
-      splitNumber: 3,
-      splitLine: { lineStyle: { color: '#e2e8f0' } }
-    },
-    series
+    from: history.from,
+    variables: [...variables.values()],
+    events: [...history.events, ...today.events],
+    sessions: [...sessions.values()].sort(
+      (a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt) || a.id - b.id
+    )
   };
 }
 
-function stepSeries(
-  name: string,
-  data: Point[],
-  color: string
-): LineSeriesOption {
-  return {
-    name,
-    type: 'line',
-    step: 'end',
-    showSymbol: false,
-    connectNulls: false,
-    lineStyle: { width: 2, color },
-    itemStyle: { color },
-    data
-  };
+// A brief change can be narrower than a pixel. Clicking its visible mark selects a recorded timestamp.
+export function timeOnMark(
+  marks: TimelineMark[],
+  at: number,
+  minimumWidth: number
+): number | undefined {
+  let nearest: number | undefined;
+  for (const [first, last] of marks) {
+    if (
+      at < first - minimumWidth / 6 ||
+      at > Math.max(first + minimumWidth, last)
+    )
+      continue;
+    const point = Math.abs(at - first) < Math.abs(at - last) ? first : last;
+    if (nearest === undefined || Math.abs(point - at) < Math.abs(nearest - at))
+      nearest = point;
+  }
+
+  return nearest;
 }
 
-export function overviewSeries(
-  overview: TimelineOverview | null,
+export function activityLanes(
+  activity: TimelineActivity | null,
   from: number,
   until: number
-): LineSeriesOption[] {
-  if (!overview || until <= from) return [];
-
-  const buckets = new Map(overview.buckets.map(item => [item.bucket, item]));
-  const changes: Point[] = [];
-  const actions: Point[] = [];
-  for (
-    let time = from, index = 0;
-    time < until;
-    time += overview.bucketMs, index++
-  ) {
-    const bucket = buckets.get(index);
-    changes.push([time, bucket?.variables ?? 0]);
-    actions.push([time, bucket?.actions ?? 0]);
-  }
-  changes.push([until, changes[changes.length - 1][1]]);
-  actions.push([until, actions[actions.length - 1][1]]);
-
-  const boundaries = new Map<number, number>([[from, 0]]);
-  for (const session of overview.sessions) {
-    const start = Math.max(Date.parse(session.startedAt), from);
-    const end = session.endedAt ? Date.parse(session.endedAt) : Infinity;
-    if (start >= until || end <= start) continue;
-
-    boundaries.set(start, (boundaries.get(start) ?? 0) + 1);
-    if (end <= until) boundaries.set(end, (boundaries.get(end) ?? 0) - 1);
+): TimelineLane[] {
+  const sessions: TimelineMark[] = [];
+  const events: TimelineMark[] = [...(activity?.events ?? [])];
+  for (const session of activity?.sessions ?? []) {
+    const start = Date.parse(session.startedAt);
+    const end = session.endedAt ? Date.parse(session.endedAt) : until;
+    if (start > until || end < from) continue;
+    sessions.push([Math.max(from, start), Math.min(until, end)]);
+    if (start >= from) events.push([start, start]);
+    if (session.endedAt && end >= from && end <= until) events.push([end, end]);
   }
 
-  const sessions: Point[] = [];
-  let count = 0;
-  for (const [time, delta] of [...boundaries].sort(([a], [b]) => a - b)) {
-    count += delta;
-    sessions.push([time, count]);
+  const tracks = (activity?.variables ?? [])
+    .filter(variable => variable.marks.length)
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
+    );
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const track of tracks) {
+    if (names.has(track.name)) duplicates.add(track.name);
+    names.add(track.name);
   }
-  sessions.push([until, count]);
 
   return [
-    stepSeries('Изменения переменных', changes, '#6366f1'),
-    stepSeries('Действия', actions, '#b45309'),
-    stepSeries('Сеансы', sessions, '#0f766e')
+    { name: 'Сеансы', color: '#218453', marks: sessions },
+    { name: 'События', color: '#b86a12', marks: events },
+    ...tracks.map(track => ({
+      name: duplicates.has(track.name)
+        ? track.name + ' №' + track.id
+        : track.name,
+      color: '#3775cd',
+      marks: track.marks
+    }))
   ];
 }

@@ -1,5 +1,4 @@
 import serverApi from '@/utils/api/server-api';
-import PATH_TO_SERVER from '@/utils/path';
 import { workModeTabId } from '@/utils/work-mode-tab';
 
 export type ProductionJournalMode = 'auto' | 'manual';
@@ -120,16 +119,15 @@ const useJournalsApi = () => {
     mode: ProductionJournalMode,
     sessionId: number
   ): void => {
-    void fetch(
-      `${PATH_TO_SERVER}api/journals/${mode}/sessions/${sessionId}/exit?unloadTab=${workModeTabId}`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        keepalive: true
-      }
-    ).catch(error => {
-      console.error('Не удалось зафиксировать выход из режима', error);
-    });
+    void serverApi
+      .post(
+        `/journals/${mode}/sessions/${sessionId}/exit?unloadTab=${workModeTabId}`,
+        {},
+        { requset: { keepalive: true } }
+      )
+      .catch(error => {
+        console.error('Не удалось зафиксировать выход из режима', error);
+      });
   };
 
   const fetchSessions = async (

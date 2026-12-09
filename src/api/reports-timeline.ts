@@ -3,12 +3,13 @@ import type {
   IProductionJournalRecord,
   ProductionJournalMode
 } from '@/api/journals';
-import PATH_TO_SERVER from '@/utils/path';
+import serverApi from '@/utils/api/server-api';
 
 export interface TimelineVariable {
   id: number;
   name: string;
   unit: string;
+  isSystem?: boolean | null;
 }
 
 export interface TimelineReading extends TimelineVariable {
@@ -32,9 +33,14 @@ export interface TimelineSession {
   closedReason: 'left' | 'interrupted' | 'expired' | null;
 }
 
-export interface TimelineOverview {
-  bucketMs: number;
-  buckets: Array<{ bucket: number; variables: number; actions: number }>;
+export type TimelineMark = [number, number];
+
+export interface TimelineActivity {
+  from: string;
+  variables: Array<
+    TimelineVariable & { marks: TimelineMark[]; lastAt: number }
+  >;
+  events: TimelineMark[];
   sessions: TimelineSession[];
 }
 
@@ -63,33 +69,30 @@ export interface TimelineQuery {
 
 async function request<T>(
   path: string,
-  query: TimelineQuery,
+  query: Omit<TimelineQuery, 'from'> & { from?: number },
   signal: AbortSignal
 ): Promise<T> {
   const params = new URLSearchParams({
-    from: new Date(query.from).toISOString(),
     to: new Date(query.to).toISOString()
   });
+  if (query.from !== undefined)
+    params.set('from', new Date(query.from).toISOString());
   if (query.mode !== 'all') params.set('mode', query.mode);
   if (query.userId) params.set('userId', query.userId);
 
-  const response = await fetch(
-    `${PATH_TO_SERVER}api/reports/timeline${path}?${params}`,
-    {
-      credentials: 'include',
-      signal
-    }
-  );
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const response = await serverApi.get(`/reports/timeline${path}?${params}`, {
+    request: { signal }
+  });
+  if (!response.ok) throw new Error('Не удалось загрузить отчёт');
 
   return response.json();
 }
 
-export function fetchTimelineOverview(
-  query: TimelineQuery,
+export function fetchTimelineActivity(
+  query: Omit<TimelineQuery, 'from'> & { from?: number },
   signal: AbortSignal
-): Promise<TimelineOverview> {
-  return request('', query, signal);
+): Promise<TimelineActivity> {
+  return request('/activity', query, signal);
 }
 
 export function fetchTimelineWindow(

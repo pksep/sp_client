@@ -111,11 +111,11 @@ test('hides system variables without writes and clears hidden selection', async 
   page
 }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await expect(checkbox).toBeChecked();
   await page.getByTestId('VariablesPage-Row-101').click();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(checkbox).not.toBeChecked();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     2
@@ -129,7 +129,7 @@ test('hides system variables without writes and clears hidden selection', async 
   await page.getByTestId('VariablesPage-Row-131').click();
   await expect(page.getByTestId('VariablesPage-EditBtn')).toBeEnabled();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeEnabled();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(checkbox).toBeChecked();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     6
@@ -147,7 +147,7 @@ test('combines system visibility with PLC and name filters', async ({
 }) => {
   await page.getByTestId('VariablesPage-PlcFilter-Title').click();
   await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     1
   );
@@ -156,7 +156,7 @@ test('combines system visibility with PLC and name filters', async ({
   await search.fill('AI4');
   await search.press('Enter');
   await expect(page.getByTestId('VariablesPage-Empty')).toBeVisible();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     1
@@ -166,7 +166,7 @@ test('combines system visibility with PLC and name filters', async ({
 
 test('system visibility checkbox supports the keyboard', async ({ page }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await checkbox.focus();
   await checkbox.press('Space');
@@ -181,7 +181,7 @@ test('remembers both checkbox states after reload and reopening the section', as
   page
 }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   for (const visible of [false, true]) {
     await checkbox.setChecked(visible);
@@ -214,7 +214,7 @@ test('uses the default for an invalid saved value', async ({ page }) => {
   );
   await page.reload();
   await expect(
-    page.getByRole('checkbox', { name: 'Показывать системные' })
+    page.getByRole('checkbox', { name: 'Показать системные' })
   ).toBeChecked();
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
 });
@@ -242,7 +242,7 @@ test('keeps filtering usable when browser storage is blocked', async ({
   page.on('pageerror', error => errors.push(error.message));
   await page.reload();
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();

@@ -16,7 +16,7 @@
             style: { stroke: '#4d7cfe', strokeWidth: 2 }
           }"
           :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
-          :edges="edges"
+          :edges="displayEdges"
           :max-zoom="2"
           :min-zoom="0.3"
           :node-types="nodeTypes"
@@ -195,56 +195,13 @@
         </div>
       </YModal>
 
-      <!-- ═══════════ Модальное окно добавления задержки ═══════════ -->
-      <YDialog
-        v-if="delayPopup.show"
-        class="operations-modal"
-        data-testid="CycleEditor-DelayModal"
-        width="420px"
-        :open="delayPopup.open"
-        @close="closeDelayPopup"
-      >
-        <div class="operations-modal__content">
-          <h3 class="operations-modal__title">Добавить задержку</h3>
-          <div class="operations-modal__field">
-            <div class="operations-modal__label">Время задержки, сек</div>
-            <YInputNumber
-              v-model="delayPopup.seconds"
-              class="minor table-input operations-modal__value-input"
-              data-testid="CycleEditor-DelaySeconds"
-              size="small"
-              :min="0.1"
-            />
-          </div>
-          <div class="operations-modal__buttons">
-            <YButton
-              data-testid="CycleEditor-DelayCancel"
-              type="outline"
-              @click="closeDelayPopup"
-            >
-              Отменить
-            </YButton>
-            <YButton
-              data-testid="CycleEditor-DelayConfirm"
-              @click="confirmAddDelay"
-            >
-              Добавить
-            </YButton>
-          </div>
-        </div>
-      </YDialog>
-
-      <!-- ═══════════ Модальное окно редактирования действия ═══════════ -->
-      <OperationEditModal
-        v-if="editPopup.show"
+      <CycleActionModal
+        v-if="actionPopup"
         data-testid-prefix="CycleEditorEditModal"
-        title="Редактирование действия цикла"
-        cycle-action-mode
-        wide
-        :form="editPopup.form"
-        :show="editPopup.show"
-        @close="closeEditPopup"
-        @save="confirmEditAction"
+        :adding="actionPopup.mode === 'insert'"
+        :snapshot="actionPopup.snapshot"
+        @close="actionPopup = null"
+        @save="saveCycleAction"
       />
     </template>
   </BasePage>
@@ -253,6 +210,7 @@
 <script setup lang="ts">
 import {
   ref,
+  shallowRef,
   reactive,
   computed,
   markRaw,
@@ -261,7 +219,7 @@ import {
   onUnmounted
 } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import { Panel, VueFlow, useVueFlow } from '@vue-flow/core';
+import { MarkerType, Panel, VueFlow, useVueFlow } from '@vue-flow/core';
 import { Background } from '@vue-flow/background';
 import { Controls } from '@vue-flow/controls';
 import type { Node, Edge, NodeChange } from '@vue-flow/core';
@@ -277,21 +235,20 @@ import {
   TableTd as YTableTd,
   Search as YSearch,
   Modal as YModal,
-  Dialog as YDialog,
   Input as YInput,
-  InputNumber as YInputNumber,
   Textarea as YTextarea
 } from '@pksep/yui';
 
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
-import OperationEditModal from './components/OperationEditModal.vue';
+import CycleActionModal from './components/CycleActionModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
 import useCyclesApi, {
   createCycleOperationSnapshot,
+  getCycleActionOperation,
   getCycleVariableValues
 } from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
@@ -304,7 +261,6 @@ import type {
   ICycleActionVariableOverride
 } from '@/stores/interfaces/cycle';
 import type { IOperation } from '@/stores/interfaces/operation';
-import type { IOperationVariable } from '@/stores/interfaces/operation';
 
 defineOptions({ name: 'CycleEditorPage' });
 
@@ -316,12 +272,7 @@ const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
 const variablesApi = useVariablesApi();
-const {
-  setNodes: setFlowNodes,
-  setEdges: setFlowEdges,
-  setCenter,
-  getViewport
-} = useVueFlow();
+const { setNodes: setFlowNodes, setCenter, getViewport } = useVueFlow();
 const editId = route.params.id ? Number(route.params.id) : null;
 const copySourceIdValue =
   typeof route.query.copyFrom === 'string'
@@ -351,7 +302,7 @@ const form = reactive({
 
 // ─── Ноды и рёбра ──────────────────────────────────────────────────────────
 const nodes = ref<Node[]>([]);
-const edges = ref<Edge[]>([]);
+const edges = shallowRef<Edge[]>([]);
 const cycleNodeDragHandle = '.cycle-action-node__header';
 type CycleBranch = 'main' | 'pause' | 'stop';
 
@@ -362,6 +313,39 @@ const cycleBranchColors: Record<CycleBranch, string> = {
 };
 
 const selectedBranch = ref<CycleBranch | null>(null);
+
+// Обратные линии показывают повтор и не участвуют в сохранении порядка действий.
+const displayEdges = computed<Edge[]>(() => {
+  const start = nodes.value.find(node => node.data.isStart);
+  if (!start) return edges.value;
+
+  const stroke = 'var(--purple-color)';
+  const returns: Edge[] = [];
+  for (const node of nodes.value) {
+    if (!node.data.operationSnapshot?.loop) continue;
+
+    returns.push({
+      id: `loop-return-${node.id}`,
+      source: node.id,
+      sourceHandle: 'loop-output',
+      target: start.id,
+      targetHandle: 'loop-input',
+      type: 'smoothstep',
+      pathOptions: { offset: 40 + returns.length * 20 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+      ariaLabel: 'Возврат к запуску станции',
+      selectable: false,
+      style: {
+        stroke,
+        strokeWidth: selectedBranch.value === 'main' ? 4 : 2,
+        opacity:
+          selectedBranch.value && selectedBranch.value !== 'main' ? 0.35 : 1
+      }
+    });
+  }
+
+  return [...edges.value, ...returns];
+});
 
 const MAIN_BRANCH_Y = 150;
 const PAUSE_BRANCH_Y = 480;
@@ -377,7 +361,6 @@ const setCycleGraph = (nextNodes: Node[], nextEdges: Edge[]): void => {
   edges.value = nextEdges;
   updateNodeFlags();
   setFlowNodes(nextNodes);
-  setFlowEdges(nextEdges);
 };
 
 const createCycleEdge = (
@@ -417,6 +400,7 @@ const getEdgeBranch = (edge: Edge): CycleBranch => {
   return 'main';
 };
 
+// ─── Инициализация ─────────────────────────────────────────────────────────
 const getBranchY = (branch: CycleBranch): number => {
   if (branch === 'pause') return PAUSE_BRANCH_Y;
   if (branch === 'stop') return STOP_BRANCH_Y;
@@ -424,7 +408,6 @@ const getBranchY = (branch: CycleBranch): number => {
   return MAIN_BRANCH_Y;
 };
 
-// ─── Инициализация ─────────────────────────────────────────────────────────
 const createDefaultNodes = (): void => {
   const startId = generateNodeId();
   const stopId = generateNodeId();
@@ -759,37 +742,11 @@ const confirmAddAction = () => {
   closeAddPopup();
 };
 
-// ─── Модалка добавления задержки ───────────────────────────────────────────
-const delayPopup = reactive({
-  show: false,
-  open: false,
-  afterNodeId: '',
-  seconds: 5
-});
-
-const canAddDelayAfter = (nodeId: string): boolean => {
-  const node = nodes.value.find(candidate => candidate.id === nodeId);
-  return Boolean(node && !node.data.isLast);
-};
-
-const handleAddDelay = (afterNodeId: string): void => {
-  if (!canAddDelayAfter(afterNodeId)) {
-    showMessage('', 'Не удалось выбрать место для задержки', 'w');
-    return;
-  }
-
-  delayPopup.afterNodeId = afterNodeId;
-  delayPopup.seconds = 5;
-  delayPopup.show = true;
-  setTimeout(() => {
-    delayPopup.open = true;
-  }, 10);
-};
-
-const closeDelayPopup = (): void => {
-  delayPopup.open = false;
-  delayPopup.show = false;
-};
+const actionPopup = shallowRef<{
+  mode: 'insert' | 'edit';
+  nodeId: string;
+  snapshot: IOperation;
+} | null>(null);
 
 const createDelaySnapshot = (seconds: number): IOperation => ({
   id: 0,
@@ -803,51 +760,24 @@ const createDelaySnapshot = (seconds: number): IOperation => ({
   ]
 });
 
-const confirmAddDelay = (): void => {
-  const seconds = Number(delayPopup.seconds);
-  if (!Number.isFinite(seconds) || seconds <= 0) {
-    showMessage('', 'Введите время задержки в секундах', 'w');
-    return;
-  }
-  if (Math.round(seconds * 1000) < 100) {
-    showMessage('', 'Минимальная задержка — 0.1 секунды', 'w');
-    return;
-  }
-  const afterNodeId = delayPopup.afterNodeId;
+const openNewStep = (nodeId: string, kind: 'delay' | 'loop'): void => {
+  const node = nodes.value.find(item => item.id === nodeId);
+  if (!node || node.data.isLast) return;
 
-  if (!canAddDelayAfter(afterNodeId)) {
-    showMessage('', 'Не удалось выбрать место для задержки', 'w');
-    closeDelayPopup();
-    return;
-  }
+  const snapshot: IOperation =
+    kind === 'delay'
+      ? createDelaySnapshot(5)
+      : {
+          id: 0,
+          name: 'Зацикливание',
+          description: '',
+          loop: { type: 'repeat', count: 1 },
+          resultVariables: [],
+          characteristicVariables: []
+        };
 
-  const addedNode = insertAction(null, afterNodeId, {
-    isDelay: true,
-    title: 'Задержка',
-    delaySeconds: seconds,
-    duration: seconds
-  });
-
-  if (!addedNode) {
-    showMessage('', 'Не удалось добавить задержку', 'e');
-    return;
-  }
-
-  closeDelayPopup();
-  showMessage('', `Задержка ${seconds} сек добавлена`, 's');
+  actionPopup.value = { mode: 'insert', nodeId, snapshot };
 };
-
-// ─── Модалка редактирования ────────────────────────────────────────────────
-const editPopup = reactive({
-  show: false,
-  nodeId: '' as string,
-  form: {
-    name: '',
-    description: '',
-    resultVariables: [] as IOperationVariable[],
-    characteristicVariables: [] as IOperationVariable[]
-  }
-});
 
 const handleUpdateDelay = (nodeId: string, seconds: number): void => {
   const node = nodes.value.find(n => n.id === nodeId);
@@ -862,59 +792,48 @@ const handleUpdateDelay = (nodeId: string, seconds: number): void => {
 
 const handleEditNode = (nodeId: string): void => {
   const node = nodes.value.find(n => n.id === nodeId);
-  const snapshot = node?.data.operationSnapshot as IOperation | undefined;
-  if (!node || node.data.isFixed || node.data.isDelay || !snapshot) return;
+  if (!node || node.data.isFixed) return;
 
-  const operation = createCycleOperationSnapshot(snapshot);
-  const values = nodeOverrides.getNodeOverrides(node.id);
-  for (const variable of [
-    ...operation.resultVariables,
-    ...operation.characteristicVariables
-  ]) {
-    if (
-      variable.variableId !== undefined &&
-      values[variable.variableId] !== undefined
+  const snapshot = getCycleActionOperation({
+    operationSnapshot: node.data.operationSnapshot,
+    variableValues: Object.entries(nodeOverrides.getNodeOverrides(nodeId)).map(
+      ([id, value]) => ({ variableId: Number(id), value })
     )
-      variable.value = values[variable.variableId];
-  }
-  editPopup.nodeId = nodeId;
-  editPopup.form = {
-    name: operation.name,
-    description: operation.description,
-    resultVariables: operation.resultVariables,
-    characteristicVariables: operation.characteristicVariables
-  };
-  editPopup.show = true;
-};
-
-const closeEditPopup = (): void => {
-  editPopup.show = false;
-};
-
-const confirmEditAction = (data: {
-  name: string;
-  description: string;
-  resultVariables: IOperationVariable[];
-  characteristicVariables: IOperationVariable[];
-}): void => {
-  const node = nodes.value.find(n => n.id === editPopup.nodeId);
-  const snapshot = node?.data.operationSnapshot as IOperation | undefined;
-  if (!node || !snapshot) return;
-
-  const operation = createCycleOperationSnapshot({
-    ...snapshot,
-    ...data,
-    name: data.name.trim()
   });
-  node.data = {
-    ...node.data,
-    title: operation.name,
-    description: operation.description,
-    operationSnapshot: operation
-  };
-  nodeOverrides.setNodeOverrides(node.id, {});
-  setFlowNodes(nodes.value);
-  closeEditPopup();
+  if (snapshot) actionPopup.value = { mode: 'edit', nodeId, snapshot };
+};
+
+const saveCycleAction = (operation: IOperation): void => {
+  const popup = actionPopup.value;
+  if (!popup) return;
+
+  const node = nodes.value.find(item => item.id === popup.nodeId);
+  if (!node) return;
+
+  const delay = isDelayOperation(operation);
+  const seconds = (operation.waitAssignments?.[0]?.waitMs ?? 0) / 1000;
+  const delayFields = delay
+    ? { isDelay: true, delaySeconds: seconds, duration: seconds }
+    : {};
+
+  if (popup.mode === 'insert') {
+    if (node.data.isLast) return;
+
+    if (!insertAction(operation, node.id, delayFields)) return;
+    if (delay) showMessage('', `Задержка ${seconds} сек добавлена`, 's');
+  } else {
+    node.data = {
+      ...node.data,
+      ...delayFields,
+      title: operation.name,
+      description: operation.description,
+      operationSnapshot: operation
+    };
+    nodeOverrides.setNodeOverrides(node.id, {});
+    setFlowNodes(nodes.value);
+  }
+
+  actionPopup.value = null;
 };
 
 const refreshChainHighlight = (): void => {
@@ -928,15 +847,15 @@ const refreshChainHighlight = (): void => {
   nodes.value.forEach(node => {
     node.data = { ...node.data, isChainHighlighted: chainNodes.has(node.id) };
   });
-  edges.value.forEach(edge => {
-    edge.style = {
+  edges.value = edges.value.map(edge => ({
+    ...edge,
+    style: {
       stroke: cycleBranchColors[getEdgeBranch(edge)],
       strokeWidth: branch === getEdgeBranch(edge) ? 4 : 2,
       opacity: branch && branch !== getEdgeBranch(edge) ? 0.35 : 1
-    };
-  });
+    }
+  }));
   setFlowNodes(nodes.value);
-  setFlowEdges(edges.value);
 };
 
 const selectNodeChain = ({ node }: { node: Node }): void => {
@@ -985,7 +904,7 @@ const closeAddPopup = () => {
 };
 
 const insertAction = (
-  op: IOperation | null,
+  op: IOperation,
   afterNodeId: string,
   extraData: Record<string, unknown> = {}
 ): Node | null => {
@@ -1009,13 +928,11 @@ const insertAction = (
     },
     data: {
       nodeId: newId,
-      title: op?.name ?? '',
-      description: op?.description ?? '',
-      operationId: op?.id ?? 0,
+      title: op.name,
+      description: op.description,
+      operationId: op.id,
       cycleActionId: createUuid(),
-      operationSnapshot: op
-        ? createCycleOperationSnapshot(op)
-        : createDelaySnapshot(Number(extraData.delaySeconds)),
+      operationSnapshot: createCycleOperationSnapshot(op),
       isFixed: false,
       isLast: false,
       ...extraData,
@@ -1185,6 +1102,16 @@ const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
       | IOperation
       | undefined;
 
+    const limit = operationSnapshot?.emergencyAfterSeconds;
+    if (
+      limit != null &&
+      (!Number.isFinite(limit) || limit < 0.001 || limit > 2147483.647)
+    ) {
+      throw new Error(
+        `«${node.data.title}»: укажите время от 0,001 до 2147483,647 секунды.`
+      );
+    }
+
     actions.push({
       id: index + 1,
       title: String(node.data.title ?? ''),
@@ -1261,7 +1188,10 @@ const onNodeEvent = (event: CustomEvent) => {
       handleAddNode(nodeId);
       break;
     case 'add-delay':
-      handleAddDelay(nodeId);
+      openNewStep(nodeId, 'delay');
+      break;
+    case 'add-loop':
+      openNewStep(nodeId, 'loop');
       break;
     case 'delete-node':
       handleDeleteNode(nodeId);
@@ -1269,6 +1199,21 @@ const onNodeEvent = (event: CustomEvent) => {
     case 'edit-node':
       handleEditNode(nodeId);
       break;
+    case 'update-timeout': {
+      const node = nodes.value.find(item => item.id === nodeId);
+      const snapshot: IOperation | undefined = node?.data.operationSnapshot;
+      if (node && snapshot) {
+        node.data = {
+          ...node.data,
+          operationSnapshot: {
+            ...snapshot,
+            emergencyAfterSeconds: event.detail.value
+          }
+        };
+        setFlowNodes(nodes.value);
+      }
+      break;
+    }
     case 'update-delay':
       if (typeof event.detail.value === 'number') {
         handleUpdateDelay(nodeId, event.detail.value);
@@ -1559,66 +1504,4 @@ onUnmounted(() => {
   border-radius: 5px;
 }
 
-/* ═══════ Модалка задержки (копия «Редактирование параметра») ═══════ */
-.operations-modal {
-  width: 420px;
-  max-width: calc(100vw - 32px);
-  background: #fff;
-}
-
-.operations-modal__content {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.operations-modal__title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-color, #181818);
-}
-
-.operations-modal__field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.operations-modal__label {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--text-color, #181818);
-}
-
-.operations-modal__value-input {
-  width: 261px;
-  max-width: 100%;
-  height: 32px !important;
-  margin-left: 0;
-  font-size: 14px;
-  --background: var(--background-light-color) !important;
-}
-
-.operations-modal__value-input :deep(.input-yui-kit__input) {
-  font-size: 14px !important;
-}
-
-:deep(fieldset.input-yui-kit.small.operations-modal__value-input) {
-  height: 32px !important;
-}
-
-:deep(
-    fieldset.input-yui-kit.small.operations-modal__value-input
-      input.input-yui-kit__input
-  ) {
-  padding: 6.5px !important;
-  padding-right: 0 !important;
-}
-
-.operations-modal__buttons {
-  display: flex;
-  justify-content: center;
-  gap: 20px;
-}
 </style>

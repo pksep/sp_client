@@ -29,22 +29,6 @@
           </span>
         </div>
       </div>
-      <label class="auto-cycle-panel__iterations">
-        <span>Количество повторов</span>
-        <YInputNumber
-          class="auto-cycle-panel__iterations-input"
-          data-testid="AutoModeCyclePanel-IterationCount"
-          input-message=""
-          :disabled="
-            isCommandPending || ['running', 'paused'].includes(cycleStatus)
-          "
-          :min="1"
-          :model-value="iterationCount"
-          :size="SizesEnum.small"
-          :step="1"
-          @update:model-value="updateIterationCount"
-        />
-      </label>
       <AutoModeControlButtons
         :can-continue-paused-cycle="canContinuePausedCycle"
         :cycle-status="cycleStatus"
@@ -59,6 +43,8 @@
 
     <!-- Список действий -->
     <AutoModeActionList
+      :key="cycle.id"
+      show-action-details
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
       :actions="cycle.actions"
@@ -82,8 +68,6 @@ import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 import AutoModeControlButtons from './AutoModeControlButtons.vue';
 import AutoModeActionList from './AutoModeActionList.vue';
-import { InputNumber as YInputNumber, SizesEnum } from '@pksep/yui';
-import { parseCycleIterationCount } from '../cycle-iterations';
 
 const props = defineProps<{
   cycle: ICycle;
@@ -143,15 +127,7 @@ const emit = defineEmits<{
   (e: 'stop'): void;
   (e: 'toggleStopSelection'): void;
   (e: 'selectStopAction', cycleActionId: string | undefined): void;
-  (e: 'update:iterationCount', value: number): void;
 }>();
-
-const updateIterationCount = (value: unknown): void => {
-  const parsedValue = parseCycleIterationCount(value);
-  if (parsedValue !== null) {
-    emit('update:iterationCount', parsedValue);
-  }
-};
 
 const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
@@ -185,19 +161,6 @@ const formatTime = (seconds: number): string => {
   border-bottom: 1px solid #f3f4f6;
   gap: 12px;
   flex-wrap: wrap;
-}
-
-.auto-cycle-panel__iterations {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 150px;
-  color: var(--auto-mode-description-color);
-  font-size: 13px;
-}
-
-.auto-cycle-panel__iterations-input {
-  width: 150px;
 }
 
 .auto-cycle-panel__info {

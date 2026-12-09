@@ -11,8 +11,8 @@ const patch = mock(async (_url, payload) => ({
   universalOperationMode: 'analog'
 }));
 
-mock.module('../src/utils/api/server-api.ts', () => ({
-  default: { patch }
+mock.module('../src/api/factory-settings.ts', () => ({
+  useFactorySettingsApi: () => ({ patch })
 }));
 
 const { default: useIOApi } = await import('../src/api/io.ts');

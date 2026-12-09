@@ -1,72 +1,65 @@
 <template>
   <section class="timeline" data-testid="ReportsTimeline">
-    <YCard class="timeline__card timeline__overview">
-      <header class="timeline__heading">
-        <YCalendar
-          :key="calendarKey"
-          class="timeline__calendar"
-          data-testid="TimelineCalendar"
-          :set-date="calendarDate"
-          :end-date="calendarLimit"
-          @change="pickDate"
-        />
+    <Teleport v-if="toolbar" :to="toolbar">
+      <div class="timeline__heading" data-testid="TimelineToolbar">
         <div class="timeline__legend">
-          <YBadges disabled text="Изменения" :type="BadgesTypeEnum.violet" />
-          <YBadges disabled text="Действия" :type="BadgesTypeEnum.orange" />
+          <YBadges disabled text="Переменные" :type="BadgesTypeEnum.blue" />
+          <YBadges disabled text="События" :type="BadgesTypeEnum.orange" />
           <YBadges disabled text="Сеансы" :type="BadgesTypeEnum.green" />
         </div>
-        <time
-          data-testid="ReportsTimeline-Time"
-          :datetime="new Date(cursor).toISOString()"
-        >
-          {{ formatTime(cursor) }}
-        </time>
-        <YButton
-          class="timeline__fullscreen"
-          data-testid="TimelineFullscreen"
-          :type="ButtonTypeEnum.outline"
-          :size="SizesEnum.small"
-          :aria-label="fullscreenLabel"
-          :title="fullscreenLabel"
-          @click="emit('toggleFullscreen')"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              fill="currentColor"
-              :d="
-                fullscreen
-                  ? 'M6 2h2v5H2V5h4V2zm6 0v3h3v2H9V2h3zM6 14v-3H2V9h6v5H6zm6 0v-2h3V9h-6v5h3z'
-                  : 'M2 2h5v2H4v3H2V2zm12 0v5h-2V4H9V2h5zM2 14v-5h2v3h3v2H2zm12 0H9v-2h3V9h2v5z'
-              "
-            />
-          </svg>
-        </YButton>
-      </header>
-      <VChart
-        ref="dayChart"
-        class="timeline__chart"
-        role="img"
-        aria-label="Суточный график"
-        autoresize
-        data-testid="TimelineDayChart"
-        :option="dayOption"
-        @zr:mousemove="seekOnChart"
-        @zr:click="seekOnChart"
-      />
-      <YRange
-        aria-label="Время в течение дня"
-        :aria-valuetext="formatTime(cursor)"
-        :min="0"
-        :max="Math.round((endOfDay - startOfDay) / 1000) - 1"
-        :step="1"
-        :model-value="Math.floor((cursor - startOfDay) / 1000)"
-        @unmount-change="seek(startOfDay + $event * 1000)"
-      />
-    </YCard>
-
+        <div class="timeline__clock">
+          <time
+            data-testid="ReportsTimeline-Time"
+            :datetime="new Date(cursor).toISOString()"
+          >
+            <span>{{ dateLabel(cursor) }}</span
+            ><span class="timeline__clock-divider"> · </span
+            ><span>{{ formatTime(cursor) }}</span>
+          </time>
+          <YButton
+            class="timeline__fullscreen"
+            data-testid="TimelineFullscreen"
+            :type="ButtonTypeEnum.outline"
+            :size="SizesEnum.small"
+            :aria-label="fullscreenLabel"
+            :title="fullscreenLabel"
+            @click="emit('toggleFullscreen')"
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                fill="currentColor"
+                :d="
+                  fullscreen
+                    ? 'M6 2h2v5H2V5h4V2zm6 0v3h3v2H9V2h3zM6 14v-3H2V9h6v5H6zm6 0v-2h3V9h-6v5h3z'
+                    : 'M2 2h5v2H4v3H2V2zm12 0v5h-2V4H9V2h5zM2 14v-5h2v3h3v2H2zm12 0H9v-2h3V9h2v5z'
+                "
+              />
+            </svg>
+          </YButton>
+        </div>
+      </div>
+    </Teleport>
+    <TimelineWaterfall
+      :from="periodStart"
+      :to="periodEnd"
+      :lanes="lanes"
+      :cursor="cursor"
+      :pinned="cursorPinned"
+      :selected-range="selectedRange"
+      @seek="seek"
+      @select-range="focusRange"
+      @reset-range="resetRange"
+      @escape="escapeSelection"
+    />
     <div class="timeline__details" :aria-busy="loadingWindow">
-      <YCard class="timeline__card timeline__readings">
-        <h2>Значения переменных</h2>
+      <section class="timeline__section timeline__readings">
+        <div class="timeline__reading-filters">
+          <h2>Значения переменных</h2>
+          <label class="timeline__system-filter">
+            <YCheckbox v-model="showSystem" data-testid="TimelineShowSystem" />
+            <span>Показывать системные</span>
+          </label>
+        </div>
         <YTableNew
           class="timeline__table"
           is-show-vertical-scroll
@@ -74,8 +67,8 @@
         >
           <template #head>
             <YHeadTableRowNew>
-              <YTableTh>Переменная</YTableTh>
-              <YTableTh>Значение</YTableTh>
+              <YTableTh scope="col">Переменная</YTableTh>
+              <YTableTh scope="col">Значение</YTableTh>
             </YHeadTableRowNew>
           </template>
           <template #search>
@@ -106,9 +99,50 @@
             </YTableRowNew>
           </template>
         </YTableNew>
-      </YCard>
+      </section>
 
-      <YCard class="timeline__card">
+      <section class="timeline__section">
+        <h2>Сеансы</h2>
+        <YTableNew
+          class="timeline__table"
+          is-show-vertical-scroll
+          @unmount-scroll="() => {}"
+        >
+          <template #head>
+            <YHeadTableRowNew>
+              <YTableTh scope="col">Пользователь</YTableTh>
+              <YTableTh scope="col">Сеанс</YTableTh>
+              <YTableTh scope="col">Время</YTableTh>
+            </YHeadTableRowNew>
+          </template>
+          <template #search>
+            <YSearch
+              v-model="sessionSearch"
+              placeholder="Поиск сеанса"
+              data-testid="TimelineSessionSearch"
+            />
+          </template>
+          <template #body>
+            <YTableRowNew v-for="session in filteredSessions" :key="session.id">
+              <YTableTd>{{ session.name }}</YTableTd>
+              <YTableTd
+                ><button
+                  class="timeline__session-link"
+                  :aria-label="'Показать сеанс №' + session.id"
+                  @click="focusSession(session)"
+                >
+                  {{ sessionLabel(session) }} · №{{ session.id }}
+                </button>
+              </YTableTd>
+              <YTableTd class="timeline__session-time">{{
+                sessionTimes(session)
+              }}</YTableTd>
+            </YTableRowNew>
+          </template>
+        </YTableNew>
+      </section>
+
+      <section class="timeline__section">
         <h2>События выбранной минуты</h2>
         <YTableNew
           class="timeline__table"
@@ -117,8 +151,8 @@
         >
           <template #head>
             <YHeadTableRowNew>
-              <YTableTh>Время</YTableTh>
-              <YTableTh>Событие</YTableTh>
+              <YTableTh scope="col">Время</YTableTh>
+              <YTableTh scope="col">Событие</YTableTh>
             </YHeadTableRowNew>
           </template>
           <template #search>
@@ -145,7 +179,7 @@
               >
               <YTableTd
                 >{{ event.text
-                }}<small class="timeline__context">{{
+                }}<small v-if="event.context" class="timeline__context">{{
                   event.context
                 }}</small></YTableTd
               >
@@ -155,62 +189,23 @@
         <p v-if="detail?.extraEvents">
           Ещё {{ detail.extraEvents }} событий этой минуты доступно в журналах
         </p>
-      </YCard>
-
-      <YCard class="timeline__card">
-        <h2>Сеансы на выбранный момент</h2>
-        <YTableNew
-          class="timeline__table"
-          is-show-vertical-scroll
-          @unmount-scroll="() => {}"
-        >
-          <template #head>
-            <YHeadTableRowNew>
-              <YTableTh>Пользователь</YTableTh>
-              <YTableTh>Сеанс</YTableTh>
-            </YHeadTableRowNew>
-          </template>
-          <template #search>
-            <YSearch
-              v-model="sessionSearch"
-              placeholder="Поиск сеанса"
-              data-testid="TimelineSessionSearch"
-            />
-          </template>
-          <template #body>
-            <YTableRowNew v-for="session in filteredSessions" :key="session.id">
-              <YTableTd>{{ session.name }}</YTableTd>
-              <YTableTd
-                >{{ sessionLabel(session) }} · №{{ session.id }}
-                <small class="timeline__context"
-                  >с {{ formatTime(Date.parse(session.startedAt)) }}</small
-                >
-              </YTableTd>
-            </YTableRowNew>
-          </template>
-        </YTableNew>
-      </YCard>
+      </section>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
+import { showMessage } from '@/utils';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
-import VChart from 'vue-echarts';
-import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
+  Checkbox as YCheckbox,
   Badges as YBadges,
   BadgesTypeEnum,
   Button as YButton,
   ButtonTypeEnum,
   SizesEnum,
-  Calendar as YCalendar,
-  Range as YRange,
   Search as YSearch,
-  Card as YCard,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -219,15 +214,16 @@ import {
   type IRangeForDatePicker
 } from '@pksep/yui';
 import {
-  reportChartOption,
-  overviewSeries
+  activityLanes,
+  mergeTimelineActivity
 } from '@/utils/report-timeline-chart';
 import type { ReportMode } from '@/api/journals';
 import {
-  fetchTimelineOverview,
+  fetchTimelineActivity,
   fetchTimelineWindow,
-  type TimelineOverview,
+  type TimelineActivity,
   type TimelineSession,
+  type TimelineVariable,
   type TimelineWindow
 } from '@/api/reports-timeline';
 import {
@@ -238,9 +234,9 @@ import {
 } from '@/utils/journal-presentation';
 import { replayTimeline, type DisplayReading } from '@/utils/timeline-readings';
 
-use([CanvasRenderer, LineChart, GridComponent, TooltipComponent]);
-
 const props = defineProps<{
+  range: IRangeForDatePicker;
+  toolbar: HTMLElement | null;
   mode: ReportMode;
   userId: string;
   fullscreen: boolean;
@@ -252,11 +248,13 @@ const fullscreenLabel = computed(() =>
   props.fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'
 );
 
+type CursorSelection = 'hover' | 'pinned';
+
 interface TimelineEvent {
   key: string;
   time: number;
   text: string;
-  context: string;
+  context?: string;
 }
 
 const MINUTE = 60_000;
@@ -267,25 +265,35 @@ const clock = new Intl.DateTimeFormat('ru-RU', {
 });
 const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 
-function dateInput(date: Date): string {
-  const pad = (value: number): string => String(value).padStart(2, '0');
+function midnight(time: Date | number, days = 0): number {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + days);
 
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return date.getTime();
 }
 
-const dayChart = ref<InstanceType<typeof VChart> | null>(null);
-const calendarKey = ref(0);
+const selectedRange = shallowRef<{ from: number; to: number } | null>(null);
+const selectedSession = shallowRef<TimelineSession | null>(null);
+const definitions = shallowRef<TimelineVariable[]>([]);
+let chooseLastReading = false;
+const firstRecordedDay = ref<number>();
 const now = ref(Date.now());
-const today = computed(() => dateInput(new Date(now.value)));
-const day = ref(today.value);
+const today = computed(() => midnight(now.value));
 const cursor = ref(now.value);
-const following = ref(true);
+const cursorMode = ref<CursorSelection | 'range' | 'live'>('live');
+const cursorPinned = computed(
+  () => cursorMode.value === 'pinned' || cursorMode.value === 'range'
+);
+const showSystem = ref(true);
 const search = ref('');
 const eventSearch = ref('');
 const sessionSearch = ref('');
-const overview = shallowRef<TimelineOverview | null>(null);
+const overview = shallowRef<TimelineActivity | null>(null);
 const detail = shallowRef<TimelineWindow | null>(null);
 const loadingWindow = ref(false);
+const overviewError = ref(false);
+const windowError = ref(false);
 
 const cache = new Map<string, TimelineWindow>();
 let overviewRequest: AbortController | undefined;
@@ -293,34 +301,89 @@ let windowRequest: AbortController | undefined;
 let seekTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
-const startOfDay = computed(() => Date.parse(day.value + 'T00:00:00'));
-const endOfDay = computed(() => {
-  const date = new Date(startOfDay.value);
-  date.setDate(date.getDate() + 1);
+const requestedStart = computed(() =>
+  props.range.start
+    ? midnight(props.range.start)
+    : props.range.end
+      ? undefined
+      : today.value
+);
+const rangeEnd = computed(() =>
+  midnight(
+    props.range.end ??
+      Math.max(today.value, requestedStart.value ?? today.value),
+    1
+  )
+);
+const rangeStart = computed(
+  () =>
+    requestedStart.value ??
+    firstRecordedDay.value ??
+    midnight(rangeEnd.value - 1)
+);
+const periodStart = computed(() =>
+  Math.max(
+    rangeStart.value,
+    selectedSession.value
+      ? Date.parse(selectedSession.value.startedAt)
+      : rangeStart.value
+  )
+);
+const periodEnd = computed(() =>
+  Math.min(
+    rangeEnd.value,
+    selectedSession.value?.endedAt
+      ? Math.max(
+          periodStart.value + 1,
+          Date.parse(selectedSession.value.endedAt) + 1
+        )
+      : rangeEnd.value
+  )
+);
+const activityFrom = computed(() =>
+  selectedSession.value ? periodStart.value : requestedStart.value
+);
+const detailFrom = computed(
+  () => selectedRange.value?.from ?? periodStart.value
+);
+const detailTo = computed(() => selectedRange.value?.to ?? periodEnd.value);
+const includesNow = computed(
+  () => periodStart.value <= now.value && now.value < periodEnd.value
+);
+let historyCache: { key: string; data: TimelineActivity } | undefined;
 
-  return date.getTime();
-});
 const windowStart = computed(() => Math.floor(cursor.value / MINUTE) * MINUTE);
 const windowEnd = computed(() => windowStart.value + MINUTE);
 const windowKey = computed(
   () => `${windowStart.value}/${props.mode}/${props.userId}`
 );
-const calendarDate = computed(() => new Date(startOfDay.value));
-const calendarLimit = computed(() => new Date(today.value + 'T23:59:59'));
-
 const sessions = computed(() => overview.value?.sessions ?? []);
-const activeSessions = computed(() =>
-  sessions.value.filter(
-    session =>
-      Date.parse(session.startedAt) <= cursor.value &&
-      (session.endedAt
-        ? Date.parse(session.endedAt) > cursor.value
-        : cursor.value <= now.value)
-  )
-);
-const readings = computed(() =>
-  detail.value ? replayTimeline(detail.value, cursor.value) : []
-);
+
+const readings = computed(() => {
+  const available = new Map<number, DisplayReading>();
+  for (const variable of [
+    ...definitions.value,
+    ...(overview.value?.variables ?? [])
+  ]) {
+    available.set(variable.id, {
+      id: variable.id,
+      name: variable.name,
+      unit: variable.unit,
+      isSystem: variable.isSystem ?? available.get(variable.id)?.isSystem,
+      value: null,
+      changedAt: null
+    });
+  }
+  if (detail.value) {
+    for (const reading of replayTimeline(detail.value, cursor.value))
+      available.set(reading.id, {
+        ...reading,
+        isSystem: reading.isSystem ?? available.get(reading.id)?.isSystem
+      });
+  }
+
+  return [...available.values()];
+});
 const duplicateNames = computed(() => {
   const names = new Set<string>();
   const duplicates = new Set<string>();
@@ -335,8 +398,15 @@ const filteredReadings = computed(() => {
   const term = search.value.trim().toLocaleLowerCase('ru');
 
   return readings.value
-    .filter(reading => reading.name.toLocaleLowerCase('ru').includes(term))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru', { numeric: true }));
+    .filter(
+      reading =>
+        (showSystem.value || !reading.isSystem) &&
+        reading.name.toLocaleLowerCase('ru').includes(term)
+    )
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
+    );
 });
 
 const events = computed(() => {
@@ -389,13 +459,18 @@ const events = computed(() => {
         rows.push({
           key: `session-${session.id}-${marker.text}`,
           ...marker,
-          context: `${session.name} · ${sessionLabel(session)} · №${session.id}`
+          context:
+            session.mode === 'login'
+              ? undefined
+              : `${session.name} · ${sessionLabel(session)} · №${session.id}`
         });
       }
     }
   }
 
-  return rows.sort((a, b) => a.time - b.time);
+  return rows
+    .filter(row => row.time >= detailFrom.value && row.time < detailTo.value)
+    .sort((a, b) => a.time - b.time);
 });
 
 const filteredEvents = computed(() => {
@@ -411,44 +486,85 @@ const filteredEvents = computed(() => {
 
 const filteredSessions = computed(() => {
   const term = sessionSearch.value.trim().toLocaleLowerCase('ru');
+  const minute = cursorMode.value === 'pinned';
+  const from = minute
+    ? Math.max(detailFrom.value, windowStart.value)
+    : detailFrom.value;
+  const to = Math.min(
+    minute ? windowEnd.value : detailTo.value,
+    detailTo.value,
+    now.value + 1
+  );
 
-  return activeSessions.value.filter(session =>
-    [
+  return [...sessions.value].reverse().filter(session => {
+    const start = Date.parse(session.startedAt);
+    const end = session.endedAt ? Date.parse(session.endedAt) : now.value + 1;
+    if (from >= to || start >= to || (start < from && end <= from))
+      return false;
+
+    return [
       session.name,
       sessionLabel(session),
       '№' + session.id,
-      formatTime(Date.parse(session.startedAt))
+      sessionTimes(session)
     ]
       .join(' ')
       .toLocaleLowerCase('ru')
-      .includes(term)
-  );
+      .includes(term);
+  });
 });
 
-const daySeries = computed(() =>
-  overviewSeries(
+const lanes = computed(() =>
+  activityLanes(
     overview.value,
-    startOfDay.value,
-    Math.min(now.value, endOfDay.value)
+    periodStart.value,
+    Math.min(now.value, periodEnd.value)
   )
 );
-const dayOption = computed(() =>
-  reportChartOption(
-    startOfDay.value,
-    endOfDay.value,
-    cursor.value,
-    (at: number): string =>
-      at === endOfDay.value ? '24:00' : formatTime(at).slice(0, 5),
-    daySeries.value
-  )
-);
+const dates = new Intl.DateTimeFormat('ru-RU', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric'
+});
 
-function pickDate(value: Date | IRangeForDatePicker | null): void {
-  if (value instanceof Date && dateInput(value) <= today.value) {
-    day.value = dateInput(value);
-  } else {
-    calendarKey.value++;
-  }
+function dateLabel(time: number): string {
+  return dates.format(time);
+}
+
+function sessionTimes(session: TimelineSession): string {
+  const end = session.endedAt
+    ? formatTime(Date.parse(session.endedAt))
+    : 'Активен';
+
+  return formatTime(Date.parse(session.startedAt)) + ' / ' + end;
+}
+
+function focusSession(session: TimelineSession | null): void {
+  selectedRange.value = null;
+  selectedSession.value = session;
+  chooseLastReading = !includesNow.value || Boolean(session?.endedAt);
+  cursorMode.value = chooseLastReading ? 'range' : 'live';
+  cursor.value = Math.max(
+    periodStart.value,
+    Math.min(now.value, periodEnd.value - 1)
+  );
+}
+
+function focusRange(from: number, to: number): void {
+  selectedRange.value = { from, to };
+  seek(from + Math.floor((to - from) / 2), 'range');
+}
+
+function resetRange(): void {
+  if (selectedRange.value) selectedRange.value = null;
+  else if (selectedSession.value) focusSession(null);
+  cursorMode.value = 'hover';
+}
+
+function escapeSelection(): void {
+  if (cursorMode.value === 'pinned')
+    cursorMode.value = selectedRange.value ? 'range' : 'hover';
+  else resetRange();
 }
 
 function formatTime(time: number): string {
@@ -468,46 +584,100 @@ function isSelectedSecond(at: number | null): boolean {
 }
 
 function displayValue(reading: DisplayReading): string {
+  if (!detail.value) return loadingWindow.value ? '…' : '';
   if (reading.value === null) return '';
-  if (reading.unit === 'flag') return reading.value ? 'Вкл.' : 'Выкл.';
 
   return numbers.format(reading.value) + (reading.unit === 'tons' ? ' т' : '');
 }
 
-function seek(time: number): void {
-  following.value = false;
-  cursor.value = Math.max(startOfDay.value, Math.min(endOfDay.value - 1, time));
-}
+function seek(
+  time: number,
+  mode: CursorSelection | 'range' = 'pinned',
+  onMarker = false
+): void {
+  chooseLastReading = false;
+  if (mode === 'pinned' && (time < detailFrom.value || time >= detailTo.value))
+    selectedRange.value = null;
 
-function seekOnChart(event: { offsetX: number; offsetY: number }): void {
-  const chart = dayChart.value;
-  if (!chart?.containPixel({ gridIndex: 0 }, [event.offsetX, event.offsetY]))
-    return;
-
-  const time = chart.convertFromPixel({ xAxisIndex: 0 }, event.offsetX);
-  if (typeof time === 'number' && Number.isFinite(time)) seek(Math.round(time));
+  cursorMode.value =
+    mode === 'pinned' && onMarker && cursorMode.value === 'pinned'
+      ? selectedRange.value
+        ? 'range'
+        : 'hover'
+      : mode;
+  cursor.value = Math.max(
+    periodStart.value,
+    Math.min(periodEnd.value - 1, time)
+  );
 }
 
 async function loadOverview(reset: boolean): Promise<void> {
   overviewRequest?.abort();
-  if (reset) overview.value = null;
+  if (reset) {
+    overviewError.value = false;
+    overview.value = null;
+  }
   const request = new AbortController();
   overviewRequest = request;
 
   try {
-    const data = await fetchTimelineOverview(
-      {
-        from: startOfDay.value,
-        to: endOfDay.value,
-        mode: props.mode,
-        userId: props.userId
-      },
-      request.signal
-    );
-    if (!request.signal.aborted) overview.value = data;
-  } catch (error) {
-    if (!request.signal.aborted)
-      console.warn('Ошибка запроса суточного отчёта', error);
+    const from = activityFrom.value;
+    const to = periodEnd.value;
+    const boundary = today.value;
+    const filters = { mode: props.mode, userId: props.userId };
+    const signal = request.signal;
+    let data: TimelineActivity;
+    if (
+      (from === undefined || from < boundary) &&
+      to > boundary &&
+      includesNow.value
+    ) {
+      const key = [from, boundary, props.mode, props.userId].join('/');
+      const past =
+        historyCache?.key === key
+          ? historyCache.data
+          : await fetchTimelineActivity(
+              { ...filters, from, to: boundary },
+              signal
+            );
+      if (signal.aborted) return;
+      historyCache = { key, data: past };
+      const live = await fetchTimelineActivity(
+        { ...filters, from: boundary, to },
+        signal
+      );
+      data = mergeTimelineActivity(past, live);
+    } else {
+      data = await fetchTimelineActivity({ ...filters, from, to }, signal);
+    }
+    if (signal.aborted) return;
+    if (from === undefined && data.from)
+      firstRecordedDay.value = midnight(Date.parse(data.from));
+    overviewError.value = false;
+    overview.value = data;
+    const chosen = selectedSession.value;
+    if (chosen && !chosen.endedAt) {
+      const closed = data.sessions.find(
+        session => session.id === chosen.id && session.endedAt
+      );
+      if (closed) {
+        focusSession(closed);
+        return;
+      }
+    }
+    if (chooseLastReading) {
+      const last = data.variables.reduce(
+        (latest, item) => Math.max(latest, item.lastAt),
+        periodStart.value
+      );
+      cursor.value = Math.min(last, periodEnd.value - 1);
+      chooseLastReading = false;
+    }
+  } catch {
+    if (!request.signal.aborted && !overviewError.value) {
+      overviewError.value = true;
+      showMessage('', 'Не удалось загрузить график за период', 'e');
+    }
   } finally {
     if (overviewRequest === request) overviewRequest = undefined;
   }
@@ -521,6 +691,7 @@ async function loadWindow(force = false): Promise<void> {
   windowRequest?.abort();
   if (stored && !force) {
     detail.value = stored;
+    windowError.value = false;
     loadingWindow.value = false;
     return;
   }
@@ -537,6 +708,8 @@ async function loadWindow(force = false): Promise<void> {
     if (request.signal.aborted || windowKey.value !== key) return;
 
     detail.value = data;
+    windowError.value = false;
+    definitions.value = data.variables;
     if (to < Date.now() - 5_000) {
       if (cache.size >= 32) {
         const oldest = cache.keys().next().value;
@@ -544,29 +717,30 @@ async function loadWindow(force = false): Promise<void> {
       }
       cache.set(key, data);
     }
-  } catch (error) {
-    if (!request.signal.aborted)
-      console.warn('Ошибка запроса событий и показаний', error);
+  } catch {
+    if (!request.signal.aborted && !windowError.value) {
+      windowError.value = true;
+      showMessage('', 'Не удалось загрузить показания и события', 'e');
+    }
   } finally {
     if (!request.signal.aborted && windowKey.value === key)
       loadingWindow.value = false;
   }
 }
 
-watch(day, (value, previous): void => {
-  if (!value || value > today.value) {
-    day.value = previous;
-    return;
-  }
-
-  following.value = value === today.value;
-  cursor.value = following.value ? now.value : startOfDay.value;
-});
-
 watch(
-  [day, () => props.mode, () => props.userId],
+  [requestedStart, rangeEnd, () => props.mode, () => props.userId],
   (): void => {
-    if (Number.isFinite(startOfDay.value)) void loadOverview(true);
+    firstRecordedDay.value = undefined;
+    historyCache = undefined;
+    focusSession(null);
+  },
+  { immediate: true }
+);
+watch(
+  [activityFrom, periodEnd, () => props.mode, () => props.userId],
+  (): void => {
+    void loadOverview(true);
   },
   { immediate: true }
 );
@@ -577,6 +751,7 @@ watch(
     clearTimeout(seekTimer);
     windowRequest?.abort();
     detail.value = cache.get(windowKey.value) ?? null;
+    if (detail.value) windowError.value = false;
     loadingWindow.value = !detail.value;
     if (!detail.value)
       seekTimer = setTimeout((): void => {
@@ -589,14 +764,20 @@ watch(
 onMounted((): void => {
   refreshTimer = setInterval((): void => {
     now.value = Date.now();
-    if (following.value) {
-      day.value = today.value;
-      cursor.value = now.value;
+    if (cursorMode.value === 'live') {
+      cursor.value = Math.min(now.value, periodEnd.value - 1);
     }
-    if (!overviewRequest && (day.value === today.value || !overview.value))
+    if (
+      !overviewRequest &&
+      ((includesNow.value && !selectedSession.value?.endedAt) ||
+        !overview.value ||
+        overviewError.value)
+    )
       void loadOverview(false);
     if (
-      (!detail.value || windowEnd.value >= now.value - 5_000) &&
+      (!detail.value ||
+        windowError.value ||
+        windowEnd.value >= now.value - 5_000) &&
       !loadingWindow.value
     )
       void loadWindow(true);
@@ -613,7 +794,7 @@ onUnmounted((): void => {
 
 <style scoped>
 .timeline,
-.timeline__card {
+.timeline__section {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -624,59 +805,92 @@ onUnmounted((): void => {
   flex: 1;
   overflow: auto;
 }
-.timeline__heading,
+.timeline__heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.timeline__clock,
 .timeline__legend {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 6px;
 }
-.timeline__heading time {
-  margin-inline-start: auto;
-  font-size: 18px;
+.timeline__clock {
+  flex-wrap: nowrap;
+  min-height: 44px;
+}
+.timeline__clock time {
+  white-space: nowrap;
+  font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.timeline__calendar :deep(.date-picker-yui-kit__header-btn) {
-  box-sizing: border-box;
-  height: var(--reports-calendar-height);
-  padding: var(--header-padding, 10px);
 }
 .timeline__fullscreen {
   width: 40px;
   padding: 0;
 }
-.timeline__legend {
-  gap: 6px;
-}
-.timeline__overview {
-  flex: 3 0 210px;
+@media (max-width: 1699px) {
+  .timeline__legend {
+    max-width: 164px;
+    row-gap: 2px;
+  }
+  .timeline__clock time {
+    display: flex;
+    flex-direction: column;
+    text-align: right;
+    line-height: 1.2;
+  }
+  .timeline__clock-divider {
+    display: none;
+  }
 }
 .timeline__details {
   display: grid;
-  flex: 2 0 230px;
+  flex: 1 0 230px;
   min-height: 0;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 12px;
 }
-.timeline__card {
-  align-items: stretch;
-  padding: 12px;
+.timeline__session-time {
+  font-variant-numeric: tabular-nums;
 }
-.timeline__card h2 {
+.timeline__reading-filters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.timeline__system-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.timeline__section h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
   color: var(--text-color);
 }
-.timeline__card p {
+.timeline__section p {
   margin: 0;
   color: var(--text-neutral-color);
 }
-.timeline__chart {
-  width: 100%;
-  flex: 1;
-  min-height: 120px;
+.timeline__session-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-brand);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 .timeline__table {
   flex: 1;
@@ -702,15 +916,18 @@ onUnmounted((): void => {
   }
 }
 @media (max-width: 640px) {
-  .timeline__overview {
-    flex: none;
-  }
-  .timeline__chart {
-    flex: none;
-    height: 24dvh;
-  }
   .timeline__details {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-height: 560px) {
+  .timeline {
+    flex: none;
+    overflow: visible;
+  }
+  .timeline__details {
+    flex: none;
+    grid-auto-rows: 240px;
   }
 }
 </style>

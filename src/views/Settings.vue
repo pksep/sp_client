@@ -120,6 +120,9 @@
             <template #default>Графики</template>
           </Card>
         </router-link>
+        <router-link data-testid="SettingsPage-Link-SystemMessages" :to="{ name: 'system-messages' }">
+          <Card class="setting-card">Системные сообщения</Card>
+        </router-link>
 
         <router-link
           data-testid="SettingsPage-Link-ActionHistory"

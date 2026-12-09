@@ -332,6 +332,15 @@ export const useCycleStore = defineStore('cycle', {
       if (actionIndex === -1) return;
 
       const action = cycle.actions[actionIndex];
+      if (actionIndex < this._currentActionIndex && status === 'running') {
+        for (const pending of cycle.actions.slice(
+          actionIndex,
+          this._currentActionIndex + 1
+        )) {
+          this._actionStatuses[pending.id] = 'idle';
+          this._setAllResultStatuses(pending, 'idle');
+        }
+      }
       this._currentActionIndex = actionIndex;
       this._currentResultIndex = 0;
       this._markPreviousActionsCompleted(actionIndex);
@@ -584,7 +593,7 @@ export const useCycleStore = defineStore('cycle', {
     },
 
     _getActionResultVariables(action: ICycleAction) {
-      if (!action.operationId) return [];
+      if (action.operationId == null) return [];
 
       return getCycleActionOperation(action)?.resultVariables ?? [];
     },

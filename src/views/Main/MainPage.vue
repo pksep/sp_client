@@ -24,6 +24,14 @@
             :options="controlOptions"
             @change="handleControlChange"
           />
+          <YButton
+            v-if="authStore.isAdmin"
+            class="main-page__testing"
+            data-testid="MainPage-Testing"
+            @click="router.push({ name: 'equipment-testing' })"
+          >
+            Тестирование
+          </YButton>
         </div>
 
         <!-- Отображаемые карточки на синем фоне -->
@@ -139,6 +147,13 @@ const cardsData: MainPageCard[] = [
     workMode: 'auto'
   },
   {
+    title: 'Мониторинг',
+    route: '/monitoring',
+    modes: ['manual', 'auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'bottom'
+  },
+  {
     title: 'Отчёты',
     route: '/storage',
     modes: ['manual', 'auto'],
@@ -201,12 +216,34 @@ onMounted(() => {
 
 .main-page__settings {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 24px;
 }
 
 .main-page__filter {
-  width: 220px;
+  width: 237px;
+}
+
+.main-page__filter :deep(.filter__header),
+.main-page__testing {
+  min-height: 48px;
+}
+
+.main-page__filter :deep(.filter__header) {
+  width: 100%;
+  max-width: 100%;
+}
+
+.main-page__testing {
+  padding: 0 10px;
+}
+
+@media (max-width: 700px) {
+  .main-page__filter,
+  .main-page__testing {
+    width: 100%;
+  }
 }
 
 .main-page__sections {
@@ -218,12 +255,15 @@ onMounted(() => {
   padding: 50px 60px;
   border-radius: 12px;
   width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   align-self: center;
 }
 
 .main-page__row {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 40px;
 }

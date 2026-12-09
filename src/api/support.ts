@@ -1,23 +1,16 @@
 import serverApi from '@/utils/api/server-api';
-import { useAuthStore } from '@/stores/auth';
 import type { SupportWidgetSession } from '@/components/SupportChat/interfaces';
 
 /** Получает доступ к закреплённому чату после проверки сессии сервером пресса. */
 export const getSupportSession = async (
   signal: AbortSignal
 ): Promise<SupportWidgetSession> => {
-  const token = useAuthStore().getAuth?.token;
   const response = await serverApi.post<Response>(
     '/support/session',
     {},
     {
       parsed: false,
-      requset: {
-        signal,
-        ...(typeof token === 'string' && token
-          ? { headers: { Authorization: `Bearer ${token}` } }
-          : {})
-      }
+      requset: { signal }
     }
   );
   const data: unknown = await response.json();

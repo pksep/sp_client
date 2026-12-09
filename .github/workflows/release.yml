@@ -17,10 +17,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-    outputs:
-      released: ${{ steps.semantic.outputs.released }}
-      tag: ${{ steps.semantic.outputs.tag }}
-      version: ${{ steps.semantic.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -40,111 +36,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Release
-        id: semantic
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DEBUG: semantic-release:*
-        run: |
-          node --input-type=module <<'EOF'
-          import semanticRelease from 'semantic-release';
-          import { appendFileSync } from 'node:fs';
-
-          const output = process.env.GITHUB_OUTPUT;
-          const writeOutput = (name, value) => {
-            appendFileSync(output, `${name}=${String(value ?? '')}\n`);
-          };
-
-          const result = await semanticRelease();
-
-          if (!result) {
-            writeOutput('released', 'false');
-            writeOutput('tag', '');
-            writeOutput('version', '');
-            process.exit(0);
-          }
-
-          writeOutput('released', 'true');
-          writeOutput('tag', result.nextRelease.gitTag);
-          writeOutput('version', result.nextRelease.version);
-          EOF
-
-  build-tauri:
-    name: Build Tauri (${{ matrix.name }})
-    needs: release
-    if: needs.release.outputs.released == 'true'
-    runs-on: ${{ matrix.os }}
-    permissions:
-      contents: write
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macos
-            os: macos-latest
-            args: --bundles dmg
-          - name: windows
-            os: windows-latest
-            args: --bundles nsis
-          - name: linux
-            os: ubuntu-22.04
-            args: --bundles deb,appimage
-    steps:
-      - name: Checkout release tag
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.release.outputs.tag }}
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 'lts/*'
-          registry-url: 'https://registry.npmjs.org'
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Linux Tauri dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            build-essential \
-            curl \
-            wget \
-            file \
-            libxdo-dev \
-            libssl-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build desktop app
-        run: bun run tauri:build -- ${{ matrix.args }}
-
-      - name: Upload installers to GitHub Release
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.release.outputs.tag }}
-        run: |
-          found=false
-
-          while IFS= read -r -d '' artifact; do
-            found=true
-            gh release upload "$RELEASE_TAG" "$artifact" --clobber
-          done < <(
-            find src-tauri/target/release/bundle -type f \
-              \( -name '*.dmg' -o -name '*.exe' -o -name '*.msi' -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \) \
-              -print0
-          )
-
-          if [ "$found" = "false" ]; then
-            echo "No Tauri artifacts found"
-            exit 1
-          fi
+        run: bunx --no-install semantic-release

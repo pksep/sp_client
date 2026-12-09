@@ -12,6 +12,21 @@
       >
         <YIcon name="message" />
       </button>
+      <button
+        class="header__icon notification"
+        data-testid="Header-UserMenu-Notification"
+        aria-label="Системные сообщения"
+        title="Системные сообщения"
+        aria-haspopup="dialog"
+        :aria-expanded="state.notificationModalOpen"
+        type="button"
+        @click="state.notificationModalOpen = true"
+      >
+        <YIcon name="notification" />
+        <span v-if="inbox.unreadCount" class="notification__badge">
+          {{ inbox.unreadCount > 9 ? '9+' : inbox.unreadCount }}
+        </span>
+      </button>
       <YUserMenu
         class="header__profile"
         data-testid="Header-UserMenu-Block"
@@ -23,6 +38,10 @@
     </div>
   </header>
   <Teleport to="body">
+    <NotificationModal
+      :open="state.notificationModalOpen"
+      @close="state.notificationModalOpen = false"
+    />
     <SupportChatModal
       v-if="state.supportOpened"
       :open="state.supportChatOpen"
@@ -45,6 +64,8 @@ import { $tt } from '@/utils/translate';
 import useFile from '@/extensions/file/use-file';
 import QrAuth from './QrAuth/QrAuth.vue';
 import SupportChatModal from '@/components/SupportChat/SupportChatModal.vue';
+import NotificationModal from '@/components/Notification/NotificationModal.vue';
+import { useSystemMessageInbox } from '@/stores/system-message-inbox';
 import { MenuTypeEnum } from '@pksep/yui';
 import { DEFAULT_AVATAR } from '@/utils/path';
 import {
@@ -54,9 +75,11 @@ import {
 
 const router = useRouter();
 const authStore = useAuthStore();
+const inbox = useSystemMessageInbox();
 const { getLoadFile } = useFile();
 
 const state = reactive({
+  notificationModalOpen: false,
   supportOpened: false,
   supportChatOpen: false,
   authQrModalOpen: false,
@@ -75,6 +98,7 @@ const openSupport = (): void => {
 watch(
   () => authStore.getAuth?.id,
   (): void => {
+    state.notificationModalOpen = false;
     state.supportChatOpen = false;
     state.supportOpened = false;
   }
@@ -206,7 +230,31 @@ watch(
   color: var(--text-light-color);
   &.notification {
     margin-right: 5px;
+    position: relative;
+    color: var(--text-disabled);
   }
+  &.notification:hover,
+  &.notification:focus-visible {
+    color: var(--text-brand);
+  }
+}
+
+.notification__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background-color: var(--text-link);
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 1.5px solid var(--surface-overlay);
 }
 
 .header__icon:hover,

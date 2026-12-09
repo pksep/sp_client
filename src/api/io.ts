@@ -1,4 +1,4 @@
-import serverApi from '@/utils/api/server-api';
+import { useFactorySettingsApi } from '@/api/factory-settings';
 import type {
   FastMode,
   ICommonIORegister,
@@ -369,6 +369,8 @@ const paginationRows = <T>(response: IPaginationResponse<T> | T[]): T[] => {
 };
 
 const useIOApi = () => {
+  const serverApi = useFactorySettingsApi();
+
   const fetchInputs = async (): Promise<IInput[]> => {
     const res = await serverApi.get('/inputs?page=1&limit=1000', {
       parsed: true

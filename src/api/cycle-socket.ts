@@ -12,6 +12,7 @@ export type ServerCycleStatus =
 export type ServerActionStatus = 'running' | 'completed' | 'error';
 
 export interface CycleProgressEvent {
+  message?: string;
   cycleId: number;
   status: ServerCycleStatus;
   currentActionId?: number;

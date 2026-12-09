@@ -4,6 +4,8 @@
     :class="{
       'cycle-action-node--fixed': data.isFixed,
       'cycle-action-node--action': !data.isFixed && operation,
+      'cycle-action-node--loop': operation?.loop,
+      'cycle-action-node--delay': data.isDelay,
       'cycle-action-node--stop': data.isStopTrigger,
       'cycle-action-node--pause': data.isPauseTrigger,
       'cycle-action-node--outdated': data.isOperationOutdated,
@@ -13,6 +15,20 @@
     :data-cycle-branch="data.branch"
   >
     <Handle id="input" type="target" :position="Position.Left" />
+    <Handle
+      v-if="data.isStart"
+      id="loop-input"
+      type="target"
+      :connectable="false"
+      :position="Position.Top"
+    />
+    <Handle
+      v-if="operation?.loop"
+      id="loop-output"
+      type="source"
+      :connectable="false"
+      :position="Position.Top"
+    />
     <Handle
       v-if="data.isStopTrigger || data.isPauseTrigger || data.isFinish"
       id="stop-input"
@@ -33,7 +49,6 @@
         ⋮
         <div v-if="menuOpen" class="cycle-action-node__dropdown">
           <div
-            v-if="!data.isDelay"
             class="cycle-action-node__dropdown-item"
             @click.stop="emitNodeEvent('edit-node')"
           >
@@ -156,6 +171,12 @@
       </template>
     </template>
 
+    <CycleActionTimeout
+      v-if="!data.isFixed && !data.isDelay && data.operationId && operation"
+      :model-value="operation.emergencyAfterSeconds"
+      @update:model-value="updateTimeout"
+    />
+
     <Handle id="output" type="source" :position="Position.Right" />
     <Handle
       v-if="data.isStart"
@@ -164,44 +185,58 @@
       :position="Position.Bottom"
     />
 
-    <div
-      v-if="!data.isLast"
-      ref="addMenuRef"
-      class="cycle-action-node__add"
-      @mousedown.stop
-    >
+    <div v-if="!data.isLast" class="cycle-action-node__add" @mousedown.stop>
       <button
+        ref="addMenuRef"
         class="cycle-action-node__add-btn"
         type="button"
+        aria-label="Добавить блок"
+        :aria-expanded="addMenuOpen"
         :class="{ 'cycle-action-node__add-btn_active': addMenuOpen }"
         @click.stop="addMenuOpen = !addMenuOpen"
       >
         +
       </button>
-      <div v-if="addMenuOpen" class="cycle-action-node__add-menu">
-        <button
-          class="cycle-action-node__add-item"
-          type="button"
-          @click.stop="onAddSelect('add-node')"
+      <Teleport v-if="addMenuOpen && vueFlowRef" :to="vueFlowRef">
+        <div
+          ref="addMenuPanel"
+          class="cycle-action-node__add-menu"
+          @keydown.esc.stop.prevent="closeAddMenu"
+          @mousedown.stop
         >
-          + Действие
-        </button>
-        <button
-          v-if="data.canAddDelay !== false"
-          class="cycle-action-node__add-item"
-          type="button"
-          @click.stop="onAddSelect('add-delay')"
-        >
-          + Задержка
-        </button>
-      </div>
+          <button
+            class="cycle-action-node__add-item"
+            type="button"
+            @click.stop="onAddSelect('add-node')"
+          >
+            + Действие
+          </button>
+          <button
+            v-if="data.canAddDelay !== false"
+            class="cycle-action-node__add-item"
+            type="button"
+            @click.stop="onAddSelect('add-delay')"
+          >
+            + Задержка
+          </button>
+          <button
+            v-if="data.branch === 'main'"
+            class="cycle-action-node__add-item"
+            type="button"
+            @click.stop="onAddSelect('add-loop')"
+          >
+            + Зацикливание
+          </button>
+        </div>
+      </Teleport>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue';
-import { Handle, Position } from '@vue-flow/core';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { Handle, Position, useVueFlow } from '@vue-flow/core';
+import { createPopper } from '@popperjs/core';
 import { InputNumber as YInputNumber } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from '../composables/useCycleNodeOverrides';
@@ -212,6 +247,7 @@ import type {
 } from '@/stores/interfaces/operation';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getFlagStateLabel } from '@/utils/operation-flag';
+import CycleActionTimeout from './CycleActionTimeout.vue';
 
 const props = defineProps<{
   data: {
@@ -241,7 +277,47 @@ const nodeOverrides = useCycleNodeOverrides();
 const menuOpen = ref(false);
 const menuRef = ref<HTMLElement | null>(null);
 const addMenuOpen = ref(false);
-const addMenuRef = ref<HTMLElement | null>(null);
+const addMenuRef = ref<HTMLButtonElement | null>(null);
+const addMenuPanel = ref<HTMLElement | null>(null);
+const { vueFlowRef, onViewportChange, onNodeDragStart } = useVueFlow();
+
+const closeAddMenu = (): void => {
+  addMenuOpen.value = false;
+  addMenuRef.value?.focus({ preventScroll: true });
+};
+
+watch(
+  addMenuPanel,
+  (panel, _, onCleanup) => {
+    const trigger = addMenuRef.value;
+    const boundary = vueFlowRef.value;
+    if (!panel || !trigger || !boundary) return;
+
+    const popper = createPopper(trigger, panel, {
+      placement: 'top',
+      onFirstUpdate: () =>
+        panel.querySelector('button')?.focus({ preventScroll: true }),
+      modifiers: [
+        { name: 'offset', options: { offset: [0, 8] } },
+        { name: 'flip', options: { boundary, padding: 4 } },
+        { name: 'preventOverflow', options: { boundary, padding: 4 } }
+      ]
+    });
+    const viewportChange = onViewportChange(() => {
+      void popper.update();
+    });
+    const dragStart = onNodeDragStart(() => {
+      addMenuOpen.value = false;
+    });
+
+    onCleanup(() => {
+      viewportChange.off();
+      dragStart.off();
+      popper.destroy();
+    });
+  },
+  { flush: 'post' }
+);
 
 const liveOperation = computed<IOperation | null>(() => {
   if (!props.data.operationId) return null;
@@ -251,6 +327,14 @@ const liveOperation = computed<IOperation | null>(() => {
 const operation = computed<IOperation | null>(
   () => props.data.operationSnapshot ?? liveOperation.value
 );
+
+function updateTimeout(value: number | null): void {
+  window.dispatchEvent(
+    new CustomEvent('cycle-node-event', {
+      detail: { type: 'update-timeout', nodeId: props.data.nodeId, value }
+    })
+  );
+}
 
 // ─── Overrides (общий реактивный стор, не мутирует opVarStore) ───────────────
 const getDisplayValue = (variable: IOperationVariable): number => {
@@ -427,11 +511,15 @@ const toggleMenu = () => {
   menuOpen.value = !menuOpen.value;
 };
 
-const handleOutsideClick = (event: MouseEvent) => {
+const handleOutsideClick = (event: MouseEvent): void => {
   if (menuOpen.value && !menuRef.value?.contains(event.target as Node)) {
     menuOpen.value = false;
   }
-  if (addMenuOpen.value && !addMenuRef.value?.contains(event.target as Node)) {
+  if (
+    addMenuOpen.value &&
+    !addMenuRef.value?.contains(event.target as Node) &&
+    !addMenuPanel.value?.contains(event.target as Node)
+  ) {
     addMenuOpen.value = false;
   }
 };
@@ -463,11 +551,11 @@ const onDelayInput = (val: number | string) => {
 };
 
 onMounted(() => {
-  window.addEventListener('click', handleOutsideClick);
+  window.addEventListener('click', handleOutsideClick, true);
 });
 
 onUnmounted(() => {
-  window.removeEventListener('click', handleOutsideClick);
+  window.removeEventListener('click', handleOutsideClick, true);
 });
 </script>
 
@@ -523,6 +611,14 @@ onUnmounted(() => {
 
 .cycle-action-node__header:active {
   cursor: grabbing;
+}
+
+.cycle-action-node--loop .cycle-action-node__header {
+  background: var(--taskboard-purpleLight-bg, var(--purple-light-color));
+}
+
+.cycle-action-node--delay .cycle-action-node__header {
+  background: var(--taskboard-green-bg, var(--positive-color));
 }
 
 .cycle-action-node--fixed .cycle-action-node__header {
@@ -777,9 +873,6 @@ onUnmounted(() => {
 
 .cycle-action-node__add-menu {
   position: absolute;
-  bottom: calc(100% + 24px);
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   flex-direction: column;
   gap: 4px;

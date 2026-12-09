@@ -30,7 +30,7 @@ export type AuthCheckResult =
 
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
-const clearStoredAuth = () => {
+const clearStoredAuth = (): void => {
   localStorage.removeItem('auth');
   localStorage.removeItem('roleAssets');
   cookies.remove('access_token', { path: '/' });
@@ -148,7 +148,7 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     async checkAuth(): Promise<AuthCheckResult> {
-      const auth = this._auth || getStoredAuth();
+      const auth = getStoredAuth();
 
       if (!auth?.id || !auth?.token) {
         this.unAuth();
@@ -163,6 +163,8 @@ export const useAuthStore = defineStore('auth', {
         );
 
         if (res?.ok && Number(res.user?.id) === Number(auth.id)) {
+          if (getStoredAuth()?.token !== auth.token) return this.checkAuth();
+
           this._auth = {
             ...auth,
             ...res.user,
@@ -172,12 +174,12 @@ export const useAuthStore = defineStore('auth', {
           return 'authenticated';
         }
       } catch (error) {
-        console.error(error);
-
         if ((error as { status?: number })?.status !== 401) {
           return 'unavailable';
         }
       }
+
+      if (getStoredAuth()?.token !== auth.token) return this.checkAuth();
 
       this.unAuth();
       return 'unauthenticated';

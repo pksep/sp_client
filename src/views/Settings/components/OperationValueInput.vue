@@ -4,6 +4,7 @@
       class="minor table-input operations-modal__value-input"
       hide-clear-button
       :data-testid="dataTestid"
+      :disabled="disabled"
       :model-value="draft"
       @keydown.down.prevent="stepValue(-1)"
       @keydown.up.prevent="stepValue(1)"
@@ -15,6 +16,7 @@
         class="operation-value-input__button"
         type="button"
         :data-testid="`${dataTestid}-UpButton`"
+        :disabled="disabled"
         @click="stepValue(1)"
         @mousedown.prevent
       >
@@ -25,7 +27,7 @@
         class="operation-value-input__button"
         type="button"
         :data-testid="`${dataTestid}-DownButton`"
-        :disabled="parseOperationNumber(draft) === 0"
+        :disabled="disabled || parseOperationNumber(draft) === 0"
         @click="stepValue(-1)"
         @mousedown.prevent
       >
@@ -43,6 +45,7 @@ import { parseOperationNumber } from '@/utils/operation-validation';
 const props = defineProps<{
   modelValue: number;
   dataTestid: string;
+  disabled?: boolean;
 }>();
 
 const emit = defineEmits<{

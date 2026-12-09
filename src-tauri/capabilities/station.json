@@ -1,0 +1,15 @@
+{
+  "identifier": "station",
+  "description": "Управление питанием и выход из локального окна Smart Press.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-can-shutdown-computer",
+    "allow-shutdown-computer",
+    "allow-exit-kiosk",
+    "allow-restart-after-update",
+    "updater:allow-check",
+    "updater:allow-download",
+    "updater:allow-install",
+    "core:resources:allow-close"
+  ]
+}

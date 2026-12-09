@@ -4,52 +4,60 @@
     class="reports-page"
     data-testid="StorageJournalPage"
     :class="{
-      'viewport-table-page': view === 'График' || !selectedSession,
+      'viewport-table-page': view !== 'Таблицы' || !selectedSession,
       'reports-page_fullscreen': view === 'График' && fullscreen
     }"
   >
     <template #title>Отчёты</template>
 
     <template #default>
-      <div class="reports-page__filters">
-        <YCalendar
-          v-show="view === 'Таблицы'"
-          class="reports-page__calendar"
-          data-testid="StorageJournal-DateRange"
-          is-range
-          :range="dateRange"
-          @change="onDateRangeChange"
-        />
-        <YBaseFilter
-          v-model="userFilter"
-          class="reports-page__filter"
-          data-testid="StorageJournal-UserFilter"
-          default-option="Все пользователи"
-          title="Пользователь:"
-          is-posible-to-clear
-          is-search
-          :options="userFilterOptions"
-        />
-        <div class="reports-page__mode-filter">
+      <div class="reports-page__toolbar" data-testid="ReportsToolbar">
+        <div class="reports-page__filters">
+          <YCalendar
+            class="reports-page__calendar"
+            data-testid="StorageJournal-DateRange"
+            is-range
+            :range="dateRange"
+            @change="onDateRangeChange"
+          />
+          <YBaseFilter
+            v-model="userFilter"
+            class="reports-page__filter"
+            data-testid="StorageJournal-UserFilter"
+            default-option="Все пользователи"
+            title="Пользователь:"
+            is-posible-to-clear
+            is-search
+            :options="userFilterOptions"
+          />
+          <div class="reports-page__mode-filter">
+            <YSwitch
+              class="reports-page__mode-switch"
+              data-testid="StorageJournal-ModeSwitch"
+              :default-value="REPORT_SECTIONS[0].title"
+              :items="MODE_SWITCH_ITEMS"
+              @change="onModeSwitchChange"
+            />
+          </div>
           <YSwitch
             class="reports-page__mode-switch"
-            data-testid="StorageJournal-ModeSwitch"
-            :default-value="REPORT_SECTIONS[0].title"
-            :items="MODE_SWITCH_ITEMS"
-            @change="onModeSwitchChange"
+            data-testid="StorageJournal-ViewSwitch"
+            :default-value="view"
+            :items="VIEW_SWITCH_ITEMS"
+            @change="changeView"
           />
         </div>
-        <YSwitch
-          class="reports-page__mode-switch"
-          data-testid="StorageJournal-ViewSwitch"
-          default-value="Таблицы"
-          :items="VIEW_SWITCH_ITEMS"
-          @change="changeView"
+        <div
+          v-if="view === 'График'"
+          ref="chartTools"
+          class="reports-page__chart-tools"
         />
       </div>
 
       <ReportsTimeline
         v-if="view === 'График'"
+        :range="dateRange"
+        :toolbar="chartTools"
         :mode="activeMode"
         :user-id="userFilter"
         :fullscreen="fullscreen"
@@ -61,7 +69,7 @@
         class="reports-page__sections"
         :class="{ 'reports-page__sections_expanded': selectedSession }"
       >
-        <YCard
+        <section
           class="reports-page__section"
           :data-testid="`Reports-${activeMode}-Sessions`"
         >
@@ -277,7 +285,7 @@
               </div>
             </div>
           </div>
-        </YCard>
+        </section>
       </div>
 
       <div v-show="view === 'Таблицы'" class="reports-page__export-actions">
@@ -346,6 +354,8 @@ import {
 } from '@/utils/journal-presentation';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ReportsTimeline from './ReportsTimeline.vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuthStore } from '@/stores/auth';
 import useJournalsApi, {
   type IProductionJournalRecord,
   type IWorkModeSession,
@@ -403,7 +413,37 @@ const REPORT_SECTIONS: Array<{
 
 const MODE_SWITCH_ITEMS = REPORT_SECTIONS.map(section => section.title);
 const VIEW_SWITCH_ITEMS = ['Таблицы', 'График'];
-const view = ref<'Таблицы' | 'График'>('Таблицы');
+const route = useRoute();
+const router = useRouter();
+const auth = useAuthStore();
+const preferenceKey = computed(() => 'sp:reports:view:' + auth.getAuth?.id);
+const preferredView = ref('tables');
+const view = computed(() => {
+  const requested = route.query.view;
+  if (requested === 'chart' || requested === 'network') return 'График';
+  if (requested === 'tables') return 'Таблицы';
+
+  return preferredView.value === 'chart' ? 'График' : 'Таблицы';
+});
+watch(
+  [preferenceKey, () => route.query.view],
+  ([key, value]) => {
+    const explicit = value === 'network' ? 'chart' : value;
+    if (auth.getAuth?.id != null) {
+      if (explicit === 'chart' || explicit === 'tables') {
+        preferredView.value = explicit;
+        localStorage.setItem(key, explicit);
+      } else {
+        preferredView.value =
+          localStorage.getItem(key) === 'chart' ? 'chart' : 'tables';
+      }
+    }
+    if (value === 'network')
+      void router.replace({ query: { ...route.query, view: 'chart' } });
+  },
+  { immediate: true }
+);
+const chartTools = ref<HTMLElement | null>(null);
 const reportsPage = ref<InstanceType<typeof BasePage> | null>(null);
 const fullscreen = ref(false);
 
@@ -436,12 +476,15 @@ async function setFullscreen(expand: boolean): Promise<void> {
 }
 
 const changeView = ({ value }: { value: string }): void => {
-  const next = value === 'График' ? 'График' : 'Таблицы';
-  if (view.value === next) return;
-
-  view.value = next;
-  if (next === 'Таблицы' && fullscreen.value) void setFullscreen(false);
+  if (view.value === value) return;
+  const next = value === 'График' ? 'chart' : 'tables';
+  void router.replace({ query: { ...route.query, view: next } });
 };
+
+watch(view, next => {
+  if (next !== 'График' && fullscreen.value) void setFullscreen(false);
+  if (next === 'Таблицы') void reloadAll();
+});
 
 const journalsApi = useJournalsApi();
 const chartHistoryApi = useAutomaticChartHistoryApi();
@@ -759,7 +802,7 @@ const loadSessions = async (
       : response.rows ?? [];
     state.count = response.count ?? 0;
   } catch (error) {
-    if (requestId !== sessionRequestIds[mode]) return;
+    if (isDisposed || requestId !== sessionRequestIds[mode]) return;
     if (append) state.page -= 1;
 
     showMessage(
@@ -804,7 +847,7 @@ const loadSessionEvents = async (
       : response.rows ?? [];
     sessionEvents.count = response.count ?? 0;
   } catch (error) {
-    if (requestId !== sessionEventsRequestId) return;
+    if (isDisposed || requestId !== sessionEventsRequestId) return;
     if (append) sessionEvents.page -= 1;
 
     showMessage(
@@ -873,7 +916,7 @@ const selectMode = (mode: ReportMode): void => {
   sessionEventsRequestId += 1;
   sessionEvents.isLoading = false;
   sessionState[mode].page = 1;
-  void loadSessions(mode);
+  if (view.value === 'Таблицы') void loadSessions(mode);
 };
 
 const onModeSwitchChange = ({ value }: { value: string }): void => {
@@ -936,6 +979,8 @@ const exportSessionChartHistory = async (
     link.click();
     URL.revokeObjectURL(url);
   } catch (error) {
+    if (isDisposed) return;
+
     showMessage(
       '',
       error instanceof Error && error.message
@@ -954,15 +999,20 @@ const onDateRangeChange = (range: IRangeForDatePicker): void => {
     dateRange.end = range.end;
   }
 
-  void reloadAll();
+  if (view.value === 'Таблицы') void reloadAll();
 };
 
 watch(userFilter, () => {
-  void reloadAll();
+  if (view.value === 'Таблицы') void reloadAll();
 });
 
 const refreshSessionStatus = async (): Promise<void> => {
-  if (refreshingStatus || document.visibilityState !== 'visible') return;
+  if (
+    view.value !== 'Таблицы' ||
+    refreshingStatus ||
+    document.visibilityState !== 'visible'
+  )
+    return;
 
   const mode = activeMode.value;
   const state = sessionState[mode];
@@ -1018,7 +1068,7 @@ onMounted(async (): Promise<void> => {
     users.value = [];
   }
 
-  await reloadAll();
+  if (!isDisposed && view.value === 'Таблицы') await reloadAll();
 });
 
 onUnmounted((): void => {
@@ -1047,13 +1097,26 @@ onUnmounted((): void => {
   overflow: auto;
 }
 
-.reports-page__filters {
+.reports-page__toolbar {
   display: flex;
   flex: none;
-  align-items: flex-end;
+  align-items: flex-start;
+  gap: 8px 12px;
+  margin-bottom: 16px;
+}
+
+.reports-page__filters {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
   flex-wrap: wrap;
   gap: 10px;
-  margin-bottom: 16px;
+}
+
+.reports-page__chart-tools {
+  flex: none;
+  max-width: 100%;
 }
 
 .reports-page__filter {
@@ -1063,13 +1126,13 @@ onUnmounted((): void => {
   max-width: 100%;
 }
 
-.reports-page__calendar {
+.reports-page__filters :deep(.reports-page__calendar) {
   box-sizing: border-box;
   height: var(--reports-calendar-height);
   padding-block: 3px;
 }
 
-.reports-page__calendar :deep(.date-picker-yui-kit__header-btn_range-view) {
+.reports-page__filters :deep(.date-picker-yui-kit__header-btn_range-view) {
   box-sizing: border-box;
   height: 36px;
 }
@@ -1117,7 +1180,6 @@ onUnmounted((): void => {
   gap: 10px;
   min-width: 0;
   min-height: 0;
-  padding: 12px 3px 10px 12px;
 }
 
 .reports-page__section-header {
@@ -1128,7 +1190,6 @@ onUnmounted((): void => {
   justify-content: space-between;
   gap: 10px;
   min-height: 28px;
-  padding-right: 9px;
 }
 
 .reports-page__section-title {
@@ -1197,7 +1258,6 @@ onUnmounted((): void => {
   justify-content: space-between;
   gap: 10px;
   flex: none;
-  padding-right: 9px;
 }
 
 .reports-page__details-title {
@@ -1274,6 +1334,16 @@ onUnmounted((): void => {
     column-gap: 6px;
   }
 
+  .reports-page__filter {
+    width: 194px;
+    min-width: 0;
+  }
+
+  .reports-page__filter :deep(.filter__header) {
+    width: 100%;
+    min-width: 0;
+  }
+
   .reports-page__mode-switch,
   .reports-page__mode-switch :deep(.switch-yui-kit-item) {
     transition-property: background-color, color;
@@ -1284,18 +1354,18 @@ onUnmounted((): void => {
   }
 
   .reports-page__mode-switch :deep(.switch-yui-kit-item) {
-    padding-inline: 6px;
+    padding-inline: 4px;
+    font-size: 14px;
   }
 }
 
 @media (max-height: 700px), (max-width: 640px) {
-  .reports-page__filters {
+  .reports-page__toolbar {
     margin-bottom: 8px;
   }
 
   .reports-page__section {
     gap: 6px;
-    padding-block: 8px;
   }
 
   .reports-page__session-details {
@@ -1308,6 +1378,19 @@ onUnmounted((): void => {
 
   .reports-page__export-actions {
     margin-top: 8px;
+  }
+}
+
+@media (max-width: 820px) {
+  .reports-page__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (max-height: 560px) {
+  .reports-page:has(.reports-page__chart-tools) :deep(.base-page__content) {
+    overflow: auto;
   }
 }
 

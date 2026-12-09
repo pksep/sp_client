@@ -1,3 +1,65 @@
+.label-checkbox > .checkbox__icon {
+  pointer-events: none;
+}
+
+/* Shared Dropdown defaults for the SEP YUI version bundled with Smart Press. */
+/* Keep the menu aligned with its own trigger, including inside a scrolled table. */
+.dropdown-yui-kit.select-list-yui-kit {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dropdown-yui-kit.select-list-yui-kit > .select-list-yui-kit__current {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.dropdown-yui-kit > .select-list-yui-kit__current:not(.disabled-yui-kit) {
+  background-color: var(--dropdown-background, var(--surface-input-secondary, var(--background-light-color)));
+}
+
+.dropdown-yui-kit.select-list-yui-kit > .select-list-yui-kit__list {
+  box-sizing: border-box;
+  position: absolute;
+  left: 0;
+  /* SelectList also writes a viewport-relative top when the list opens. */
+  top: 100% !important;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  background-color: var(--surface-overlay, var(--white));
+}
+
+.dropdown-yui-kit.select-list-yui-kit .select-list-yui-kit__item,
+.dropdown-yui-kit.select-list-yui-kit .options__value {
+  box-sizing: border-box;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+@supports (anchor-scope: --dropdown-trigger) and (width: anchor-size(width)) {
+  .dropdown-yui-kit.select-list-yui-kit {
+    anchor-scope: --dropdown-trigger;
+  }
+
+  .dropdown-yui-kit.select-list-yui-kit > .select-list-yui-kit__current {
+    anchor-name: --dropdown-trigger;
+  }
+
+  .dropdown-yui-kit.select-list-yui-kit > .select-list-yui-kit__list {
+    position: fixed;
+    position-anchor: --dropdown-trigger;
+    width: min(anchor-size(width), 100vw);
+    max-width: 100vw;
+    left: clamp(0px, anchor(left), calc(100% - min(anchor-size(width), 100vw)));
+    top: anchor(bottom) !important;
+  }
+}
+
 .large-table__search {
   max-width: 590px;
   height: 40px !important;

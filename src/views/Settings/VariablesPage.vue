@@ -22,9 +22,9 @@
               <YCheckbox
                 v-model="showSystemVariables"
                 data-testid="VariablesPage-ShowSystem"
-                size="small"
+                :size="CheckboxSizeEnum.small"
               />
-              <span>Показывать системные</span>
+              <span>Показать системные</span>
             </label>
           </div>
           <div class="variables-page__list-wrapper">
@@ -209,7 +209,8 @@ import {
   Icon as YIcon,
   Search as YSearch,
   BaseFilter as YBaseFilter,
-  Checkbox as YCheckbox
+  Checkbox as YCheckbox,
+  CheckboxSizeEnum
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
@@ -240,7 +241,7 @@ const selectedVariable = computed(() =>
 );
 const plcFilter = ref('all');
 const SYSTEM_VISIBILITY_STORAGE_KEY = 'variables-show-system';
-const loadSystemVisibility = () => {
+const loadSystemVisibility = (): boolean => {
   try {
     return localStorage.getItem(SYSTEM_VISIBILITY_STORAGE_KEY) !== 'false';
   } catch {

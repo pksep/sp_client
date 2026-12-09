@@ -75,7 +75,6 @@
             @start="startCycle"
             @stop="stopCycle"
             @toggle-stop-selection="toggleStopSelection"
-            @update:iteration-count="iterationCount = $event"
           />
         </div>
 
@@ -134,12 +133,21 @@ const iterationCount = ref(1);
 let confirmedStopCycleId: number | null = null;
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
-    if (isValidCycleIterationCount(progress.totalIterations)) {
+    if (
+      progress.cycleId === cycleStore.selectedCycle?.id &&
+      isValidCycleIterationCount(progress.totalIterations)
+    ) {
       iterationCount.value = progress.totalIterations;
     }
 
     if (progress.status === 'emergency') {
       confirmedStopCycleId = progress.cycleId;
+      if (
+        progress.message &&
+        cycleStore.selectedCycle?.id === progress.cycleId
+      ) {
+        showMessage('', progress.message, 'e');
+      }
     }
 
     if (
@@ -150,7 +158,7 @@ const cycleSocket = useCycleSocket({
     }
 
     if (progress.status === 'paused') {
-      canContinuePausedCycle.value = Boolean(progress.currentActionId);
+      canContinuePausedCycle.value = progress.currentActionId != null;
     }
 
     if (

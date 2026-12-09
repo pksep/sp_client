@@ -10,15 +10,19 @@
     "frontendDist": "../build"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Smart Press",
         "width": 1440,
         "height": 900,
-        "minWidth": 1024,
-        "minHeight": 720,
-        "resizable": true,
-        "fullscreen": false
+        "resizable": false,
+        "fullscreen": true,
+        "decorations": false,
+        "minimizable": false,
+        "maximizable": false,
+        "closable": false,
+        "devtools": false
       }
     ],
     "security": {
@@ -27,6 +31,14 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "targets": "all"
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/pksep/sp_client/releases/download/desktop-updates/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3QjQ0QzhBNEE3REZDOTYKUldTVy9IMUtpa3kwZDZzK0FLblBJTjdaY1owMFpNbXFFUUxHNEdMcFhNYUcwaXJ3SFdaYnAycGUK"
+    }
   }
 }

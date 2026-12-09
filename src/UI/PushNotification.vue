@@ -1,257 +1,122 @@
 <template>
   <Teleport to="body">
-    <TransitionGroup
-      v-if="messages.length"
-      aria-atomic="false"
+    <div
+      ref="layer"
+      class="notification-stack"
       aria-live="polite"
-      class="app-notification-layer"
-      name="app-notification"
-      tag="div"
-      :class="{
-        'app-notification-layer--with-header': props.isNotApp
-      }"
+      aria-relevant="additions"
+      :class="{ 'notification-stack_with-header': isNotApp }"
+      :style="{ '--notification-count': messages.length || 1 }"
     >
-      <article
+      <YNotification
         v-for="message in messages"
-        :key="message.id"
-        class="app-notification"
-        data-testid="Notification"
+        :key="message.pushKey"
+        class="station-notification"
         role="status"
-        :class="`app-notification--${getMessageType(message.type)}`"
-      >
-        <div
-          class="app-notification__content"
-          data-testid="Notification-Notification"
-        >
-          <YIcon
-            aria-hidden="true"
-            class="app-notification__icon"
-            :height="24"
-            :name="getMessageIcon(message.type)"
-            :width="24"
-          />
-          <h4
-            class="app-notification__title"
-            data-testid="Notification-Notification-Title"
-          >
-            {{ message.title || getMessageTitle(message.type) }}
-          </h4>
-          <span
-            class="app-notification__description"
-            data-testid="Notification-Notification-Description"
-          >
-            {{ message.message }}
-          </span>
-        </div>
-
-        <button
-          aria-label="Закрыть уведомление"
-          class="app-notification__close"
-          data-testid="Notification-Notification-Button"
-          type="button"
-          @click.stop="destroy(message.id)"
-        >
-          <YIcon
-            aria-hidden="true"
-            name="cross-small"
-            :height="16"
-            :width="16"
-          />
-        </button>
-      </article>
-    </TransitionGroup>
+        :push-key="message.pushKey"
+        :type="types[message.type] ?? MessageTypeEnum.info"
+        :title="message.title"
+        :description="message.message"
+        @close="dismiss(message.pushKey)"
+        @toggle="onToggle($event, message.pushKey)"
+      />
+    </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { IconNameEnum } from '@pksep/yui';
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { MessageTypeEnum, PushNotification as YNotification } from '@pksep/yui';
 import { useNotificationsStore } from '@/stores/notifications';
 import type { IPushNotificationProps } from './interfaces/interfaces';
 
-type NotificationType = 'success' | 'warning' | 'error' | 'info';
+defineProps<IPushNotificationProps>();
 
-const notificationsStore = useNotificationsStore();
-const props = withDefaults(defineProps<IPushNotificationProps>(), {
-  isNotApp: false
-});
-
-const messages = computed(() => notificationsStore.getUserActionNotified);
-
-const destroy = (id: string | number): void => {
-  notificationsStore.removeUserActionNotified(id);
+const types: Record<string, MessageTypeEnum> = {
+  i: MessageTypeEnum.info,
+  w: MessageTypeEnum.warning,
+  e: MessageTypeEnum.error,
+  s: MessageTypeEnum.success
 };
 
-const getMessageType = (type: string): NotificationType => {
-  switch (type) {
-    case 'w':
-      return 'warning';
-    case 'e':
-      return 'error';
-    case 's':
-      return 'success';
-    default:
-      return 'info';
-  }
-};
+const notifications = useNotificationsStore();
+const messages = computed(() => notifications.getUserActionNotified);
+const layer = ref<HTMLElement | null>(null);
 
-const getMessageTitle = (type: string): string => {
-  switch (getMessageType(type)) {
-    case 'warning':
-      return 'Предупреждение';
-    case 'error':
-      return 'Ошибка';
-    case 'success':
-      return 'Успешно';
-    default:
-      return 'Уведомление';
-  }
-};
+function dismiss(pushKey: number): void {
+  const message = messages.value.find(item => item.pushKey === pushKey);
+  if (message) notifications.removeUserActionNotified(message.id);
+}
 
-const getMessageIcon = (type: string): IconNameEnum => {
-  switch (getMessageType(type)) {
-    case 'warning':
-      return IconNameEnum.alertTriangle;
-    case 'error':
-      return IconNameEnum.exitCircle;
-    case 'success':
-      return IconNameEnum.checkbox;
-    default:
-      return IconNameEnum.info;
-  }
-};
+function onToggle(event: ToggleEvent, pushKey: number): void {
+  if (event.newState === 'closed') dismiss(pushKey);
+}
+
+// Открытые popover расположены в верхнем слое браузера, вне обычного потока.
+watch(
+  [layer, () => messages.value.map(item => item.pushKey)],
+  (_, __, onCleanup) => {
+    if (!layer.value) return;
+    const cards = Array.from(
+      layer.value.querySelectorAll<HTMLElement>(':scope > [popover]')
+    );
+    if (!cards.length) return;
+
+    const positionCards = (): void => {
+      let offset = 0;
+      for (const card of cards) {
+        card.style.setProperty('--notification-offset', offset + 'px');
+        offset += card.getBoundingClientRect().height + 5;
+      }
+    };
+
+    const observer = new ResizeObserver(positionCards);
+    for (const card of cards) {
+      card
+        .querySelector('button')
+        ?.setAttribute('aria-label', 'Закрыть уведомление');
+      observer.observe(card);
+    }
+    positionCards();
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: 'post', immediate: true }
+);
 </script>
 
 <style scoped>
-.app-notification-layer {
+.notification-stack {
+  --notification-top: 15px;
+  --notification-inset: 15px;
+}
+
+.notification-stack_with-header {
+  --notification-top: 68px;
+}
+
+.station-notification.push-notification-yui-kit_info {
+  --text-brand: inherit;
+}
+
+.station-notification[popover] {
   position: fixed;
-  z-index: 2147483647;
-  top: 15px;
-  right: 15px;
-  display: grid;
-  gap: 5px;
-  justify-items: end;
-  width: min(800px, calc(100vw - 30px));
-  max-height: calc(100vh - 30px);
-  overflow: hidden;
-  pointer-events: none;
-  font-family: 'Inter Variable', Avenir, Helvetica, Arial, sans-serif;
-  contain: layout paint style;
-  isolation: isolate;
-}
-
-.app-notification-layer--with-header {
-  top: 68px;
-  max-height: calc(100vh - 83px);
-}
-
-.app-notification {
-  --notification-accent: var(--primary-color, #3f73e0);
-
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  inset: calc(var(--notification-top) + var(--notification-offset, 0px))
+    var(--notification-inset) auto auto;
+  margin: 0;
   width: fit-content;
-  min-width: min(320px, 100%);
-  max-width: 100%;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  color: var(--text-color, #1d2433);
-  background: var(--white, #fff);
-  border: 0;
-  border-bottom: 2px solid var(--notification-accent);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
-  pointer-events: none;
-}
-
-.app-notification--success {
-  --notification-accent: var(--success-color, #2c9b00);
-}
-
-.app-notification--warning {
-  --notification-accent: var(--orange4, #ffa700);
-}
-
-.app-notification--error {
-  --notification-accent: var(--error-color, #ee0000);
-}
-
-.app-notification__content {
-  display: grid;
-  grid-template-areas:
-    'icon title'
-    'icon description';
-  grid-template-columns: 24px minmax(0, 1fr);
-  gap: 5px 15px;
-  align-items: center;
-  min-width: 0;
-  padding: 20px 10px 18px 15px;
-}
-
-.app-notification__icon {
-  grid-area: icon;
-  width: 24px;
-  height: 24px;
-  color: var(--notification-accent);
-}
-
-.app-notification__title {
-  grid-area: title;
-  margin: 0;
+  min-width: min(320px, calc(100vw - 2 * var(--notification-inset)));
+  max-width: min(800px, calc(100vw - 2 * var(--notification-inset)));
+  max-height: calc(
+    (100dvh - var(--notification-top) - var(--notification-inset) + 5px) /
+      var(--notification-count) - 5px
+  );
+  overflow: auto;
   overflow-wrap: anywhere;
-  font-weight: 700;
-  font-size: 14px;
 }
 
-.app-notification__description {
-  grid-area: description;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  font-size: 12px;
-}
-
-.app-notification__close {
-  align-self: start;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  margin: 4px;
-  padding: 0;
-  color: currentColor;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  font-size: 24px;
-  line-height: 1;
-  pointer-events: auto;
-}
-
-.app-notification__close:hover,
-.app-notification__close:focus-visible {
-  background: rgb(0 0 0 / 6%);
-  outline: none;
-}
-
-.app-notification-enter-active,
-.app-notification-leave-active {
-  transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
-}
-
-.app-notification-enter-from,
-.app-notification-leave-to {
-  opacity: 0;
-  transform: translateX(16px);
-}
-
-@media (width <= 640px) {
-  .app-notification-layer {
-    right: 8px;
-    width: calc(100vw - 16px);
+@media (max-width: 640px) {
+  .notification-stack {
+    --notification-inset: 8px;
   }
 }
 </style>

@@ -48,10 +48,17 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'system-messages',
+    name: 'system-messages',
+    component: () => import('@/views/Settings/SystemMessagesPage.vue'),
+    meta: { title: 'Системные сообщения' }
+  },
+  {
     path: 'inputs',
     name: 'plc-inputs',
     component: () => import('@/views/Settings/InputsPage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Входы ПЛК'
     }
   },
@@ -60,6 +67,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Выходы ПЛК'
     }
   },
@@ -191,6 +199,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'control-valve',
     component: () => import('@/views/Settings/ControlValvePage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Регулировочный клапан'
     }
   },
@@ -215,6 +224,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'inputs-outputs',
     component: () => import('@/views/Storage/StoragePage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Входы/Выходы'
     }
   },
