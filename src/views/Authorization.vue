@@ -349,6 +349,12 @@ main.authorization {
     transform 0.3s ease-in;
 }
 
+main.authorization.desktop-login {
+  --login-header-height: var(--desktop-header-height);
+  margin-top: var(--login-header-height);
+  height: calc(100dvh - var(--login-header-height));
+}
+
 main.authorization:has(.authorization__toolbar) {
   padding-bottom: calc(var(--max-padding) + var(--toolbar-height));
 }
@@ -357,7 +363,9 @@ section.authorization__block {
   border-radius: 25px;
   padding: 45px 10px;
   padding-block: 44px;
-  min-height: calc(100dvh - 2 * var(--max-padding));
+  min-height: calc(
+    100dvh - var(--login-header-height, 0px) - 2 * var(--max-padding)
+  );
   background: var(--white);
   overflow: hidden;
 }

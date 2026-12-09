@@ -1,8 +1,16 @@
 <template>
+  <div :inert="connectionStore.isBlocking && !desktop ? true : undefined">
+    <HeadersNav
+      v-if="desktop || state.renderApplication"
+      :window-only="
+        !state.renderApplication || (desktop && connectionStore.isBlocking)
+      "
+      @exit="unAuth"
+    />
+  </div>
   <div :inert="connectionStore.isBlocking ? true : undefined">
     <PushNotification :is-not-app="state.renderApplication" />
     <div v-if="state.renderApplication" id="nav">
-      <HeadersNav @exit="unAuth" />
       <UserActionNotificationsVue />
       <div class="container">
         <YBreadCrumbs
@@ -28,11 +36,12 @@
       </div>
     </div>
     <template v-if="!state.renderApplication">
-      <Authorization />
+      <Authorization :class="{ 'desktop-login': desktop }" />
     </template>
   </div>
   <BackendConnectionOverlay
     v-if="connectionStore.isBlocking"
+    :class="{ 'desktop-connection-overlay': desktop }"
     :has-been-online="connectionStore.hasBeenOnline"
     :status="connectionStore.status"
   />
@@ -77,6 +86,7 @@ import { useBackendConnectionStore } from '@/stores/backend-connection';
 import { showMessage } from '@/utils';
 
 const authStore = useAuthStore();
+const desktop = isDesktopApp();
 const route = useRoute();
 const router = useRouter();
 const navigationStore = useNavigationStore();
@@ -190,6 +200,14 @@ const unAuth = async (): Promise<void> => {
 
 <style src="@vueform/multiselect/themes/default.css"></style>
 <style>
+.desktop-connection-overlay.connection-overlay {
+  top: var(--desktop-header-height);
+}
+
+:root {
+  --desktop-header-height: 60px;
+}
+
 .btn-sub-group {
   display: flex;
   gap: 10px;

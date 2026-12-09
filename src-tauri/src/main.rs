@@ -36,11 +36,6 @@ fn main() {
             exit_kiosk,
             restart_after_update
         ])
-        .on_window_event(|_, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-            }
-        })
         .run(tauri::generate_context!())
         .expect("error while running Tauri application");
 }

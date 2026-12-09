@@ -5,6 +5,39 @@ test.use({
   channel: process.env.PLAYWRIGHT_CHANNEL
 });
 
+test('shows native window controls on desktop before login', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('Authorization-Section')).toBeVisible();
+  const controls = page.getByRole('group', { name: 'Управление окном' });
+  await expect(controls).toHaveCount(0);
+
+  await page.addInitScript(() => {
+    let maximized = true;
+    window.windowActions = [];
+    const core = {
+      metadata: { currentWindow: { label: 'main' } },
+      invoke: async command => {
+        if (command === 'plugin:window|is_maximized') return maximized;
+        if (!command.startsWith('plugin:window|')) return null;
+
+        window.windowActions.push(command);
+        if (command === 'plugin:window|toggle_maximize') maximized = !maximized;
+      }
+    };
+    window.__TAURI__ = { core };
+    window.__TAURI_INTERNALS__ = core;
+  });
+  await page.reload();
+  await controls.getByRole('button', { name: 'Восстановить размер' }).click();
+  await controls.getByRole('button', { name: 'Развернуть' }).click();
+  await controls.getByRole('button', { name: 'Свернуть' }).click();
+  await controls.getByRole('button', { name: 'Закрыть окно' }).click();
+  expect(await page.evaluate(() => window.windowActions)).toEqual([
+    'plugin:window|toggle_maximize', 'plugin:window|toggle_maximize',
+    'plugin:window|minimize', 'plugin:window|close'
+  ]);
+});
+
 test('downloads automatically, honors deferral and retries installation on confirmation', async ({
   page
 }) => {
@@ -15,8 +48,10 @@ test('downloads automatically, honors deferral and retries installation on confi
     let failInstall = true;
     window.updateCalls = calls;
     window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' } },
       transformCallback: () => 1,
       invoke: async command => {
+        if (command === 'plugin:window|is_maximized') return true;
         if (command === 'can_shutdown_computer') return true;
         calls.push(command);
         if (command === 'plugin:updater|check') {
@@ -99,7 +134,9 @@ test('requires a native shutdown capability and explicit confirmation', async ({
   await page.addInitScript(() => {
     window.powerCalls = [];
     const core = {
+      metadata: { currentWindow: { label: 'main' } },
       invoke: async command => {
+        if (command === 'plugin:window|is_maximized') return true;
         if (command === 'plugin:updater|check') return null;
         window.powerCalls.push(command);
         if (command === 'can_shutdown_computer')
@@ -145,7 +182,9 @@ test('silently retries an unavailable update feed during the next check', async 
   await page.addInitScript(() => {
     window.updateChecks = 0;
     window.__TAURI_INTERNALS__ = {
+      metadata: { currentWindow: { label: 'main' } },
       invoke: async command => {
+        if (command === 'plugin:window|is_maximized') return true;
         if (command !== 'plugin:updater|check') throw new Error(command);
         if (++window.updateChecks === 1)
           throw new Error('fixture feed offline');
