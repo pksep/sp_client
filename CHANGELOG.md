@@ -1,3 +1,19 @@
+# [1.18.0](https://github.com/pksep/sp_client/compare/v1.17.0...v1.18.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* align report calendar insets and restore its library clear button ([ff4face](https://github.com/pksep/sp_client/commit/ff4face9dccfef0ab0109a123a7b49d8f510f53c))
+* open daily report at page width and align calendar height ([8af69cb](https://github.com/pksep/sp_client/commit/8af69cbe186553df19b1e485acae2888a58072d6))
+
+
+### Features
+
+* add interactive reports timeline ([08b67fd](https://github.com/pksep/sp_client/commit/08b67fd65270b12794ea724db9b98eb853872e04))
+* add repeated automatic cycle runs ([30fe8f8](https://github.com/pksep/sp_client/commit/30fe8f8d1c3caba5cef1857228582140a351758f))
+* focus reports timeline on fullscreen daily activity ([7926b60](https://github.com/pksep/sp_client/commit/7926b602d465eef031075ddc894635901d5bbf85))
+* unify cycle actions, monitoring, reports and station controls ([d5c7fdb](https://github.com/pksep/sp_client/commit/d5c7fdb25fda85de2644c4cbd82cf21e19c97d17))
+
 # [1.17.0](https://github.com/pksep/sp_client/compare/v1.16.3...v1.17.0) (2026-12-09)
 
 
