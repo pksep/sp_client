@@ -94,18 +94,42 @@
             >
               <template #head>
                 <YHeadTableRowNew>
-                  <YTableTh class="reports-page__th">Начало сеанса</YTableTh>
-                  <YTableTh class="reports-page__th">Конец сеанса</YTableTh>
-                  <YTableTh class="reports-page__th">Пользователь</YTableTh>
-                  <YTableTh class="reports-page__th">Режим</YTableTh>
                   <YTableTh
+                    role="columnheader"
+                    scope="col"
+                    class="reports-page__th"
+                    >Начало сеанса</YTableTh
+                  >
+                  <YTableTh
+                    role="columnheader"
+                    scope="col"
+                    class="reports-page__th"
+                    >Конец сеанса</YTableTh
+                  >
+                  <YTableTh
+                    role="columnheader"
+                    scope="col"
+                    class="reports-page__th"
+                    >Пользователь</YTableTh
+                  >
+                  <YTableTh
+                    role="columnheader"
+                    scope="col"
+                    v-if="activeMode === 'all'"
+                    class="reports-page__th"
+                    >Режим</YTableTh
+                  >
+                  <YTableTh
+                    role="columnheader"
+                    scope="col"
                     class="reports-page__th"
                     title="Сеанс активен, пока открыта хотя бы одна вкладка этого режима"
                   >
                     Состояние
                   </YTableTh>
-                  <YTableTh class="reports-page__th">Подробности</YTableTh>
                   <YTableTh
+                    role="columnheader"
+                    scope="col"
                     v-if="activeMode !== 'manual'"
                     class="reports-page__th"
                   >
@@ -118,13 +142,23 @@
                 <YTableRowNew
                   v-for="session in sessionState[activeMode].records"
                   :key="session.id"
+                  class="reports-page__session-row"
+                  @click="selectSession(session)"
                   :data-testid="`Reports-${activeMode}-Session-${session.id}`"
                   :type="
                     selectedSessionId === session.id ? 'selected' : undefined
                   "
                 >
                   <YTableTd class="reports-page__td">
-                    {{ formatDate(session.startedAt) }}
+                    <button
+                      type="button"
+                      class="reports-page__session-link"
+                      :aria-expanded="selectedSessionId === session.id"
+                      :aria-label="`Подробности сеанса № ${session.id}`"
+                      @click.stop="selectSession(session)"
+                    >
+                      {{ formatDate(session.startedAt) }}
+                    </button>
                   </YTableTd>
                   <YTableTd class="reports-page__td">
                     {{ session.endedAt ? formatDate(session.endedAt) : '-' }}
@@ -132,7 +166,10 @@
                   <YTableTd class="reports-page__td">
                     {{ getSessionUserName(session) }}
                   </YTableTd>
-                  <YTableTd class="reports-page__td">
+                  <YTableTd
+                    v-if="activeMode === 'all'"
+                    class="reports-page__td"
+                  >
                     {{ MODE_LABELS[session.mode] }}
                   </YTableTd>
                   <YTableTd class="reports-page__td">
@@ -142,18 +179,6 @@
                       :text="getSessionStatus(session).label"
                       :type="getSessionStatus(session).badgeType"
                     />
-                  </YTableTd>
-                  <YTableTd class="reports-page__td reports-page__td_details">
-                    <YButton
-                      :aria-expanded="selectedSessionId === session.id"
-                      :size="SizesEnum.small"
-                      :type="ButtonTypeEnum.outline"
-                      @click="selectSession(session)"
-                    >
-                      {{
-                        selectedSessionId === session.id ? 'Скрыть' : 'Открыть'
-                      }}
-                    </YButton>
                   </YTableTd>
                   <YTableTd
                     v-if="activeMode !== 'manual'"
@@ -167,7 +192,7 @@
                       "
                       :size="SizesEnum.small"
                       :type="ButtonTypeEnum.outline"
-                      @click="exportSessionChartHistory(session)"
+                      @click.stop="exportSessionChartHistory(session)"
                     >
                       {{
                         exportingSessionId === session.id
@@ -182,17 +207,32 @@
                 </YTableRowNew>
               </template>
             </YTableNew>
-
-            <div
-              v-if="
-                !sessionState[activeMode].isLoading &&
-                sessionState[activeMode].records.length === 0
-              "
-              class="reports-page__empty"
-            >
-              За выбранный период сеансов нет
-            </div>
           </div>
+
+          <details
+            v-if="unassignedEvents.length"
+            class="reports-page__unassigned"
+          >
+            <summary>Аварии вне сеансов ({{ unassignedCount }})</summary>
+            <ul>
+              <li v-for="event in unassignedEvents" :key="event.id">
+                <strong
+                  >{{ formatDate(event.createdAt)
+                  }}<template v-if="activeMode === 'all'">
+                    · {{ MODE_LABELS[event.journal] }}</template
+                  ></strong
+                >
+                · {{ emergencyDescription(event) }}
+              </li>
+            </ul>
+            <YButton
+              v-if="unassignedEvents.length < unassignedCount"
+              :size="SizesEnum.small"
+              :disabled="unassignedLoading"
+              @click="loadUnassigned(true)"
+              >Показать ещё</YButton
+            >
+          </details>
 
           <hr v-if="selectedSession" class="reports-page__separator" />
 
@@ -214,6 +254,18 @@
               </YButton>
             </header>
 
+            <p
+              v-if="selectedSession.lastEmergency"
+              class="reports-page__last-emergency"
+            >
+              <strong
+                >Последняя авария сеанса ·
+                {{
+                  formatDate(selectedSession.lastEmergency.createdAt)
+                }}</strong
+              ><br />
+              {{ emergencyDescription(selectedSession.lastEmergency) }}
+            </p>
             <div class="reports-page__table-wrapper">
               <YTableNew
                 class="reports-page__table reports-page__events-table"
@@ -223,13 +275,48 @@
               >
                 <template #head>
                   <YHeadTableRowNew>
-                    <YTableTh class="reports-page__th">Дата и время</YTableTh>
-                    <YTableTh class="reports-page__th">Источник</YTableTh>
-                    <YTableTh class="reports-page__th">Событие</YTableTh>
-                    <YTableTh class="reports-page__th">Объект</YTableTh>
-                    <YTableTh class="reports-page__th">Было</YTableTh>
-                    <YTableTh class="reports-page__th">Стало</YTableTh>
-                    <YTableTh class="reports-page__th">Результат</YTableTh>
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Дата и время</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Источник</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Событие</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Объект</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Было</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Стало</YTableTh
+                    >
+                    <YTableTh
+                      role="columnheader"
+                      scope="col"
+                      class="reports-page__th"
+                      >Результат</YTableTh
+                    >
                   </YHeadTableRowNew>
                 </template>
 
@@ -274,15 +361,6 @@
                   </YTableRowNew>
                 </template>
               </YTableNew>
-
-              <div
-                v-if="
-                  !sessionEvents.isLoading && sessionEvents.records.length === 0
-                "
-                class="reports-page__empty"
-              >
-                В этом сеансе событий нет
-              </div>
             </div>
           </div>
         </section>
@@ -343,6 +421,7 @@ import {
   type IRangeForDatePicker
 } from '@pksep/yui';
 import {
+  emergencyDescription,
   getEventLabel,
   getEventResult,
   getEventSource,
@@ -587,10 +666,18 @@ const getSessionEventsTitle = (session: IWorkModeSession): string =>
 
 const getSessionStatus = (
   session: IWorkModeSession
-): { label: 'Активный' | 'Завершён'; badgeType: 'green' | 'orange' } =>
-  session.endedAt || session.closedReason || !session.closeAfter
+): { label: string; badgeType: 'green' | 'orange' | 'red' } => {
+  const closed = session.endedAt || session.closedReason || !session.closeAfter;
+  if (session.lastEmergency)
+    return {
+      label: closed ? 'Завершён с аварией' : 'Активный, была авария',
+      badgeType: 'red'
+    };
+
+  return closed
     ? { label: 'Завершён', badgeType: 'orange' }
     : { label: 'Активный', badgeType: 'green' };
+};
 
 const getEventDescription = (record: IProductionJournalRecord): string =>
   describeJournalEvent(record, sessionEventContext.value);
@@ -623,7 +710,7 @@ const buildSessionsSection = (
     'Начало сеанса',
     'Конец сеанса',
     'Пользователь',
-    'Режим',
+    ...(mode === 'all' ? ['Режим'] : []),
     'Состояние',
     ...(mode === 'manual' ? [] : ['Движение графиков'])
   ],
@@ -631,8 +718,16 @@ const buildSessionsSection = (
     formatDate(session.startedAt),
     session.endedAt ? formatDate(session.endedAt) : '-',
     getSessionUserName(session),
-    MODE_LABELS[session.mode],
-    getSessionStatus(session).label,
+    ...(mode === 'all' ? [MODE_LABELS[session.mode]] : []),
+    [
+      getSessionStatus(session).label,
+      session.lastEmergency &&
+        formatDate(session.lastEmergency.createdAt) +
+          ' · ' +
+          emergencyDescription(session.lastEmergency)
+    ]
+      .filter(Boolean)
+      .join('\n'),
     ...(mode === 'manual' ? [] : [getChartHistoryStatus(session)])
   ])
 });
@@ -672,6 +767,65 @@ const buildEventsSection = (
     ])
   };
 };
+
+const unassignedEvents = ref<IProductionJournalRecord[]>([]);
+const unassignedCount = ref(0);
+const unassignedLoading = ref(false);
+let unassignedRequest = 0;
+let unassignedPage = 0;
+
+async function loadUnassigned(append = false): Promise<void> {
+  if (append && unassignedLoading.value) return;
+  const request = ++unassignedRequest;
+  if (!append) {
+    unassignedEvents.value = [];
+    unassignedCount.value = 0;
+    unassignedPage = 0;
+  }
+  unassignedLoading.value = true;
+  const page = unassignedPage + 1;
+
+  try {
+    const result = await journalsApi.fetchJournal(activeMode.value, {
+      ...buildDateParams(),
+      userId: Number(userFilter.value) || undefined,
+      unassignedEmergencies: true,
+      page,
+      limit
+    });
+    if (request !== unassignedRequest || isDisposed) return;
+    // Старый сервер может проигнорировать новый фильтр.
+    const rows = result.rows.filter(event => event.isEmergency === true);
+    unassignedEvents.value = append
+      ? [...unassignedEvents.value, ...rows]
+      : rows;
+    unassignedCount.value =
+      rows.length === result.rows.length
+        ? result.count
+        : unassignedEvents.value.length;
+    unassignedPage = page;
+  } catch {
+    if (request === unassignedRequest && !isDisposed)
+      showMessage('', 'Не удалось загрузить аварии вне сеансов', 'e');
+  } finally {
+    if (request === unassignedRequest) unassignedLoading.value = false;
+  }
+}
+
+function buildUnassignedSection(
+  events: readonly IProductionJournalRecord[],
+  mode: ReportMode
+): ReportSection {
+  return {
+    name: 'Аварии вне сеансов',
+    columns: ['Дата и время', ...(mode === 'all' ? ['Режим'] : []), 'Авария'],
+    rows: events.map(event => [
+      formatDate(event.createdAt),
+      ...(mode === 'all' ? [MODE_LABELS[event.journal]] : []),
+      emergencyDescription(event)
+    ])
+  };
+}
 
 const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
   if (reportExport.value !== null) return;
@@ -740,6 +894,24 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       );
     }
 
+    if (type === 'print' && unassignedEvents.value.length) {
+      sections.push(buildUnassignedSection(unassignedEvents.value, mode));
+    } else if (type === 'excel' && !session) {
+      const events = await collectReportRows((page, pageLimit) =>
+        journalsApi.fetchJournal(mode, {
+          ...dates,
+          dateTo: cutoff,
+          userId,
+          unassignedEmergencies: true,
+          page,
+          limit: pageLimit
+        })
+      );
+      const emergencies = events.filter(event => event.isEmergency === true);
+      if (emergencies.length)
+        sections.push(buildUnassignedSection(emergencies, mode));
+    }
+
     if (isDisposed) return;
 
     const report: ReportDocument = {
@@ -784,6 +956,7 @@ const loadSessions = async (
   const state = sessionState[mode];
   if (append && state.isLoading) return;
 
+  if (!append) void loadUnassigned();
   const requestId = ++sessionRequestIds[mode];
   state.isLoading = true;
 
@@ -1291,13 +1464,33 @@ onUnmounted((): void => {
   white-space: nowrap;
 }
 
-.reports-page__td_details {
-  text-align: center;
-  vertical-align: middle;
+.reports-page__session-row,
+.reports-page__session-link {
+  cursor: pointer;
 }
 
-.reports-page__td_details :deep(button) {
-  margin-inline: auto;
+.reports-page__session-link {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  text-align: inherit;
+}
+
+.reports-page__unassigned {
+  flex: none;
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.reports-page__unassigned summary {
+  cursor: pointer;
+}
+
+.reports-page__last-emergency {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .reports-page__event {
@@ -1315,18 +1508,6 @@ onUnmounted((): void => {
   color: var(--text-neutral-color);
   font-size: 12px;
   line-height: 1.35;
-}
-
-.reports-page__empty {
-  position: absolute;
-  inset: 70px 12px 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-neutral-color);
-  font-size: 14px;
-  text-align: center;
-  pointer-events: none;
 }
 
 @media (min-width: 641px) and (max-width: 1120px) {

@@ -18,6 +18,7 @@ export interface IProductionJournalRecord {
   sessionId?: number | null;
   action: string;
   success: boolean;
+  isEmergency?: boolean;
   details: Record<string, unknown> | null;
   createdAt: string;
   user?: IJournalUser | null;
@@ -33,6 +34,10 @@ export interface IWorkModeSession {
   closeAfter?: string | null;
   closedReason: 'left' | 'interrupted' | 'expired' | null;
   user?: IJournalUser | null;
+  lastEmergency?: Pick<
+    IProductionJournalRecord,
+    'id' | 'action' | 'createdAt' | 'details'
+  > | null;
   chartRuns?: Array<{
     id: number;
     cycleId: number | null;
@@ -47,6 +52,7 @@ export interface IProductionJournalQuery {
   dateFrom?: string;
   dateTo?: string;
   withSession?: boolean;
+  unassignedEmergencies?: boolean;
 }
 
 export interface IProductionJournalResponse {
@@ -65,7 +71,7 @@ export interface IWorkModeSessionsResponse {
 
 export type IWorkModeSessionStatus = Pick<
   IWorkModeSession,
-  'id' | 'endedAt' | 'closedReason'
+  'id' | 'endedAt' | 'closedReason' | 'lastEmergency'
 >;
 
 const useJournalsApi = () => {

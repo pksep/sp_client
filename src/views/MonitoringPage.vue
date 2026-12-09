@@ -60,7 +60,11 @@
           /></YTableTd>
           <YTableTd>{{ sources[row.source] }}</YTableTd>
           <YTableTd>{{ row.title }}</YTableTd>
-          <YTableTd>{{ row.description }}</YTableTd>
+          <YTableTd>{{
+            row.source === 'system'
+              ? row.description
+              : describeJournalError(row.description, row.title)
+          }}</YTableTd>
         </YTableRowNew>
       </template>
     </YTableNew>
@@ -82,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import { describeJournalError } from '@/utils/journal-presentation';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import {
   Badges as YBadges,
