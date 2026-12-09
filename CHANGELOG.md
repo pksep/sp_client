@@ -1,3 +1,10 @@
+# [1.19.0](https://github.com/pksep/sp_client/compare/v1.18.0...v1.19.0) (2026-12-09)
+
+
+### Features
+
+* встроить кнопки окна Smart Press в шапку приложения ([26d21d8](https://github.com/pksep/sp_client/commit/26d21d8a4fd23b887fc41dd1a8e7f2eaaa81dc77))
+
 # [1.18.0](https://github.com/pksep/sp_client/compare/v1.17.0...v1.18.0) (2026-12-09)
 
 
