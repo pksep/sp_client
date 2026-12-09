@@ -948,9 +948,9 @@ defineExpose({ canExport, exportTimeline });
 .timeline__clock {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  text-align: center;
+  text-align: end;
 }
 .timeline__heading {
   gap: 2px 8px;
@@ -960,6 +960,8 @@ defineExpose({ canExport, exportTimeline });
 }
 .timeline__clock {
   flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
   gap: 2px;
   min-height: 32px;
   line-height: 1.25;

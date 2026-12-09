@@ -1,5 +1,13 @@
 <template>
   <header class="header" data-testid="Header">
+    <img
+      alt="Smart Press"
+      class="header__app-icon"
+      :src="appIcon"
+      draggable="false"
+      width="20"
+      height="20"
+    />
     <HeaderQuickAccess v-if="!windowOnly" />
     <div
       class="header__space"
@@ -82,6 +90,7 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
+import appIcon from '../../src-tauri/icons/64x64.png';
 import DesktopWindowControls from './DesktopWindowControls.vue';
 import HeaderFullscreen from './HeaderFullscreen.vue';
 import HeaderQuickAccess from './HeaderQuickAccess.vue';
@@ -251,6 +260,11 @@ watch(
   text-transform: uppercase;
   color: #9cbeff;
   display: block;
+}
+
+.header__app-icon {
+  flex: none;
+  margin-inline-end: 8px;
 }
 
 .header__user-menu {

@@ -1661,6 +1661,7 @@ test('сеансы следуют за выделением и сохраняю�
 test('красная отметка вне сеанса показывает показания точно на момент аварии', async ({
   page
 }): Promise<void> => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const day = new Date(2026, 10, 24);
   await page.clock.setFixedTime(new Date(2026, 10, 24, 18));
   const noon = +day + 12 * 3_600_000;
@@ -1802,6 +1803,25 @@ test('красная отметка вне сеанса показывает п�
   await expect(page.getByTestId('ReportsTimeline-Time')).toHaveAttribute(
     'datetime',
     at(475)
+  );
+  const toolbar = (await page.getByTestId('ReportsToolbar').boundingBox())!;
+  const calendar = (await page
+    .getByTestId('StorageJournal-DateRange')
+    .boundingBox())!;
+  const view = (await page
+    .getByTestId('StorageJournal-ViewSwitch')
+    .boundingBox())!;
+  const time = (await page.getByTestId('ReportsTimeline-Time').boundingBox())!;
+  const legend = (await page
+    .getByTestId('TimelineToolbar')
+    .locator('.timeline__legend')
+    .boundingBox())!;
+  expect(calendar.x).toBeCloseTo(toolbar.x, 0);
+  expect(view.x + view.width).toBeLessThan(legend.x);
+  expect(time.x + time.width).toBeCloseTo(toolbar.x + toolbar.width, 0);
+  expect(time.y + time.height / 2).toBeCloseTo(
+    calendar.y + calendar.height / 2,
+    0
   );
   await expect(
     page.getByRole('status').filter({ hasText: 'Канал 2' })

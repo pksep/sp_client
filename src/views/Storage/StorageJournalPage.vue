@@ -18,33 +18,31 @@
             :range="dateRange"
             @change="onDateRangeChange"
           />
-          <div class="reports-page__view-filters">
-            <YBaseFilter
-              v-model="userFilter"
-              class="reports-page__filter"
-              data-testid="StorageJournal-UserFilter"
-              default-option="Все пользователи"
-              title="Пользователь:"
-              is-posible-to-clear
-              is-search
-              :options="userFilterOptions"
-            />
+          <YBaseFilter
+            v-model="userFilter"
+            class="reports-page__filter"
+            data-testid="StorageJournal-UserFilter"
+            default-option="Все пользователи"
+            title="Пользователь:"
+            is-posible-to-clear
+            is-search
+            :options="userFilterOptions"
+          />
+          <YSwitch
+            class="reports-page__mode-switch"
+            data-testid="StorageJournal-ViewSwitch"
+            :default-value="view"
+            :items="VIEW_SWITCH_ITEMS"
+            @change="changeView"
+          />
+          <div v-if="view === 'Таблицы'" class="reports-page__mode-filter">
             <YSwitch
               class="reports-page__mode-switch"
-              data-testid="StorageJournal-ViewSwitch"
-              :default-value="view"
-              :items="VIEW_SWITCH_ITEMS"
-              @change="changeView"
+              data-testid="StorageJournal-ModeSwitch"
+              :default-value="activeSection.title"
+              :items="MODE_SWITCH_ITEMS"
+              @change="onModeSwitchChange"
             />
-            <div v-if="view === 'Таблицы'" class="reports-page__mode-filter">
-              <YSwitch
-                class="reports-page__mode-switch"
-                data-testid="StorageJournal-ModeSwitch"
-                :default-value="activeSection.title"
-                :items="MODE_SWITCH_ITEMS"
-                @change="onModeSwitchChange"
-              />
-            </div>
           </div>
         </div>
         <div
@@ -1438,63 +1436,16 @@ onUnmounted((): void => {
 
 .reports-page__chart-tools {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   min-width: 0;
-}
-
-.reports-page__view-filters {
-  display: contents;
+  margin-inline-start: auto;
 }
 
 @media (min-width: 821px) {
   .reports-page__toolbar:has(.reports-page__chart-tools) {
     display: grid;
-    --filter-space: 860px;
-    grid-template-columns: minmax(0, 1fr) fit-content(max(220px, calc(100% - var(--filter-space)))) minmax(0, 1fr);
+    grid-template-columns: max-content minmax(0, 1fr);
     align-items: center;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__filters {
-    display: contents;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__calendar {
-    grid-area: 1 / 1;
-    justify-self: start;
-  }
-
-  .reports-page__chart-tools {
-    grid-area: 1 / 2;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__view-filters {
-    grid-area: 1 / 3;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-}
-
-@media (min-width: 821px) and (max-width: 1536px) {
-  .reports-page__toolbar:has(.reports-page__chart-tools) {
-    --filter-space: 694px;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__filter {
-    width: 180px;
-    min-width: 0;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__filter :deep(.filter__header) {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .reports-page__toolbar:has(.reports-page__chart-tools) .reports-page__mode-switch :deep(.switch-yui-kit-item) {
-    padding-inline: 4px;
-    font-size: 14px;
   }
 }
 

@@ -35,6 +35,9 @@ test('shows native window controls on desktop before login', async ({ page }) =>
     window.__TAURI_INTERNALS__ = core;
   });
   await page.reload();
+  const icon = page.getByTestId('Header').getByRole('img', { name: 'Smart Press' });
+  await expect(icon).toBeVisible();
+  expect(await icon.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
   const fullscreenButton = page.getByTestId('Header-Fullscreen');
   await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
