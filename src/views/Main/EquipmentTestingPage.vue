@@ -2,10 +2,6 @@
   <BasePage class="equipment-testing" data-testid="EquipmentTesting">
     <template #title>Тестирование</template>
     <template #default>
-      <div v-if="loadError" class="equipment-testing__error" role="alert">
-        {{ loadError }}
-        <YButton @click="load">Повторить</YButton>
-      </div>
       <span v-if="loading" role="status">Загрузка…</span>
       <div class="equipment-testing__table-wrap">
         <table>
@@ -82,12 +78,6 @@
                     >Проверка команды…</small
                   >
                   <small
-                    v-else-if="commandErrors[row.key]"
-                    class="equipment-testing__error"
-                    role="alert"
-                    >{{ commandErrors[row.key] }}</small
-                  >
-                  <small
                     v-else-if="
                       requested[row.key] !== undefined &&
                       readings[row.key] !== requested[row.key]
@@ -107,21 +97,11 @@
 </template>
 
 <script setup lang="ts">
-import { Button as YButton } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useEquipmentTesting, type TestChannel } from './useEquipmentTesting';
 
-const {
-  channels,
-  readings,
-  requested,
-  commandErrors,
-  pending,
-  loadError,
-  loading,
-  load,
-  send
-} = useEquipmentTesting();
+const { channels, readings, requested, pending, loading, send } =
+  useEquipmentTesting();
 
 function typeLabel(row: TestChannel): string {
   if (row.kind === 'output')

@@ -2,11 +2,7 @@
   <BasePage>
     <template #title>Аварийный Стоп</template>
     <template #default>
-      <div v-if="loadError" role="alert">
-        {{ loadError }}
-        <YButton size="small" @click="load">Повторить</YButton>
-      </div>
-      <form v-else-if="ready" class="stop-settings" @submit.prevent="save">
+      <form v-if="ready" class="stop-settings" @submit.prevent="save">
         <label>
           Регистр кнопки «Аварийный Стоп»
           <input
@@ -46,7 +42,6 @@
             />
           </label>
         </div>
-        <p v-if="saveError" role="alert">{{ saveError }}</p>
         <YButton
           v-if="auth.isAdmin"
           size="small"
@@ -66,7 +61,7 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import useVariablesApi from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
 import serverApi from '@/utils/api/server-api';
-import { showMessage } from '@/utils';
+import { showMessage, showRequestError } from '@/utils';
 import { useAuthStore } from '@/stores/auth';
 
 interface StopOutput {
@@ -91,12 +86,9 @@ const outputs = ref<OutputForm[]>([]);
 const inputAddress = ref<number | ''>('');
 const ready = ref(false);
 const saving = ref(false);
-const loadError = ref('');
-const saveError = ref('');
 
 async function load(): Promise<void> {
   ready.value = false;
-  loadError.value = '';
 
   try {
     const [response, options] = await Promise.all([
@@ -114,15 +106,16 @@ async function load(): Promise<void> {
     variables.value = options.filter(variable => !variable.readOnly);
     ready.value = true;
   } catch (error) {
-    loadError.value =
-      error instanceof Error ? error.message : 'Не удалось загрузить настройки';
+    showRequestError(
+      error,
+      'Не удалось загрузить настройки кнопки «Аварийный Стоп»'
+    );
   }
 }
 
 async function save(): Promise<void> {
   if (saving.value || !auth.isAdmin) return;
 
-  saveError.value = '';
   const assignments: StopOutput[] = [];
   for (const row of outputs.value) {
     if (
@@ -130,7 +123,11 @@ async function save(): Promise<void> {
       row.value === '' ||
       !Number.isFinite(row.value)
     ) {
-      saveError.value = 'Выберите две переменные и укажите значения для обеих';
+      showMessage(
+        '',
+        'Выберите две переменные и укажите значения для обеих',
+        'e'
+      );
       return;
     }
     assignments.push({ variableId: row.variableId, value: row.value });
@@ -142,7 +139,7 @@ async function save(): Promise<void> {
     inputAddress.value < 0 ||
     inputAddress.value > 65535
   ) {
-    saveError.value = 'Укажите регистр от 0 до 65535';
+    showMessage('', 'Укажите регистр от 0 до 65535', 'e');
     return;
   }
 
@@ -159,8 +156,10 @@ async function save(): Promise<void> {
 
     showMessage('', 'Настройки сохранены', 's');
   } catch (error) {
-    saveError.value =
-      error instanceof Error ? error.message : 'Не удалось сохранить настройки';
+    showRequestError(
+      error,
+      'Не удалось сохранить настройки кнопки «Аварийный Стоп»'
+    );
   } finally {
     saving.value = false;
   }
@@ -195,8 +194,5 @@ onMounted(load);
 .stop-settings > label,
 .stop-settings > button {
   justify-self: start;
-}
-.stop-settings [role='alert'] {
-  color: var(--error-color, #b42318);
 }
 </style>

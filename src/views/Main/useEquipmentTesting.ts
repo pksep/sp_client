@@ -3,6 +3,7 @@ import useIOApi from '@/api/io';
 import usePlcApi from '@/api/plc';
 import useVariablesApi from '@/api/variables';
 import { VARIABLE_UNIT_LABELS } from '@/stores/interfaces/variable';
+import { showRequestError } from '@/utils';
 
 export interface TestChannel {
   key: string;
@@ -25,11 +26,8 @@ interface EquipmentTesting {
   channels: Ref<TestChannel[]>;
   readings: Ref<Record<string, Reading>>;
   requested: Ref<Record<string, boolean>>;
-  commandErrors: Ref<Record<string, string>>;
   pending: Ref<string | null>;
-  loadError: Ref<string>;
   loading: Ref<boolean>;
-  load: () => Promise<void>;
   send: (row: TestChannel, enabled: boolean) => Promise<void>;
 }
 
@@ -40,9 +38,7 @@ export function useEquipmentTesting(): EquipmentTesting {
   const channels = ref<TestChannel[]>([]);
   const readings = ref<Record<string, Reading>>({});
   const requested = ref<Record<string, boolean>>({});
-  const commandErrors = ref<Record<string, string>>({});
   const pending = ref<string | null>(null);
-  const loadError = ref('');
   const loading = ref(false);
   let active = true;
   let timer: ReturnType<typeof setTimeout>;
@@ -53,7 +49,6 @@ export function useEquipmentTesting(): EquipmentTesting {
     if (loading.value) return;
 
     loading.value = true;
-    loadError.value = '';
     try {
       const [plcs, variables] = await Promise.all([
         plcApi.fetchPlcs(),
@@ -106,11 +101,7 @@ export function useEquipmentTesting(): EquipmentTesting {
       channels.value = rows;
       void poll();
     } catch (error) {
-      if (active)
-        loadError.value =
-          error instanceof Error
-            ? error.message
-            : 'Не удалось загрузить оборудование';
+      if (active) showRequestError(error, 'Не удалось загрузить оборудование');
     } finally {
       loading.value = false;
     }
@@ -194,16 +185,12 @@ export function useEquipmentTesting(): EquipmentTesting {
       return;
 
     pending.value = row.key;
-    delete commandErrors.value[row.key];
     try {
       await io.setPlcOutputValue(row.plcId, row.id, { state: enabled });
       if (active) requested.value[row.key] = enabled;
     } catch (error) {
       if (active)
-        commandErrors.value[row.key] =
-          error instanceof Error
-            ? error.message
-            : 'Не удалось передать команду';
+        showRequestError(error, 'Не удалось передать команду', row.name);
     } finally {
       if (active) await read([row]);
       pending.value = null;
@@ -220,11 +207,8 @@ export function useEquipmentTesting(): EquipmentTesting {
     channels,
     readings,
     requested,
-    commandErrors,
     pending,
-    loadError,
     loading,
-    load,
     send
   };
 }
