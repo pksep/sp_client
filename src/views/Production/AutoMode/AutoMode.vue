@@ -17,31 +17,33 @@
             >
               Аварийный Стоп
             </button>
-            <YBaseFilter
-              v-model="selectedCycleFilterValue"
-              class="auto-mode__filter"
-              data-testid="AutoMode-CycleFilter"
-              default-option="Не выбрано"
-              title="Цикл:"
-              is-posible-to-clear
-              :options="cycleStore.cycleOptions"
-            />
-            <div
-              v-if="cycleStore.cycleStatus !== 'idle'"
-              class="auto-mode__status-row"
-            >
+            <div class="auto-mode__cycle-controls">
+              <YBaseFilter
+                v-model="selectedCycleFilterValue"
+                class="auto-mode__filter"
+                data-testid="AutoMode-CycleFilter"
+                default-option="Не выбрано"
+                title="Цикл:"
+                is-posible-to-clear
+                :options="cycleStore.cycleOptions"
+              />
               <div
-                class="auto-mode__status"
-                :class="stopRequestState ?? cycleStore.cycleStatus"
+                v-if="cycleStore.cycleStatus !== 'idle'"
+                class="auto-mode__status-row"
               >
-                <img
-                  class="auto-mode__status-icon"
-                  :alt="cycleStatusLabel"
-                  :src="cycleStatusIcon"
-                />
-                <span class="auto-mode__status-label">{{
-                  cycleStatusLabel
-                }}</span>
+                <div
+                  class="auto-mode__status"
+                  :class="stopRequestState ?? cycleStore.cycleStatus"
+                >
+                  <img
+                    class="auto-mode__status-icon"
+                    :alt="cycleStatusLabel"
+                    :src="cycleStatusIcon"
+                  />
+                  <span class="auto-mode__status-label">{{
+                    cycleStatusLabel
+                  }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -688,16 +690,27 @@ watch(
 
 .auto-mode__selector {
   display: flex;
-  justify-content: space-between;
   align-items: stretch;
   gap: 16px;
-  flex-wrap: wrap;
   margin-bottom: 12px;
 }
 
+.auto-mode__cycle-controls {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
 .auto-mode__emergency-stop {
-  background: #b42318;
-  color: white;
+  align-self: stretch;
+  height: auto;
+  min-height: 48px;
+  background: var(--action-primary-bg);
+  color: var(--text-on-brand);
   border: 0;
   border-radius: 4px;
   padding: 8px 14px;
@@ -706,8 +719,13 @@ watch(
   cursor: pointer;
 }
 
+.auto-mode__emergency-stop:enabled:is(:hover, :active) {
+  background: var(--action-primary-active-bg);
+}
+
 .auto-mode__filter {
   width: 220px;
+  max-width: 100%;
 }
 
 .auto-mode__status-row {

@@ -34,38 +34,53 @@ for (const role of ['admin', 'operator']) {
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Быстрый доступ' });
+    const modes = nav.getByRole('button', { name: 'Режимы' });
+    const analytics = nav.getByRole('button', { name: 'Аналитика' });
+    const other = nav.getByRole('button', { name: 'Остальное' });
+    await modes.click();
     await expect(
       nav.getByRole('link', { name: 'Ручной режим' })
     ).toHaveAttribute('href', '/production/manual');
     if (role === 'admin') {
       await expect(
-        nav.getByRole('link', { name: 'Автоматический' })
+        nav.getByRole('link', { name: 'Автоматический режим' })
       ).toHaveAttribute('href', '/production/auto');
+      await other.click();
+      await expect(modes).toHaveAttribute('aria-expanded', 'false');
       await expect(
         nav.getByRole('link', { name: 'Тестирование' })
       ).toHaveAttribute('href', '/testing');
-      await expect(nav.getByRole('link', { name: 'Отчёты' })).toHaveAttribute(
-        'href',
-        '/storage'
-      );
     } else {
       await expect(nav.getByText('Автоматический')).toHaveAttribute(
         'aria-disabled',
         'true'
       );
-      await expect(nav.getByText('Тестирование')).toHaveCount(0);
-      await expect(nav.getByText('Отчёты')).toHaveCount(0);
+      await expect(other).toHaveCount(0);
     }
+    await analytics.click();
+    for (const [name, href] of [
+      ['Отчёты', '/storage'],
+      ['Режим наблюдателя', '/production/observer'],
+      ['История действий', '/settings/action-history']
+    ]) {
+      const link = nav.getByRole('link', { name });
+      if (role === 'admin') await expect(link).toHaveAttribute('href', href);
+      else await expect(link).toHaveCount(0);
+    }
+    await page.keyboard.press('Escape');
+    await expect(analytics).toBeFocused();
     await page.setViewportSize({ width: 420, height: 720 });
     const sections = nav.getByRole('button', { name: 'Разделы' });
     await sections.click();
     await page.keyboard.press('Escape');
     await expect(sections).toBeFocused();
     await sections.click();
+    await analytics.click();
     await nav.getByRole('link', { name: 'Мониторинг' }).click();
     await expect(page).toHaveURL(/\/monitoring$/);
     await expect(sections).toHaveAttribute('aria-expanded', 'false');
     await page.setViewportSize({ width: 1280, height: 720 });
+    await analytics.click();
     await expect(nav.getByRole('link', { name: 'Мониторинг' })).toHaveAttribute(
       'aria-current',
       'page'

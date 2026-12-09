@@ -325,13 +325,13 @@ button {
   margin-inline: 4px 8px;
   padding-inline: 10px;
   border-radius: 5px;
-  background: #2862ca;
-  color: white;
+  background: var(--action-primary-bg);
+  color: var(--text-on-brand);
   font-size: 12px;
   font-weight: 600;
 }
-.header__update:hover {
-  background: #204fa3;
+.header__update:is(:hover, :active) {
+  background: var(--action-primary-active-bg);
 }
 .header button:focus-visible {
   outline: 2px solid var(--text-link, #407bff);

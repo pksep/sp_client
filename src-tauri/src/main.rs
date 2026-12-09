@@ -2,6 +2,8 @@
 
 mod power;
 
+use tauri::Manager;
+
 #[tauri::command]
 async fn can_shutdown_computer() -> bool {
     tauri::async_runtime::spawn_blocking(power::is_available)
@@ -28,6 +30,12 @@ fn restart_after_update(app: tauri::AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
         .invoke_handler(tauri::generate_handler![
