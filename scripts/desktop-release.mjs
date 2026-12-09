@@ -21,7 +21,6 @@ if (!source || !destination || !repository || !version) {
 }
 
 const formats = {
-  'darwin-aarch64': ['.app.tar.gz', '.dmg'],
   'windows-x86_64': ['.exe'],
   'linux-x86_64': ['.AppImage', '.deb'],
   'linux-aarch64': ['.AppImage', '.deb']
@@ -44,7 +43,6 @@ for (const [platform, extensions] of Object.entries(formats)) {
     const [file] = matches;
     const asset = basename(file).replaceAll(' ', '.');
     copyFileSync(file, join(destination, asset), constants.COPYFILE_EXCL);
-    if (extension === '.dmg') continue;
 
     const signature = readFileSync(file + '.sig', 'utf8').trim();
     if (!signature) throw new Error(`Missing signature for ${asset}`);

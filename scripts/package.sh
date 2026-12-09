@@ -1,20 +1,15 @@
 #!/bin/bash
 # Скрипт упаковки приложения в ZIP для раздачи
-# Использование: ./scripts/package.sh [win|rpi|mac]
+# Использование: ./scripts/package.sh [win|rpi|linux]
 
 set -e
 
-PLATFORM="${1:-mac}"
+PLATFORM="${1:-linux}"
 APP_NAME="smart-press"
 DIST_DIR="dist"
 
 echo "📦 Сборка $APP_NAME для платформы: $PLATFORM"
 
-# 1. Билдим клиент
-echo "🔨 Сборка Vite..."
-bun run build
-
-# 2. Компилируем сервер под нужную платформу
 case "$PLATFORM" in
   win)
     TARGET="--target=bun-windows-x64"
@@ -31,17 +26,15 @@ case "$PLATFORM" in
     BINARY="${APP_NAME}-server"
     ARCHIVE="${APP_NAME}-linux-x64.zip"
     ;;
-  mac)
-    TARGET=""
-    BINARY="${APP_NAME}-server"
-    ARCHIVE="${APP_NAME}-macos-arm64.zip"
-    ;;
   *)
     echo "❌ Неизвестная платформа: $PLATFORM"
-    echo "Использование: $0 [win|rpi|linux|mac]"
+    echo "Использование: $0 [win|rpi|linux]"
     exit 1
     ;;
 esac
+
+echo "🔨 Сборка Vite..."
+bun run build
 
 echo "⚙️  Компиляция бинарника ($PLATFORM)..."
 bun build --compile $TARGET ./server.ts --outfile "$BINARY"

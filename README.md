@@ -33,7 +33,7 @@ cp .example.env .env
 
 ## Выпуски настольного приложения
 
-GitHub Actions запускает `Desktop release` для изменений клиента в запросах на слияние и в `main`. Проверка запускает тесты клиента, собирает пакеты Windows x64, Linux x64 и ARM64, устанавливает их на чистых машинах и открывает окно Smart Press. Для macOS ARM64 проверяются образ DMG и версия приложения в нём. В запросе на слияние проверенные пакеты доступны как артефакты запуска на семь дней.
+GitHub Actions запускает `Desktop release` для изменений клиента в запросах на слияние и в `main`. Проверка запускает тесты клиента, собирает пакеты Windows x64, Linux x64 и ARM64, устанавливает их на чистых машинах и открывает окно Smart Press. В запросе на слияние проверенные пакеты доступны как артефакты запуска на семь дней.
 
 В разделе GitHub Releases публикуются версии настольного приложения. После успешных проверок в `main` появляется выпуск `desktop-v0.0.1`, затем `desktop-v0.0.2` и далее. Версия внутри установщика совпадает с номером выпуска. Выпуск получает отметку Latest, когда загружены все установщики, подписи, контрольные суммы `SHA256SUMS` и файл обновлений `latest.json`. Приложение получает этот файл по постоянному адресу `releases/latest/download/latest.json`. Повторный запуск на том же коммите сохраняет номер версии. Для ручного запуска откройте **Actions → Desktop release → Run workflow** и выберите `main`.
 
@@ -67,7 +67,7 @@ Standalone-сборка создаёт исполняемый бинарник �
 #### Только бинарник
 
 ```bash
-# Для текущей платформы (macOS)
+# Для текущей платформы
 bun run build:server
 
 # Для Windows x64
@@ -88,9 +88,6 @@ bun run package:rpi        # → dist/smart-press-linux-arm64.zip
 
 # Linux x64
 bun run package:linux      # → dist/smart-press-linux-x64.zip
-
-# macOS ARM64
-bun run package:mac        # → dist/smart-press-macos-arm64.zip
 ```
 
 ## Деплой standalone-сборки
@@ -119,7 +116,7 @@ smart-press/
 ### 2. Запустить
 
 ```bash
-# Linux / macOS
+# Linux
 chmod +x ./smart-press-server
 ./smart-press-server
 
@@ -138,7 +135,7 @@ http://localhost:3000
 Порт можно задать через переменную окружения `PORT`:
 
 ```bash
-# Linux / macOS
+# Linux
 PORT=8080 ./smart-press-server
 
 # Windows (PowerShell)

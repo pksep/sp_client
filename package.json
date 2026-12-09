@@ -22,7 +22,6 @@
     "build:server:rpi": "bun run build && bun build --compile --target=bun-linux-arm64 ./server.ts --outfile smart-press-server",
     "package:win": "bash scripts/package.sh win",
     "package:rpi": "bash scripts/package.sh rpi",
-    "package:mac": "bash scripts/package.sh mac",
     "package:linux": "bash scripts/package.sh linux",
     "test:cycle-actions": "bun test tests/cycle-actions.test.mjs tests/operation-variable-order.test.mjs",
     "test:operation-crossing": "bun test tests/operation-crossing.test.mjs",
