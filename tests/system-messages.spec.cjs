@@ -133,18 +133,35 @@ test('configures event and variable messages and delivers them outside settings'
       title
     );
     await choose('SystemMessage-Source', 'Условие');
-    await page.getByTestId('SystemMessage-AddVarResult').click();
-    const choices = page.locator(
-      '[data-testid^="SystemMessage-AddVariableRow-"]'
+    const plcResponse = await context.request.get('/api/plc', { headers });
+    expect(plcResponse.ok()).toBe(true);
+    const emulator = (await plcResponse.json()).find(
+      plc =>
+        ['127.0.0.1', 'localhost', '::1'].includes(plc.ip) &&
+        plc.port === Number(process.env.PLC_PORT || 502)
     );
-    await choices.first().click();
+    expect(emulator, 'Нужен локальный эмулятор ПЛК').toBeDefined();
+    const variablesResponse = await context.request.get('/api/variables', {
+      headers
+    });
+    expect(variablesResponse.ok()).toBe(true);
+    const variable = (await variablesResponse.json()).find(
+      item => item.plcId === emulator.id
+    );
+    expect(variable, 'Нужна переменная эмулятора ПЛК').toBeDefined();
+    const choice = page.getByTestId(
+      'SystemMessage-AddVariableRow-' + variable.id
+    );
+
+    await page.getByTestId('SystemMessage-AddVarResult').click();
+    await choice.click();
     await page.getByTestId('SystemMessage-AddVariableConfirm').click();
     await choose(
       'SystemMessage-VarResultCompareSource-0',
       'Сравнение с Переменной'
     );
     await page.getByTestId('SystemMessage-VarResultCompareVariable-0').click();
-    await choices.first().click();
+    await choice.click();
     await page.getByTestId('SystemMessage-AddVariableConfirm').click();
     await choose('SystemMessage-Severity', 'Успешно');
     const updated = page.waitForResponse(

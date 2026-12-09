@@ -42,7 +42,7 @@ test('reports keep the active login when the cookie is stale and request a new l
   expect((await sessions).status()).toBe(200);
 
   const overview = page.waitForResponse(response =>
-    response.url().includes('/api/reports/timeline?')
+    response.url().includes('/api/reports/timeline/activity?')
   );
   const minute = page.waitForResponse(response =>
     response.url().includes('/api/reports/timeline/window?')
@@ -73,6 +73,6 @@ test('reports keep the active login when the cookie is stale and request a new l
   ).toHaveCount(1);
   expect(rejectedChecks).toBe(1);
   expect(await page.evaluate(() => sessionStorage.getItem('redirectUrl'))).toBe(
-    '/storage'
+    '/storage?view=chart'
   );
 });
