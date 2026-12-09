@@ -101,7 +101,13 @@
                   :show-label="false"
                   :status="getResultStatus(action.id, variable, variableIndex)"
                 />
-                <div class="auto-action-item__variable-main">
+                <YTooltip
+                  class="auto-action-item__variable-main"
+                  data-testid="AutoModeActionList-VariableDescription"
+                  position="top-center"
+                  :hint="variable.description"
+                  :is-can-show="Boolean(variable.description)"
+                >
                   <span
                     v-if="group.key === 'result'"
                     class="auto-action-item__variable-name auto-action-item__result-expression"
@@ -118,7 +124,7 @@
                   <span class="auto-action-item__variable-description">
                     {{ variable.description }}
                   </span>
-                </div>
+                </YTooltip>
               </div>
               <div class="auto-action-item__variable-meta">
                 <div class="auto-action-item__variable-row">
@@ -168,6 +174,7 @@
 
 <script setup lang="ts">
 import { computed, useTemplateRef, watchPostEffect } from 'vue';
+import { Tooltip as YTooltip } from '@pksep/yui';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type {
   IOperationVariable,
@@ -810,6 +817,15 @@ const getResultItemClass = (
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+}
+
+:global(
+    .tooltip-yui-kit__hint[data-testid='AutoModeActionList-VariableDescription']
+  ) {
+  box-sizing: border-box;
+  max-width: min(20rem, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .auto-action-item__variable-status {

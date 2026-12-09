@@ -15,7 +15,7 @@
           <span class="auto-cycle-panel__progress">
             {{ actionProgressLabel }}
           </span>
-          <span class="auto-cycle-panel__time">
+          <span class="auto-cycle-panel__total-time">
             Общее время цикла {{ formatTime(totalCycleDuration) }}
           </span>
         </div>
@@ -178,8 +178,12 @@ const formatTime = (seconds: number): string => {
   gap: 8px;
 }
 
+.auto-cycle-panel__total-time,
 .auto-cycle-panel__time {
   white-space: nowrap;
+}
+
+.auto-cycle-panel__time {
   font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
