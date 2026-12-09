@@ -306,7 +306,8 @@ test('суточный график открывается в ширину ст�
   await views.getByText('График', { exact: true }).click();
   const timeline = page.getByTestId('ReportsTimeline');
   const toolbar = page.getByTestId('ReportsToolbar');
-  const expand = toolbar.getByRole('button', {
+  const header = page.getByTestId('Header');
+  const expand = header.getByRole('button', {
     name: 'На весь экран',
     exact: true
   });
@@ -314,14 +315,12 @@ test('суточный график открывается в ширину ст�
   await expect(toolbar.getByText('Переменные', { exact: true })).toBeVisible();
   await expect(toolbar.getByTestId('ReportsTimeline-Time')).toBeVisible();
   await expect(timeline.locator('.card-yui-kit')).toHaveCount(0);
-  const filterTop = (await tableCalendar.boundingBox())!.y;
-  expect(Math.abs((await expand.boundingBox())!.y - filterTop)).toBeLessThan(8);
   expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(
     false
   );
-  await expect(page.getByTestId('StorageJournalPage')).not.toHaveClass(
-    /reports-page_fullscreen/
-  );
+  await expect(
+    toolbar.getByRole('button', { name: 'На весь экран' })
+  ).toHaveCount(0);
   await expect(
     timeline.getByRole('heading', { name: 'Активность за сутки' })
   ).toHaveCount(0);
@@ -378,18 +377,18 @@ test('суточный график открывается в ширину ст�
   await expect(timeline.locator('tbody tr')).toHaveCount(0);
 
   await expand.click();
-  const reportPage = page.getByTestId('StorageJournalPage');
+  const root = page.locator('html');
   await expect
-    .poll(() => reportPage.evaluate(el => document.fullscreenElement === el))
+    .poll(() => root.evaluate(el => document.fullscreenElement === el))
     .toBe(true);
   expect(
-    await reportPage.evaluate(
+    await root.evaluate(
       el => getComputedStyle(el, '::backdrop').backgroundColor
     )
   ).toBe('rgb(255, 255, 255)');
   await expect(chart).toHaveCSS('height', '360px');
   await expect(
-    toolbar.getByRole('button', { name: 'Выйти из полноэкранного режима' })
+    header.getByRole('button', { name: 'Выйти из полноэкранного режима' })
   ).toBeVisible();
   await views.getByText('Таблицы', { exact: true }).click();
   await expect(page.getByTestId('Reports-manual-Sessions')).toBeVisible();
@@ -397,6 +396,13 @@ test('суточный график открывается в ширину ст�
   await expect(page.getByTestId('Reports-manual-Sessions')).not.toHaveClass(
     /card-yui-kit/
   );
+  await expect(header.getByTestId('Header-Fullscreen')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await header
+    .getByRole('button', { name: 'Выйти из полноэкранного режима' })
+    .click();
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(false);

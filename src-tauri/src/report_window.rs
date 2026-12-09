@@ -83,6 +83,8 @@ pub fn set_report_fullscreen(
         window.set_fullscreen(false).map_err(|e| e.to_string())?;
         previous.restore(&window).map_err(|e| e.to_string())?;
         *saved = None;
+    } else if window.is_fullscreen().map_err(|e| e.to_string())? {
+        window.set_fullscreen(false).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

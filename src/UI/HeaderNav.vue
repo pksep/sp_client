@@ -20,6 +20,7 @@
       <span class="header__update-label">{{ updateLabel }}</span>
       <YIcon aria-hidden="true" class="header__update-icon" name="refresh" />
     </button>
+    <HeaderFullscreen />
     <div
       v-if="!windowOnly"
       class="header__user-menu"
@@ -82,6 +83,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
 import DesktopWindowControls from './DesktopWindowControls.vue';
+import HeaderFullscreen from './HeaderFullscreen.vue';
 import HeaderQuickAccess from './HeaderQuickAccess.vue';
 import { useDesktopUpdateStore } from '@/stores/desktop-update';
 import { isDesktopApp } from '@/utils/desktop';

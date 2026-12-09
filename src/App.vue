@@ -204,6 +204,11 @@ const unAuth = async (): Promise<void> => {
   top: var(--desktop-header-height);
 }
 
+:root:fullscreen,
+:root::backdrop {
+  background-color: var(--white, #fff);
+}
+
 :root {
   --desktop-header-height: 40px;
 }

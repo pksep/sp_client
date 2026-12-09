@@ -16,26 +16,6 @@
             ><span class="timeline__clock-divider"> · </span
             ><span>{{ formatTime(cursor, cursorPinned) }}</span>
           </time>
-          <YButton
-            class="timeline__fullscreen"
-            data-testid="TimelineFullscreen"
-            :type="ButtonTypeEnum.outline"
-            :size="SizesEnum.small"
-            :aria-label="fullscreenLabel"
-            :title="fullscreenLabel"
-            @click="emit('toggleFullscreen')"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                fill="currentColor"
-                :d="
-                  fullscreen
-                    ? 'M6 2h2v5H2V5h4V2zm6 0v3h3v2H9V2h3zM6 14v-3H2V9h6v5H6zm6 0v-2h3V9h-6v5h3z'
-                    : 'M2 2h5v2H4v3H2V2zm12 0v5h-2V4H9V2h5zM2 14v-5h2v3h3v2H2zm12 0H9v-2h3V9h2v5z'
-                "
-              />
-            </svg>
-          </YButton>
         </div>
       </div>
     </Teleport>
@@ -211,14 +191,7 @@ const props = defineProps<{
   initialTime?: number;
   initialSession?: TimelineSession;
   userId: string;
-  fullscreen: boolean;
 }>();
-
-const emit = defineEmits<{ toggleFullscreen: [] }>();
-
-const fullscreenLabel = computed(() =>
-  props.fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'
-);
 
 type CursorSelection = 'hover' | 'pinned';
 
@@ -817,10 +790,6 @@ onUnmounted((): void => {
   font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.timeline__fullscreen {
-  width: 40px;
-  padding: 0;
 }
 @media (max-width: 1699px) {
   .timeline__legend {

@@ -1,11 +1,9 @@
 <template>
   <BasePage
-    ref="reportsPage"
     class="reports-page"
     data-testid="StorageJournalPage"
     :class="{
-      'viewport-table-page': view !== 'Таблицы' || !selectedSession,
-      'reports-page_fullscreen': view === 'График' && fullscreen
+      'viewport-table-page': view !== 'Таблицы' || !selectedSession
     }"
   >
     <template #title>Отчёты</template>
@@ -61,8 +59,6 @@
         :initial-time="graphTime"
         :initial-session="graphSession"
         :user-id="userFilter"
-        :fullscreen="fullscreen"
-        @toggle-fullscreen="setFullscreen(!fullscreenRequested)"
       />
 
       <div
@@ -505,8 +501,6 @@ import useJournalsApi, {
   type ProductionJournalMode
 } from '@/api/journals';
 import { showMessage } from '@/utils';
-import { invoke } from '@tauri-apps/api/core';
-import { isDesktopApp } from '@/utils/desktop';
 import useAutomaticChartHistoryApi from '@/api/automatic-chart-history';
 import {
   collectReportRows,
@@ -606,74 +600,6 @@ function openGraph(time: string, session?: IWorkModeSession): void {
   void router.replace({ query: { ...route.query, view: 'chart' } });
 }
 const chartTools = ref<HTMLElement | null>(null);
-const reportsPage = ref<InstanceType<typeof BasePage> | null>(null);
-const fullscreen = ref(false);
-
-const desktop = isDesktopApp();
-let fullscreenRequested = false;
-let fullscreenPending = false;
-
-function syncBrowserFullscreen(): void {
-  if (desktop) return;
-  fullscreen.value = Boolean(
-    document.fullscreenElement &&
-      document.fullscreenElement === reportsPage.value?.$el
-  );
-  if (!fullscreenPending) fullscreenRequested = fullscreen.value;
-}
-
-function onFullscreenEscape(event: KeyboardEvent): void {
-  if (
-    event.key === 'Escape' &&
-    desktop &&
-    (fullscreenRequested || fullscreen.value)
-  ) {
-    event.preventDefault();
-    void setFullscreen(false);
-  }
-}
-
-async function setFullscreen(expand: boolean): Promise<void> {
-  fullscreenRequested = expand;
-  if (fullscreenPending || fullscreen.value === expand) return;
-
-  const page = reportsPage.value?.$el;
-  fullscreenPending = true;
-  try {
-    do {
-      const requested = fullscreenRequested;
-      if (desktop) {
-        await invoke('set_report_fullscreen', { expand: requested });
-        fullscreen.value = requested;
-      } else {
-        if (requested) {
-          if (!(page instanceof HTMLElement) || !document.fullscreenEnabled)
-            throw new Error('Полноэкранный режим недоступен');
-          await page.requestFullscreen();
-        } else if (
-          document.fullscreenElement &&
-          document.fullscreenElement === page
-        ) {
-          await document.exitFullscreen();
-        }
-        syncBrowserFullscreen();
-      }
-      if (requested === fullscreenRequested) break;
-    } while (fullscreenRequested !== fullscreen.value);
-  } catch (error) {
-    console.error('Переключение полноэкранного режима отчётов', error);
-    if (!isDisposed)
-      showMessage(
-        '',
-        'Не удалось переключить полноэкранный режим отчётов',
-        'e'
-      );
-  } finally {
-    fullscreenPending = false;
-    fullscreenRequested = fullscreen.value;
-  }
-}
-
 const changeView = ({ value }: { value: string }): void => {
   if (view.value === value) return;
   graphTime.value = undefined;
@@ -683,7 +609,6 @@ const changeView = ({ value }: { value: string }): void => {
 };
 
 watch(view, next => {
-  if (next !== 'График') void setFullscreen(false);
   if (next === 'Таблицы') void reloadAll();
 });
 
@@ -1453,8 +1378,6 @@ const refreshSessionStatus = async (): Promise<void> => {
 };
 
 onMounted(async (): Promise<void> => {
-  document.addEventListener('fullscreenchange', syncBrowserFullscreen);
-  document.addEventListener('keydown', onFullscreenEscape);
   clockTimer = setInterval((): void => {
     void refreshSessionStatus();
   }, 15_000);
@@ -1469,11 +1392,8 @@ onMounted(async (): Promise<void> => {
 });
 
 onUnmounted((): void => {
-  document.removeEventListener('fullscreenchange', syncBrowserFullscreen);
-  document.removeEventListener('keydown', onFullscreenEscape);
   isDisposed = true;
   systemAlarmRequest?.abort();
-  void setFullscreen(false);
   if (clockTimer !== null) clearInterval(clockTimer);
 });
 </script>
@@ -1491,23 +1411,6 @@ onUnmounted((): void => {
 .reports-page {
   --reports-calendar-height: 44px;
   min-width: 0;
-}
-
-.reports-page::backdrop {
-  background: var(--white, #fff);
-}
-
-.reports-page_fullscreen,
-.reports-page:fullscreen {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100dvh;
-  padding: 12px;
-  background: var(--white, #fff);
-  overflow: auto;
 }
 
 .reports-page__toolbar {
