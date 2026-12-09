@@ -5,6 +5,8 @@ import type {
   TimelineWrite
 } from '@/api/reports-timeline';
 
+import type { ReadingPoint } from './report-series';
+
 export interface DisplayReading extends TimelineReading {
   changedAt: number | null;
   changes: number;
@@ -23,7 +25,8 @@ type Entry =
 export function replayTimeline(
   window: TimelineWindow,
   cursor: number,
-  from = Math.floor(cursor / 60_000) * 60_000
+  from = Math.floor(cursor / 60_000) * 60_000,
+  onReading?: (id: number, point: ReadingPoint) => void
 ): DisplayReading[] {
   const readings = new Map<number, DisplayReading>();
   const activeFrameValues = new Map<number, TimelineReading>();
@@ -61,6 +64,15 @@ export function replayTimeline(
       old.changedAt != null;
     const countChange = at >= from && changed && !alreadyObserved;
     const changes = (old?.changes ?? 0) + (countChange ? 1 : 0);
+    if (!write?.raw && at >= from) {
+      onReading?.(input.id, {
+        at,
+        value: input.value,
+        previous: before,
+        connected: continuous
+      });
+    }
+
     readings.set(input.id, {
       ...input,
       isSystem: input.isSystem ?? old?.isSystem,

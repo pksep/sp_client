@@ -175,8 +175,11 @@ describe('Дорожки суточного графика', () => {
         { mode: 'auto', startedAt: iso(300), endedAt: null }
       ]
     };
-    const [manual, auto, runs, events, alarms, changes, ...other] =
-      activityLanes(data, time, time + 10000);
+    const [manual, auto, runs, events, alarms, stable, changes] = activityLanes(
+      data,
+      time,
+      time + 10000
+    );
     expect(manual.marks).toEqual([[time, time + 900]]);
     expect(auto.marks).toEqual([[time + 300, time + 10000]]);
     expect(events.marks).toEqual([[time + 100, time + 100]]);
@@ -184,7 +187,7 @@ describe('Дорожки суточного графика', () => {
     expect(alarms.alarm).toBe(true);
     expect(changes.name).toBe('Давление');
     expect(changes.marks).toEqual([[time + 500, time + 500]]);
-    expect(other).toEqual([]);
+    expect(stable).toMatchObject({ name: 'Без изменений', marks: [] });
   });
 });
 
@@ -207,11 +210,19 @@ test('объединяет историю и сегодняшний день б�
   const session = { id: 7, startedAt: iso(-1000), endedAt: null };
   const first = {
     ...variable,
+    firstValue: 3,
+    lastValue: 0,
+    lastValueAt: time - 100,
+    changes: 1,
     marks: [[time - 100, time - 100]],
     lastAt: time - 100
   };
   const last = {
     ...variable,
+    firstValue: 0,
+    lastValue: 8,
+    lastValueAt: time + 200,
+    changes: 1,
     marks: [[time + 200, time + 200]],
     lastAt: time + 200
   };
@@ -233,7 +244,12 @@ test('объединяет историю и сегодняшний день б�
   expect(merged.from).toBe(before.from);
   expect(merged.sessions).toEqual(after.sessions);
   expect(merged.variables).toEqual([
-    { ...last, marks: [...first.marks, ...last.marks] },
+    {
+      ...last,
+      firstValue: 3,
+      changes: 2,
+      marks: [...first.marks, ...last.marks]
+    },
     archive
   ]);
   expect(merged.events).toEqual([...first.marks, ...last.marks]);

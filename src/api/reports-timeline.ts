@@ -62,13 +62,43 @@ export interface TimelineWrite extends Omit<TimelineVariable, 'id'> {
   raw: boolean;
 }
 
+export interface TimelineTrack extends TimelineVariable {
+  marks: TimelineMark[];
+  lastAt: number;
+  firstValue?: number | null;
+  lastValue?: number | null;
+  lastValueAt?: number | null;
+  changes?: number;
+}
+
+export interface TimelinePoint {
+  variableId: number;
+  at: string;
+  value: number | null;
+  previous: number | null;
+  connected: boolean;
+}
+
+export interface TimelineHistory {
+  points: TimelinePoint[];
+  events: IProductionJournalRecord[];
+  actions: IActionHistoryRecord[];
+  messages: Array<TimelineAlarm & { severity: string }>;
+  changes: Array<{
+    variableId: number;
+    name: string;
+    previous: number;
+    value: number;
+    at: string;
+  }>;
+  hasMore: boolean;
+}
+
 export interface TimelineActivity {
   alarms?: number[];
   runs?: TimelineRun[];
   from: string;
-  variables: Array<
-    TimelineVariable & { marks: TimelineMark[]; lastAt: number }
-  >;
+  variables: TimelineTrack[];
   events: TimelineMark[];
   sessions: TimelineSession[];
 }
@@ -101,11 +131,13 @@ export interface TimelineQuery {
 async function request<T>(
   path: string,
   query: Omit<TimelineQuery, 'from'> & { from?: number },
-  signal: AbortSignal
+  signal: AbortSignal,
+  page?: number
 ): Promise<T> {
   const params = new URLSearchParams({
     to: new Date(query.to).toISOString()
   });
+  if (page !== undefined) params.set('page', String(page));
   if (query.from !== undefined)
     params.set('from', new Date(query.from).toISOString());
   if (query.mode !== 'all') params.set('mode', query.mode);
@@ -124,6 +156,14 @@ export function fetchTimelineActivity(
   signal: AbortSignal
 ): Promise<TimelineActivity> {
   return request('/activity', query, signal);
+}
+
+export function fetchTimelineHistory(
+  query: TimelineQuery,
+  page: number,
+  signal: AbortSignal
+): Promise<TimelineHistory> {
+  return request('/history', query, signal, page);
 }
 
 export function fetchTimelineWindow(

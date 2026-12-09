@@ -8,23 +8,31 @@
           <YBadges disabled text="Аварии" :type="BadgesTypeEnum.red" />
         </div>
         <div class="timeline__clock">
+          <span
+            v-if="cursorMode !== 'pinned' || selectedRange || selectedSession"
+            data-testid="ReportsTimeline-Period"
+            >{{ periodLabel }}</span
+          >
           <time
+            v-if="cursorMode === 'pinned'"
             data-testid="ReportsTimeline-Time"
             :datetime="new Date(cursor).toISOString()"
           >
-            <span>{{ dateLabel(cursor) }}</span
-            ><span class="timeline__clock-divider"> · </span
-            ><span>{{ formatTime(cursor, cursorPinned) }}</span>
+            На момент {{ dateLabel(cursor) }} · {{ formatTime(cursor, true) }}
           </time>
         </div>
       </div>
     </Teleport>
     <TimelineWaterfall
+      ref="waterfall"
       :from="periodStart"
       :to="periodEnd"
       :lanes="lanes"
       :cursor="cursor"
       :pinned="cursorPinned"
+      :show-cursor="
+        cursorMode === 'pinned' || (cursorMode === 'hover' && !selectedRange)
+      "
       :selected-range="selectedRange"
       @seek="seek"
       @session="selectModeInterval"
@@ -32,20 +40,6 @@
       @reset-range="resetRange"
       @escape="escapeSelection"
     />
-    <div
-      v-if="selectedAlarms.length"
-      class="timeline__alarm"
-      role="status"
-      data-testid="TimelineSelectedAlarm"
-    >
-      <div v-for="alarm in selectedAlarms" :key="alarm.source + alarm.id">
-        <strong>Авария · {{ formatTime(cursor, true) }}</strong> ·
-        {{ alarm.title }}
-        <span v-if="alarm.description && alarm.description !== alarm.title">
-          · {{ alarm.description }}</span
-        >
-      </div>
-    </div>
     <div class="timeline__details" :aria-busy="loadingWindow">
       <section class="timeline__section">
         <h2>Рабочие режимы</h2>
@@ -57,7 +51,7 @@
           <template #head>
             <YHeadTableRowNew>
               <YTableTh scope="col">Пользователь</YTableTh>
-              <YTableTh scope="col">Сеанс</YTableTh>
+              <YTableTh scope="col">Тип сеанса</YTableTh>
               <YTableTh scope="col">Время</YTableTh>
             </YHeadTableRowNew>
           </template>
@@ -74,10 +68,16 @@
               <YTableTd
                 ><button
                   class="timeline__session-link"
-                  :aria-label="'Показать сеанс №' + session.id"
+                  :aria-label="
+                    sessionLabel(session) +
+                    ' · ' +
+                    session.name +
+                    ' · ' +
+                    sessionTimes(session)
+                  "
                   @click="focusSession(session)"
                 >
-                  {{ sessionLabel(session) }} · №{{ session.id }}
+                  {{ sessionLabel(session) }}
                 </button>
               </YTableTd>
               <YTableTd class="timeline__session-time">{{
@@ -98,7 +98,9 @@
           <template #head>
             <YHeadTableRowNew>
               <YTableTh scope="col">Время</YTableTh>
+              <YTableTh scope="col">Тип</YTableTh>
               <YTableTh scope="col">Событие</YTableTh>
+              <YTableTh scope="col">Инициатор</YTableTh>
             </YHeadTableRowNew>
           </template>
           <template #search>
@@ -112,35 +114,46 @@
             <YTableRowNew
               v-for="event in filteredEvents"
               :key="event.key"
-              :type="isSelectedSecond(event.time) ? 'selected' : 'default'"
+              :type="isSelectedEvent(event.time) ? 'selected' : 'default'"
               :class="{ 'timeline__alarm-event': event.alarm }"
+              tabindex="0"
               @click="seek(event.time)"
+              @keydown.enter.prevent="seek(event.time)"
+              @keydown.space.prevent="seek(event.time)"
             >
-              <YTableTd
-                ><YButton
-                  :size="SizesEnum.small"
-                  :type="ButtonTypeEnum.outline"
-                  @click.stop="seek(event.time)"
-                  >{{ formatTime(event.time, true) }}</YButton
-                ></YTableTd
-              >
-              <YTableTd
-                >{{ event.text
-                }}<small v-if="event.context" class="timeline__context">{{
-                  event.context
-                }}</small></YTableTd
-              >
+              <YTableTd class="timeline__event-time">
+                <time
+                  :datetime="new Date(event.time).toISOString()"
+                  :title="formatTime(event.time, true)"
+                >
+                  {{ formatTime(event.time) }}
+                </time>
+              </YTableTd>
+              <YTableTd>
+                <YBadges
+                  v-if="event.alarm"
+                  disabled
+                  text="Авария"
+                  :type="BadgesTypeEnum.red"
+                />
+                <template v-else>{{ event.type }}</template>
+              </YTableTd>
+              <YTableTd>{{ event.text }}</YTableTd>
+              <YTableTd>{{ event.initiator }}</YTableTd>
             </YTableRowNew>
           </template>
         </YTableNew>
-        <p v-if="detail?.extraEvents">
-          Ещё {{ detail.extraEvents }} событий этой минуты доступно в журналах
-        </p>
       </section>
       <ReportVariableReadings
+        ref="readingTable"
+        :points="history.points"
+        :period="periodLabel"
         :detail="detail"
         :cursor="cursor"
-        :definitions="overview?.variables"
+        :key="readingFilterKey"
+        :point="cursorMode === 'pinned'"
+        :catalogue="catalogue"
+        :tracks="(selectedRange ? selectedActivity : overview)?.variables ?? []"
       />
     </div>
   </section>
@@ -148,14 +161,17 @@
 
 <script setup lang="ts">
 import { showMessage } from '@/utils';
+import {
+  downloadReport,
+  printReport,
+  type ReportDocument
+} from '@/utils/report-export';
+import { sampleTime } from '@/utils/report-series';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
   Badges as YBadges,
   BadgesTypeEnum,
-  Button as YButton,
-  ButtonTypeEnum,
-  SizesEnum,
   Search as YSearch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -168,19 +184,21 @@ import {
   activityLanes,
   mergeTimelineActivity
 } from '@/utils/report-timeline-chart';
+import useVariablesApi from '@/api/variables';
 import ReportVariableReadings from './ReportVariableReadings.vue';
-import useJournalsApi, { type IProductionJournalRecord } from '@/api/journals';
+import { useTimelineHistory } from './useTimelineHistory';
 import {
   fetchTimelineActivity,
   fetchTimelineWindow,
   type TimelineActivity,
   type TimelineSession,
+  type TimelineVariable,
   type TimelineWindow
 } from '@/api/reports-timeline';
 import {
   reportUserName,
   getEventDescription,
-  getEventResult,
+  getEventLabel,
   getEventType,
   getNewValue
 } from '@/utils/journal-presentation';
@@ -199,8 +217,9 @@ interface TimelineEvent {
   key: string;
   time: number;
   text: string;
-  context?: string;
+  initiator: string;
   alarm?: boolean;
+  type: string;
 }
 
 const MINUTE = 60_000;
@@ -234,6 +253,45 @@ const cursorPinned = computed(
 const eventSearch = ref('');
 const sessionSearch = ref('');
 const overview = shallowRef<TimelineActivity | null>(null);
+const variablesApi = useVariablesApi();
+const catalogue = shallowRef<TimelineVariable[]>([]);
+const catalogueReady = ref(false);
+let catalogueWarning = false;
+let catalogueRequest: AbortController | undefined;
+
+async function loadCatalogue(): Promise<void> {
+  if (catalogueReady.value || catalogueRequest) return;
+
+  const request = new AbortController();
+  catalogueRequest = request;
+  try {
+    const definitions = await variablesApi.fetchVariables(request.signal);
+    if (request.signal.aborted) return;
+
+    catalogue.value = definitions.map(variable => ({
+      id: variable.id,
+      name: variable.name,
+      unit:
+        variable.fieldType === 'Boolean'
+          ? 'flag'
+          : variable.unit === 'tons'
+            ? 'tons'
+            : 'number',
+      isSystem: variable.readOnly
+    }));
+    catalogueReady.value = true;
+  } catch {
+    if (!request.signal.aborted && !catalogueWarning) {
+      catalogueWarning = true;
+      showMessage('', 'Не удалось загрузить список переменных', 'e');
+    }
+  } finally {
+    catalogueRequest = undefined;
+  }
+}
+
+const readingFilterKey = ref(0);
+const selectedActivity = shallowRef<TimelineActivity | null>(null);
 const detail = shallowRef<TimelineWindow | null>(null);
 const loadingWindow = ref(false);
 const overviewError = ref(false);
@@ -315,113 +373,122 @@ const sessions = computed(() =>
     }))
 );
 
-const selectedAlarms = computed(() =>
-  (detail.value?.alarms ?? []).filter(
-    a => Date.parse(a.createdAt) === cursor.value
-  )
-);
-const sessionHistory = shallowRef<IProductionJournalRecord[]>([]);
-const journalsApi = useJournalsApi();
-watch(
-  () => selectedSession.value?.id,
-  async (_, __, onCleanup): Promise<void> => {
-    sessionHistory.value = [];
-    const session = selectedSession.value;
-    if (!session || session.mode === 'login') return;
-    let active = true;
-    onCleanup(() => {
-      active = false;
-    });
-    try {
-      for (let page = 1; active; page++) {
-        const result = await journalsApi.fetchSessionEvents(
-          session.mode,
-          session.id,
-          { page, limit: 200 }
-        );
-        if (!active) return;
-        sessionHistory.value = [...sessionHistory.value, ...result.rows];
-        if (!result.rows.length || page * 200 >= result.count) break;
-      }
-    } catch {
-      if (active) showMessage('', 'Не удалось загрузить события сеанса', 'e');
+const {
+  history,
+  refreshHistory,
+  ready: historyReady
+} = useTimelineHistory(detailFrom, detailTo, () => props.userId);
+
+let selectionRequest: AbortController | undefined;
+let selectionError = false;
+
+async function loadSelectedActivity(): Promise<void> {
+  const range = selectedRange.value;
+  if (!range || selectionRequest) return;
+
+  const request = new AbortController();
+  selectionRequest = request;
+  try {
+    const data = await fetchTimelineActivity(
+      { ...range, mode: 'all', userId: props.userId },
+      request.signal
+    );
+    if (!request.signal.aborted) {
+      selectedActivity.value = data;
+      selectionError = false;
     }
+  } catch {
+    if (!request.signal.aborted && !selectionError) {
+      selectionError = true;
+      showMessage('', 'Не удалось загрузить показания за период', 'e');
+    }
+  } finally {
+    if (selectionRequest === request) selectionRequest = undefined;
   }
-);
+}
+
+watch([selectedRange, () => props.userId], (): void => {
+  selectionRequest?.abort();
+  selectionRequest = undefined;
+  selectedActivity.value = null;
+  selectionError = false;
+  void loadSelectedActivity();
+});
+
 const events = computed(() => {
   const rows: TimelineEvent[] = [];
-  const session = selectedSession.value;
-  const alarms = detail.value?.alarms ?? [];
-  const alarmKeys = new Set(alarms.map(a => a.source + '-' + a.id));
-  for (const alarm of alarms) {
-    if (session && alarm.sessionId !== session.id) continue;
+  const { messages, events: records, actions, changes } = history.value;
+  const initiators = new Map(
+    records.map(event => [
+      event.journal + '-' + event.id,
+      reportUserName(event.user) ||
+        (event.userId ? '#' + event.userId : 'Система')
+    ])
+  );
+  const messageKeys = new Set(messages.map(a => a.source + '-' + a.id));
+  for (const message of messages) {
     rows.push({
-      key: alarm.source + '-' + alarm.id,
-      time: Date.parse(alarm.createdAt),
-      text: alarm.title,
-      context: alarm.description || undefined,
-      alarm: true
+      key: message.source + '-' + message.id,
+      time: Date.parse(message.createdAt),
+      text: message.title,
+      type:
+        message.severity === 'emergency'
+          ? 'Авария'
+          : message.severity === 'warning'
+            ? 'Предупреждение'
+            : 'Сообщение',
+      initiator:
+        message.source === 'system'
+          ? 'Система'
+          : initiators.get(message.source + '-' + message.id) ?? 'Не указан',
+      alarm: message.severity === 'emergency'
     });
   }
-  const minuteEvents = detail.value?.events ?? [];
-  const records = session
-    ? [
-        ...new Map(
-          [
-            ...sessionHistory.value,
-            ...minuteEvents.filter(e => e.sessionId === session.id)
-          ].map(e => [e.id, e])
-        ).values()
-      ]
-    : minuteEvents;
   for (const event of records) {
-    if (
-      (session && event.sessionId !== session.id) ||
-      alarmKeys.has(event.journal + '-' + event.id)
-    )
-      continue;
-    const user =
-      reportUserName(event.user) ||
-      (event.userId ? `#${event.userId}` : 'Система');
-    const scope = event.sessionId ? ` · сеанс №${event.sessionId}` : '';
+    const key = event.journal + '-' + event.id;
+    if (messageKeys.has(key)) continue;
     const value =
       getEventType(event) === 'variable_change'
         ? ` · ${getNewValue(event)}`
         : '';
-    const result = event.success ? '' : ` · ${getEventResult(event).label}`;
     rows.push({
       key: `journal-${event.id}`,
       time: Date.parse(event.createdAt),
       text: getEventDescription(event, { events: records }) + value,
       alarm: event.isEmergency,
-      context: user + scope + result
+      type: getEventLabel(event),
+      initiator: initiators.get(key) ?? 'Не указан'
     });
   }
-  for (const event of session ? [] : detail.value?.actions ?? []) {
+  for (const event of actions) {
     rows.push({
       key: `action-${event.id}`,
       time: Date.parse(event.createdAt),
+      type: 'Действие пользователя',
       text: event.action.map(item => item.text).join(' '),
-      context: reportUserName(event.responsible) || 'Система'
+      initiator:
+        reportUserName(event.responsible) ||
+        (event.responsibleId ? '#' + event.responsibleId : 'Система')
     });
   }
-  return rows
-    .filter(
-      row =>
-        row.time >= detailFrom.value &&
-        row.time < detailTo.value &&
-        (!session ||
-          cursorMode.value !== 'pinned' ||
-          (row.time >= windowStart.value && row.time < windowEnd.value))
-    )
-    .sort((a, b) => a.time - b.time);
+  for (const [index, change] of changes.entries()) {
+    rows.push({
+      key: 'reading-' + index,
+      type: 'Изменение переменной',
+      initiator: 'Система',
+      time: Date.parse(change.at),
+      text: change.name + ' · ' + change.previous + ' → ' + change.value
+    });
+  }
+
+  return rows.sort((a, b) => a.time - b.time);
 });
 
 const filteredEvents = computed(() => {
   const term = eventSearch.value.trim().toLocaleLowerCase('ru');
 
   return events.value.filter(event =>
-    [event.text, event.context, formatTime(event.time)]
+    [event.type, event.text, event.initiator, formatTime(event.time)]
       .join(' ')
       .toLocaleLowerCase('ru')
       .includes(term)
@@ -430,15 +497,8 @@ const filteredEvents = computed(() => {
 
 const filteredSessions = computed(() => {
   const term = sessionSearch.value.trim().toLocaleLowerCase('ru');
-  const minute = cursorMode.value === 'pinned';
-  const from = minute
-    ? Math.max(detailFrom.value, windowStart.value)
-    : detailFrom.value;
-  const to = Math.min(
-    minute ? windowEnd.value : detailTo.value,
-    detailTo.value,
-    now.value + 1
-  );
+  const from = detailFrom.value;
+  const to = Math.min(detailTo.value, now.value + 1);
 
   return [...sessions.value].reverse().filter(session => {
     const start = Date.parse(session.startedAt);
@@ -446,12 +506,7 @@ const filteredSessions = computed(() => {
     if (from >= to || start >= to || (start < from && end <= from))
       return false;
 
-    return [
-      session.name,
-      sessionLabel(session),
-      '№' + session.id,
-      sessionTimes(session)
-    ]
+    return [session.name, sessionLabel(session), sessionTimes(session)]
       .join(' ')
       .toLocaleLowerCase('ru')
       .includes(term);
@@ -462,7 +517,8 @@ const lanes = computed(() =>
   activityLanes(
     overview.value,
     periodStart.value,
-    Math.min(now.value, periodEnd.value)
+    Math.min(now.value, periodEnd.value),
+    catalogue.value
   )
 );
 const dates = new Intl.DateTimeFormat('ru-RU', {
@@ -475,6 +531,33 @@ function dateLabel(time: number): string {
   return dates.format(time);
 }
 
+const periodLabel = computed((): string => {
+  const from = detailFrom.value;
+  const sessionEnd = !selectedRange.value && selectedSession.value?.endedAt;
+  const to = sessionEnd
+    ? Math.min(detailTo.value, Date.parse(sessionEnd))
+    : detailTo.value;
+  if (from === midnight(from) && to === midnight(to)) {
+    const lastDay = dateLabel(to - 1);
+    return dateLabel(from) === lastDay
+      ? 'За ' + lastDay
+      : 'Период с ' + dateLabel(from) + ' по ' + lastDay;
+  }
+
+  const firstDay = dateLabel(from);
+  const sameDay = firstDay === dateLabel(to);
+  const precise = Math.floor(from / 1000) === Math.floor(to / 1000);
+  return (
+    'Период с ' +
+    firstDay +
+    ' ' +
+    formatTime(from, precise) +
+    ' до ' +
+    (sameDay ? '' : dateLabel(to) + ' ') +
+    formatTime(to, precise)
+  );
+});
+
 function sessionTimes(session: TimelineSession): string {
   const end = session.endedAt
     ? formatTime(Date.parse(session.endedAt))
@@ -483,12 +566,9 @@ function sessionTimes(session: TimelineSession): string {
   return formatTime(Date.parse(session.startedAt)) + ' / ' + end;
 }
 
-function selectModeInterval(id: number, time: number): void {
+function selectModeInterval(id: number): void {
   const session = sessions.value.find(item => item.id === id);
-  if (session) {
-    focusSession(session);
-    seek(time);
-  }
+  if (session) focusSession(session);
 }
 
 function focusSession(session: TimelineSession | null): void {
@@ -508,9 +588,11 @@ function focusRange(from: number, to: number): void {
 }
 
 function resetRange(): void {
-  if (selectedRange.value) selectedRange.value = null;
-  else if (selectedSession.value) focusSession(null);
-  cursorMode.value = 'hover';
+  focusSession(null);
+  cursorMode.value = includesNow.value ? 'live' : 'hover';
+  eventSearch.value = '';
+  sessionSearch.value = '';
+  readingFilterKey.value++;
 }
 
 function escapeSelection(): void {
@@ -522,21 +604,18 @@ function escapeSelection(): void {
 function formatTime(time: number, precise = false): string {
   if (!Number.isFinite(time)) return '';
   const milliseconds = new Date(time).getMilliseconds();
-  const suffix =
-    precise && milliseconds ? ',' + String(milliseconds).padStart(3, '0') : '';
+  const suffix = precise && milliseconds ? ' (' + milliseconds + ' мс)' : '';
   return clock.format(time) + suffix;
 }
 
 function sessionLabel(session: TimelineSession): string {
   if (session.mode === 'login') return 'Сеанс входа';
 
-  return session.mode === 'auto' ? 'Автоматический режим' : 'Ручной режим';
+  return session.mode === 'auto' ? 'Автоматический' : 'Ручной';
 }
 
-function isSelectedSecond(at: number | null): boolean {
-  return (
-    at !== null && Math.floor(at / 1000) === Math.floor(cursor.value / 1000)
-  );
+function isSelectedEvent(at: number): boolean {
+  return cursorMode.value === 'pinned' && at === cursor.value;
 }
 
 function seek(
@@ -698,10 +777,16 @@ watch(
 );
 
 watch(
-  windowKey,
+  [windowKey, () => cursorMode.value === 'pinned'],
   (): void => {
     clearTimeout(seekTimer);
     windowRequest?.abort();
+    if (cursorMode.value !== 'pinned') {
+      detail.value = null;
+      loadingWindow.value = false;
+      return;
+    }
+
     detail.value = cache.get(windowKey.value) ?? null;
     if (detail.value) windowError.value = false;
     loadingWindow.value = !detail.value;
@@ -714,8 +799,18 @@ watch(
 );
 
 onMounted((): void => {
+  void loadCatalogue();
   refreshTimer = setInterval((): void => {
     now.value = Date.now();
+    void refreshHistory();
+    void loadCatalogue();
+    const range = selectedRange.value;
+    if (
+      range &&
+      (selectionError ||
+        (range.from <= now.value && range.to >= now.value - 5000))
+    )
+      void loadSelectedActivity();
     if (cursorMode.value === 'live') {
       cursor.value = Math.min(now.value, periodEnd.value - 1);
     }
@@ -727,6 +822,7 @@ onMounted((): void => {
     )
       void loadOverview(false);
     if (
+      cursorMode.value === 'pinned' &&
       (!detail.value ||
         windowError.value ||
         windowEnd.value >= now.value - 5_000) &&
@@ -738,18 +834,99 @@ onMounted((): void => {
 
 onUnmounted((): void => {
   clearInterval(refreshTimer);
+  catalogueRequest?.abort();
+  selectionRequest?.abort();
   clearTimeout(seekTimer);
   overviewRequest?.abort();
   windowRequest?.abort();
 });
+const waterfall = ref<InstanceType<typeof TimelineWaterfall> | null>(null);
+const readingTable = ref<InstanceType<typeof ReportVariableReadings> | null>(
+  null
+);
+const canExport = computed(() =>
+  Boolean(
+    readingTable.value &&
+      catalogueReady.value &&
+      historyReady.value &&
+      overview.value &&
+      !overviewError.value &&
+      (!selectedRange.value || selectedActivity.value) &&
+      (cursorMode.value !== 'pinned' || (detail.value && !windowError.value))
+  )
+);
+
+async function exportTimeline(
+  type: 'excel' | 'print',
+  userLabel: string
+): Promise<void> {
+  if (!canExport.value || !readingTable.value)
+    throw new Error('Дождитесь загрузки отчёта');
+  const from = detailFrom.value;
+  const to = detailTo.value;
+  const runs = (overview.value?.runs ?? []).filter(
+    run =>
+      Date.parse(run.startedAt) < to &&
+      (!run.endedAt || Date.parse(run.endedAt) >= from)
+  );
+
+  const report: ReportDocument = {
+    title: 'Отчёты · График',
+    description: [
+      periodLabel.value,
+      userLabel,
+      ...(cursorMode.value === 'pinned'
+        ? ['На момент ' + sampleTime(cursor.value)]
+        : [])
+    ],
+    chartImages: type === 'print' ? waterfall.value?.printImages() : undefined,
+    sections: [
+      {
+        name: 'Рабочие режимы',
+        columns: [
+          'Пользователь',
+          'Тип сеанса',
+          'Начало сеанса',
+          'Конец сеанса'
+        ],
+        rows: filteredSessions.value.map(s => [
+          s.name,
+          sessionLabel(s),
+          sampleTime(Date.parse(s.startedAt)),
+          s.endedAt ? sampleTime(Date.parse(s.endedAt)) : 'Активен'
+        ])
+      },
+      {
+        name: 'Циклы',
+        columns: ['Название цикла', 'Начало', 'Конец'],
+        rows: runs.map(run => [
+          run.cycleName,
+          sampleTime(Date.parse(run.startedAt)),
+          run.endedAt ? sampleTime(Date.parse(run.endedAt)) : ''
+        ])
+      },
+      {
+        name: 'События',
+        columns: ['Дата и время', 'Тип', 'Событие', 'Инициатор'],
+        rows: filteredEvents.value.map(event => [
+          sampleTime(event.time),
+          event.type,
+          event.text,
+          event.initiator
+        ])
+      },
+      ...readingTable.value.exportSections()
+    ]
+  };
+
+  if (type === 'print') await printReport(report);
+  else await downloadReport(report, 'отчёт-график-' + dateLabel(from));
+}
+
+defineExpose({ canExport, exportTimeline });
 </script>
 
 <style scoped>
-.timeline__alarm {
-  padding: 8px 12px;
-  border-left: 4px solid #c32738;
-  background: #fff2f3;
-}
 .timeline__alarm-event {
   color: #a52032;
 }
@@ -766,69 +943,53 @@ onUnmounted((): void => {
   flex: 1;
   overflow: auto;
 }
-.timeline__heading {
+.timeline__heading,
+.timeline__legend,
+.timeline__clock {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  text-align: center;
 }
-.timeline__clock,
+.timeline__heading {
+  gap: 4px 16px;
+}
 .timeline__legend {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 6px;
 }
 .timeline__clock {
-  flex-wrap: nowrap;
-  min-height: 44px;
-}
-.timeline__clock time {
-  white-space: nowrap;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 32px;
+  line-height: 1.25;
   font-size: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-@media (max-width: 1699px) {
-  .timeline__legend {
-    max-width: 164px;
-    row-gap: 2px;
-  }
-  .timeline__clock time {
-    display: flex;
-    flex-direction: column;
-    text-align: right;
-    line-height: 1.2;
-  }
-  .timeline__clock-divider {
-    display: none;
-  }
 }
 .timeline__details {
   display: grid;
   flex: 1 0 230px;
   min-height: 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr);
+  grid-auto-rows: auto minmax(160px, 1fr);
   gap: 12px;
 }
-.timeline__session-time {
+.timeline__details > .timeline__section {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+}
+.timeline__details > .timeline__section > h2 {
+  align-self: center;
+}
+.timeline__session-time,
+.timeline__event-time {
   font-variant-numeric: tabular-nums;
 }
-.timeline__reading-filters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 4px 12px;
-}
-.timeline__system-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  cursor: pointer;
+.timeline__event-time time {
+  white-space: nowrap;
 }
 .timeline__section h2 {
   margin: 0;
@@ -853,23 +1014,22 @@ onUnmounted((): void => {
   flex: 1;
   min-height: 0;
 }
-.timeline__table :deep(th),
-.timeline__table :deep(td) {
+.timeline__details :deep(.timeline__table th),
+.timeline__details :deep(.timeline__table td) {
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
-.timeline__table :deep(th) {
+.timeline__details :deep(.head-table-row:not(.table-new-yui-kit__search) > th) {
+  box-sizing: border-box;
+  height: 52px;
+  line-height: 18px;
   text-align: center;
   vertical-align: middle;
-}
-.timeline__context {
-  display: block;
-  color: var(--text-neutral-color);
 }
 @media (max-width: 900px) {
   .timeline__details {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(240px, 1fr);
+    grid-auto-rows: auto minmax(190px, 1fr);
   }
 }
 @media (max-width: 640px) {
@@ -884,7 +1044,7 @@ onUnmounted((): void => {
   }
   .timeline__details {
     flex: none;
-    grid-auto-rows: 240px;
+    grid-auto-rows: auto 240px;
   }
 }
 </style>

@@ -9,7 +9,7 @@
     :disabled="pending"
     @click="setFullscreen(!fullscreen)"
   >
-    <svg aria-hidden="true" height="17" width="17" viewBox="0 0 16 16">
+    <svg aria-hidden="true" height="24" width="24" viewBox="0 0 16 16">
       <path
         fill="currentColor"
         :d="

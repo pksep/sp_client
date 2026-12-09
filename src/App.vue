@@ -8,8 +8,8 @@
       @exit="unAuth"
     />
   </div>
+  <PushNotification :is-not-app="desktop || state.renderApplication" />
   <div :inert="connectionStore.isBlocking ? true : undefined">
-    <PushNotification :is-not-app="desktop || state.renderApplication" />
     <div v-if="state.renderApplication" id="nav">
       <UserActionNotificationsVue />
       <div class="container">
@@ -39,12 +39,6 @@
       <Authorization :class="{ 'desktop-login': desktop }" />
     </template>
   </div>
-  <BackendConnectionOverlay
-    v-if="connectionStore.isBlocking"
-    :class="{ 'desktop-connection-overlay': desktop }"
-    :has-been-online="connectionStore.hasBeenOnline"
-    :status="connectionStore.status"
-  />
   <ModalConfirm
     v-if="updates.promptOpen"
     :open="true"
@@ -81,7 +75,6 @@ import { BreadcrumbsType } from '@/UI/types/breadcrumbs';
 import { useNavigationStore } from './stores/navigation';
 import { useGlobalStore } from '@/stores/global';
 import { closeActiveWorkModeSession } from '@/router/index';
-import BackendConnectionOverlay from '@/UI/BackendConnectionOverlay.vue';
 import { useBackendConnectionStore } from '@/stores/backend-connection';
 import { showMessage } from '@/utils';
 
@@ -129,6 +122,26 @@ watch(
     );
   },
   { immediate: true, flush: 'sync' }
+);
+
+watch(
+  () => connectionStore.status,
+  (status, previous): void => {
+    const id = 'backend-connection';
+    if (status === 'online' && previous !== 'offline') {
+      notifications.removeUserActionNotified(id);
+      return;
+    }
+
+    const restored = status === 'recovering' || status === 'online';
+    const message = restored ? 'Связь с сервером восстановлена'
+      : status === 'offline' ? 'Нет связи с сервером' : 'Проверка связи с сервером';
+    notifications.addUserActionNotified({
+      id, title: 'Связь с сервером', message,
+      type: restored ? 's' : status === 'offline' ? 'e' : 'i'
+    });
+  },
+  { immediate: true }
 );
 
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
@@ -200,10 +213,6 @@ const unAuth = async (): Promise<void> => {
 
 <style src="@vueform/multiselect/themes/default.css"></style>
 <style>
-.desktop-connection-overlay.connection-overlay {
-  top: var(--desktop-header-height);
-}
-
 :root:fullscreen,
 :root::backdrop {
   background-color: var(--white, #fff);

@@ -1,4 +1,8 @@
-import type { TimelineActivity, TimelineMark } from '@/api/reports-timeline';
+import type {
+  TimelineActivity,
+  TimelineMark,
+  TimelineVariable
+} from '@/api/reports-timeline';
 
 export interface TimelineLane {
   name: string;
@@ -23,7 +27,16 @@ export function mergeTimelineActivity(
     const earlier = variables.get(item.id);
     variables.set(
       item.id,
-      earlier ? { ...item, marks: [...earlier.marks, ...item.marks] } : item
+      earlier
+        ? {
+            ...item,
+            firstValue: earlier.firstValue ?? item.firstValue,
+            lastValue: item.lastValue ?? earlier.lastValue,
+            lastValueAt: item.lastValueAt ?? earlier.lastValueAt,
+            changes: (earlier.changes ?? 0) + (item.changes ?? 0),
+            marks: [...earlier.marks, ...item.marks]
+          }
+        : item
     );
   }
   const sessions = new Map(history.sessions.map(item => [item.id, item]));
@@ -72,7 +85,8 @@ export function timeOnMark(
 export function activityLanes(
   activity: TimelineActivity | null,
   from: number,
-  until: number
+  until: number,
+  catalogue: TimelineVariable[] = []
 ): TimelineLane[] {
   function interval(started: string, ended: string | null): TimelineMark[] {
     const start = Math.max(from, Date.parse(started));
@@ -90,7 +104,8 @@ export function activityLanes(
       .map(s => ({
         start: Date.parse(s.startedAt),
         end: s.endedAt ? Date.parse(s.endedAt) : until,
-        label: s.name + ' · №' + s.id,
+        label:
+          s.name + ' · ' + (mode === 'manual' ? 'Ручной' : 'Автоматический'),
         sessionId: s.id
       })),
     marks: sessions
@@ -98,12 +113,15 @@ export function activityLanes(
       .flatMap(s => interval(s.startedAt, s.endedAt))
   }));
 
-  const tracks = (activity?.variables ?? [])
-    .filter(variable => variable.marks.length)
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
-    );
+  const byId = new Map<number, TimelineVariable & { marks: TimelineMark[] }>(
+    catalogue.map(variable => [variable.id, { ...variable, marks: [] }])
+  );
+  for (const track of activity?.variables ?? []) byId.set(track.id, track);
+
+  const tracks = [...byId.values()].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
+  );
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const track of tracks) {

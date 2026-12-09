@@ -53,6 +53,7 @@
       </div>
 
       <ReportsTimeline
+        ref="timeline"
         v-if="view === 'График'"
         :range="dateRange"
         :toolbar="chartTools"
@@ -151,7 +152,7 @@
                       type="button"
                       class="reports-page__session-link"
                       :aria-expanded="selectedSessionId === session.id"
-                      :aria-label="`Подробности сеанса № ${session.id}`"
+                      :aria-label="`Подробности сеанса · ${getSessionUserName(session)} · ${formatDate(session.startedAt)}`"
                       @click.stop="selectSession(session)"
                     >
                       {{ formatDate(session.startedAt) }}
@@ -299,9 +300,7 @@
                 Последняя авария сеанса ·
                 {{
                   formatDate(selectedSession.lastEmergency.createdAt)
-                }}</button
-              ><br />
-              {{ emergencyDescription(selectedSession.lastEmergency) }}
+                }}</button>
             </p>
             <div class="reports-page__table-wrapper">
               <YTableNew
@@ -360,17 +359,14 @@
                 <template #body>
                   <YTableRowNew
                     v-for="record in sessionEvents.records"
+                    tabindex="0"
                     @click="tableTime = record.createdAt"
+                    @keydown.enter.prevent="tableTime = record.createdAt"
+                    @keydown.space.prevent="tableTime = record.createdAt"
                     :key="record.id"
                   >
                     <YTableTd class="reports-page__td">
-                      <button
-                        type="button"
-                        class="reports-page__time-link"
-                        @click.stop="tableTime = record.createdAt"
-                      >
-                        {{ formatDate(record.createdAt) }}
-                      </button>
+                      <time :datetime="record.createdAt">{{ formatDate(record.createdAt) }}</time>
                     </YTableTd>
                     <YTableTd class="reports-page__td">
                       {{ getEventSource(record) }}
@@ -416,11 +412,11 @@
         </section>
       </div>
 
-      <div v-show="view === 'Таблицы'" class="reports-page__export-actions">
+      <div class="reports-page__export-actions">
         <YButton
           data-testid="Reports-ExportExcel"
           :disabled="
-            reportExport !== null || sessionState[activeMode].isLoading
+            reportExport !== null || (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading)
           "
           :size="SizesEnum.small"
           :type="ButtonTypeEnum.primary"
@@ -432,8 +428,8 @@
           data-testid="Reports-Print"
           :disabled="
             reportExport !== null ||
-            sessionState[activeMode].isLoading ||
-            (selectedSession !== null && sessionEvents.isLoading)
+            (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading ||
+            (selectedSession !== null && sessionEvents.isLoading))
           "
           :size="SizesEnum.small"
           :type="ButtonTypeEnum.primary"
@@ -599,6 +595,7 @@ function openGraph(time: string, session?: IWorkModeSession): void {
       : undefined;
   void router.replace({ query: { ...route.query, view: 'chart' } });
 }
+const timeline = ref<InstanceType<typeof ReportsTimeline> | null>(null);
 const chartTools = ref<HTMLElement | null>(null);
 const changeView = ({ value }: { value: string }): void => {
   if (view.value === value) return;
@@ -967,6 +964,11 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
     const userName =
       userFilterOptions.value.find(option => Number(option.key) === userId)
         ?.value ?? 'Все пользователи';
+    if (view.value === 'График') {
+      await timeline.value?.exportTimeline(type, String(userName));
+      return;
+    }
+
     const sections: ReportSection[] = [];
 
     if (type === 'print') {
@@ -998,7 +1000,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
 
       sections.push(
         buildSessionsSection(
-          `Выбранный сеанс № ${session.id}`,
+          'Выбранный сеанс',
           [session],
           mode
         ),
@@ -1075,7 +1077,9 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
     };
 
     if (type === 'excel') {
-      const fileScope = session ? `сеанс-${session.id}` : mode;
+      const fileScope = session
+        ? [mode, new Date(session.startedAt).toISOString().replace(/:/g, '-')].join('-')
+        : mode;
 
       await downloadReport(
         report,
@@ -1294,10 +1298,10 @@ const exportSessionChartHistory = async (
     const blob = await chartHistoryApi.exportSession(session.id);
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    const date = new Date(session.startedAt).toISOString().slice(0, 10);
+    const date = new Date(session.startedAt).toISOString().replace(/:/g, '-');
 
     link.href = url;
-    link.download = `графики-сеанс-${session.id}-${date}.xlsx`;
+    link.download = `графики-${session.mode}-${date}.xlsx`;
     link.click();
     URL.revokeObjectURL(url);
   } catch (error) {
@@ -1430,9 +1434,15 @@ onUnmounted((): void => {
   gap: 10px;
 }
 
+.reports-page__toolbar:has(.reports-page__chart-tools) {
+  flex-direction: column;
+  align-items: stretch;
+  row-gap: 6px;
+}
 .reports-page__chart-tools {
-  flex: none;
-  max-width: 100%;
+  display: flex;
+  justify-content: center;
+  width: 100%;
 }
 
 .reports-page__filter {

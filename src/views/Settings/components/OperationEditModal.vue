@@ -356,34 +356,6 @@
     </template>
 
     <template #bottom>
-      <div
-        v-if="saveError"
-        class="operations-modal__validation-notification"
-        role="alert"
-      >
-        <YIcon
-          class="operations-modal__validation-icon"
-          :height="24"
-          :name="IconNameEnum.alertTriangle"
-          :width="24"
-        />
-        <div>
-          <h4>
-            {{
-              conditionOnly ? 'Проверьте условие' : singleResult ? 'Проверьте зацикливание' : 'Действие не сохранено'
-            }}
-          </h4>
-          <p>{{ saveError }}</p>
-        </div>
-        <button
-          aria-label="Закрыть уведомление"
-          class="operations-modal__validation-close"
-          type="button"
-          @click="saveError = ''"
-        >
-          <YIcon :height="16" :name="IconNameEnum.exitSmall" :width="16" />
-        </button>
-      </div>
       <div class="operations-modal__buttons">
         <YButton
           type="outline"
@@ -542,8 +514,7 @@ import {
   Checkbox as YCheckbox,
   CheckboxSizeEnum,
   Dropdown as YDropdown,
-  Tooltip as YTooltip,
-  IconNameEnum
+  Tooltip as YTooltip
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
 import VariableEditModal from './VariableEditModal.vue';
@@ -722,13 +693,9 @@ const variableEditPopup = reactive<{
 
 const isVariableSaving = ref(false);
 
-const saveError = ref('');
-
 watch(
   () => props.show,
   val => {
-    saveError.value = '';
-
     if (!val) return;
     internalForm.name = props.form.name;
     internalForm.description = props.form.description;
@@ -1108,7 +1075,7 @@ const handleSave = (): void => {
     !props.hideVariables &&
     !internalForm.resultVariables.length
   ) {
-    saveError.value = 'Выберите переменную.';
+    showMessage('', 'Выберите переменную.', 'w');
     return;
   }
 
@@ -1116,9 +1083,8 @@ const handleSave = (): void => {
     ? { ...internalForm, resultVariables: [] }
     : internalForm;
   const error = getOperationValidationError(form, store.allVariables);
-  saveError.value = error ?? '';
-
   if (error) {
+    showMessage('', error, 'w');
     return;
   }
 
@@ -1134,53 +1100,6 @@ const handleSave = (): void => {
 </script>
 
 <style scoped>
-.operations-modal__validation-notification {
-  position: fixed;
-  z-index: 1;
-  top: 68px;
-  right: 15px;
-  display: flex;
-  align-items: flex-start;
-  gap: 15px;
-  width: fit-content;
-  max-width: min(800px, calc(100vw - 30px));
-  padding: 20px 10px 18px 15px;
-  color: var(--text-color, #1d2433);
-  background: var(--white, #fff);
-  border-bottom: 2px solid var(--orange4, #ffa700);
-  border-radius: 8px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
-  overflow-wrap: anywhere;
-}
-
-.operations-modal__validation-notification h4 {
-  margin: 0 0 5px;
-  font-size: 14px;
-}
-
-.operations-modal__validation-notification p {
-  margin: 0;
-  font-size: 12px;
-}
-
-.operations-modal__validation-icon {
-  flex-shrink: 0;
-  color: var(--orange4, #ffa700);
-}
-
-.operations-modal__validation-close {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  padding: 0;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  background: transparent;
-  color: currentColor;
-  cursor: pointer;
-}
-
 .operations-modal__field {
   display: flex;
   flex-direction: column;
