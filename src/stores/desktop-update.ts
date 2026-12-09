@@ -24,10 +24,6 @@ export const useDesktopUpdateStore = defineStore('desktop-update', () => {
   const version = computed(() => update.value?.version ?? '');
 
   async function checkForUpdate(): Promise<void> {
-    if (phase.value === 'ready' || phase.value === 'installed') {
-      promptOpen.value = true;
-      return;
-    }
     if (phase.value !== 'idle') return;
 
     phase.value = 'checking';
@@ -41,7 +37,6 @@ export const useDesktopUpdateStore = defineStore('desktop-update', () => {
       phase.value = 'downloading';
       await update.value.download(undefined, { timeout: 600_000 });
       phase.value = 'ready';
-      promptOpen.value = true;
     } catch (error) {
       const message =
         phase.value === 'checking'

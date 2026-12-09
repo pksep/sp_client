@@ -91,7 +91,7 @@ watch(
 }
 
 .notification-stack_with-header {
-  --notification-top: 68px;
+  --notification-top: calc(var(--desktop-header-height, 40px) + 8px);
 }
 
 .station-notification.push-notification-yui-kit_info {

@@ -9,7 +9,7 @@
     />
   </div>
   <div :inert="connectionStore.isBlocking ? true : undefined">
-    <PushNotification :is-not-app="state.renderApplication" />
+    <PushNotification :is-not-app="desktop || state.renderApplication" />
     <div v-if="state.renderApplication" id="nav">
       <UserActionNotificationsVue />
       <div class="container">
@@ -205,7 +205,7 @@ const unAuth = async (): Promise<void> => {
 }
 
 :root {
-  --desktop-header-height: 60px;
+  --desktop-header-height: 40px;
 }
 
 .btn-sub-group {

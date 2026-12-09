@@ -79,8 +79,8 @@ onBeforeUnmount((): void => {
 .window-controls button {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 36px;
+  width: 36px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -91,6 +91,15 @@ onBeforeUnmount((): void => {
 .window-controls button:is(:hover, :focus-visible) {
   color: var(--text-brand);
   background: var(--background-light-color);
+}
+
+@media (max-width: 600px) {
+  .window-controls {
+    padding-inline: 2px;
+  }
+  .window-controls button {
+    width: 27px;
+  }
 }
 
 .window-controls .close:is(:hover, :focus-visible) {

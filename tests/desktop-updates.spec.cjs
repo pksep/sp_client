@@ -93,11 +93,18 @@ test('downloads automatically, honors deferral and retries installation on confi
     .poll(() => page.evaluate(() => window.updateCalls))
     .toEqual(['plugin:updater|check', 'plugin:updater|download']);
   await expect(yes).toHaveCount(0);
+  const updateButton = page.getByRole('button', { name: 'Обновить', exact: true });
+  await expect(updateButton).toHaveCount(0);
   await page.evaluate(() => window.finishUpdateDownload());
+  await expect(updateButton).toBeVisible();
+  await expect(yes).toHaveCount(0);
+  await updateButton.click();
   await expect(yes).toBeVisible();
   await page.getByTestId('DesktopUpdate-Install-Content-Buttons-No').click();
   await expect(yes).toHaveCount(0);
   await page.clock.fastForward('06:00:00');
+  await expect(yes).toHaveCount(0);
+  await updateButton.click();
   await expect(yes).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.updateCalls))

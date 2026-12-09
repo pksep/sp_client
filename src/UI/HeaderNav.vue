@@ -1,13 +1,25 @@
 <template>
-  <header
-    class="header"
-    data-testid="Header"
-    :class="{ 'header--desktop': desktop }"
-  >
+  <header class="header" data-testid="Header">
+    <HeaderQuickAccess v-if="!windowOnly" />
     <div
       class="header__space"
       :data-tauri-drag-region="desktop ? '' : undefined"
     ></div>
+    <button
+      v-if="
+        desktop && (updates.phase === 'ready' || updates.phase === 'installed')
+      "
+      aria-haspopup="dialog"
+      class="header__update"
+      data-testid="Header-Update"
+      type="button"
+      :aria-label="updateLabel"
+      :title="`${updateLabel} · Smart Press ${updates.version}`"
+      @click="updates.promptOpen = true"
+    >
+      <span class="header__update-label">{{ updateLabel }}</span>
+      <YIcon aria-hidden="true" class="header__update-icon" name="refresh" />
+    </button>
     <div
       v-if="!windowOnly"
       class="header__user-menu"
@@ -24,13 +36,13 @@
         <YIcon name="message" />
       </button>
       <button
+        aria-haspopup="dialog"
+        aria-label="Системные сообщения"
         class="header__icon notification"
         data-testid="Header-UserMenu-Notification"
-        aria-label="Системные сообщения"
         title="Системные сообщения"
-        aria-haspopup="dialog"
-        :aria-expanded="state.notificationModalOpen"
         type="button"
+        :aria-expanded="state.notificationModalOpen"
         @click="state.notificationModalOpen = true"
       >
         <YIcon name="notification" />
@@ -70,6 +82,8 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue';
 import DesktopWindowControls from './DesktopWindowControls.vue';
+import HeaderQuickAccess from './HeaderQuickAccess.vue';
+import { useDesktopUpdateStore } from '@/stores/desktop-update';
 import { isDesktopApp } from '@/utils/desktop';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
@@ -93,6 +107,10 @@ const desktop = isDesktopApp();
 const router = useRouter();
 const authStore = useAuthStore();
 const inbox = useSystemMessageInbox();
+const updates = useDesktopUpdateStore();
+const updateLabel = computed(() =>
+  updates.phase === 'installed' ? 'Перезапустить' : 'Обновить'
+);
 const { getLoadFile } = useFile();
 
 const state = reactive({
@@ -202,31 +220,20 @@ watch(
 <style scoped>
 .header {
   inset-inline: 0;
-  height: 60px;
-  padding-block: 10px;
-  display: grid;
-  gap: 20px;
-  grid-template-columns: 1fr repeat(2, 1.3fr);
+  box-sizing: border-box;
+  height: var(--desktop-header-height, 40px);
+  padding-inline-start: 10px;
+  display: flex;
   align-items: center;
-  align-content: center;
   position: fixed;
   top: 0;
   box-shadow: 0 4px 10px 0 rgba(0, 0, 0, 0.05);
   z-index: 5;
   background-color: var(--white);
-  display: flex;
-  justify-content: space-between;
-}
-
-.header--desktop {
-  box-sizing: border-box;
-  height: var(--desktop-header-height);
-  gap: 0;
-  padding-block: 0;
 }
 
 .header__space {
-  flex: 1;
+  flex: 1 1 20px;
   align-self: stretch;
 }
 
@@ -249,16 +256,16 @@ watch(
   justify-self: end;
   align-items: center;
   padding-right: 10px;
-  gap: 15px;
-  & :deep(.menu-yui-kit__avatar) {
-    --size-avatar: 20px;
-  }
+  gap: 8px;
 }
 
 .header__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   color: var(--text-light-color);
   &.notification {
-    margin-right: 5px;
     position: relative;
     color: var(--text-disabled);
   }
@@ -310,13 +317,88 @@ button {
   z-index: 4;
 }
 
-@media screen and (width < 768px) {
-  .header {
-    grid-template-columns: 1fr 1.3fr;
-  }
+.header__update {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-inline: 4px 8px;
+  padding-inline: 10px;
+  border-radius: 5px;
+  background: #2862ca;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+}
+.header__update:hover {
+  background: #204fa3;
+}
+.header button:focus-visible {
+  outline: 2px solid var(--text-link, #407bff);
+  outline-offset: 1px;
 }
 
-:deep(.header__profile .menu-yui-kit__avatar) {
-  --size-avatar: calc(20px);
+.header__user-menu :deep(.menu-yui-kit .menu-yui-kit__heading) {
+  width: 154px;
+  height: 32px;
+  gap: 6px;
+  padding: 2px 4px;
+}
+.header__user-menu :deep(.menu-yui-kit__avatar) {
+  --size-avatar: 13px;
+}
+.header__update-icon {
+  display: none;
+}
+
+.header__profile :deep(.menu-yui-kit__name) {
+  font-size: 12px;
+}
+.header__profile :deep(.menu-yui-kit__role) {
+  font-size: 10px;
+}
+
+@media (max-width: 1080px) {
+  .header__user-menu :deep(.menu-yui-kit .menu-yui-kit__heading) {
+    width: auto;
+  }
+  .header__profile :deep(.menu-yui-kit__names) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 600px) {
+  .header {
+    padding-inline-start: 4px;
+  }
+  .header__user-menu {
+    gap: 2px;
+    padding-right: 3px;
+  }
+  .header__space {
+    flex-basis: 0;
+  }
+  .header__update {
+    margin-inline: 2px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .header__update {
+    width: 26px;
+    justify-content: center;
+    padding: 0;
+  }
+  .header__update-label {
+    display: none;
+  }
+  .header__update-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
 }
 </style>
