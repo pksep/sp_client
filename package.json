@@ -112,5 +112,8 @@
     "plugins": [
       "@babel/plugin-transform-private-methods"
     ]
+  },
+  "patchedDependencies": {
+    "@pksep/yui@0.1.375": "patches/@pksep%2Fyui@0.1.375.patch"
   }
 }

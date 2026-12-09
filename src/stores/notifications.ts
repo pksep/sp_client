@@ -21,9 +21,14 @@ export const useNotificationsStore = defineStore('notifications', {
     ): void {
       if (isDesktopApp()) {
         const text = [action.title, action.message].filter(Boolean).join(': ');
-        if (action.type === 'Ошибка' || action.type === 'Авария')
+        if (
+          action.type === 'e' ||
+          action.type === 'Ошибка' ||
+          action.type === 'Авария'
+        )
           console.error(text);
-        else if (action.type === 'Предупреждение') console.warn(text);
+        else if (action.type === 'w' || action.type === 'Предупреждение')
+          console.warn(text);
         else console.info(text);
       }
 

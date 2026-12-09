@@ -161,7 +161,7 @@ impl Log for DesktopLogger {
 pub fn install(directory: PathBuf) {
     let logger = DesktopLogger(Mutex::new(Journal::new(directory, FILE_LIMIT)));
     if log::set_boxed_logger(Box::new(logger)).is_ok() {
-        log::set_max_level(LevelFilter::Trace);
+        log::set_max_level(LevelFilter::Info);
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             log::error!(target: "panic", "{info}");

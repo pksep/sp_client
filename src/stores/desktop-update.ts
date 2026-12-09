@@ -49,12 +49,10 @@ export const useDesktopUpdateStore = defineStore('desktop-update', () => {
     if (phase.value !== 'idle') return;
 
     phase.value = 'checking';
-    console.info('Проверка обновлений Smart Press');
     try {
       update.value = await check({ timeout: 30_000 });
       if (!update.value) {
         phase.value = 'idle';
-        console.info('Доступных обновлений нет');
         if (notifyOnFinish)
           showMessage('', 'Установлена актуальная версия Smart Press.', 's');
         return;

@@ -37,6 +37,105 @@
     }
   }
 
+  // A completed HTTP response confirms only what the server reported.
+  let previousSuccess = null;
+  let healthFailure = null;
+
+  /** @returns {boolean} */
+  function reportHealthFailure(reason) {
+    const now = Date.now();
+    if (healthFailure?.reason !== reason) {
+      if (healthFailure) write('warn', ['Изменилась ошибка проверки связи', healthFailure]);
+      healthFailure = { reason, count: 1, since: new Date(now).toISOString(), reportedAt: now };
+      return true;
+    }
+
+    healthFailure.count++;
+    if (now - healthFailure.reportedAt >= 60000) {
+      healthFailure.reportedAt = now;
+      write('warn', ['Сервер всё ещё недоступен', healthFailure]);
+    }
+    return false;
+  }
+  const fetchRequest = window.fetch.bind(window);
+
+  /** @returns {Promise<object | undefined>} */
+  async function errorDetails(response) {
+    const length = Number(response.headers.get('content-length'));
+    if (length > 8192 || !response.body) return;
+
+    const reader = response.clone().body.getReader();
+    const decoder = new TextDecoder();
+    let size = 0;
+    let text = '';
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) return JSON.parse(text + decoder.decode());
+        size += value.byteLength;
+        if (size > 8192) {
+          void reader.cancel().catch(() => {});
+          return;
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /** @returns {Promise<void>} */
+  async function logFailedResponse(response, context) {
+    let message;
+    let requestId = response.headers.get('x-request-id');
+    const json = response.headers.get('content-type')?.includes('application/json');
+    if (json && !sensitive.test(context.path) && !context.path.includes('/auth/')) {
+      try {
+        const details = await errorDetails(response);
+        if (typeof details?.message === 'string') message = details.message;
+        else if (Array.isArray(details?.message)) message = details.message.filter(item => typeof item === 'string');
+        requestId ??= details?.reqId;
+      } catch {
+        // Status and request ID are still available for malformed responses.
+      }
+    }
+    write('error', ['Ошибка запроса к серверу', { ...context, status: response.status, requestId, message }]);
+  }
+
+  window.fetch = async (input, init) => {
+    const request = input instanceof Request ? input : undefined;
+    let path;
+    try {
+      path = new URL(request?.url ?? input, window.location.href).pathname;
+    } catch {
+      return fetchRequest(input, init);
+    }
+    if (!path.startsWith('/api/')) return fetchRequest(input, init);
+    const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
+    const started = Date.now();
+    const before = previousSuccess;
+    const isHealth = path === '/api/health';
+    try {
+      const response = await fetchRequest(input, init);
+      if (response.ok) {
+        if (!isHealth) previousSuccess = { at: new Date().toISOString(), method, path, status: response.status };
+        if (isHealth && healthFailure) {
+          write('info', ['Проверка связи с сервером восстановилась', healthFailure]);
+          healthFailure = null;
+        }
+      } else if (!isHealth || reportHealthFailure(String(response.status))) {
+        void logFailedResponse(response, { method, path, durationMs: Date.now() - started, previousSuccess: before });
+      }
+      return response;
+    } catch (error) {
+      const cancelled = error?.name === 'AbortError' && (init?.signal ?? request?.signal)?.aborted;
+      if (!cancelled && (!isHealth || reportHealthFailure(String(error)))) {
+        write('error', ['Ответ сервера не получен', { method, path, durationMs: Date.now() - started, previousSuccess: before, error }]);
+      }
+      throw error;
+    }
+  };
+
   const levels = { log: 'info', info: 'info', debug: 'debug', warn: 'warn', error: 'error', trace: 'trace', dir: 'debug', table: 'info' };
   for (const [method, level] of Object.entries(levels)) {
     const original = console[method].bind(console);

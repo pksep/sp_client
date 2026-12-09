@@ -85,7 +85,13 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
     async performHealthCheck(): Promise<void> {
       const controller = new AbortController();
       const timeout = setTimeout(
-        () => controller.abort(),
+        () =>
+          controller.abort(
+            new DOMException(
+              'Истекло время проверки связи с сервером',
+              'TimeoutError'
+            )
+          ),
         HEALTH_CHECK_TIMEOUT_MS
       );
 
