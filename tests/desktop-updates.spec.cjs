@@ -13,11 +13,18 @@ test('shows native window controls on desktop before login', async ({ page }) =>
 
   await page.addInitScript(() => {
     let maximized = true;
+    let fullscreen = true;
     window.windowActions = [];
     const core = {
       metadata: { currentWindow: { label: 'main' } },
-      invoke: async command => {
+      invoke: async (command, args) => {
         if (command === 'plugin:window|is_maximized') return maximized;
+        if (command === 'plugin:window|is_fullscreen') return fullscreen;
+        if (command === 'set_report_fullscreen') {
+          fullscreen = args.expand;
+          window.windowActions.push([command, fullscreen]);
+          return;
+        }
         if (!command.startsWith('plugin:window|')) return null;
 
         window.windowActions.push(command);
@@ -28,11 +35,18 @@ test('shows native window controls on desktop before login', async ({ page }) =>
     window.__TAURI_INTERNALS__ = core;
   });
   await page.reload();
+  const fullscreenButton = page.getByTestId('Header-Fullscreen');
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'false');
+  await fullscreenButton.click();
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
   await controls.getByRole('button', { name: 'Восстановить размер' }).click();
   await controls.getByRole('button', { name: 'Развернуть' }).click();
   await controls.getByRole('button', { name: 'Свернуть' }).click();
   await controls.getByRole('button', { name: 'Закрыть окно' }).click();
   expect(await page.evaluate(() => window.windowActions)).toEqual([
+    ['set_report_fullscreen', false], ['set_report_fullscreen', true],
     'plugin:window|toggle_maximize', 'plugin:window|toggle_maximize',
     'plugin:window|minimize', 'plugin:window|close'
   ]);
@@ -52,6 +66,7 @@ test('downloads automatically, honors deferral and retries installation on confi
       transformCallback: () => 1,
       invoke: async command => {
         if (command === 'plugin:window|is_maximized') return true;
+        if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'can_shutdown_computer') return true;
         calls.push(command);
         if (command === 'plugin:updater|check') {
@@ -215,6 +230,7 @@ test('requires a native shutdown capability and explicit confirmation', async ({
       metadata: { currentWindow: { label: 'main' } },
       invoke: async command => {
         if (command === 'plugin:window|is_maximized') return true;
+        if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'plugin:updater|check') return null;
         window.powerCalls.push(command);
         if (command === 'can_shutdown_computer')
