@@ -3,11 +3,11 @@ import type { BackupFile } from '@/api/backups';
 export interface IBaseTableProps {
   attrs: BackupFile[];
   busy?: boolean;
-  disabled?: boolean;
-  startIndex?: number;
+  loading?: boolean;
+  selectedFile?: BackupFile | null;
 }
 
 export interface IBaseTableEmit {
-  (e: 'restore', file: BackupFile): void;
-  (e: 'delete', file: BackupFile): void;
+  (e: 'choose', file: BackupFile | null): void;
+  (e: 'scroll', event: Event): void;
 }
