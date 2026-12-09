@@ -12,11 +12,6 @@
           <CycleArchiveTable
             :cycles="column.isArchived ? archivedRows : activeRows"
             :dragged-cycle="draggedCycle"
-            :empty-text="
-              (column.isArchived ? archiveSearch : activeSearch).trim()
-                ? 'По запросу циклы не найдены'
-                : column.emptyText
-            "
             :is-saving="isSaving || isLoading"
             :selected-cycle-id="selectedCycleId"
             :table-key="column.key"
@@ -95,13 +90,11 @@ defineOptions({ name: 'CyclesPage' });
 const columns = [
   {
     key: 'Active',
-    isArchived: false,
-    emptyText: 'Нет актуальных циклов'
+    isArchived: false
   },
   {
     key: 'Archive',
-    isArchived: true,
-    emptyText: 'Нет архивных циклов'
+    isArchived: true
   }
 ];
 
@@ -259,10 +252,6 @@ onMounted(loadCycles);
 </script>
 
 <style scoped>
-.cycles-page {
-  padding-right: clamp(64px, 12vw, 240px);
-}
-
 .cycles-page__content {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -290,10 +279,6 @@ onMounted(loadCycles);
 }
 
 @media (max-width: 760px) {
-  .cycles-page {
-    padding-right: 0;
-  }
-
   .cycles-page__content {
     grid-template-columns: minmax(0, 1fr);
   }

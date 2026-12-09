@@ -81,16 +81,6 @@
               </YTableTd>
             </YTableRowNew>
           </template>
-          <template #footer>
-            <YTableRowNew
-              v-if="!cycles.length && !draggedCycle"
-              class="cycle-archive-table__empty-row"
-            >
-              <YTableTd class="cycle-archive-table__empty" colspan="4">
-                {{ emptyText }}
-              </YTableTd>
-            </YTableRowNew>
-          </template>
         </Draggable>
       </template>
     </YTableNew>
@@ -106,7 +96,6 @@ const props = defineProps<{
   cycles: ICycle[];
   draggedCycle: ICycle | null;
   tableKey: string;
-  emptyText: string;
   isSaving: boolean;
   selectedCycleId: number | null;
 }>();
@@ -166,29 +155,6 @@ const onAdd = (event: { originalEvent?: Event }): void => {
 }
 
 :deep(.table__table) {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
-
-:deep(.table__head) {
-  display: table;
-  flex-shrink: 0;
-  width: 100%;
-  table-layout: fixed;
-}
-
-:deep(.table__body) {
-  display: block;
-  position: relative;
-  flex: 1 0 auto;
-  min-height: 160px;
-}
-
-.cycle-archive-table__row,
-.cycle-archive-table__empty-row {
-  display: table;
-  width: 100%;
   table-layout: fixed;
 }
 
@@ -254,24 +220,6 @@ const onAdd = (event: { originalEvent?: Event }): void => {
 .drag-handle_active {
   cursor: move;
   color: var(--text-light-color);
-}
-
-.cycle-archive-table__empty-row {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  pointer-events: none;
-}
-
-.cycle-archive-table__empty {
-  height: 100%;
-  text-align: center;
-  white-space: normal;
-  color: var(--text-disabled);
-}
-
-.cycle-archive-table__empty-row:last-child :deep(.table-td) {
-  border-bottom: 0;
 }
 
 .cycle-archive-table__sr-only {

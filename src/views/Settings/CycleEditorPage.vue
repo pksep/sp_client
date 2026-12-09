@@ -1185,6 +1185,16 @@ const buildCycleActions = async (ordered: Node[]): Promise<ICycleAction[]> => {
       | IOperation
       | undefined;
 
+    const limit = operationSnapshot?.emergencyAfterSeconds;
+    if (
+      limit != null &&
+      (!Number.isFinite(limit) || limit < 0.001 || limit > 2147483.647)
+    ) {
+      throw new Error(
+        `«${node.data.title}»: укажите время от 0,001 до 2147483,647 секунды.`
+      );
+    }
+
     actions.push({
       id: index + 1,
       title: String(node.data.title ?? ''),
@@ -1269,6 +1279,21 @@ const onNodeEvent = (event: CustomEvent) => {
     case 'edit-node':
       handleEditNode(nodeId);
       break;
+    case 'update-timeout': {
+      const node = nodes.value.find(item => item.id === nodeId);
+      const snapshot: IOperation | undefined = node?.data.operationSnapshot;
+      if (node && snapshot) {
+        node.data = {
+          ...node.data,
+          operationSnapshot: {
+            ...snapshot,
+            emergencyAfterSeconds: event.detail.value
+          }
+        };
+        setFlowNodes(nodes.value);
+      }
+      break;
+    }
     case 'update-delay':
       if (typeof event.detail.value === 'number') {
         handleUpdateDelay(nodeId, event.detail.value);

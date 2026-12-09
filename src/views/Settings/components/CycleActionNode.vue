@@ -156,6 +156,12 @@
       </template>
     </template>
 
+    <CycleActionTimeout
+      v-if="!data.isFixed && !data.isDelay && data.operationId && operation"
+      :model-value="operation.emergencyAfterSeconds"
+      @update:model-value="updateTimeout"
+    />
+
     <Handle id="output" type="source" :position="Position.Right" />
     <Handle
       v-if="data.isStart"
@@ -212,6 +218,7 @@ import type {
 } from '@/stores/interfaces/operation';
 import type { VariableUnit } from '@/stores/interfaces/variable';
 import { getFlagStateLabel } from '@/utils/operation-flag';
+import CycleActionTimeout from './CycleActionTimeout.vue';
 
 const props = defineProps<{
   data: {
@@ -251,6 +258,14 @@ const liveOperation = computed<IOperation | null>(() => {
 const operation = computed<IOperation | null>(
   () => props.data.operationSnapshot ?? liveOperation.value
 );
+
+function updateTimeout(value: number | null): void {
+  window.dispatchEvent(
+    new CustomEvent('cycle-node-event', {
+      detail: { type: 'update-timeout', nodeId: props.data.nodeId, value }
+    })
+  );
+}
 
 // ─── Overrides (общий реактивный стор, не мутирует opVarStore) ───────────────
 const getDisplayValue = (variable: IOperationVariable): number => {
