@@ -189,7 +189,7 @@ jobs:
         run: |
           node scripts/desktop-release.mjs bundles publish
           (cd publish && sha256sum -- * > SHA256SUMS)
-      - name: Publish release and update feed
+      - name: Publish desktop release as latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/desktop-publish.sh
