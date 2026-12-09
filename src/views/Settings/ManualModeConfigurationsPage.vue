@@ -48,7 +48,7 @@
                 <YTableRowNew
                   v-for="(configuration, index) in filteredConfigurations"
                   :key="configuration.id"
-                  class="manual-mode-configurations-page__row"
+                  class="manual-mode-configurations-page__row settings-record-row"
                   :class="{
                     'manual-mode-configurations-page__row_active':
                       selectedConfigurationId === configuration.id

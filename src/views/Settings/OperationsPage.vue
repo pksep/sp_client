@@ -41,7 +41,7 @@
                 <YTableRowNew
                   v-for="(op, index) in filteredOperations"
                   :key="op.id"
-                  class="operations-page__row"
+                  class="operations-page__row settings-record-row"
                   :class="{
                     'operations-page__row_active': selectedOperationId === op.id
                   }"

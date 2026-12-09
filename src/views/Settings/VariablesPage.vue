@@ -72,7 +72,7 @@
                 <YTableRowNew
                   v-for="(v, index) in filteredVariables"
                   :key="v.id"
-                  class="variables-page__row"
+                  class="variables-page__row settings-record-row"
                   :class="{
                     'variables-page__row_active': selectedVariableId === v.id
                   }"

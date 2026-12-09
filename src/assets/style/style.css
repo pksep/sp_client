@@ -1568,6 +1568,15 @@ mark {
   user-select: none;
 }
 
+.settings-record-row {
+  height: 44px;
+}
+
+.settings-record-row > td {
+  --td-vertical-padding: 12px;
+  vertical-align: middle;
+}
+
 .drag-handle_active {
   cursor: move;
 

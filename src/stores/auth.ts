@@ -1,6 +1,7 @@
 import serverApi from '@/utils/api/server-api';
 import { defineStore } from 'pinia';
 import Cookies from 'universal-cookie';
+import { clearFactorySession } from '@/utils/factory-session';
 import {
   isAdminRole,
   isOperatorRole
@@ -31,6 +32,7 @@ export type AuthCheckResult =
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
 const clearStoredAuth = (): void => {
+  clearFactorySession();
   localStorage.removeItem('auth');
   localStorage.removeItem('roleAssets');
   cookies.remove('access_token', { path: '/' });
@@ -189,6 +191,7 @@ export const useAuthStore = defineStore('auth', {
         this.unAuth();
         return;
       }
+      if (this._auth?.token !== auth.token) clearFactorySession();
       this._auth = auth;
       localStorage.setItem('auth', JSON.stringify(auth));
 

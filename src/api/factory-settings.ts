@@ -1,6 +1,8 @@
 import { inject, type InjectionKey, type Ref } from 'vue';
 import type { Reqi } from '@pksep/reqi';
 import serverApi, { createServerApi } from '@/utils/api/server-api';
+import { clearFactorySession, readFactoryGrant } from '@/utils/factory-session';
+import { useAuthStore } from '@/stores/auth';
 
 export const factoryGrantKey: InjectionKey<Ref<string>> = Symbol(
   'factorySettingsGrant'
@@ -24,12 +26,29 @@ export async function unlockFactorySettings(password: string): Promise<string> {
 
 export function useFactorySettingsApi(): Reqi {
   const grant = inject(factoryGrantKey);
+  const auth = useAuthStore();
+  const sessionToken = auth.getAuth?.token;
   const api = createServerApi();
 
   api.request.use(request => {
-    if (grant?.value) request.headers.set('X-Factory-Access', grant.value);
+    if (grant?.value && sessionToken === auth.getAuth?.token) {
+      request.headers.set('X-Factory-Access', grant.value);
+    }
 
     return request;
+  });
+
+  api.response.use(response => {
+    if (
+      response.status === 403 &&
+      grant?.value &&
+      sessionToken === auth.getAuth?.token
+    ) {
+      if (readFactoryGrant(sessionToken) === grant.value) clearFactorySession();
+      grant.value = '';
+    }
+
+    return response;
   });
 
   return api;

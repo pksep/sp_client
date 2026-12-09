@@ -1,46 +1,49 @@
 <template>
-  <BasePage>
+  <BasePage data-testid="StopButtonPage">
     <template #title>Аварийный Стоп</template>
     <template #default>
       <form v-if="ready" class="stop-settings" @submit.prevent="save">
-        <label>
-          Регистр кнопки «Аварийный Стоп»
-          <input
-            v-model.number="inputAddress"
-            max="65535"
-            min="0"
-            step="1"
-            type="number"
-            required
-          />
-        </label>
-        <div
-          v-for="(output, index) in outputs"
-          :key="index"
-          class="stop-settings__row"
-        >
-          <label>
-            Переменная {{ index + 1 }}
-            <select v-model.number="output.variableId" required>
-              <option value="" disabled>Выберите переменную</option>
-              <option
-                v-for="variable in variables"
-                :key="variable.id"
-                :value="variable.id"
-              >
-                {{ variable.name }}
-              </option>
-            </select>
-          </label>
-          <label>
-            Значение {{ index + 1 }}
+        <div class="stop-settings__panel">
+          <label class="stop-settings__register">
+            Регистр кнопки «Аварийный Стоп»
             <input
-              v-model.number="output.value"
-              step="any"
+              v-model.number="inputAddress"
+              max="65535"
+              min="0"
+              step="1"
               type="number"
               required
             />
           </label>
+          <div
+            v-for="(output, index) in outputs"
+            :key="index"
+            class="stop-settings__row"
+          >
+            <div class="stop-settings__field">
+              <span>Переменная {{ index + 1 }}</span>
+              <YBaseFilter
+                class="stop-settings__variable"
+                default-option="Выберите переменную"
+                is-search
+                :title="`Переменная ${index + 1}`"
+                :model-value="String(output.variableId)"
+                :options="variableOptions"
+                @update:model-value="
+                  value => (output.variableId = value ? Number(value) : '')
+                "
+              />
+            </div>
+            <label>
+              Значение {{ index + 1 }}
+              <input
+                v-model.number="output.value"
+                step="any"
+                type="number"
+                required
+              />
+            </label>
+          </div>
         </div>
         <YButton
           v-if="auth.isAdmin"
@@ -55,8 +58,8 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
-import { Button as YButton } from '@pksep/yui';
+import { computed, onMounted, ref } from 'vue';
+import { BaseFilter as YBaseFilter, Button as YButton } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import useVariablesApi from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
@@ -82,6 +85,12 @@ interface OutputForm {
 const auth = useAuthStore();
 const variablesApi = useVariablesApi();
 const variables = ref<IVariable[]>([]);
+const variableOptions = computed(() =>
+  variables.value.map(variable => ({
+    key: String(variable.id),
+    value: variable.name
+  }))
+);
 const outputs = ref<OutputForm[]>([]);
 const inputAddress = ref<number | ''>('');
 const ready = ref(false);
@@ -171,28 +180,88 @@ onMounted(load);
 <style scoped>
 .stop-settings {
   display: grid;
+  gap: 10px;
+  width: min(100%, 720px);
+}
+.stop-settings__panel {
+  display: grid;
   gap: 16px;
-  width: min(100%, 680px);
+  padding: 16px;
+  border-radius: 5px;
+  background: var(--white);
 }
 .stop-settings__row {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 12px;
 }
-.stop-settings label {
+.stop-settings label,
+.stop-settings__field {
   display: grid;
-  gap: 5px;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+  font-size: 14px;
+  color: var(--text-color);
 }
-.stop-settings input,
-.stop-settings select {
-  min-width: 10em;
-  padding: 7px;
-  border: 1px solid #aeb7c1;
-  border-radius: 4px;
+.stop-settings__register {
+  width: min(100%, 300px);
+}
+.stop-settings input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--surface-input-secondary, #eef4ff);
   font: inherit;
 }
-.stop-settings > label,
+.stop-settings input:focus-visible {
+  outline: 2px solid var(--text-link, #407bff);
+}
+.stop-settings__variable {
+  width: 100%;
+  min-width: 0;
+}
+.stop-settings__variable :deep(.filter__header) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 40px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 5px;
+  background: var(--surface-input-secondary, #eef4ff);
+}
+.stop-settings__variable :deep(.filter__header-title) {
+  display: none;
+}
+.stop-settings__variable :deep(.filter__header-tooltip),
+.stop-settings__variable :deep(.filter__options-badge),
+.stop-settings__variable :deep(.badges-text) {
+  max-width: 100%;
+}
+.stop-settings__variable :deep(.filter__options-badge) {
+  padding: 0;
+  background: transparent;
+  font: inherit;
+}
+.stop-settings__variable :deep(.filter__header)::after {
+  content: '';
+  margin-inline-start: auto;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
 .stop-settings > button {
-  justify-self: start;
+  justify-self: end;
+}
+@media (max-width: 560px) {
+  .stop-settings__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
