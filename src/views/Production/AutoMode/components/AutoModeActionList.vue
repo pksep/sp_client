@@ -1,5 +1,13 @@
 <template>
-  <div class="auto-action-list" data-testid="AutoModeActionList">
+  <div
+    ref="actionList"
+    class="auto-action-list"
+    data-testid="AutoModeActionList"
+    :class="{
+      'auto-action-list--auto-mode': followCurrentAction,
+      'auto-action-list--following': followedAction
+    }"
+  >
     <div
       v-for="(action, index) in actions"
       :key="action.id"
@@ -93,7 +101,13 @@
                   :show-label="false"
                   :status="getResultStatus(action.id, variable, variableIndex)"
                 />
-                <div class="auto-action-item__variable-main">
+                <YTooltip
+                  class="auto-action-item__variable-main"
+                  data-testid="AutoModeActionList-VariableDescription"
+                  position="top-center"
+                  :hint="variable.description"
+                  :is-can-show="Boolean(variable.description)"
+                >
                   <span
                     v-if="group.key === 'result'"
                     class="auto-action-item__variable-name auto-action-item__result-expression"
@@ -110,7 +124,7 @@
                   <span class="auto-action-item__variable-description">
                     {{ variable.description }}
                   </span>
-                </div>
+                </YTooltip>
               </div>
               <div class="auto-action-item__variable-meta">
                 <div class="auto-action-item__variable-row">
@@ -159,7 +173,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, useTemplateRef, watchPostEffect } from 'vue';
+import { Tooltip as YTooltip } from '@pksep/yui';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type {
   IOperationVariable,
@@ -176,6 +191,7 @@ const props = defineProps<{
   actions: ICycleAction[];
   currentActionIndex: number;
   cycleStatus: CycleStatus;
+  followCurrentAction?: boolean;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
@@ -192,6 +208,38 @@ const emit = defineEmits<{
 }>();
 
 const opVarStore = useOperationVariableStore();
+
+const actionList = useTemplateRef<HTMLDivElement>('actionList');
+
+const followedAction = computed(() =>
+  props.followCurrentAction && props.cycleStatus !== 'idle'
+    ? props.actions[props.currentActionIndex]
+    : undefined
+);
+
+watchPostEffect(onCleanup => {
+  const list = actionList.value;
+  if (!list || !props.followCurrentAction) return;
+
+  if (!followedAction.value) {
+    list.scrollTop = 0;
+    return;
+  }
+
+  const item = list.children[props.currentActionIndex];
+  if (!item) return;
+
+  const centerAction = (): void => {
+    const row = item.getBoundingClientRect();
+    const spaceAbove = Math.max(0, (list.clientHeight - row.height) / 2);
+    list.scrollTop += row.top - list.getBoundingClientRect().top - spaceAbove;
+  };
+
+  const observer = new ResizeObserver(centerAction);
+  observer.observe(list);
+  observer.observe(item);
+  onCleanup(() => observer.disconnect());
+});
 
 type VariableGroup = {
   key: 'result' | 'characteristics';
@@ -504,6 +552,11 @@ const getActionItemClass = (
   const isCompleted = props.cycleStatus === 'completed';
 
   return {
+    'auto-action-item--active':
+      props.followCurrentAction &&
+      props.cycleStatus === 'running' &&
+      index === props.currentActionIndex &&
+      props.actionStatuses[action.id] !== 'completed',
     'auto-action-item--current':
       (!isIdle && index === props.currentActionIndex) ||
       (isCompleted && index === props.currentActionIndex),
@@ -577,6 +630,18 @@ const getResultItemClass = (
   display: none;
 }
 
+.auto-action-list--following::after {
+  content: '';
+  flex: 0 0 50%;
+}
+
+@media (max-width: 1050px) {
+  .auto-action-list--following {
+    height: 50dvh;
+    flex: none;
+  }
+}
+
 .auto-action-item {
   position: relative;
   display: flex;
@@ -594,8 +659,12 @@ const getResultItemClass = (
   border-bottom: none;
 }
 
+.auto-action-list--auto-mode .auto-action-item,
 .auto-action-item--current {
-  padding: 10px 12px;
+  padding-inline: 12px;
+}
+
+.auto-action-item--current {
   margin: 0;
   border-radius: 10px;
   background: linear-gradient(180deg, #f8fbff 0%, #eef6ff 100%);
@@ -604,6 +673,12 @@ const getResultItemClass = (
 .auto-action-item--outdated {
   border: 1px solid var(--error-color);
   border-radius: 10px;
+}
+
+.auto-action-item--active {
+  border-radius: 0;
+  outline: 3px solid #2563eb;
+  outline-offset: -3px;
 }
 
 .auto-action-item__outdated-message {
@@ -724,7 +799,8 @@ const getResultItemClass = (
     opacity 0.22s ease;
 }
 
-.auto-action-item__variable--current {
+.auto-action-list:not(.auto-action-list--auto-mode)
+  .auto-action-item__variable--current {
   transform: translateX(2px);
 }
 
@@ -740,6 +816,15 @@ const getResultItemClass = (
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+}
+
+:global(
+    .tooltip-yui-kit__hint[data-testid='AutoModeActionList-VariableDescription']
+  ) {
+  box-sizing: border-box;
+  max-width: min(20rem, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .auto-action-item__variable-status {
@@ -810,7 +895,9 @@ const getResultItemClass = (
   transition: font-size 0.22s ease;
 }
 
-.auto-action-item--current .auto-action-item__variable-group-icon {
+.auto-action-list:not(.auto-action-list--auto-mode)
+  .auto-action-item--current
+  .auto-action-item__variable-group-icon {
   transform: scale(1.1);
   transition: transform 0.22s ease;
 }

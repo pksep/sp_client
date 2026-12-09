@@ -19,6 +19,7 @@ export interface IOperationVariable {
 
 export interface IOperation {
   id: number;
+  emergencyAfterSeconds?: number | null;
   name: string;
   description: string;
   resultVariables: IOperationVariable[];

@@ -152,6 +152,12 @@ const useVariablesApi = () => {
     await serverApi.delete(`/variables/${id}`, { parsed: true });
   };
 
+  const readVariableValue = async (
+    id: number
+  ): Promise<IVariableValueResult> => {
+    return serverApi.get(`/variables/${id}/value`, { parsed: true });
+  };
+
   const writeVariableValue = async (
     id: number,
     value: number
@@ -168,6 +174,7 @@ const useVariablesApi = () => {
     createVariable,
     updateVariable,
     deleteVariable,
+    readVariableValue,
     writeVariableValue
   };
 };

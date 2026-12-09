@@ -1063,6 +1063,25 @@ const handleSave = (): void => {
   gap: 8px;
 }
 
+.operations-modal__field :deep(fieldset.input-yui-kit),
+:global(.operations-modal_loop .loop-fields fieldset.input-yui-kit) {
+  background-color: var(
+    --surface-input-secondary,
+    var(--background-light-color)
+  );
+}
+
+.operations-modal__field
+  :deep(fieldset.input-yui-kit:is(:hover, :focus-within)),
+:global(
+    .operations-modal_loop
+      .loop-fields
+      fieldset.input-yui-kit:is(:hover, :focus-within)
+  ) {
+  outline: 1px solid var(--border-hover, var(--border-primary-color));
+  outline-offset: -1px;
+}
+
 .operations-modal__label {
   font-size: 14px;
   font-weight: 700;

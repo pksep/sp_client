@@ -4,9 +4,9 @@
     <div class="auto-cycle-panel__header">
       <div class="auto-cycle-panel__info">
         <span class="auto-cycle-panel__name">{{ cycle.name }}</span>
-        <span class="auto-cycle-panel__description">{{
-          cycle.description
-        }}</span>
+        <span v-if="cycle.description" class="auto-cycle-panel__description">
+          {{ cycle.description }}
+        </span>
         <div class="auto-cycle-panel__status-line">
           <CycleStatusBadge
             :status="cycleStatus"
@@ -15,11 +15,16 @@
           <span class="auto-cycle-panel__progress">
             {{ actionProgressLabel }}
           </span>
+          <span class="auto-cycle-panel__total-time">
+            Общее время цикла {{ formatTime(totalCycleDuration) }}
+          </span>
+        </div>
+        <div class="auto-cycle-panel__timers">
           <span class="auto-cycle-panel__time">
-            прошло {{ formatTime(totalElapsed) }}
+            Прошло {{ formatTime(totalElapsed) }} ({{ totalElapsed }} сек)
           </span>
           <span class="auto-cycle-panel__time">
-            осталось {{ formatTime(remainingTime) }}
+            Осталось {{ formatTime(remainingTime) }}
           </span>
         </div>
       </div>
@@ -28,6 +33,7 @@
         :cycle-status="cycleStatus"
         :has-stop-selection="Boolean(selectedStopCycleActionId)"
         :is-command-pending="isCommandPending"
+        :is-stop-pending="isStopPending"
         @pause="emit('pause')"
         @start="emit('start')"
         @stop="emit('stop')"
@@ -37,6 +43,7 @@
 
     <!-- Список действий -->
     <AutoModeActionList
+      follow-current-action
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
       :actions="cycle.actions"
@@ -73,6 +80,7 @@ const props = defineProps<{
   resultActualValues: Record<string, number>;
   resultTargetValues: Record<string, number>;
   isCommandPending?: boolean;
+  isStopPending?: boolean;
   stopRequestState?: 'pending' | 'unconfirmed' | null;
   canContinuePausedCycle?: boolean;
   isStopSelectionDisabled?: boolean;
@@ -162,10 +170,17 @@ const formatTime = (seconds: number): string => {
   line-height: 1.2;
 }
 
-.auto-cycle-panel__status-line {
+.auto-cycle-panel__status-line,
+.auto-cycle-panel__timers {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.auto-cycle-panel__total-time,
+.auto-cycle-panel__time {
+  white-space: nowrap;
 }
 
 .auto-cycle-panel__time {

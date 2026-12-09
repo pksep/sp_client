@@ -48,6 +48,12 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'emergency-stop',
+    name: 'stop-button',
+    component: () => import('@/views/Settings/StopButtonPage.vue'),
+    meta: { title: 'Аварийный Стоп' }
+  },
+  {
     path: 'inputs',
     name: 'plc-inputs',
     component: () => import('@/views/Settings/InputsPage.vue'),
