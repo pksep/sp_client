@@ -1,4 +1,4 @@
-import { NotFoundError } from '@pksep/reqi';
+import { InternalServerError, NotFoundError } from '@pksep/reqi';
 import serverApi from '@/utils/api/server-api';
 import { workModeTabId } from '@/utils/work-mode-tab';
 
@@ -95,7 +95,13 @@ const useJournalsApi = () => {
         parsed: true
       });
     } catch (error) {
-      if (!(error instanceof NotFoundError)) throw error;
+      if (
+        !(
+          error instanceof NotFoundError || error instanceof InternalServerError
+        )
+      ) {
+        throw error;
+      }
 
       return serverApi.get<IJournalUser[]>('/users/list', { parsed: true });
     }
