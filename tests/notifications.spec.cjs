@@ -1,0 +1,102 @@
+const { expect, test } = require('@playwright/test');
+
+test.use({
+  baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:8080',
+  channel: process.env.PLAYWRIGHT_CHANNEL,
+  viewport: { width: 375, height: 640 }
+});
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/tests/support-chat/fixture.html');
+  await expect(page.getByTestId('SupportFixture-SwitchUser')).toBeVisible();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+});
+
+async function show(page, items) {
+  await page.evaluate(async messages => {
+    const { useNotificationsStore } = await import(
+      '/src/stores/notifications.ts'
+    );
+    const store = useNotificationsStore();
+    for (const message of messages) store.addUserActionNotified(message, true);
+  }, items);
+}
+
+test('shows all four notification types and closes one card at a time', async ({
+  page
+}) => {
+  const types = { i: 'info', w: 'warning', e: 'error', s: 'success' };
+  const messages = Object.entries(types).map(([type, title]) => ({
+    id: title,
+    type,
+    title,
+    message: type === 'w' ? 'Длинное описание '.repeat(26) : 'Описание'
+  }));
+  await show(page, messages);
+
+  const cards = page.getByTestId('Notification');
+  await expect(cards).toHaveCount(4);
+  for (const [index, item] of messages.entries()) {
+    const card = cards.nth(index);
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(
+      new RegExp('push-notification-yui-kit_' + item.title)
+    );
+    await expect(card.getByRole('heading')).toHaveText(item.title);
+    await expect(
+      card.getByTestId('Notification-Notification-Description')
+    ).toHaveText(item.message.trim());
+  }
+
+  async function fitOnScreen() {
+    return cards.evaluateAll(elements =>
+      elements.every((card, index) => {
+        const bounds = card.getBoundingClientRect();
+        const previousBottom = index
+          ? elements[index - 1].getBoundingClientRect().bottom
+          : 68;
+        return (
+          card.matches(':popover-open') &&
+          bounds.top >= previousBottom &&
+          bounds.bottom <= innerHeight &&
+          bounds.left >= 0 &&
+          bounds.right <= innerWidth
+        );
+      })
+    );
+  }
+  await expect.poll(fitOnScreen).toBe(true);
+  const originalTop = (await cards.first().boundingBox()).y;
+  await cards
+    .first()
+    .getByRole('button', { name: 'Закрыть уведомление' })
+    .click();
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first().getByRole('heading')).toHaveText('warning');
+  await expect
+    .poll(async () => (await cards.first().boundingBox()).y)
+    .toBe(originalTop);
+  await expect.poll(fitOnScreen).toBe(true);
+});
+
+test('restarts the three-second timeout when a message is replaced', async ({
+  page
+}) => {
+  const message = {
+    id: 7,
+    type: 'i',
+    title: 'Первое сообщение',
+    message: 'Описание'
+  };
+  await show(page, [message]);
+  const card = page.getByTestId('Notification');
+  await expect(card).toBeVisible();
+  await page.clock.fastForward(2000);
+  await show(page, [{ ...message, title: 'Новое сообщение', type: 's' }]);
+  await expect(card.getByRole('heading')).toHaveText('Новое сообщение');
+  await page.clock.fastForward(1000);
+  await expect(card).toBeVisible();
+  await page.clock.fastForward(2000);
+  await expect(card).toHaveCount(0);
+});

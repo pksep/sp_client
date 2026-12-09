@@ -15,6 +15,12 @@
           <span class="auto-cycle-panel__progress">
             {{ actionProgressLabel }}
           </span>
+          <span
+            v-if="iterationProgressLabel"
+            class="auto-cycle-panel__progress"
+          >
+            {{ iterationProgressLabel }}
+          </span>
           <span class="auto-cycle-panel__total-time">
             Общее время цикла {{ formatTime(totalCycleDuration) }}
           </span>
@@ -43,6 +49,8 @@
 
     <!-- Список действий -->
     <AutoModeActionList
+      :key="cycle.id"
+      show-action-details
       follow-current-action
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
@@ -72,6 +80,9 @@ const props = defineProps<{
   cycle: ICycle;
   cycleStatus: CycleStatus;
   currentActionIndex: number;
+  currentIteration: number;
+  totalIterations: number | null;
+  iterationCount: number;
   totalElapsed: number;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
@@ -88,11 +99,16 @@ const props = defineProps<{
   selectedStopCycleActionId?: string;
 }>();
 
-const totalCycleDuration = computed(() => {
-  return props.cycle.actions.reduce((sum, action) => sum + action.duration, 0);
+const totalCycleDuration = computed((): number => {
+  const iterationDuration = props.cycle.actions.reduce(
+    (sum, action) => sum + action.duration,
+    0
+  );
+
+  return iterationDuration * props.iterationCount;
 });
 
-const remainingTime = computed(() => {
+const remainingTime = computed((): number => {
   if (props.cycleStatus === 'completed') return 0;
 
   return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
@@ -106,6 +122,13 @@ const currentActionNumber = computed(() => {
 
 const actionProgressLabel = computed(() => {
   return `Действие ${currentActionNumber.value} из ${props.cycle.actions.length}`;
+});
+
+const iterationProgressLabel = computed(() => {
+  const totalIterations = props.totalIterations ?? props.iterationCount;
+  if (totalIterations <= 1) return '';
+
+  return `Повтор ${Math.min(props.currentIteration, totalIterations)} из ${totalIterations}`;
 });
 
 const emit = defineEmits<{

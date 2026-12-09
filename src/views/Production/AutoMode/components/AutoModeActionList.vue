@@ -5,6 +5,7 @@
     data-testid="AutoModeActionList"
     :class="{
       'auto-action-list--auto-mode': followCurrentAction,
+      'auto-action-list--selectable': showActionDetails,
       'auto-action-list--following': followedAction
     }"
   >
@@ -14,12 +15,14 @@
       class="auto-action-item"
       :class="getActionItemClass(action, index)"
       :data-testid="`AutoModeActionList-Item-${index}`"
+      @click="openAction(action)"
     >
       <div class="auto-action-item__summary">
         <div class="auto-action-item__left">
           <div
             v-if="isStopSelectionMode"
             class="auto-action-item__stop-control"
+            @click.stop
           >
             <YCheckbox
               v-if="action.cycleActionId"
@@ -39,12 +42,19 @@
             :status="actionStatuses[action.id] || 'idle'"
           />
           <div class="auto-action-item__info">
-            <span class="auto-action-item__title">
+            <component
+              :is="showActionDetails ? 'button' : 'span'"
+              class="auto-action-item__title"
+              :aria-haspopup="showActionDetails ? 'dialog' : undefined"
+              :type="showActionDetails ? 'button' : undefined"
+              @keydown.enter.prevent
+              @keyup.enter.stop="openAction(action)"
+            >
               <span class="auto-action-item__number">
                 {{ formatActionNumber(index) }}.
               </span>
               {{ action.title }}
-            </span>
+            </component>
             <span class="auto-action-item__description">{{
               action.description
             }}</span>
@@ -169,14 +179,25 @@
         </div>
       </div>
     </div>
+    <CycleActionModal
+      v-if="viewedSnapshot"
+      :key="viewedActionKey ?? undefined"
+      data-testid-prefix="AutoModeAction"
+      read-only
+      :fixed="viewedAction?.operationId == null"
+      :snapshot="viewedSnapshot"
+      @close="viewedActionKey = null"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, useTemplateRef, watchPostEffect } from 'vue';
+import { computed, ref, useTemplateRef, watchPostEffect } from 'vue';
 import { Tooltip as YTooltip } from '@pksep/yui';
+import CycleActionModal from '@/views/Settings/components/CycleActionModal.vue';
 import type { ICycleAction, CycleStatus } from '@/stores/interfaces/cycle';
 import type {
+  IOperation,
   IOperationVariable,
   OperationCompareOperator
 } from '@/stores/interfaces/operation';
@@ -192,6 +213,7 @@ const props = defineProps<{
   currentActionIndex: number;
   cycleStatus: CycleStatus;
   followCurrentAction?: boolean;
+  showActionDetails?: boolean;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
   resultStatuses: Record<string, CycleStatus>;
@@ -210,6 +232,20 @@ const emit = defineEmits<{
 const opVarStore = useOperationVariableStore();
 
 const actionList = useTemplateRef<HTMLDivElement>('actionList');
+
+const viewedActionKey = ref<string | number | null>(null);
+
+const openAction = (action: ICycleAction): void => {
+  if (props.showActionDetails) {
+    viewedActionKey.value = action.cycleActionId ?? action.id;
+  }
+};
+
+const viewedAction = computed((): ICycleAction | undefined =>
+  props.actions.find(
+    action => (action.cycleActionId ?? action.id) === viewedActionKey.value
+  )
+);
 
 const followedAction = computed(() =>
   props.followCurrentAction && props.cycleStatus !== 'idle'
@@ -252,13 +288,31 @@ const groupIcons: Record<VariableGroup['key'], string> = {
   characteristics: 'sliders-v'
 };
 
+const resolveOperation = (action: ICycleAction): IOperation | null =>
+  getCycleActionOperation(action) ??
+  (action.operationId != null
+    ? opVarStore.getOperationById(action.operationId)
+    : null);
+
+const viewedSnapshot = computed((): IOperation | null => {
+  const action = viewedAction.value;
+  if (!action) return null;
+
+  return (
+    resolveOperation(action) ?? {
+      id: action.operationId ?? 0,
+      name: action.title,
+      description: action.description,
+      resultVariables: [],
+      characteristicVariables: []
+    }
+  );
+});
+
 const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
   return props.actions.reduce<Record<number, VariableGroup[]>>(
     (acc, action) => {
-      const operation = action.cycleActionId
-        ? getCycleActionOperation(action) ??
-          opVarStore.getOperationById(action.operationId as number)
-        : null;
+      const operation = resolveOperation(action);
 
       acc[action.id] = [
         {
@@ -657,6 +711,19 @@ const getResultItemClass = (
 
 .auto-action-item:last-child {
   border-bottom: none;
+}
+
+.auto-action-list--selectable .auto-action-item {
+  cursor: pointer;
+}
+
+button.auto-action-item__title {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
 .auto-action-list--auto-mode .auto-action-item,

@@ -24,8 +24,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Main/EquipmentTestingPage.vue'),
         meta: {
           title: 'Тестирование',
-          requiresAdmin: true,
-          factorySettings: true
+          requiresAdmin: true
         }
       }
     ]
@@ -38,6 +37,12 @@ export const routes: RouteRecordRaw[] = [
     meta: {
       title: 'История действий'
     }
+  },
+  {
+    path: '/monitoring',
+    name: 'monitoring',
+    component: () => import('@/views/MonitoringPage.vue'),
+    meta: { title: 'Мониторинг' }
   },
   {
     path: '/storage',

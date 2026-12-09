@@ -12,11 +12,15 @@ export type ServerCycleStatus =
 export type ServerActionStatus = 'running' | 'completed' | 'error';
 
 export interface CycleProgressEvent {
+  message?: string;
   cycleId: number;
   status: ServerCycleStatus;
   currentActionId?: number;
   currentCycleActionId?: string;
   currentActionName?: string;
+  currentIteration?: number;
+  totalIterations?: number | null;
+  infinite?: boolean;
   completedActions: number;
   totalActions: number;
   timestamp: string | Date;

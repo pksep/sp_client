@@ -2,24 +2,30 @@
   <ModalRight
     v-if="show"
     class="operations-modal"
-    :class="{ 'operations-modal_wide': wide }"
+    :class="{
+      'operations-modal_wide': wide,
+      'operations-modal_loop': singleResult
+    }"
     :open="show"
     @unmount-close="$emit('close')"
   >
     <template #title>{{ title }}</template>
 
     <template #default>
-      <div class="operations-modal__field">
+      <slot name="configuration" />
+      <div v-if="!singleResult" class="operations-modal__field">
         <div class="operations-modal__label">Название</div>
         <YInput
           v-model="internalForm.name"
           class="minor"
           placeholder="Введите название"
           :data-testid="`${dataTestidPrefix}-Name`"
+          :disabled="readOnly"
+          :hide-clear-button="readOnly"
         />
       </div>
 
-      <div class="operations-modal__field">
+      <div v-if="!singleResult" class="operations-modal__field">
         <div class="operations-modal__label">Описание</div>
         <YTextarea
           v-model="internalForm.description"
@@ -27,15 +33,17 @@
           placeholder="Введите описание"
           type="minor"
           :data-testid="`${dataTestidPrefix}-Description`"
+          :readonly="readOnly"
         />
       </div>
 
       <div
-        v-for="section in variableSections"
+        v-for="section in visibleSections"
         :key="section.key"
         class="operations-modal__variables"
       >
         <h3
+          v-if="!singleResult"
           class="editor__specification-headings operations-modal__variables-title"
         >
           {{ section.title }}
@@ -44,7 +52,11 @@
           <table class="table-yui-kit">
             <thead>
               <tr class="table-yui-kit__tr">
-                <th class="table-yui-kit__th colored" width="5%"></th>
+                <th
+                  v-if="!singleResult && !readOnly"
+                  class="table-yui-kit__th colored"
+                  width="5%"
+                ></th>
                 <th
                   class="table-yui-kit__th colored"
                   :width="section.key === 'result' ? '15%' : '25%'"
@@ -82,7 +94,11 @@
                     Значение
                   </YTooltip>
                 </th>
-                <th class="table-yui-kit__th colored" width="10%">
+                <th
+                  v-if="!singleResult"
+                  class="table-yui-kit__th colored"
+                  width="10%"
+                >
                   <YTooltip
                     hint="Изменяемое"
                     position="top-center"
@@ -91,7 +107,11 @@
                     Изменяемое
                   </YTooltip>
                 </th>
-                <th class="table-yui-kit__th colored" width="5%"></th>
+                <th
+                  v-if="!singleResult && !readOnly"
+                  class="table-yui-kit__th colored"
+                  width="5%"
+                ></th>
               </tr>
             </thead>
 
@@ -101,21 +121,37 @@
               handle=".drag-handle_active"
               item-key="registerAddress"
               tag="tbody"
+              :disabled="singleResult || readOnly"
               :list="internalForm[section.listKey]"
             >
               <template #item="{ element: v, index: inx }">
                 <tr class="table-yui-kit__tr">
                   <td
+                    v-if="!singleResult && !readOnly"
                     class="table-yui-kit__td drag-handle drag-handle_active"
                     :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Drag-${inx}`"
                   >
                     <YIcon color="var(--text-light-color)" name="move" />
                   </td>
-                  <td class="table-yui-kit__td left operations-modal__td-name">
+                  <td
+                    class="table-yui-kit__td operations-modal__td-name"
+                    :class="{ left: !singleResult }"
+                  >
+                    <YButton
+                      v-if="singleResult"
+                      class="operations-modal__variable-button"
+                      :title="v.name"
+                      :disabled="readOnly"
+                      :size="SizesEnum.small"
+                      :type="ButtonTypeEnum.outline"
+                      @click="openAddVariablePopup(section.listKey)"
+                      >{{ v.name }}</YButton
+                    >
                     <span
+                      v-else
                       :class="{
                         'operations-modal__variable-link link':
-                          !cycleActionMode && !v.readOnly
+                          !readOnly && !cycleActionMode && !v.readOnly
                       }"
                       @click.stop="openVariableEditPopup(v)"
                     >
@@ -133,6 +169,7 @@
                       <YDropdown
                         :key="`source-${inx}-${v.compareValueSource}`"
                         class="operations-modal__compare-dropdown operations-modal__compare-dropdown_source"
+                        :disabled="readOnly"
                         :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareSource-${inx}`"
                         :default-option="
                           getValueConditionLabel(v.compareValueSource)
@@ -155,16 +192,20 @@
                             v.compareOperator === 'reached'
                         }"
                       >
-                        <OperationValueInput
-                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
-                          :model-value="v.value"
-                          @update:model-value="
-                            value => setVariableValue(v, value)
+                        <component
+                          :is="
+                            singleResult ? YInputNumber : OperationValueInput
                           "
+                          v-bind="singleResult ? loopValueInputProps : {}"
+                          :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                          :disabled="readOnly"
+                          :model-value="v.value"
+                          @update:model-value="setVariableValue(v, $event)"
                         />
                         <YDropdown
                           :key="`operator-${inx}-${v.compareOperator}`"
                           class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
+                          :disabled="readOnly"
                           :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
                           :default-option="
                             getCompareOperatorLabel(v.compareOperator)
@@ -179,6 +220,7 @@
                         v-else-if="getValueCondition(v) === 'wait-flag'"
                         :key="`flag-${inx}-${v.value}`"
                         class="operations-modal__compare-dropdown"
+                        :disabled="readOnly"
                         :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}FlagState-${inx}`"
                         :default-option="
                           getFlagStateLabel(v.compareRightValue ?? v.value)
@@ -209,6 +251,7 @@
                             class="operations-modal__select-variable"
                             size="small"
                             type="outline"
+                            :disabled="readOnly"
                             :class="{
                               'operations-modal__select-variable_invalid':
                                 !v.compareRightVariableId
@@ -223,6 +266,7 @@
                           :key="`operator-${inx}-${v.compareOperator}`"
                           class="operations-modal__compare-dropdown operations-modal__compare-dropdown_operator"
                           :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}CompareOperator-${inx}`"
+                          :disabled="readOnly"
                           :default-option="
                             getCompareOperatorLabel(v.compareOperator)
                           "
@@ -232,13 +276,14 @@
                           "
                         />
                       </div>
-                      <OperationValueInput
+                      <component
                         v-else
+                        :is="singleResult ? YInputNumber : OperationValueInput"
+                        v-bind="singleResult ? loopValueInputProps : {}"
                         :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                        :disabled="readOnly"
                         :model-value="v.value"
-                        @update:model-value="
-                          value => setVariableValue(v, value)
-                        "
+                        @update:model-value="setVariableValue(v, $event)"
                       />
                     </div>
                   </td>
@@ -246,15 +291,23 @@
                     <OperationValueInput
                       v-model="v.value"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
+                      :disabled="readOnly"
                     />
                   </td>
-                  <td class="table-yui-kit__td table-yui-kit__td_center">
+                  <td
+                    v-if="!singleResult"
+                    class="table-yui-kit__td table-yui-kit__td_center"
+                  >
                     <YCheckbox
                       v-model="v.editable"
                       :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Editable-${inx}`"
+                      :disabled="readOnly"
                     />
                   </td>
-                  <td class="table-yui-kit__td table-yui-kit__td_button">
+                  <td
+                    v-if="!singleResult && !readOnly"
+                    class="table-yui-kit__td table-yui-kit__td_button"
+                  >
                     <YButton
                       class="delete-button"
                       size="small"
@@ -269,17 +322,19 @@
               </template>
             </Draggable>
 
-            <tbody>
+            <tbody
+              v-if="!readOnly && (!singleResult || !internalForm.resultVariables.length)"
+            >
               <tr class="table-yui-kit__tr table-yui-kit__tr_separator">
                 <td
                   class="table-yui-kit__td_separator"
-                  :colspan="section.key === 'result' ? 7 : 6"
+                  :colspan="singleResult ? 4 : section.key === 'result' ? 7 : 6"
                 ></td>
               </tr>
               <tr class="table-yui-kit__tr">
                 <td
                   class="table-yui-kit__td_buttons"
-                  :colspan="section.key === 'result' ? 7 : 6"
+                  :colspan="singleResult ? 4 : section.key === 'result' ? 7 : 6"
                 >
                   <div class="characteristic__buttons">
                     <YButton
@@ -289,7 +344,7 @@
                       @click="openAddVariablePopup(section.listKey)"
                     >
                       <YIcon height="16" name="plus16" width="16" />
-                      Добавить
+                      {{ singleResult ? 'Выбрать переменную' : 'Добавить' }}
                     </YButton>
                   </div>
                 </td>
@@ -313,7 +368,11 @@
           :width="24"
         />
         <div>
-          <h4>Действие не сохранено</h4>
+          <h4>
+            {{
+              conditionOnly ? 'Проверьте условие' : singleResult ? 'Проверьте зацикливание' : 'Действие не сохранено'
+            }}
+          </h4>
           <p>{{ saveError }}</p>
         </div>
         <button
@@ -331,111 +390,126 @@
           :data-testid="`${dataTestidPrefix}-Cancel`"
           @click="$emit('close')"
         >
-          Отменить
+          {{ readOnly ? 'Закрыть' : 'Отменить' }}
         </YButton>
-        <YButton :data-testid="`${dataTestidPrefix}-Save`" @click="handleSave">
-          Сохранить
+        <YButton
+          v-if="!readOnly"
+          :data-testid="`${dataTestidPrefix}-Save`"
+          :disabled="saveDisabled"
+          @click="handleSave"
+        >
+          {{ confirmLabel ?? 'Сохранить' }}
         </YButton>
       </div>
     </template>
   </ModalRight>
 
-  <YModal
-    v-if="addVariablePopup.show"
+  <ModalRight
+    v-if="addVariablePopup.open"
     class="var-add-modal"
     :data-testid="`${dataTestidPrefix}-AddVariableModal`"
     :open="addVariablePopup.open"
-    @close="closeAddVariablePopup"
+    @unmount-close="closeAddVariablePopup"
   >
-    <div class="var-add-modal__content">
-      <div class="var-add-modal__main">
-        <h3 :data-testid="`${dataTestidPrefix}-AddVariableTitle`">
-          {{
-            addVariablePopup.mode === 'add'
-              ? 'Добавить переменную'
-              : 'Выбрать переменную'
-          }}
-        </h3>
+    <template #title>
+      <span :data-testid="`${dataTestidPrefix}-AddVariableTitle`">
+        {{
+          addVariablePopup.mode === 'add' && !singleResult
+            ? 'Добавить переменную'
+            : 'Выбрать переменную'
+        }}
+      </span>
+    </template>
 
-        <YTableNew
-          class="var-add-modal__table"
-          is-show-vertical-scroll
-          @unmount-scroll="() => {}"
-        >
-          <template #head>
-            <YHeadTableRowNew class="var-add-modal__head-row">
-              <YTableTh class="var-add-modal__th var-add-modal__cell"
-                >№</YTableTh
-              >
-              <YTableTh class="var-add-modal__th var-add-modal__cell"
-                >Название</YTableTh
-              >
-              <YTableTh class="var-add-modal__th var-add-modal__cell"
-                >Описание</YTableTh
-              >
-              <YTableTh class="var-add-modal__th var-add-modal__cell">
-                Адрес регистра
-              </YTableTh>
-            </YHeadTableRowNew>
-          </template>
-
-          <template #search>
-            <YSearch
-              v-model="addVariablePopup.search"
-              placeholder="Поиск по названию"
-              show-history
-              :data-testid="`${dataTestidPrefix}-AddVariableSearch`"
-              @enter="(v: string) => (addVariablePopup.search = v)"
-            />
-          </template>
-
-          <template #body>
-            <YTableRowNew
-              v-for="(v, index) in filteredAvailableVariables"
-              :key="v.id"
-              class="var-add-modal__row"
-              :class="{
-                'var-add-modal__row_active':
-                  addVariablePopup.selectedId === v.id
-              }"
-              :data-testid="`${dataTestidPrefix}-AddVariableRow-${v.id}`"
-              @click="addVariablePopup.selectedId = v.id"
+    <template #default>
+      <label
+        v-if="canChooseSystemVariables"
+        class="var-add-modal__system-filter"
+      >
+        <YCheckbox
+          v-model="addVariablePopup.showSystem"
+          :data-testid="`${dataTestidPrefix}-ShowSystem`"
+          :size="CheckboxSizeEnum.small"
+        />
+        <span>Показать системные</span>
+      </label>
+      <YTableNew
+        class="var-add-modal__table"
+        is-show-horizontal-scroll
+        is-show-vertical-scroll
+        @unmount-scroll="() => {}"
+      >
+        <template #head>
+          <YHeadTableRowNew class="var-add-modal__head-row">
+            <YTableTh class="var-add-modal__th var-add-modal__cell">№</YTableTh>
+            <YTableTh class="var-add-modal__th var-add-modal__cell"
+              >Название</YTableTh
             >
-              <YTableTd class="var-add-modal__cell var-add-modal__cell_center">
-                {{ index + 1 }}
-              </YTableTd>
-              <YTableTd class="var-add-modal__cell">{{ v.name }}</YTableTd>
-              <YTableTd class="var-add-modal__cell">{{
-                v.description
-              }}</YTableTd>
-              <YTableTd class="var-add-modal__cell var-add-modal__cell_center">
-                {{ v.registerAddress }}
-              </YTableTd>
-            </YTableRowNew>
-          </template>
-        </YTableNew>
-      </div>
+            <YTableTh class="var-add-modal__th var-add-modal__cell"
+              >Описание</YTableTh
+            >
+            <YTableTh class="var-add-modal__th var-add-modal__cell">
+              Адрес регистра
+            </YTableTh>
+          </YHeadTableRowNew>
+        </template>
 
-      <div class="var-add-modal__footer">
-        <div class="var-add-modal__buttons">
-          <YButton
-            type="outline"
-            :data-testid="`${dataTestidPrefix}-AddVariableCancel`"
-            @click="closeAddVariablePopup"
+        <template #search>
+          <YSearch
+            v-model="addVariablePopup.search"
+            placeholder="Поиск по названию"
+            show-history
+            :data-testid="`${dataTestidPrefix}-AddVariableSearch`"
+            @enter="(v: string) => (addVariablePopup.search = v)"
+          />
+        </template>
+
+        <template #body>
+          <YTableRowNew
+            v-for="(v, index) in filteredAvailableVariables"
+            :key="v.id"
+            class="var-add-modal__row"
+            :class="{
+              'var-add-modal__row_active': addVariablePopup.selectedId === v.id
+            }"
+            :data-testid="`${dataTestidPrefix}-AddVariableRow-${v.id}`"
+            @click="addVariablePopup.selectedId = v.id"
           >
-            Отменить
-          </YButton>
-          <YButton
-            :data-testid="`${dataTestidPrefix}-AddVariableConfirm`"
-            :disabled="!addVariablePopup.selectedId"
-            @click="confirmAddVariable"
-          >
-            {{ addVariablePopup.mode === 'add' ? 'Добавить' : 'Выбрать' }}
-          </YButton>
-        </div>
+            <YTableTd class="var-add-modal__cell var-add-modal__cell_center">
+              {{ index + 1 }}
+            </YTableTd>
+            <YTableTd class="var-add-modal__cell">{{ v.name }}</YTableTd>
+            <YTableTd class="var-add-modal__cell">{{ v.description }}</YTableTd>
+            <YTableTd class="var-add-modal__cell var-add-modal__cell_center">
+              {{ v.registerAddress }}
+            </YTableTd>
+          </YTableRowNew>
+        </template>
+      </YTableNew>
+    </template>
+    <template #bottom>
+      <div class="operations-modal__buttons">
+        <YButton
+          type="outline"
+          :data-testid="`${dataTestidPrefix}-AddVariableCancel`"
+          @click="closeAddVariablePopup"
+        >
+          Отменить
+        </YButton>
+        <YButton
+          :data-testid="`${dataTestidPrefix}-AddVariableConfirm`"
+          :disabled="!addVariablePopup.selectedId"
+          @click="confirmAddVariable"
+        >
+          {{
+            addVariablePopup.mode === 'add' && !singleResult
+              ? 'Добавить'
+              : 'Выбрать'
+          }}
+        </YButton>
       </div>
-    </div>
-  </YModal>
+    </template>
+  </ModalRight>
 
   <VariableEditModal
     v-if="variableEditPopup.open"
@@ -458,12 +532,15 @@ import {
   TableTh as YTableTh,
   TableTd as YTableTd,
   Button as YButton,
+  ButtonTypeEnum,
+  SizesEnum,
   Icon as YIcon,
   Search as YSearch,
-  Modal as YModal,
   Textarea as YTextarea,
   Input as YInput,
+  InputNumber as YInputNumber,
   Checkbox as YCheckbox,
+  CheckboxSizeEnum,
   Dropdown as YDropdown,
   Tooltip as YTooltip,
   IconNameEnum
@@ -474,7 +551,10 @@ import OperationValueInput from './OperationValueInput.vue';
 import { showMessage } from '@/utils';
 import useVariablesApi from '@/api/variables';
 import { assignOperationVariableOrder } from '@/utils/operation-variable-order';
-import { getOperationValidationError } from '@/utils/operation-validation';
+import {
+  getOperationValidationError,
+  parseOperationNumber
+} from '@/utils/operation-validation';
 import { flagStateLabels, getFlagStateLabel } from '@/utils/operation-flag';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type {
@@ -492,6 +572,12 @@ const props = defineProps<{
   dataTestidPrefix?: string;
   wide?: boolean;
   cycleActionMode?: boolean;
+  readOnly?: boolean;
+  singleResult?: boolean;
+  conditionOnly?: boolean;
+  saveDisabled?: boolean;
+  confirmLabel?: string;
+  hideVariables?: boolean;
   form: {
     name: string;
     description: string;
@@ -515,6 +601,14 @@ const emit = defineEmits<{
 
 const store = useOperationVariableStore();
 const variablesApi = useVariablesApi();
+
+const loopValueInputProps = {
+  class: 'minor',
+  min: 0,
+  size: SizesEnum.small,
+  inputMessage: ''
+};
+
 const dataTestidPrefix = computed(
   () => props.dataTestidPrefix ?? 'OperationsModal'
 );
@@ -532,6 +626,12 @@ const variableSections = [
     listKey: 'characteristicVariables'
   }
 ] as const;
+
+const visibleSections = computed(() => {
+  if (props.hideVariables) return [];
+
+  return props.singleResult ? variableSections.slice(0, 1) : variableSections;
+});
 
 const compareOperatorOptions: {
   label: string;
@@ -659,7 +759,7 @@ const resolveOperationVariableId = (variable: IOperationVariable) => {
 };
 
 const openVariableEditPopup = (operationVariable: IOperationVariable): void => {
-  if (props.cycleActionMode) return;
+  if (props.readOnly || props.cycleActionMode) return;
 
   const variableId = resolveOperationVariableId(operationVariable);
   if (!variableId) return;
@@ -759,8 +859,8 @@ const saveVariableFromModal = async (payload: Omit<IVariable, 'id'>) => {
 };
 
 const addVariablePopup = reactive({
-  show: false,
   open: false,
+  showSystem: true,
   mode: 'add' as 'add' | 'compareRight',
   search: '',
   selectedId: null as number | null,
@@ -768,54 +868,59 @@ const addVariablePopup = reactive({
   targetIndex: null as number | null
 });
 
-const filteredAvailableVariables = computed(() => {
+const canChooseSystemVariables = computed(
+  () =>
+    addVariablePopup.mode === 'compareRight' ||
+    addVariablePopup.targetList === 'resultVariables'
+);
+
+const filteredAvailableVariables = computed<IVariable[]>(() => {
   const q = addVariablePopup.search.trim().toLowerCase();
-  const vars =
-    addVariablePopup.mode === 'add' &&
-    addVariablePopup.targetList === 'characteristicVariables'
-      ? store.allVariables.filter(variable => !variable.readOnly)
-      : store.allVariables;
-  if (!q) return vars;
-  return vars.filter(
+  const includeSystem =
+    canChooseSystemVariables.value && addVariablePopup.showSystem;
+
+  return store.allVariables.filter(
     v =>
-      v.name.toLowerCase().includes(q) ||
-      v.description.toLowerCase().includes(q)
+      (includeSystem || !v.readOnly) &&
+      (v.name.toLowerCase().includes(q) ||
+        v.description.toLowerCase().includes(q))
   );
 });
 
-const openAddVariablePopup = (targetList: VariableListKey) => {
+watch(filteredAvailableVariables, variables => {
+  if (
+    !variables.some(variable => variable.id === addVariablePopup.selectedId)
+  ) {
+    addVariablePopup.selectedId = null;
+  }
+});
+
+const openAddVariablePopup = (targetList: VariableListKey): void => {
   addVariablePopup.mode = 'add';
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
   addVariablePopup.targetList = targetList;
   addVariablePopup.targetIndex = null;
-  addVariablePopup.show = true;
-  setTimeout(() => {
-    addVariablePopup.open = true;
-  }, 10);
+  addVariablePopup.showSystem = true;
+  addVariablePopup.open = true;
 };
 
-const openCompareVariablePopup = (index: number) => {
+const openCompareVariablePopup = (index: number): void => {
   const currentVariable = internalForm.resultVariables[index];
   addVariablePopup.mode = 'compareRight';
   addVariablePopup.search = '';
   addVariablePopup.selectedId = currentVariable?.compareRightVariableId ?? null;
   addVariablePopup.targetList = 'resultVariables';
   addVariablePopup.targetIndex = index;
-  addVariablePopup.show = true;
-  setTimeout(() => {
-    addVariablePopup.open = true;
-  }, 10);
+  addVariablePopup.showSystem = true;
+  addVariablePopup.open = true;
 };
 
-const closeAddVariablePopup = () => {
+const closeAddVariablePopup = (): void => {
   addVariablePopup.open = false;
   addVariablePopup.search = '';
   addVariablePopup.selectedId = null;
   addVariablePopup.targetIndex = null;
-  setTimeout(() => {
-    addVariablePopup.show = false;
-  }, 300);
 };
 
 const confirmAddVariable = () => {
@@ -859,7 +964,8 @@ const confirmAddVariable = () => {
   };
 
   if (addVariablePopup.targetList === 'resultVariables') {
-    nextVariable.compareValueSource = v.readOnly ? 'compare-number' : 'write';
+    nextVariable.compareValueSource =
+      v.readOnly || props.singleResult ? 'compare-number' : 'write';
     nextVariable.compareOperator = 'eq';
     nextVariable.compareRightVariableId = null;
     nextVariable.compareRightVariableName = '';
@@ -867,7 +973,11 @@ const confirmAddVariable = () => {
     nextVariable.comparePollIntervalMs = DEFAULT_COMPARE_POLL_INTERVAL_MS;
   }
 
-  targetVariables.push(nextVariable);
+  if (props.singleResult) {
+    targetVariables.splice(0, targetVariables.length, nextVariable);
+  } else {
+    targetVariables.push(nextVariable);
+  }
 
   closeAddVariablePopup();
 };
@@ -878,8 +988,10 @@ const removeVariable = (listKey: VariableListKey, inx: number) => {
 
 const setVariableValue = (
   variable: IOperationVariable,
-  value: number
+  input: number | string
 ): void => {
+  const value = typeof input === 'number' ? input : parseOperationNumber(input);
+
   variable.value = value;
 
   if (
@@ -921,7 +1033,7 @@ const getValueConditionLabels = (variable: IOperationVariable): string[] => {
     .filter(
       option =>
         (option.value !== 'write' ||
-          !(definition?.readOnly ?? variable.readOnly)) &&
+          (!props.conditionOnly && !(definition?.readOnly ?? variable.readOnly))) &&
         (option.value !== 'wait-flag' || isFlag)
     )
     .map(option => option.label);
@@ -991,7 +1103,19 @@ const mapCharacteristicVariable = (
 });
 
 const handleSave = (): void => {
-  const error = getOperationValidationError(internalForm, store.allVariables);
+  if (
+    props.singleResult &&
+    !props.hideVariables &&
+    !internalForm.resultVariables.length
+  ) {
+    saveError.value = 'Выберите переменную.';
+    return;
+  }
+
+  const form = props.hideVariables
+    ? { ...internalForm, resultVariables: [] }
+    : internalForm;
+  const error = getOperationValidationError(form, store.allVariables);
   saveError.value = error ?? '';
 
   if (error) {
@@ -1001,7 +1125,7 @@ const handleSave = (): void => {
   emit('save', {
     name: internalForm.name,
     description: internalForm.description,
-    resultVariables: assignOperationVariableOrder(internalForm.resultVariables),
+    resultVariables: assignOperationVariableOrder(form.resultVariables),
     characteristicVariables: assignOperationVariableOrder(
       internalForm.characteristicVariables.map(mapCharacteristicVariable)
     )
@@ -1093,6 +1217,24 @@ const handleSave = (): void => {
 
   & :deep(.modal-yui-kit__modal-content) {
     width: 75vw;
+  }
+}
+
+.operations-modal_loop {
+  --loop-panel-width: min(37.5vw, 720px);
+  --modal-right-horizontal-padding: clamp(12px, 1.25vw, 24px);
+  --dropdown-background: var(--primary-hover-light-color);
+  width: var(--loop-panel-width);
+
+  & :deep(.modal-yui-kit__modal-content) {
+    width: var(--loop-panel-width);
+    max-width: 100vw;
+  }
+}
+
+@media (max-width: 767px) {
+  .operations-modal_loop {
+    --loop-panel-width: min(100vw, 420px);
   }
 }
 
@@ -1220,6 +1362,18 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   white-space: nowrap;
 }
 
+.operations-modal_loop .operations-modal__td-name {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.operations-modal__variable-button {
+  max-width: 100%;
+  margin-inline: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .operations-modal__variable-link {
   display: inline-block;
   max-width: 100%;
@@ -1276,9 +1430,7 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 }
 
 .operations-modal__compare-dropdown_source {
-  justify-self: start;
-  width: max-content;
-  max-width: 100%;
+  width: 100%;
 }
 
 .operations-modal__compare-row_reached {
@@ -1299,6 +1451,22 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.operations-modal_loop .operations-modal__compare-row {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr));
+}
+
+.operations-modal_loop .operations-modal__compare-row_variable,
+.operations-modal_loop .operations-modal__compare-row_reached {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.operations-modal_loop .operations-modal__compare-row > *,
+.operations-modal_loop .operations-modal__select-variable {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 :deep(fieldset.input-yui-kit.operations-modal__value-input) {
@@ -1322,8 +1490,6 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 }
 
 :deep(.operations-modal__compare-dropdown .select-list-yui-kit__current) {
-  width: max-content;
-  max-width: 100%;
   border: 1px solid var(--border-primary-color);
   border-radius: 5px;
 }
@@ -1334,16 +1500,6 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-:deep(.operations-modal__compare-dropdown .select-list-yui-kit__list) {
-  width: max-content !important;
-  min-width: max-content;
-  max-width: 180px;
-}
-
-:deep(.operations-modal__compare-dropdown_operator .select-list-yui-kit__list) {
-  max-width: 320px;
 }
 
 :deep(.operations-modal__compare-row_reached .select-list-yui-kit__current) {
@@ -1363,10 +1519,6 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
   height: auto;
 }
 
-:deep(.operations-modal__compare-dropdown .select-list-yui-kit__item) {
-  white-space: nowrap;
-}
-
 .operations-modal__select-variable_invalid {
   border-color: var(--error-color);
 }
@@ -1383,32 +1535,21 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 }
 
 .var-add-modal {
-  overflow-y: auto;
-  width: 700px;
+  width: min(700px, 100vw);
 
   & :deep(.modal-yui-kit__modal-content) {
-    width: 700px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
 }
 
-.var-add-modal__content {
-  padding: 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-  height: 100%;
-}
-
-.var-add-modal__main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.var-add-modal__main h3 {
-  margin: 0 0 15px;
-  font-weight: bold;
-  font-size: 20px;
+.var-add-modal__system-filter {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 .var-add-modal__table {
@@ -1455,23 +1596,6 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 
 .var-add-modal__row_active {
   background-color: var(--primary-hover-light-color, #e8eeff) !important;
-}
-
-.var-add-modal__footer {
-  position: sticky;
-  bottom: 30px;
-  background-color: var(--white);
-}
-
-.var-add-modal__buttons {
-  display: grid;
-  place-content: center;
-  grid-auto-flow: column;
-  background: var(--white);
-  box-shadow: 0 0 22px 0 #00000012;
-  padding: 15px;
-  gap: 20px;
-  border-radius: 5px;
 }
 
 :deep(.var-add-modal .table__search-th) {

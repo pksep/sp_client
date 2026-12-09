@@ -78,6 +78,7 @@ interface IOperationWaitPayload {
 
 interface IOperationPayload {
   name: string;
+  emergencyAfterSeconds?: number | null;
   description: string;
   operationVariables: Array<
     IOperationVariablePayload | IOperationComparePayload | IOperationWaitPayload
@@ -395,6 +396,7 @@ export const mapOperationPayload = (
   return {
     name: operation.name,
     description: operation.description,
+    emergencyAfterSeconds: operation.emergencyAfterSeconds,
     operationVariables: normalizeOperationSteps([
       ...writeSteps,
       ...compareVariables,

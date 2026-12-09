@@ -222,6 +222,254 @@ test.afterEach(async ({ page }): Promise<void> => {
   }
 });
 
+test('суточный график открывается в ширину страницы и восстанавливает данные после ошибки загрузки', async ({
+  page
+}): Promise<void> => {
+  let overviewCalls = 0;
+  let windowCalls = 0;
+  await page.route('**/api/reports/timeline/activity?**', route => {
+    overviewCalls++;
+    const at = Date.parse(
+      new URL(route.request().url()).searchParams.get('from')!
+    );
+    const variables = Array.from({ length: 24 }, (_, i) => ({
+      id: i + 2,
+      name: `Датчик ${i + 1}`,
+      unit: 'number',
+      lastAt: at,
+      marks: [[at, at]]
+    }));
+
+    return route.fulfill({
+      status: overviewCalls === 1 ? 503 : 200,
+      json: { variables, events: [], sessions: [] }
+    });
+  });
+  await page.route('**/api/reports/timeline/window?**', route => {
+    windowCalls++;
+
+    return route.fulfill({
+      status: windowCalls === 1 ? 503 : 200,
+      json: {
+        variables: [{ id: 1, name: 'Давление', unit: 'number' }],
+        frames: [],
+        legacySamples: [],
+        events: [],
+        actions: [],
+        extraEvents: 0,
+        maxReadingAgeMs: 15_000
+      }
+    });
+  });
+
+  await page.goto('/settings/action-history');
+  const standardTitle = page.getByRole('heading', {
+    name: 'История действий',
+    exact: true
+  });
+  await expect(standardTitle).toBeVisible();
+  const reference = (await standardTitle.boundingBox())!;
+  await page.goto('/storage');
+  const reportTitle = page.getByRole('heading', {
+    name: 'Отчёты',
+    exact: true
+  });
+  const pagePosition = async (): Promise<number[]> => {
+    const box = (await reportTitle.boundingBox())!;
+    return [box.x, box.y, box.width];
+  };
+  const views = page.getByTestId('StorageJournal-ViewSwitch');
+  const tableCalendar = page.locator('.reports-page__calendar');
+  await expect(tableCalendar).toBeVisible();
+  expect(await pagePosition()).toEqual([
+    reference.x,
+    reference.y,
+    reference.width
+  ]);
+  const calendarHeight = (await tableCalendar.boundingBox())!.height;
+  const calendarInset = await tableCalendar.evaluate(
+    field => getComputedStyle(field).paddingInlineStart
+  );
+  await views.getByText('График', { exact: true }).click();
+  const timeline = page.getByTestId('ReportsTimeline');
+  const toolbar = page.getByTestId('ReportsToolbar');
+  const expand = toolbar.getByRole('button', {
+    name: 'На весь экран',
+    exact: true
+  });
+  await expect(expand).toBeVisible();
+  await expect(toolbar.getByText('Переменные', { exact: true })).toBeVisible();
+  await expect(toolbar.getByTestId('ReportsTimeline-Time')).toBeVisible();
+  await expect(timeline.locator('.card-yui-kit')).toHaveCount(0);
+  const filterTop = (await tableCalendar.boundingBox())!.y;
+  expect(Math.abs((await expand.boundingBox())!.y - filterTop)).toBeLessThan(8);
+  expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(
+    false
+  );
+  await expect(page.getByTestId('StorageJournalPage')).not.toHaveClass(
+    /reports-page_fullscreen/
+  );
+  await expect(
+    timeline.getByRole('heading', { name: 'Активность за сутки' })
+  ).toHaveCount(0);
+  await expect(tableCalendar).toHaveCSS('height', calendarHeight + 'px');
+  await expect(tableCalendar).toHaveCSS('padding-inline-start', calendarInset);
+  await expect(timeline.getByTestId('TimelineDayChart')).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)'
+  );
+  expect(await pagePosition()).toEqual([
+    reference.x,
+    reference.y,
+    reference.width
+  ]);
+  const chart = timeline.getByTestId('TimelineDayChart');
+  await expect(chart).toHaveCSS('height', '360px');
+  expect((await chart.boundingBox())!.width).toBeCloseTo(
+    (await timeline.boundingBox())!.width,
+    0
+  );
+  await expect(timeline.locator('canvas')).toHaveCount(1);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Не удалось загрузить график за период' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Не удалось загрузить показания и события' })
+  ).toBeVisible();
+  await expect(timeline.getByRole('alert')).toHaveCount(0);
+  await expect
+    .poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight), { timeout: 12000 })
+    .toBe(true);
+  await expect(chart).toHaveCSS('height', '360px');
+  await expect(timeline.getByRole('button', { name: 'Повторить' })).toHaveCount(
+    0
+  );
+
+  const tables = timeline.getByRole('table');
+  await expect(tables).toHaveCount(3);
+  await expect(timeline.locator('th input')).toHaveCount(3);
+  const reading = tables
+    .first()
+    .getByRole('row')
+    .filter({ hasText: 'Давление' });
+  await expect(reading).toBeVisible({ timeout: 12_000 });
+  expect(overviewCalls).toBeGreaterThan(1);
+  await expect(reading.getByRole('cell').last()).toBeEmpty();
+  await tables.first().getByPlaceholder('Поиск переменной').fill('Отсутствует');
+  await expect(timeline.locator('tbody tr')).toHaveCount(0);
+
+  await expand.click();
+  await expect(chart).toHaveCSS('height', '360px');
+  await expect(
+    toolbar.getByRole('button', { name: 'Выйти из полноэкранного режима' })
+  ).toBeVisible();
+  await views.getByText('Таблицы', { exact: true }).click();
+  await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
+  await expect(toolbar.getByTestId('TimelineToolbar')).toHaveCount(0);
+  await expect(page.getByTestId('Reports-all-Sessions')).not.toHaveClass(
+    /card-yui-kit/
+  );
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(false);
+});
+
+test('щелчок закрепляет линию и показания при движении мыши и обновлении графика', async ({
+  page
+}): Promise<void> => {
+  await page.clock.install();
+  await page.route('**/api/reports/timeline/activity?**', route =>
+    route.fulfill({ json: { variables: [], events: [], sessions: [] } })
+  );
+  await page.route('**/api/reports/timeline/window?**', route => {
+    const from = new URL(route.request().url()).searchParams.get('from')!;
+    const variable = { id: 1, name: 'Давление', unit: 'number' };
+    const value = new Date(from).getUTCHours();
+
+    return route.fulfill({
+      json: {
+        variables: [variable],
+        frames: [
+          {
+            recordedAt: from,
+            checkpoint: true,
+            changes: [{ ...variable, value }]
+          }
+        ],
+        legacySamples: [],
+        events: [],
+        actions: [],
+        extraEvents: 0,
+        maxReadingAgeMs: 60_000
+      }
+    });
+  });
+
+  await page.goto('/storage');
+  await page
+    .getByTestId('StorageJournal-ViewSwitch')
+    .getByText('График', { exact: true })
+    .click();
+  const timeline = page.getByTestId('ReportsTimeline');
+  const clock = page
+    .getByTestId('ReportsToolbar')
+    .getByTestId('ReportsTimeline-Time');
+  const pressure = timeline
+    .getByRole('row')
+    .filter({ hasText: 'Давление' })
+    .getByRole('cell')
+    .last();
+  await expect(pressure).toHaveText(/\d+/);
+  const canvas = timeline
+    .getByTestId('TimelineDayChart')
+    .locator('canvas')
+    .first();
+  const box = (await canvas.boundingBox())!;
+  const firstX = Math.round(box.x + box.width * 0.31);
+  const nextX = Math.round(box.x + box.width * 0.67);
+  const y = Math.round(box.y + box.height * 0.45);
+  const marker = (): Promise<Buffer> =>
+    page.screenshot({
+      clip: { x: firstX - 3, y: y - 22, width: 7, height: 45 }
+    });
+  await page.mouse.move(nextX, y);
+  await page.mouse.move(0, 0);
+  const background = await marker();
+
+  await page.mouse.click(firstX, y);
+  const pinnedMarker = timeline.locator('.waterfall__cursor_pinned');
+  await expect(pinnedMarker).toBeVisible();
+  const pinned = (await clock.getAttribute('datetime'))!;
+  await expect(pressure).toHaveText(String(new Date(pinned).getUTCHours()));
+  await page.mouse.move(nextX, y);
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(6_000);
+  await expect(clock).toHaveAttribute('datetime', pinned);
+  await expect(pressure).toHaveText(String(new Date(pinned).getUTCHours()));
+  expect((await marker()).equals(background)).toBe(false);
+
+  await page.mouse.click(nextX, y);
+  await expect(clock).not.toHaveAttribute('datetime', pinned);
+  const next = (await clock.getAttribute('datetime'))!;
+  await expect(pressure).toHaveText(String(new Date(next).getUTCHours()));
+  await page.mouse.move(firstX, y);
+  await expect(clock).toHaveAttribute('datetime', next);
+  await expect.poll(async () => (await marker()).equals(background)).toBe(true);
+
+  await page.mouse.click(nextX, y);
+  await page.mouse.move(firstX, y);
+  await expect(clock).toHaveAttribute('datetime', pinned);
+  await expect(pinnedMarker).toHaveCount(0);
+  await canvas.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(clock).toHaveAttribute(
+    'datetime',
+    new Date(Date.parse(pinned) + 1000).toISOString()
+  );
+  await page.keyboard.press('Escape');
+  await expect(pinnedMarker).toHaveCount(0);
+});
+
 for (const mode of ['manual', 'auto'] as const) {
   test(`reports ${mode}: selected row, all its events in Excel, and displayed events in print`, async ({
     page
@@ -624,13 +872,21 @@ test('Excel exports events from the selected session within the date filter', as
       'StorageJournal-DateRange-DataPickerRange-Component-Start-Choose-HeaderBtn-Trigger'
     )
     .click();
-  await page.getByRole('gridcell', { name: 'November 20th, 2026' }).click();
   await page
     .getByTestId(
-      'StorageJournal-DateRange-DataPickerRange-Component-End-Choose-HeaderBtn-Trigger'
+      'StorageJournal-DateRange-DataPickerRange-Component-Start-Component'
     )
+    .getByRole('gridcell', { name: 'November 20th, 2026' })
     .click();
-  await page.getByRole('gridcell', { name: 'November 22nd, 2026' }).click();
+  await page
+    .getByTestId(
+      'StorageJournal-DateRange-DataPickerRange-Component-End-Component'
+    )
+    .getByRole('gridcell', { name: 'November 22nd, 2026' })
+    .click();
+  await page
+    .getByTestId('StorageJournal-DateRange-DataPickerRange-Save')
+    .click();
   const filterSizes = await page.evaluate(() =>
     [
       '.reports-page__calendar',
@@ -791,4 +1047,502 @@ test('a failed second page shows a notification and never downloads a partial re
   ).toBeVisible();
   await expect(page.getByTestId('Reports-ExportExcel')).toBeEnabled();
   expect(downloaded).toBe(false);
+});
+
+test('график показывает все сеансы и переменные периода и приближает выбранный сеанс', async ({
+  page
+}): Promise<void> => {
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const start = +day + 120_000;
+  const end = start + 12_000;
+  const variable = { id: 91, name: 'Давление', unit: 'number' };
+  const flag = { id: 92, name: 'Готовность', unit: 'flag' };
+  const system = { ...flag, isSystem: true };
+  const missing = { id: 93, name: 'Датчик', unit: 'number' };
+  const historical = {
+    id: 94,
+    name: 'Архивная переменная',
+    unit: 'number',
+    isSystem: true
+  };
+  let zoomed = false;
+  await page.route('**/api/reports/timeline/activity?**', route => {
+    const q = new URL(route.request().url()).searchParams;
+    zoomed =
+      Date.parse(q.get('from')!) === start &&
+      Date.parse(q.get('to')!) === end + 1;
+    return route.fulfill({
+      json: {
+        variables: [
+          { ...historical, lastAt: start + 1000, marks: [] },
+          {
+            ...variable,
+            lastAt: end - 1,
+            marks: [[start + 1000, start + 1000]]
+          }
+        ],
+        sessions: [
+          {
+            id: 44,
+            name: 'Оператор',
+            mode: 'manual',
+            startedAt: new Date(start).toISOString(),
+            endedAt: new Date(end).toISOString()
+          }
+        ],
+        events: [[start, start]]
+      }
+    });
+  });
+  await page.route('**/api/reports/timeline/window?**', route => {
+    const from = new URL(route.request().url()).searchParams.get('from');
+    return route.fulfill({
+      json: {
+        variables: [variable, system, missing],
+        frames: [
+          {
+            recordedAt: new Date(Date.parse(from!) - 3_600_000).toISOString(),
+            checkpoint: true,
+            changes: [{ ...missing, value: 17 }]
+          },
+          {
+            recordedAt: from,
+            checkpoint: true,
+            changes: [
+              { ...variable, value: 0 },
+              { ...flag, value: 0 },
+              { ...missing, value: null }
+            ]
+          }
+        ],
+        legacySamples: [],
+        events: [],
+        actions: [],
+        extraEvents: 0,
+        maxReadingAgeMs: 60001
+      }
+    });
+  });
+  await page.goto('/storage?view=network');
+  await expect(page).toHaveURL(/view=chart/);
+  await expect(
+    page.getByTestId('StorageJournal-ViewSwitch').getByText('Монитор')
+  ).toHaveCount(0);
+  const tables = page.getByTestId('ReportsTimeline').getByRole('table');
+  const values = tables.nth(0);
+  await expect(
+    values
+      .getByRole('row')
+      .filter({ hasText: 'Готовность' })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('0');
+  await expect(
+    values
+      .getByRole('row')
+      .filter({ hasText: 'Датчик' })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('17');
+  await expect(
+    values.getByRole('row').filter({ hasText: 'Архивная переменная' })
+  ).toBeVisible();
+  const showSystem = page.getByTestId('TimelineShowSystem');
+  await expect(showSystem).toBeChecked();
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(showSystem).not.toBeChecked();
+  await expect(values.getByText('Готовность', { exact: true })).toHaveCount(0);
+  await expect(
+    values.getByText('Архивная переменная', { exact: true })
+  ).toHaveCount(0);
+  await expect(values.getByText('Датчик', { exact: true })).toBeVisible();
+  await values.getByPlaceholder('Поиск переменной').fill('готовность');
+  await expect(values.locator('tbody tr')).toHaveCount(0);
+  await page.getByText('Показывать системные', { exact: true }).click();
+  await expect(values.locator('tbody tr')).toHaveCount(1);
+  await expect(values.getByRole('cell').last()).toHaveText('0');
+  await values.getByPlaceholder('Поиск переменной').fill('');
+  await tables
+    .nth(1)
+    .getByRole('button', { name: 'Показать сеанс №44' })
+    .click();
+  await expect.poll(() => zoomed).toBe(true);
+  await expect(page.getByTestId('ReportsTimeline-Time')).toHaveAttribute(
+    'datetime',
+    new Date(end - 1).toISOString()
+  );
+  await expect(
+    values
+      .getByRole('row')
+      .filter({ hasText: 'Давление' })
+      .getByRole('cell')
+      .last()
+  ).toHaveText('0');
+  await page.getByTestId('TimelineDayChart').locator('canvas').dblclick();
+  await expect.poll(() => zoomed).toBe(false);
+});
+
+test('период общий для таблиц и графика, последний вид восстанавливается при входе', async ({
+  page
+}): Promise<void> => {
+  await page.clock.setFixedTime(new Date('2026-11-24T12:00:00'));
+  const requests: URLSearchParams[] = [];
+  const start = new Date(2026, 10, 20);
+  const stop = new Date(2026, 10, 23);
+  await page.route('**/api/reports/timeline/activity?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    requests.push(params);
+    return route.fulfill({
+      json: {
+        from: params.get('from') ?? start.toISOString(),
+        variables: [],
+        events: [],
+        sessions: [
+          {
+            id: 45,
+            name: 'Оператор периода',
+            mode: 'auto',
+            startedAt: new Date(2026, 10, 20, 23).toISOString(),
+            endedAt: new Date(2026, 10, 21, 1).toISOString()
+          }
+        ]
+      }
+    });
+  });
+  await page.goto('/storage?view=chart');
+  const timeline = page.getByTestId('ReportsTimeline');
+  const views = page.getByTestId('StorageJournal-ViewSwitch');
+  const calendar = 'StorageJournal-DateRange-DataPickerRange-';
+  await page
+    .getByTestId(calendar + 'Component-Start-Choose-HeaderBtn-Trigger')
+    .click();
+  await page
+    .getByTestId(calendar + 'Component-Start-Component')
+    .getByRole('gridcell', { name: 'November 20th, 2026' })
+    .click();
+  await page
+    .getByTestId(calendar + 'Component-End-Component')
+    .getByRole('gridcell', { name: 'November 22nd, 2026' })
+    .click();
+  await page.getByTestId(calendar + 'Save').click();
+  await expect
+    .poll(() => requests.at(-1)?.get('from'))
+    .toBe(start.toISOString());
+  await expect.poll(() => requests.at(-1)?.get('to')).toBe(stop.toISOString());
+  const recorded = await page
+    .getByTestId('ReportsToolbar')
+    .getByTestId('ReportsTimeline-Time')
+    .getAttribute('datetime');
+  expect(Date.parse(recorded!)).toBeGreaterThanOrEqual(+start);
+  expect(Date.parse(recorded!)).toBeLessThan(+stop);
+  await expect(timeline.getByRole('slider')).toHaveCount(0);
+  const sessions = timeline.getByRole('table').nth(1);
+  await expect(sessions.getByRole('columnheader')).toHaveText([
+    'Пользователь',
+    'Сеанс',
+    'Время'
+  ]);
+  const row = sessions.getByRole('row').filter({ hasText: 'Оператор периода' });
+  await expect(row.getByRole('cell').nth(1)).toHaveText(
+    'Автоматический режим · №45'
+  );
+  await expect(row.getByRole('cell').nth(2)).toHaveText('23:00:00 / 01:00:00');
+  const tableRequest = page.waitForRequest(
+    req =>
+      req.url().includes('/journals/all/sessions?') &&
+      new URL(req.url()).searchParams.get('dateFrom') === start.toISOString()
+  );
+  await views.getByText('Таблицы', { exact: true }).click();
+  expect(new URL((await tableRequest).url()).searchParams.get('dateTo')).toBe(
+    new Date(+stop - 1).toISOString()
+  );
+  await views.getByText('График', { exact: true }).click();
+  await expect(timeline).toBeVisible();
+  await page.goto('/settings');
+  await page.goto('/storage');
+  await expect(timeline).toBeVisible();
+  await views.getByText('Таблицы', { exact: true }).click();
+  await expect(timeline).toHaveCount(0);
+  await page.goto('/storage');
+  await expect(page.getByTestId('Reports-all-Sessions')).toBeVisible();
+  await expect(timeline).toHaveCount(0);
+});
+
+test('выделение сохраняется на исходной шкале при перетаскивании в обе стороны', async ({
+  page
+}): Promise<void> => {
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 18));
+  const ranges: number[][] = [];
+  await page.route('**/api/reports/timeline/activity?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const from = params.get('from')!;
+    ranges.push([Date.parse(from), Date.parse(params.get('to')!)]);
+    return route.fulfill({
+      json: { from, sessions: [], variables: [], events: [] }
+    });
+  });
+  await page.goto('/storage?view=chart');
+  const chart = page.getByTestId('TimelineDayChart').locator('canvas');
+  const selection = page.getByTestId('TimelineSelection');
+  const reset = page.getByRole('button', { name: 'Весь период' });
+  await expect(chart).toBeVisible();
+  await expect.poll(() => ranges.length).toBeGreaterThan(0);
+  const full = ranges[0];
+  const bounds = (await chart.boundingBox())!;
+  const y = bounds.y + 13;
+  const x1 = Math.round(bounds.x + bounds.width * 0.35);
+  const x2 = Math.round(bounds.x + bounds.width * 0.72);
+  const x3 = Math.round(bounds.x + bounds.width * 0.55);
+  const x4 = Math.round(bounds.x + bounds.width * 0.22);
+
+  await page.mouse.click(x1, y);
+  await expect(page.locator('.waterfall__cursor_pinned')).toBeVisible();
+  const chartImage = (): Promise<string> =>
+    chart.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  const fullImage = await chartImage();
+  const expectSelection = async (start: number, end: number): Promise<void> => {
+    await expect(selection).toBeVisible();
+    const area = (await selection.boundingBox())!;
+    expect(Math.abs(area.x - Math.min(start, end))).toBeLessThan(1);
+    expect(Math.abs(area.width - Math.abs(end - start))).toBeLessThan(1);
+  };
+  await expect(
+    page.getByRole('button', { name: 'Снять фиксацию' })
+  ).toHaveCount(0);
+  await expect(reset).toHaveCount(0);
+  const drag = async (from: number, to: number): Promise<void> => {
+    await page.mouse.move(from, y);
+    await page.mouse.down();
+    await page.mouse.move(to, y, { steps: 5 });
+    await expect(selection).toBeVisible();
+  };
+
+  await drag(x1, x2);
+  await page.keyboard.press('Escape');
+  await expect(selection).toHaveCount(0);
+  await page.mouse.up();
+  await expect(reset).toHaveCount(0);
+
+  await drag(x1, x2);
+  await page.mouse.up();
+  await expectSelection(x1, x2);
+  expect(await chartImage()).toBe(fullImage);
+
+  await drag(x3, x4);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expectSelection(x1, x2);
+
+  await drag(x3, x4);
+  await page.mouse.up();
+  await expectSelection(x3, x4);
+  expect(await chartImage()).toBe(fullImage);
+  await page.mouse.dblclick(x2, y);
+  await expect(selection).toHaveCount(0);
+  expect(await chartImage()).toBe(fullImage);
+  for (const range of ranges) expect(range).toEqual(full);
+  await expect(reset).toHaveCount(0);
+});
+
+test('сеансы следуют за выделением и за минутой закреплённой точки', async ({
+  page
+}): Promise<void> => {
+  const day = new Date(2026, 10, 24);
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 23, 55));
+  const hour = 3_600_000;
+  const at = (offset: number): string => new Date(+day + offset).toISOString();
+  const session = (
+    id: number,
+    from: number,
+    to: number | null,
+    mode = 'manual'
+  ) => ({
+    id,
+    mode,
+    name: 'Admin.A.A',
+    startedAt: at(from),
+    endedAt: to === null ? null : at(to)
+  });
+  const noon = 12 * hour;
+  const sessions = [
+    session(1, -hour, 0),
+    session(2, hour, 2 * hour),
+    session(3, 9 * hour, 10 * hour),
+    session(4, 11 * hour, 14 * hour),
+    session(5, 11 * hour, noon),
+    session(308, noon, noon + 15_000, 'login'),
+    session(6, noon + 60_000, null)
+  ];
+  await page.route('**/api/reports/timeline/activity?**', route =>
+    route.fulfill({
+      json: {
+        from: new URL(route.request().url()).searchParams.get('from'),
+        sessions,
+        variables: [],
+        events: []
+      }
+    })
+  );
+  await page.route('**/api/reports/timeline/window?**', route =>
+    route.fulfill({
+      json: {
+        variables: [],
+        frames: [],
+        legacySamples: [],
+        events: [],
+        actions: [],
+        extraEvents: 0,
+        maxReadingAgeMs: 15_000
+      }
+    })
+  );
+  await page.goto('/storage?view=chart');
+  const timeline = page.getByTestId('ReportsTimeline');
+  const table = timeline.getByRole('table').nth(1);
+  const rows = table.locator('tbody tr');
+  const heading = timeline.getByRole('heading', {
+    name: 'Сеансы',
+    exact: true
+  });
+  const highlightedRows = table.locator('tbody tr.table-row_active');
+  await expect(rows).toHaveCount(6);
+  await expect(heading).toBeVisible();
+  await expect(highlightedRows).toHaveCount(0);
+  const canvas = timeline.locator('canvas');
+  const box = (await canvas.boundingBox())!;
+  const y = box.y + 12;
+  const x = (fraction: number): number => box.x + box.width * fraction;
+  await page.mouse.move(x(0.32), y);
+  await page.mouse.down();
+  await page.mouse.move(x(0.75), y, { steps: 4 });
+  await page.mouse.up();
+  await expect(rows).toHaveCount(5);
+  await expect(heading).toBeVisible();
+  await expect(highlightedRows).toHaveCount(0);
+  await expect(
+    table.getByRole('button', { name: 'Показать сеанс №2', exact: true })
+  ).toHaveCount(0);
+  await page.mouse.click(x(0.52), y);
+  await expect(heading).toBeVisible();
+  await expect(highlightedRows).toHaveCount(0);
+  await expect(
+    table.getByRole('button', { name: 'Показать сеанс №3', exact: true })
+  ).toHaveCount(0);
+  await page.mouse.click(x(0.52), y);
+  await expect(rows).toHaveCount(5);
+  await page.mouse.dblclick(x(0.52), y);
+  await expect(rows).toHaveCount(6);
+  await table
+    .getByRole('button', { name: 'Показать сеанс №308', exact: true })
+    .click();
+  await page.mouse.click(x(0.55), y);
+  await expect(rows).toHaveCount(2);
+  await expect(heading).toBeVisible();
+  await expect(highlightedRows).toHaveCount(0);
+  await expect(
+    table.getByRole('button', { name: 'Показать сеанс №308', exact: true })
+  ).toBeVisible();
+  await expect(
+    table.getByRole('button', { name: 'Показать сеанс №4', exact: true })
+  ).toBeVisible();
+  const events = timeline.getByRole('table').nth(2);
+  await expect(
+    events.getByText('Вход в систему', { exact: true })
+  ).toBeVisible();
+  await expect(
+    events.getByText('Завершён сеанс входа', { exact: true })
+  ).toBeVisible();
+  await expect(events).not.toContainText('Сеанс входа · №308');
+});
+
+test('мониторинг отдельно фильтрует системные сообщения и аварии режимов за период', async ({
+  page
+}): Promise<void> => {
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 12));
+  const queries: URLSearchParams[] = [];
+  let fail = false;
+  await page.route('**/api/system-messages/monitoring?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    queries.push(query);
+    if (fail) return route.fulfill({ status: 503, body: '' });
+    const event = {
+      id: '1',
+      createdAt: '2026-11-24T08:00:00.001234Z',
+      description: ''
+    };
+    const rows = [
+      {
+        ...event,
+        source: 'system',
+        severity: 'warning',
+        title: 'Проверить датчик'
+      },
+      {
+        ...event,
+        id: '2',
+        source: 'system',
+        severity: 'emergency',
+        title: 'Превышен предел'
+      },
+      {
+        ...event,
+        source: 'auto',
+        severity: 'emergency',
+        title: 'Сработал аварийный стоп'
+      }
+    ].filter(row =>
+      row.source === 'system'
+        ? ['all', row.severity].includes(query.get('severity')!)
+        : query.get('modes') === 'true'
+    );
+    return route.fulfill({
+      json: query.has('cursor')
+        ? { rows: [], next: null }
+        : { rows, next: 'older' }
+    });
+  });
+  await page.goto('/');
+  await page.getByText('Мониторинг', { exact: true }).click();
+  const toggle = page.getByRole('switch', { name: 'Аварии режимов' });
+  const rows = page.getByRole('table').locator('tbody tr');
+  await expect(rows).toHaveCount(3);
+  await expect(toggle).toBeChecked();
+  expect(queries[0].get('from')).toBe(new Date(2026, 10, 24).toISOString());
+  expect(queries[0].get('to')).toBe(new Date(2026, 10, 25).toISOString());
+  await page.getByTestId('Monitoring-Type').click();
+  await page.getByText('Предупреждения', { exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await toggle.click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Проверить датчик');
+  await page.getByRole('button', { name: 'Далее' }).click();
+  await expect(rows).toHaveCount(0);
+  await expect(
+    page.getByRole('columnheader', { name: 'Источник' })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Назад' }).click();
+  await expect(rows).toHaveCount(1);
+  await page
+    .getByTestId(
+      'Monitoring-Period-DataPickerRange-Component-Start-Choose-HeaderBtn-Trigger'
+    )
+    .click();
+  await page
+    .getByTestId('Monitoring-Period-DataPickerRange-Component-Start-Component')
+    .getByRole('gridcell', { name: 'November 20th, 2026' })
+    .click();
+  await page
+    .getByTestId('Monitoring-Period-DataPickerRange-Component-End-Component')
+    .getByRole('gridcell', { name: 'November 22nd, 2026' })
+    .click();
+  fail = true;
+  await page.getByTestId('Monitoring-Period-DataPickerRange-Save').click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Не удалось загрузить мониторинг' })
+  ).toBeVisible();
+  expect(queries.at(-1)?.get('to')).toBe(new Date(2026, 10, 23).toISOString());
+  fail = false;
+  await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
+  await expect(rows).toHaveCount(1, { timeout: 12000 });
 });

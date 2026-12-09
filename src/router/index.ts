@@ -13,6 +13,7 @@ import { isWorkMode } from '@/stores/system-settings';
 import useJournalsApi from '@/api/journals';
 import type { ProductionJournalMode } from '@/api/journals';
 import { showMessage } from '@/utils';
+import { SESSION_EXPIRED_EVENT } from '@/utils/api/server-session';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -83,6 +84,19 @@ const transitionWorkMode = async (
 
 export const closeActiveWorkModeSession = (): Promise<void> =>
   transitionWorkMode(null);
+
+window.addEventListener(SESSION_EXPIRED_EVENT, async (): Promise<void> => {
+  activeWorkModeSession = null;
+  requestedMode = null;
+
+  const route = router.currentRoute.value;
+  if (route.path !== '/') {
+    sessionStorage.setItem('redirectUrl', route.fullPath);
+    await router.replace('/');
+  }
+
+  showMessage('', 'Сеанс завершён. Войдите снова.', 'w');
+});
 
 const refreshWorkMode = async (): Promise<void> => {
   if (

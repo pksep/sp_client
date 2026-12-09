@@ -1,0 +1,41 @@
+interface DesktopWindow extends Window {
+  __TAURI__?: { core: { invoke: <T = void>(command: string) => Promise<T> } };
+}
+
+export function isDesktopApp(): boolean {
+  return (
+    typeof (window as DesktopWindow).__TAURI__?.core?.invoke === 'function'
+  );
+}
+
+export async function canShutdownComputer(): Promise<boolean> {
+  const core = (window as DesktopWindow).__TAURI__?.core;
+  if (typeof core?.invoke !== 'function') return false;
+
+  try {
+    return (await core.invoke<boolean>('can_shutdown_computer')) === true;
+  } catch {
+    return false;
+  }
+}
+
+export async function restartAfterUpdate(): Promise<void> {
+  const app = (window as DesktopWindow).__TAURI__;
+  if (!app) throw new Error('Перезапуск доступен в приложении Smart Press.');
+
+  await app.core.invoke('restart_after_update');
+}
+
+export async function requestComputerShutdown(): Promise<void> {
+  const app = (window as DesktopWindow).__TAURI__;
+  if (!app)
+    throw new Error('Для выключения ПК откройте приложение Smart Press.');
+
+  try {
+    await app.core.invoke('shutdown_computer');
+  } catch (error) {
+    throw new Error(
+      typeof error === 'string' ? error : 'Не удалось выключить ПК'
+    );
+  }
+}

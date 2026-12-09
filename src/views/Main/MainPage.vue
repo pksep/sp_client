@@ -147,6 +147,13 @@ const cardsData: MainPageCard[] = [
     workMode: 'auto'
   },
   {
+    title: 'Мониторинг',
+    route: '/monitoring',
+    modes: ['manual', 'auto'],
+    controls: ['stand', 'computer', 'both'],
+    position: 'bottom'
+  },
+  {
     title: 'Отчёты',
     route: '/storage',
     modes: ['manual', 'auto'],
@@ -248,12 +255,15 @@ onMounted(() => {
   padding: 50px 60px;
   border-radius: 12px;
   width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   align-self: center;
 }
 
 .main-page__row {
   display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 40px;
 }

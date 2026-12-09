@@ -3,7 +3,9 @@
     <button
       class="on-off-switch__btn on-off-switch__btn--on"
       type="button"
+      :aria-pressed="modelValue === true"
       :class="{ 'on-off-switch__btn--active': modelValue === true }"
+      :disabled="disabled || disableOn"
       @click="$emit('update:modelValue', true)"
     >
       Вкл
@@ -11,7 +13,9 @@
     <button
       class="on-off-switch__btn on-off-switch__btn--off"
       type="button"
+      :aria-pressed="modelValue === false"
       :class="{ 'on-off-switch__btn--active': modelValue === false }"
+      :disabled="disabled"
       @click="$emit('update:modelValue', false)"
     >
       Выкл
@@ -21,7 +25,9 @@
 
 <script setup lang="ts">
 defineProps<{
-  modelValue: boolean;
+  modelValue: boolean | null;
+  disabled?: boolean;
+  disableOn?: boolean;
 }>();
 
 defineEmits<{
@@ -67,7 +73,17 @@ defineEmits<{
   color: #fff;
 }
 
-.on-off-switch__btn:hover:not(.on-off-switch__btn--active) {
+.on-off-switch__btn:enabled:hover:not(.on-off-switch__btn--active) {
   background: #cbd5e1;
+}
+
+.on-off-switch__btn:focus-visible {
+  outline: 2px solid var(--action-primary-bg, #2563eb);
+  outline-offset: -2px;
+}
+
+.on-off-switch__btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 </style>

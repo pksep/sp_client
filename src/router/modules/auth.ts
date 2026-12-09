@@ -19,7 +19,7 @@ export async function isAuth(
         sessionStorage.setItem('redirectUrl', to.fullPath);
       }
 
-      if (hadAuth || to.path !== from.path) {
+      if (hadAuth || (to.path !== '/' && to.path !== from.path)) {
         showMessage('', 'Пользователь не авторизирован', 'e');
       }
 

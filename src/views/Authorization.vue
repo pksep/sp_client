@@ -180,11 +180,14 @@
           ]"
         ></span>
       </div>
+      <footer v-if="shutdownAvailable" class="authorization__power">
+        <ShutdownButton :pending="shutdownPending" @confirm="shutdownComputer" />
+      </footer>
     </section>
   </main>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, onBeforeMount, reactive } from 'vue';
+import { computed, onMounted, onBeforeMount, reactive, ref } from 'vue';
 import { showMessage } from '@/utils';
 import { type NavigationFailure, useRouter } from 'vue-router';
 
@@ -194,6 +197,8 @@ import { useUsersStore } from '@/stores/users';
 import AuthorizationFigure from '@/components/Authorization/AuthorizationFigure.vue';
 import LoginForm from '@/components/Authorization/LoginForm.vue';
 import Password from '@/components/Authorization/Password.vue';
+import ShutdownButton from '@/components/Authorization/ShutdownButton.vue';
+import { canShutdownComputer, requestComputerShutdown } from '@/utils/desktop';
 import Avatar from '@/UI/Avatar/Avatar.vue';
 import NewYearLights from '@/UI/Holidays/NewYearLights.vue';
 
@@ -201,6 +206,29 @@ const usersStore = useUsersStore();
 const authStore = useAuthStore();
 
 const router = useRouter();
+
+const shutdownPending = ref(false);
+const shutdownAvailable = ref(false);
+
+onMounted(async (): Promise<void> => {
+  shutdownAvailable.value = await canShutdownComputer();
+});
+
+const shutdownComputer = async (): Promise<void> => {
+  if (shutdownPending.value) return;
+  shutdownPending.value = true;
+
+  try {
+    await requestComputerShutdown();
+    showMessage('', 'Команда выключения принята', 's');
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Не удалось выключить ПК';
+    showMessage('', message, 'e');
+  } finally {
+    shutdownPending.value = false;
+  }
+};
 
 const emits = defineEmits(['exit']);
 
@@ -336,6 +364,44 @@ section.authorization__block {
 
 .authorization__block--relative {
   position: relative;
+}
+
+.authorization__power {
+  display: flex;
+  justify-content: flex-end;
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+}
+
+@media (max-width: 640px), (max-height: 640px) {
+  section.authorization__block > .authorization__power {
+    position: static;
+    margin: 12px 6px 0;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 481px) {
+  main.authorization {
+    --max-padding: 12px;
+  }
+
+  section.authorization__block {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+  }
+
+  section.authorization__block > :is(.login-form, .authorization__block-sessions) {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  section.authorization__block :deep(.authorization__block--login) {
+    margin-block: 8px;
+    gap: 12px;
+  }
 }
 
 .authorization__block:has(.authorization__toolbar) {

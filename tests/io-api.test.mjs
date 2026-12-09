@@ -14,8 +14,8 @@ const patch = mock(async (_url, payload) => ({
 const get = mock();
 const put = mock();
 
-mock.module('../src/utils/api/server-api.ts', () => ({
-  default: { get, patch, put }
+mock.module('../src/api/factory-settings.ts', () => ({
+  useFactorySettingsApi: () => ({ get, patch, put })
 }));
 
 const { default: useIOApi } = await import('../src/api/io.ts');

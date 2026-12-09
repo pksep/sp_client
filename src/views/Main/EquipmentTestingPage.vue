@@ -1,104 +1,109 @@
 <template>
-  <BasePage class="equipment-testing" data-testid="EquipmentTesting">
+  <BasePage
+    class="equipment-testing viewport-table-page"
+    data-testid="EquipmentTesting"
+  >
     <template #title>Тестирование</template>
-    <template #default>
-      <span v-if="loading" role="status">Загрузка…</span>
-      <div class="equipment-testing__table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Название</th>
-              <th scope="col">Тип</th>
-              <th scope="col">Контроллер</th>
-              <th scope="col">Регистр</th>
-              <th scope="col">Связь с контроллером</th>
-              <th scope="col">Текущее значение</th>
-              <th scope="col">Команда теста</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="row in channels"
-              :key="row.key"
-              :data-testid="`Testing-${row.key}`"
+    <span v-if="loading" role="status">Загрузка…</span>
+    <YTableNew
+      class="equipment-testing__table"
+      is-show-horizontal-scroll
+      is-show-vertical-scroll
+      :aria-busy="loading"
+    >
+      <template #head>
+        <YHeadTableRowNew>
+          <YTableTh v-for="column in columns" :key="column" scope="col">{{
+            column
+          }}</YTableTh>
+        </YHeadTableRowNew>
+      </template>
+      <template #body>
+        <YTableRowNew
+          v-for="row in channels"
+          :key="row.key"
+          :data-testid="`Testing-${row.key}`"
+        >
+          <YTableTd>
+            {{ row.name }}
+            <small
+              v-if="row.description"
+              class="equipment-testing__description"
+              >{{ row.description }}</small
             >
-              <td>
-                {{ row.name }}
-                <small v-if="row.description">{{ row.description }}</small>
-              </td>
-              <td>{{ typeLabel(row) }}</td>
-              <td>{{ row.plcName }}</td>
-              <td>{{ row.register ?? 'Не задан' }}</td>
-              <td>
-                <span
-                  class="equipment-testing__status"
-                  :class="{
-                    'equipment-testing__status--online':
-                      readings[row.key] != null,
-                    'equipment-testing__status--offline':
-                      readings[row.key] === null
-                  }"
-                >
-                  {{ connectionLabel(readings[row.key]) }}
-                </span>
-              </td>
-              <td>
-                <output
-                  aria-live="off"
-                  class="equipment-testing__reading"
-                  :aria-label="`Текущее значение: ${row.name}`"
-                  >{{ valueLabel(row) }}</output
-                >
-              </td>
-              <td>
-                <template v-if="row.writable">
-                  <div
-                    class="equipment-testing__switch"
-                    role="group"
-                    :aria-label="`Команда теста: ${row.name}`"
-                  >
-                    <button
-                      type="button"
-                      :aria-pressed="requested[row.key] === true"
-                      :disabled="pending !== null || readings[row.key] == null"
-                      @click="send(row, true)"
-                    >
-                      Вкл
-                    </button>
-                    <button
-                      type="button"
-                      :aria-pressed="requested[row.key] !== true"
-                      :disabled="pending !== null"
-                      @click="send(row, false)"
-                    >
-                      Выкл
-                    </button>
-                  </div>
-                  <small v-if="pending === row.key" role="status"
-                    >Проверка команды…</small
-                  >
-                  <small
-                    v-else-if="
-                      requested[row.key] !== undefined &&
-                      readings[row.key] !== requested[row.key]
-                    "
-                    class="equipment-testing__error"
-                  >
-                    Состояние не подтверждено
-                  </small>
-                </template>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </template>
+          </YTableTd>
+          <YTableTd>{{ typeLabel(row) }}</YTableTd>
+          <YTableTd>{{ row.plcName }}</YTableTd>
+          <YTableTd>{{ row.register ?? 'Не задан' }}</YTableTd>
+          <YTableTd>
+            <YBadges
+              disabled
+              readonly
+              :text="connectionLabel(readings[row.key])"
+              :type="connectionColor(readings[row.key])"
+            />
+          </YTableTd>
+          <YTableTd class="equipment-testing__center">
+            <output
+              aria-live="off"
+              class="equipment-testing__reading"
+              :aria-label="`Текущее значение: ${row.name}`"
+              >{{ valueLabel(row) }}</output
+            >
+          </YTableTd>
+          <YTableTd class="equipment-testing__center">
+            <template v-if="row.writable">
+              <OnOffSwitch
+                class="equipment-testing__toggle"
+                role="group"
+                :aria-label="`Команда теста: ${row.name}`"
+                :disable-on="readings[row.key] == null"
+                :disabled="pending !== null"
+                :model-value="commandValue(row)"
+                @update:model-value="enabled => send(row, enabled)"
+              />
+              <small v-if="pending === row.key" role="status"
+                >Проверка команды…</small
+              >
+              <small
+                v-else-if="
+                  requested[row.key] !== undefined &&
+                  readings[row.key] !== requested[row.key]
+                "
+                class="equipment-testing__error"
+                >Состояние не подтверждено</small
+              >
+            </template>
+          </YTableTd>
+        </YTableRowNew>
+      </template>
+    </YTableNew>
   </BasePage>
 </template>
 
 <script setup lang="ts">
+import {
+  Badges as YBadges,
+  BadgesTypeEnum,
+  HeadTableRowNew as YHeadTableRowNew,
+  TableNew as YTableNew,
+  TableRowNew as YTableRowNew,
+  TableTd as YTableTd,
+  TableTh as YTableTh
+} from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 import { useEquipmentTesting, type TestChannel } from './useEquipmentTesting';
+
+const columns = [
+  'Название',
+  'Тип',
+  'Контроллер',
+  'Регистр',
+  'Связь с контроллером',
+  'Текущее значение',
+  'Команда теста'
+];
 
 const { channels, readings, requested, pending, loading, send } =
   useEquipmentTesting();
@@ -110,6 +115,20 @@ function typeLabel(row: TestChannel): string {
     return row.binary ? 'Дискретный вход' : 'Аналоговый вход';
 
   return row.binary ? 'Флаг' : 'Числовая переменная';
+}
+
+function commandValue(row: TestChannel): boolean | null {
+  const value = requested.value[row.key] ?? readings.value[row.key];
+
+  return typeof value === 'boolean' ? value : null;
+}
+
+function connectionColor(
+  value: number | boolean | null | undefined
+): BadgesTypeEnum {
+  if (value === undefined) return BadgesTypeEnum.default;
+
+  return value === null ? BadgesTypeEnum.red : BadgesTypeEnum.green;
 }
 
 function connectionLabel(value: number | boolean | null | undefined): string {
@@ -129,88 +148,66 @@ function valueLabel(row: TestChannel): string {
 </script>
 
 <style scoped>
-.equipment-testing__table-wrap {
-  max-width: 100%;
-  overflow-x: auto;
+.equipment-testing,
+.equipment-testing__table {
+  min-width: 0;
 }
-.equipment-testing table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--white, #fff);
+
+.equipment-testing__table {
+  flex: 1;
+  min-height: 0;
+  --th-vertical-padding: 14px;
+  --th-horizontal-padding: 6px;
+  --td-vertical-padding: 6px;
+  --td-horizontal-padding: 8px;
 }
-.equipment-testing th,
-.equipment-testing td {
-  text-align: left;
-  vertical-align: middle;
-  padding: 8px 12px;
-  border: 0;
-  border-bottom: 1px solid #e5e7eb;
+
+.equipment-testing__table :deep(.table__table) {
+  min-width: 1000px;
 }
-.equipment-testing th {
-  background: var(--background-light-color, #f3f4f6);
-  font-weight: 500;
+
+.equipment-testing__table :deep(th:first-child) {
+  width: 22%;
 }
+
+.equipment-testing__table :deep(th:nth-child(4)) {
+  width: 8%;
+}
+
+.equipment-testing__table :deep(th:last-child) {
+  width: 16%;
+}
+
 .equipment-testing small {
   display: block;
   margin-top: 3px;
-  color: #555f70;
 }
-.equipment-testing__status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  white-space: nowrap;
+
+.equipment-testing__description {
+  color: var(--text-secondary);
 }
-.equipment-testing__status::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #8992a0;
-}
-.equipment-testing__status--online::before {
-  background: #15803d;
-}
-.equipment-testing__status--offline::before {
-  background: #b91c1c;
-}
-.equipment-testing__switch {
-  display: inline-flex;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  overflow: hidden;
-}
+
 .equipment-testing__reading {
   display: inline-block;
   min-width: 6ch;
   padding: 5px 8px;
   border-radius: 4px;
-  background-color: var(
-    --surface-input-secondary,
-    var(--background-light-color)
-  );
+  background: var(--surface-input-secondary, var(--background-light-color));
   font-variant-numeric: tabular-nums;
 }
-.equipment-testing__switch button {
-  padding: 6px 10px;
-  color: inherit;
-  background: white;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
+
+.equipment-testing__center {
+  text-align: center;
+  vertical-align: middle;
 }
-.equipment-testing__switch button[aria-pressed='true'] {
-  background: #e2e8f0;
+
+.equipment-testing__toggle {
+  max-width: 160px;
+  height: 48px;
+  margin-inline: auto;
 }
-.equipment-testing__switch button:first-child[aria-pressed='true'] {
-  background: #166534;
-  color: white;
-}
-.equipment-testing__switch button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-.equipment-testing .equipment-testing__error {
-  color: #b91c1c;
+
+.equipment-testing__error {
+  color: var(--text-danger, #b91c1c);
 }
 </style>

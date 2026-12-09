@@ -1,5 +1,10 @@
 import { onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
-import useIOApi from '@/api/io';
+import {
+  fetchTestOutputs,
+  readTestInputs,
+  readTestOutputs,
+  setTestOutput
+} from '@/api/equipment-testing';
 import usePlcApi from '@/api/plc';
 import useVariablesApi from '@/api/variables';
 import { VARIABLE_UNIT_LABELS } from '@/stores/interfaces/variable';
@@ -32,7 +37,6 @@ interface EquipmentTesting {
 }
 
 export function useEquipmentTesting(): EquipmentTesting {
-  const io = useIOApi();
   const plcApi = usePlcApi();
   const variableApi = useVariablesApi();
   const channels = ref<TestChannel[]>([]);
@@ -57,7 +61,7 @@ export function useEquipmentTesting(): EquipmentTesting {
       if (!active) return;
 
       const outputs = await Promise.all(
-        plcs.map(plc => io.fetchPlcOutputs(plc.id))
+        plcs.map(plc => fetchTestOutputs(plc.id))
       );
       if (!active) return;
 
@@ -72,7 +76,7 @@ export function useEquipmentTesting(): EquipmentTesting {
             plcName: plc.name,
             kind: 'output',
             name: output.name,
-            description: output.description,
+            description: output.description ?? '',
             binary,
             writable: binary && output.controlRegister != null,
             register: binary ? output.stateRegister : output.valueRegister,
@@ -91,7 +95,14 @@ export function useEquipmentTesting(): EquipmentTesting {
           kind: variable.sourceInputId != null ? 'input' : 'variable',
           sourceInputId: variable.sourceInputId ?? undefined,
           name: variable.name,
-          description: variable.description,
+          description:
+            variable.readOnly &&
+            variable.sourceInputId == null &&
+            variable.description.startsWith(
+              'Служебная переменная для проверки состояния батареи ПЛК:'
+            )
+              ? ''
+              : variable.description,
           binary,
           writable: false,
           register: variable.registerAddress,
@@ -112,6 +123,7 @@ export function useEquipmentTesting(): EquipmentTesting {
 
     lastRead.set(key, version);
     readings.value[key] = value;
+    if (requested.value[key] === value) delete requested.value[key];
   }
 
   async function read(group: TestChannel[]): Promise<void> {
@@ -119,7 +131,7 @@ export function useEquipmentTesting(): EquipmentTesting {
     const first = group[0];
     try {
       if (first.kind === 'output' && first.plcId !== null) {
-        const values = await io.fetchPlcOutputValues(first.plcId);
+        const values = await readTestOutputs(first.plcId);
         for (const row of group) {
           const value = values.find(item => item.outputId === row.id);
           publish(
@@ -129,7 +141,7 @@ export function useEquipmentTesting(): EquipmentTesting {
           );
         }
       } else if (first.kind === 'input' && first.plcId !== null) {
-        const values = await io.fetchPlcInputValues(first.plcId);
+        const values = await readTestInputs(first.plcId);
         for (const row of group) {
           const value = values.find(item => item.inputId === row.sourceInputId);
           publish(
@@ -186,7 +198,7 @@ export function useEquipmentTesting(): EquipmentTesting {
 
     pending.value = row.key;
     try {
-      await io.setPlcOutputValue(row.plcId, row.id, { state: enabled });
+      await setTestOutput(row.plcId, row.id, enabled);
       if (active) requested.value[row.key] = enabled;
     } catch (error) {
       if (active)

@@ -33,13 +33,15 @@
         :class="classMain"
         :data-testid="`${props.dataTestid}-Main`"
       >
-        <h4
-          v-if="$slots['title']"
-          class="modal-right__title"
-          :data-testid="`${props.dataTestid}-Main-Title`"
-        >
-          <slot name="title"></slot>
-        </h4>
+        <slot name="header">
+          <h4
+            v-if="$slots['title']"
+            class="modal-right__title"
+            :data-testid="`${props.dataTestid}-Main-Title`"
+          >
+            <slot name="title"></slot>
+          </h4>
+        </slot>
 
         <slot></slot>
       </div>

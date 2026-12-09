@@ -1,35 +1,40 @@
 import { defineStore } from 'pinia';
-import { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifications.dto';
+import type { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifications.dto';
+
+interface ActiveNotification extends AddUserActionNotifiedDto {
+  pushKey: number;
+}
 
 export const useNotificationsStore = defineStore('notifications', {
   state: () => ({
-    _userActionNotified: [],
-    _timeout: 3000
+    _userActionNotified: [] as ActiveNotification[],
+    nextPushKey: Date.now()
   }),
   getters: {
-    getUserActionNotified: state => state._userActionNotified,
-    getTimeout: state => state._timeout / 1000
+    getUserActionNotified: state => state._userActionNotified
   },
   actions: {
-    addUserActionNotified(action: AddUserActionNotifiedDto): void {
-      const lastItem = this._userActionNotified.at(-1);
-      const existingIndex = this._userActionNotified.findIndex(
-        item => item.id === action.id
-      );
-      if (this._userActionNotified.length >= 4) {
-        this._userActionNotified.shift();
-      }
+    addUserActionNotified(
+      action: AddUserActionNotifiedDto,
+      distinctOccurrence = false
+    ): void {
+      const queue = this._userActionNotified;
+      const index = queue.findIndex(item => item.id === action.id);
+      if (
+        index < 0 &&
+        !distinctOccurrence &&
+        queue.at(-1)?.message === action.message
+      )
+        return;
 
-      if (existingIndex !== -1) {
-        this._userActionNotified[existingIndex] = { ...action };
+      const pushKey = ++this.nextPushKey;
+      const notification = { ...action, pushKey };
+      if (index >= 0) {
+        queue.splice(index, 1, notification);
       } else {
-        if (action.message !== lastItem?.message) {
-          this._userActionNotified.push({ ...action });
-        }
+        if (queue.length >= 4) queue.shift();
+        queue.push(notification);
       }
-      setTimeout(() => {
-        this.removeUserActionNotified(action.id);
-      }, this._timeout);
     },
 
     removeUserActionNotified(_id: string | number): void {

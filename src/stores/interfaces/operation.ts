@@ -17,6 +17,10 @@ export interface IOperationVariable {
   readOnly?: boolean;
 }
 
+export type CycleLoopTrigger =
+  | { type: 'repeat'; count: number }
+  | { type: 'variable' };
+
 export interface IOperation {
   id: number;
   emergencyAfterSeconds?: number | null;
@@ -26,6 +30,7 @@ export interface IOperation {
   characteristicVariables: IOperationVariable[];
   compareAssignments?: IOperationCompareAssignment[];
   waitAssignments?: IOperationWaitAssignment[];
+  loop?: CycleLoopTrigger;
 }
 
 export interface IOperationCompareAssignment {

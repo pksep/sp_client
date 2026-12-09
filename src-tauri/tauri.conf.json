@@ -10,15 +10,19 @@
     "frontendDist": "../build"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Smart Press",
         "width": 1440,
         "height": 900,
-        "minWidth": 1024,
-        "minHeight": 720,
-        "resizable": true,
-        "fullscreen": false
+        "resizable": false,
+        "fullscreen": true,
+        "decorations": false,
+        "minimizable": false,
+        "maximizable": false,
+        "closable": false,
+        "devtools": false
       }
     ],
     "security": {
