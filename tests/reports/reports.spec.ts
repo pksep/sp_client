@@ -1806,7 +1806,8 @@ test('красная отметка вне сеанса показывает п�
   );
   const toolbar = (await page.getByTestId('ReportsToolbar').boundingBox())!;
   const calendar = (await page
-    .getByTestId('StorageJournal-DateRange')
+    .getByTestId('ReportsToolbar')
+    .locator('.reports-page__calendar')
     .boundingBox())!;
   const view = (await page
     .getByTestId('StorageJournal-ViewSwitch')
