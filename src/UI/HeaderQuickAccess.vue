@@ -60,6 +60,18 @@
               >{{ item.label }}</RouterLink
             >
           </template>
+          <template v-if="group.id === 'other' && desktop">
+            <button
+              class="quick-access__link"
+              type="button"
+              @click="checkUpdates"
+            >
+              Проверить обновления
+            </button>
+            <button class="quick-access__link" type="button" @click="showLogs">
+              Открыть папку с логами
+            </button>
+          </template>
         </div>
       </div>
     </div>
@@ -71,11 +83,16 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemSettingsStore } from '@/stores/system-settings';
+import { useDesktopUpdateStore } from '@/stores/desktop-update';
+import { isDesktopApp, openLogFolder } from '@/utils/desktop';
+import { showMessage } from '@/utils';
 
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
 const settings = useSystemSettingsStore();
+const updates = useDesktopUpdateStore();
+const desktop = isDesktopApp();
 const sections = [
   { id: 'modes', label: 'Режимы', routes: ['manual-mode', 'auto-mode'] },
   {
@@ -110,7 +127,7 @@ const groups = computed(() =>
           ];
         })
     }))
-    .filter(group => group.links.length)
+    .filter(group => group.links.length || (desktop && group.id === 'other'))
 );
 
 const nav = ref<HTMLElement | null>(null);
@@ -121,6 +138,21 @@ const compactOpen = ref(false);
 function close(): void {
   openGroup.value = null;
   compactOpen.value = false;
+}
+
+function checkUpdates(): void {
+  close();
+  updates.requestUpdateCheck();
+}
+
+async function showLogs(): Promise<void> {
+  close();
+  try {
+    await openLogFolder();
+  } catch (error) {
+    console.error('Не удалось открыть папку с логами', error);
+    showMessage('', 'Не удалось открыть папку с логами.', 'e');
+  }
 }
 
 function toggleSections(): void {
@@ -194,12 +226,13 @@ onBeforeUnmount((): void => {
   text-decoration: none;
   white-space: nowrap;
 }
-.quick-access__button {
+.quick-access__button,
+button.quick-access__link {
   cursor: pointer;
 }
 .quick-access__button:hover,
 .quick-access__button[aria-expanded='true'],
-a.quick-access__link:hover {
+.quick-access__link:not([aria-disabled]):hover {
   background: var(--background-light-color, #f2f4f7);
 }
 .quick-access__button.current,

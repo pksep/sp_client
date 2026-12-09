@@ -7,6 +7,8 @@
     "allow-shutdown-computer",
     "allow-exit-kiosk",
     "allow-restart-after-update",
+    "allow-write-application-log",
+    "allow-open-log-folder",
     "core:window:allow-close",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",

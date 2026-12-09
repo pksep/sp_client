@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod journal;
 mod power;
 
 use tauri::Manager;
@@ -25,6 +26,7 @@ fn exit_kiosk(app: tauri::AppHandle) {
 
 #[tauri::command]
 fn restart_after_update(app: tauri::AppHandle) {
+    log::info!("Перезапуск после установки обновления");
     app.request_restart();
 }
 
@@ -37,13 +39,28 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            if let Ok(dir) = app.path().app_log_dir() {
+                journal::install(dir);
+                log::info!("Запуск Smart Press {}", app.package_info().version);
+            }
+            Ok(())
+        })
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
+        .append_invoke_initialization_script(include_str!("webview-log.js"))
         .invoke_handler(tauri::generate_handler![
             can_shutdown_computer,
             shutdown_computer,
             exit_kiosk,
-            restart_after_update
+            restart_after_update,
+            journal::write_application_log,
+            journal::open_log_folder
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Tauri application")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                log::info!("Завершение Smart Press");
+            }
+        });
 }

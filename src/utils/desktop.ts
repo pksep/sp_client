@@ -26,6 +26,13 @@ export async function restartAfterUpdate(): Promise<void> {
   await app.core.invoke('restart_after_update');
 }
 
+export async function openLogFolder(): Promise<void> {
+  const app = (window as DesktopWindow).__TAURI__;
+  if (!app) throw new Error('Журналы доступны в настольном приложении.');
+
+  await app.core.invoke('open_log_folder');
+}
+
 export async function requestComputerShutdown(): Promise<void> {
   const app = (window as DesktopWindow).__TAURI__;
   if (!app)

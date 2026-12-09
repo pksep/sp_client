@@ -135,6 +135,77 @@ test('omits the power controls in a browser', async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test('desktop menu opens logs and reports manual update results to an operator', async ({
+  page
+}) => {
+  const user = {
+    id: 18,
+    serviceNumber: '018',
+    login: 'Fixture',
+    role: 'operator',
+    token: 'fixture'
+  };
+  await page.addInitScript(auth => {
+    localStorage.setItem('auth', JSON.stringify(auth));
+    window.openedFolders = 0;
+    window.updateChecks = 0;
+    const core = {
+      metadata: { currentWindow: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async command => {
+        if (command === 'open_log_folder') {
+          window.openedFolders++;
+          return;
+        }
+        if (command === 'plugin:updater|check') {
+          window.updateChecks++;
+          if (window.updateChecks === 3)
+            throw new Error('fixture feed offline');
+          if (window.updateChecks === 4)
+            return {
+              rid: 1,
+              version: '1.2.0',
+              currentVersion: '1.0.0',
+              rawJson: {}
+            };
+          return null;
+        }
+        if (command === 'plugin:updater|download') return 2;
+      }
+    };
+    window.__TAURI__ = { core };
+    window.__TAURI_INTERNALS__ = core;
+  }, user);
+  await page.route('**/api/auth/check', route =>
+    route.fulfill({ json: { ok: true, user } })
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
+  const menu = page.getByRole('button', { name: 'Остальное' });
+  const check = page.getByRole('button', { name: 'Проверить обновления' });
+  await menu.click();
+  await expect(page.getByRole('link', { name: 'Тестирование' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Открыть папку с логами' }).click();
+  await expect.poll(() => page.evaluate(() => window.openedFolders)).toBe(1);
+  await menu.click();
+  await check.click();
+  await expect(
+    page.getByText('Установлена актуальная версия Smart Press.')
+  ).toBeVisible();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText(/fixture feed offline/)).toBeVisible();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText('Обновление Smart Press 1.2.0')).toBeVisible();
+  await page.getByRole('button', { name: 'Позже' }).click();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText('Обновление Smart Press 1.2.0')).toBeVisible();
+  expect(await page.evaluate(() => window.updateChecks)).toBe(4);
+});
+
 test('requires a native shutdown capability and explicit confirmation', async ({
   page
 }) => {
