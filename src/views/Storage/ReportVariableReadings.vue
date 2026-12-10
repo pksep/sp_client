@@ -3,19 +3,13 @@
     <div class="timeline__reading-filters">
       <h2>Значения переменных</h2>
       <div class="timeline__filter-options">
-        <label class="timeline__system-filter"
-          ><YCheckbox
-            v-model="changedOnly"
-            data-testid="TimelineChangedOnly"
-          />{{
-            tracks
-              ? 'Только изменённые за период'
-              : 'Только изменённые за минуту'
-          }}</label
-        >
+        <label class="timeline__system-filter">
+          <YCheckbox v-model="changedOnly" data-testid="TimelineChangedOnly" />
+          <span>Изменённые</span>
+        </label>
         <label class="timeline__system-filter">
           <YCheckbox v-model="showSystem" data-testid="TimelineShowSystem" />
-          <span>Показывать системные</span>
+          <span>Системные</span>
         </label>
       </div>
     </div>
@@ -333,7 +327,7 @@ defineExpose({ exportSections });
 }
 .timeline__filter-options {
   display: flex;
-  flex: 1 1 210px;
+  flex: 1 1 auto;
   justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;

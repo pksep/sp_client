@@ -97,7 +97,7 @@
         >
           <template #head>
             <YHeadTableRowNew>
-              <YTableTh scope="col">Время</YTableTh>
+              <YTableTh class="timeline__event-time" scope="col">Время</YTableTh>
               <YTableTh scope="col">Тип</YTableTh>
               <YTableTh scope="col">Событие</YTableTh>
               <YTableTh scope="col">Инициатор</YTableTh>
@@ -126,7 +126,7 @@
                   :datetime="new Date(event.time).toISOString()"
                   :title="sampleTime(event.time)"
                 >
-                  {{ sampleTime(event.time) }}
+                  {{ dateLabel(event.time) }}<br />{{ eventClock.format(event.time) }}
                 </time>
               </YTableTd>
               <YTableTd>
@@ -228,6 +228,13 @@ const clock = new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit',
   minute: '2-digit',
   second: '2-digit'
+});
+
+const eventClock = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  fractionalSecondDigits: 3
 });
 
 function midnight(time: Date | number, days = 0): number {
@@ -990,7 +997,9 @@ defineExpose({ canExport, exportTimeline });
   align-items: flex-end;
   justify-content: center;
   gap: 2px;
-  min-height: 32px;
+  width: 19rem;
+  max-width: 100%;
+  min-height: calc(2.5em + 2px);
   line-height: 1.25;
   font-size: 14px;
   font-weight: 600;
@@ -1019,6 +1028,9 @@ defineExpose({ canExport, exportTimeline });
 }
 .timeline__event-time time {
   white-space: nowrap;
+}
+.timeline__details :deep(th.timeline__event-time) {
+  width: 7.25rem;
 }
 .timeline__section h2 {
   margin: 0;

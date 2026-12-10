@@ -45,11 +45,43 @@
             />
           </div>
         </div>
-        <div
-          v-if="view === 'График'"
-          ref="chartTools"
-          class="reports-page__chart-tools"
-        />
+        <div class="reports-page__tools">
+          <div
+            v-if="view === 'График'"
+            ref="chartTools"
+            class="reports-page__chart-tools"
+          />
+          <div class="reports-page__export-actions">
+            <YButton
+              v-if="view === 'Таблицы' && tableLoadFailed"
+              :size="SizesEnum.small"
+              @click="retryTableLoad"
+            >Повторить загрузку</YButton>
+            <YButton
+              data-testid="Reports-ExportExcel"
+              :disabled="
+                reportExport !== null || (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading)
+              "
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.primary"
+              @click="exportReport('excel')"
+            >
+              {{ reportExport === 'excel' ? 'Подготовка...' : 'Экспорт Excel' }}
+            </YButton>
+            <YButton
+              data-testid="Reports-Print"
+              :disabled="
+                reportExport !== null ||
+                (view === 'График' ? !timeline?.canExport : !tablesReadyToPrint)
+              "
+              :size="SizesEnum.small"
+              :type="ButtonTypeEnum.primary"
+              @click="exportReport('print')"
+            >
+              {{ reportExport === 'print' ? 'Подготовка...' : 'Печать' }}
+            </YButton>
+          </div>
+        </div>
       </div>
 
       <ReportsTimeline
@@ -410,37 +442,6 @@
             />
           </div>
         </section>
-      </div>
-
-      <div class="reports-page__export-actions">
-        <YButton
-          v-if="view === 'Таблицы' && tableLoadFailed"
-          :size="SizesEnum.small"
-          @click="retryTableLoad"
-        >Повторить загрузку</YButton>
-        <YButton
-          data-testid="Reports-ExportExcel"
-          :disabled="
-            reportExport !== null || (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading)
-          "
-          :size="SizesEnum.small"
-          :type="ButtonTypeEnum.primary"
-          @click="exportReport('excel')"
-        >
-          {{ reportExport === 'excel' ? 'Подготовка...' : 'Экспорт Excel' }}
-        </YButton>
-        <YButton
-          data-testid="Reports-Print"
-          :disabled="
-            reportExport !== null ||
-            (view === 'График' ? !timeline?.canExport : !tablesReadyToPrint)
-          "
-          :size="SizesEnum.small"
-          :type="ButtonTypeEnum.primary"
-          @click="exportReport('print')"
-        >
-          {{ reportExport === 'print' ? 'Подготовка...' : 'Печать' }}
-        </YButton>
       </div>
     </template>
   </BasePage>
@@ -1490,32 +1491,43 @@ onUnmounted((): void => {
 .reports-page__toolbar {
   display: flex;
   flex: none;
-  align-items: flex-start;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px 12px;
   margin-bottom: 16px;
 }
 
 .reports-page__filters {
   display: flex;
-  flex: 1;
   min-width: 0;
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
 }
 
-.reports-page__chart-tools {
+.reports-page__tools {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px 12px;
   min-width: 0;
-  margin-inline-start: auto;
 }
 
-@media (min-width: 821px) {
-  .reports-page__toolbar:has(.reports-page__chart-tools) {
-    display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
-    align-items: center;
+.reports-page__chart-tools {
+  min-width: 0;
+}
+
+@media (min-width: 1121px) {
+  .reports-page__toolbar,
+  .reports-page__tools {
+    flex-wrap: nowrap;
+  }
+
+  .reports-page__filters,
+  .reports-page__export-actions {
+    flex-shrink: 0;
   }
 }
 
@@ -1558,11 +1570,10 @@ onUnmounted((): void => {
 
 .reports-page__export-actions {
   display: flex;
-  flex: none;
+  max-width: 100%;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: 12px;
 }
 
 .reports-page__sections {
@@ -1737,7 +1748,7 @@ onUnmounted((): void => {
   line-height: 1.35;
 }
 
-@media (min-width: 641px) and (max-width: 1120px) {
+@media (min-width: 641px) and (max-width: 1500px) {
   .reports-page__filters {
     column-gap: 6px;
   }
@@ -1783,10 +1794,6 @@ onUnmounted((): void => {
   .reports-page__th {
     --th-vertical-padding: 10px;
   }
-
-  .reports-page__export-actions {
-    margin-top: 8px;
-  }
 }
 
 @media (max-width: 820px) {
@@ -1806,8 +1813,7 @@ onUnmounted((): void => {
   .reports-page__calendar,
   .reports-page__filter,
   .reports-page__mode-filter,
-  .reports-page__mode-switch,
-  .reports-page__export-actions {
+  .reports-page__mode-switch {
     width: 100%;
     min-width: 0;
   }

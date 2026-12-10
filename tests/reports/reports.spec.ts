@@ -858,8 +858,7 @@ test('reports fill the viewport until a session opens with taller tables', async
     expect((await events.boundingBox())!.height).toBeGreaterThan(220);
   }
 
-  const print = report.getByTestId('Reports-Print');
-  await print.scrollIntoViewIfNeeded();
+  const print = report.getByTestId('ReportsToolbar').getByTestId('Reports-Print');
   await expect(print).toBeInViewport();
 
   await page.setViewportSize({ width: 1056, height: 893 });
@@ -1396,7 +1395,7 @@ test('график показывает все сеансы и переменн�
   ).toBeVisible();
   const showSystem = page.getByTestId('TimelineShowSystem');
   await expect(showSystem).toBeChecked();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Системные', { exact: true }).click();
   await expect(showSystem).not.toBeChecked();
   await expect(values.getByText('Готовность', { exact: true })).toHaveCount(0);
   await expect(
@@ -1405,7 +1404,7 @@ test('график показывает все сеансы и переменн�
   await expect(values.getByText('Датчик', { exact: true })).toBeVisible();
   await values.getByPlaceholder('Поиск переменной').fill('готовность');
   await expect(values.locator('tbody tr')).toHaveCount(0);
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Системные', { exact: true }).click();
   await expect(values.locator('tbody tr')).toHaveCount(1);
   await expect(values.locator('tbody tr').getByRole('cell').nth(2)).toHaveText(
     '0'
@@ -1884,7 +1883,12 @@ test('красная отметка вне сеанса показывает п�
     .boundingBox())!;
   expect(calendar.x).toBeCloseTo(toolbar.x, 0);
   expect(view.x + view.width).toBeLessThan(legend.x);
-  expect(time.x + time.width).toBeCloseTo(toolbar.x + toolbar.width, 0);
+  const excel = (await page.getByTestId('Reports-ExportExcel').boundingBox())!;
+  const print = (await page.getByTestId('Reports-Print').boundingBox())!;
+  expect(time.x + time.width).toBeLessThan(excel.x);
+  expect(excel.x + excel.width).toBeLessThan(print.x);
+  expect(print.x + print.width).toBeCloseTo(toolbar.x + toolbar.width, 0);
+  expect(print.y + print.height / 2).toBeCloseTo(time.y + time.height / 2, 0);
   expect(time.y + time.height / 2).toBeCloseTo(
     calendar.y + calendar.height / 2,
     0
@@ -1944,7 +1948,7 @@ test('красная отметка вне сеанса показывает п�
     )
     .toEqual(exported);
 
-  await page.getByText('Только изменённые за период', { exact: true }).click();
+  await page.getByText('Изменённые', { exact: true }).click();
   const rows = timeline.getByRole('table').nth(2).locator('tbody tr');
   await expect(rows).toHaveCount(1);
   await expect(rows.first().getByRole('cell')).toHaveText([
@@ -1953,6 +1957,23 @@ test('красная отметка вне сеанса показывает п�
     '1',
     ''
   ]);
+
+  const stamp = eventsTable.getByRole('row').filter({ hasText: alarm.title }).locator('time');
+  for (const width of [1920, 1440, 1024, 901, 768, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await stamp.innerText()).toBe('24.11.2026\n12:00:00,475');
+    const textFits = await stamp.evaluate(element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const cell = element.closest('td')!.getBoundingClientRect();
+
+      return Array.from(range.getClientRects()).every(rect => rect.right <= cell.right + 1);
+    });
+    expect(textFits, `Время события при ширине ${width}`).toBe(true);
+    const bar = (await page.getByTestId('ReportsToolbar').boundingBox())!;
+    const last = (await page.getByTestId('Reports-Print').boundingBox())!;
+    expect(last.x + last.width).toBeCloseTo(bar.x + bar.width, 0);
+  }
 });
 
 test('мониторинг отдельно фильтрует системные сообщения и аварии режимов за период', async ({
