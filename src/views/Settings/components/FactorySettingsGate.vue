@@ -57,10 +57,17 @@ import {
   TextFieldEnum
 } from '@pksep/yui';
 import { factoryGrantKey, unlockFactorySettings } from '@/api/factory-settings';
+import { useAuthStore } from '@/stores/auth';
+import {
+  readFactoryGrant,
+  rememberFactoryGrant
+} from '@/utils/factory-session';
 import { showMessage, showRequestError } from '@/utils';
 
 const router = useRouter();
-const grant = ref('');
+const auth = useAuthStore();
+const sessionToken = auth.getAuth?.token;
+const grant = ref(readFactoryGrant(sessionToken));
 const password = ref('');
 const pending = ref(false);
 let active = true;
@@ -73,7 +80,8 @@ async function unlock(): Promise<void> {
   pending.value = true;
   try {
     const result = await unlockFactorySettings(password.value);
-    if (active) {
+    if (active && sessionToken && auth.getAuth?.token === sessionToken) {
+      rememberFactoryGrant(sessionToken, result);
       password.value = '';
       grant.value = result;
     }
@@ -105,7 +113,6 @@ function cancel(): void {
 onBeforeUnmount((): void => {
   active = false;
   password.value = '';
-  grant.value = '';
 });
 </script>
 

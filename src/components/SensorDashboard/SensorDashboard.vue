@@ -188,13 +188,12 @@ import {
 } from 'vue';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { GaugeChart, LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import { GaugeChart } from 'echarts/charts';
+import { formatChartValue, sensorLineOption } from './sensor-line-option';
 import { GridLayout, GridItem } from 'grid-layout-plus';
 import type { EChartsOption } from 'echarts';
 
-use([CanvasRenderer, GaugeChart, LineChart, GridComponent, TooltipComponent]);
+use([GaugeChart]);
 import type { Socket } from 'socket.io-client';
 import useSchedulesApi from '@/api/schedules';
 import {
@@ -621,95 +620,15 @@ const getChartScale = (id: string): { min: number; max: number } => {
   };
 };
 
-const formatAxisSeconds = (seconds: number): string => {
-  if (Math.abs(seconds) < 1) return seconds.toFixed(3);
-  if (Math.abs(seconds) < 10) return seconds.toFixed(2);
-
-  return seconds.toFixed(1);
-};
-
-const formatChartValue = (value: number): string => {
-  if (!Number.isFinite(value)) return '—';
-
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-};
-
 const makeLineOption = (id: string): EChartsOption => {
   const gauge = getGauge(id);
-  const schedule = gauge?.schedule;
-  const color = schedule ? scheduleTypeColors[schedule.type] : '#6366f1';
-  const points = getChartPoints(id);
-  const scale = getChartScale(id);
-  const unit = gauge?.unit || '';
-
-  return {
-    // При шаге 10 мс анимация создала бы непрерывную перерисовку и лишнюю
-    // нагрузку на панель оператора.
-    animation: false,
-    grid: { top: 14, right: 16, bottom: 30, left: 54 },
-    tooltip: {
-      trigger: 'axis' as const,
-      valueFormatter: (value: number | string | Array<number | string>) => {
-        const measuredValue = Array.isArray(value) ? value[1] : value;
-        const formattedValue = formatChartValue(Number(measuredValue));
-
-        return unit ? `${formattedValue} ${unit}` : formattedValue;
-      }
-    },
-    xAxis: {
-      type: 'value' as const,
-      name: 'с',
-      nameLocation: 'middle' as const,
-      nameGap: 20,
-      nameTextStyle: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 13
-      },
-      axisLine: { lineStyle: { color: '#94a3b8' } },
-      axisTick: { show: false },
-      axisLabel: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 12,
-        formatter: (value: number) => formatAxisSeconds(value)
-      },
-      splitLine: { show: true, lineStyle: { color: '#e2e8f0' } }
-    },
-    yAxis: {
-      type: 'value' as const,
-      min: scale.min,
-      max: scale.max,
-      name: unit,
-      nameTextStyle: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 13,
-        align: 'left' as const
-      },
-      axisLine: { show: true, lineStyle: { color: '#94a3b8' } },
-      axisLabel: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 12,
-        formatter: (value: number) => value.toFixed(1)
-      },
-      splitLine: { lineStyle: { color: '#e2e8f0' } }
-    },
-    series: [
-      {
-        name: gauge?.label || 'График',
-        type: 'line' as const,
-        data: points,
-        showSymbol: points.length <= 100,
-        symbol: 'circle',
-        symbolSize: 6,
-        smooth: false,
-        lineStyle: { width: 3, color },
-        itemStyle: { color }
-      }
-    ]
-  };
+  return sensorLineOption({
+    name: gauge?.label || 'График',
+    color: gauge?.schedule ? scheduleTypeColors[gauge.schedule.type] : '#6366f1',
+    points: getChartPoints(id),
+    scale: getChartScale(id),
+    unit: gauge?.unit || ''
+  });
 };
 
 const getErrorMessage = (error: unknown, fallback: string): string => {

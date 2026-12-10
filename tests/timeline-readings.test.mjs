@@ -3,6 +3,7 @@ import { replayTimeline } from '../src/utils/timeline-readings.ts';
 import {
   activityLanes,
   mergeTimelineActivity,
+  markBounds,
   timeOnMark
 } from '../src/utils/report-timeline-chart.ts';
 
@@ -64,7 +65,7 @@ describe('Воспроизведение показаний', () => {
       changedAt: null
     });
   });
-  test('сохраняет последнее показание после перерыва любой длины', () => {
+  test('отличает последнее известное показание от текущего после перерыва', () => {
     const source = {
       ...window,
       frames: [
@@ -79,7 +80,11 @@ describe('Воспроизведение показаний', () => {
     expect(valueAt(849)).toBe(42);
     expect(valueAt(850)).toBe(0);
     expect(valueAt(15_850)).toBe(0);
-    expect(valueAt(86_400_000)).toBe(0);
+    expect(replayTimeline(source, time + 86_400_000)[0]).toMatchObject({
+      value: null,
+      lastValue: 0,
+      lastAt: time + 850
+    });
   });
 
   test('пропускает пустые показания и учитывает время архивного замера', () => {
@@ -104,15 +109,100 @@ describe('Воспроизведение показаний', () => {
     };
     expect(replayTimeline(source, time - 110_000)).toEqual([]);
     expect(replayTimeline(source, time - 1)[0]).toMatchObject({
-      value: 12,
+      value: null,
+      lastValue: 12,
+      lastAt: time - 100_000,
       archived: true
     });
-    expect(replayTimeline(source, time + 80_000)[0]?.value).toBe(0);
+    expect(replayTimeline(source, time + 80_000)[0]).toMatchObject({
+      value: null,
+      unavailable: true,
+      lastValue: 0,
+      lastAt: time
+    });
     expect(replayTimeline(source, time + 100_000)[0]).toMatchObject({
       value: 12,
       archived: true
     });
   });
+});
+
+test('две границы импульса между опросами видны на момент аварии и после неё', () => {
+  const write = (offset, previous, value) => ({
+    variableId: 1,
+    name: variable.name,
+    unit: variable.unit,
+    at: iso(offset),
+    previous,
+    value,
+    raw: false
+  });
+  const source = {
+    ...window,
+    frames: [window.frames[0], window.frames[2]],
+    writes: [write(200, 0, 1), write(300, 1, 1), write(675, 1, 0)]
+  };
+  expect(replayTimeline(source, time + 199)[0]).toMatchObject({
+    value: 0,
+    changes: 0
+  });
+  expect(replayTimeline(source, time + 475)[0]).toMatchObject({
+    previousValue: 0,
+    value: 1,
+    changes: 1
+  });
+  expect(replayTimeline(source, time + 8000)[0]).toMatchObject({
+    previousValue: 0,
+    value: 0,
+    changes: 2
+  });
+  const singleWrite = { ...source, writes: [write(200, 0, 1)] };
+  expect(replayTimeline(singleWrite, time + 8000)[0]).toMatchObject({
+    value: 0,
+    changes: 2
+  });
+});
+
+test('пустой архивный образец не отменяет свежее измерение', () => {
+  const sample = { variableId: 1, variableName: variable.name, measurementUnit: variable.unit };
+  const source = { ...window, frames: [], legacySamples: [
+    { ...sample, recordedAt: iso(0), value: 12 },
+    { ...sample, recordedAt: iso(2000), value: null }
+  ] };
+  expect(replayTimeline(source, time + 3000)[0]).toMatchObject({ value: 12, lastAt: time });
+  expect(replayTimeline(source, time + 16000)[0].value).toBeNull();
+});
+
+test('учитывает новую запись после одинакового показания предыдущей минуты', () => {
+  const source = { ...window, frames: [-3000, -2000].map((offset, index) => ({
+    recordedAt: iso(offset), checkpoint: true, changes: [{ ...variable, value: index }]
+  })), writes: [{ variableId: 1, name: variable.name, at: iso(200), previous: 0, value: 1, raw: false }] };
+  expect(replayTimeline(source, time + 475)[0]).toMatchObject({ changes: 1, previousValue: 0, value: 1 });
+});
+
+test('выбирает отметку по окрашенным пикселям у правого края', () => {
+  expect(timeOnMark([[994, 994]], 992, 9, 992, ([first, last]) => markBounds(first, last, 1000, 9))).toBe(994);
+});
+
+test('совпавшие по времени опрос и запись учитываются один раз только при одинаковом переходе', () => {
+  const frames = window.frames.slice(0, 2);
+  const write = { variableId: 1, name: variable.name, value: 42, at: iso(2000), raw: false };
+  const changes = previous => replayTimeline({
+    ...window, frames, writes: [{ ...write, previous }]
+  }, time + 2000)[0].changes;
+
+  expect(changes(0)).toBe(1);
+  expect(changes(7)).toBe(2);
+});
+
+test('разделяет перекрывающиеся сеансы и исключает невидимые из выбора', () => {
+  const sessions = [[1,-1000,-1], [2,-500,900], [3,300,650]].map(([id,start,end]) => ({
+    id, name: String(id), mode: 'manual', startedAt: iso(start), endedAt: iso(end)
+  }));
+  const manual = activityLanes({ sessions, variables: [] }, time, time + 1000)
+    .filter(lane => lane.name === 'Ручной режим');
+  expect(manual.map(lane => lane.items.map(item => item.sessionId))).toEqual([[2], [3]]);
+  expect(manual[0].items[0].start).toBe(time);
 });
 
 describe('Дорожки суточного графика', () => {
@@ -124,27 +214,23 @@ describe('Дорожки суточного графика', () => {
       ],
       events: [[time + 100, time + 100]],
       sessions: [
-        { startedAt: iso(-1000), endedAt: iso(900) },
-        { startedAt: iso(300), endedAt: null }
+        { mode: 'manual', startedAt: iso(-1000), endedAt: iso(900) },
+        { mode: 'auto', startedAt: iso(300), endedAt: null }
       ]
     };
-    const [sessions, events, changes, ...other] = activityLanes(
+    const [manual, auto, runs, events, alarms, stable, changes] = activityLanes(
       data,
       time,
       time + 10000
     );
-    expect(sessions.marks).toEqual([
-      [time, time + 900],
-      [time + 300, time + 10000]
-    ]);
-    expect(events.marks).toEqual([
-      [time + 100, time + 100],
-      [time + 900, time + 900],
-      [time + 300, time + 300]
-    ]);
+    expect(manual.marks).toEqual([[time, time + 900]]);
+    expect(auto.marks).toEqual([[time + 300, time + 10000]]);
+    expect(events.marks).toEqual([[time + 100, time + 100]]);
+    expect(runs.marks).toEqual([]);
+    expect(alarms.alarm).toBe(true);
     expect(changes.name).toBe('Давление');
     expect(changes.marks).toEqual([[time + 500, time + 500]]);
-    expect(other).toEqual([]);
+    expect(stable).toMatchObject({ name: 'Без изменений', marks: [] });
   });
 });
 
@@ -167,11 +253,19 @@ test('объединяет историю и сегодняшний день б�
   const session = { id: 7, startedAt: iso(-1000), endedAt: null };
   const first = {
     ...variable,
+    firstValue: 3,
+    lastValue: 0,
+    lastValueAt: time - 100,
+    changes: 1,
     marks: [[time - 100, time - 100]],
     lastAt: time - 100
   };
   const last = {
     ...variable,
+    firstValue: 0,
+    lastValue: 8,
+    lastValueAt: time + 200,
+    changes: 1,
     marks: [[time + 200, time + 200]],
     lastAt: time + 200
   };
@@ -193,7 +287,12 @@ test('объединяет историю и сегодняшний день б�
   expect(merged.from).toBe(before.from);
   expect(merged.sessions).toEqual(after.sessions);
   expect(merged.variables).toEqual([
-    { ...last, marks: [...first.marks, ...last.marks] },
+    {
+      ...last,
+      firstValue: 3,
+      changes: 2,
+      marks: [...first.marks, ...last.marks]
+    },
     archive
   ]);
   expect(merged.events).toEqual([...first.marks, ...last.marks]);

@@ -9,6 +9,7 @@ RUN npm install -g bun
 ENV CI=1
 
 COPY package.json bun.lock* ./
+COPY patches ./patches
 RUN bun install --frozen-lockfile
 
 ARG ENV_FILE=.env.production

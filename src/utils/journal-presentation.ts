@@ -4,9 +4,33 @@ import type {
   ProductionJournalMode
 } from '@/api/journals';
 
+export function reportUserName(
+  user?: { initial?: string | null; login?: string } | null
+): string {
+  const fullName = user?.initial?.trim() ?? '';
+  const [surname, ...givenNames] = fullName.split(/\s+/);
+
+  if (
+    !surname ||
+    [surname, ...givenNames].every(word =>
+      /^(администратор|оператор|admin|operator)$/i.test(word)
+    )
+  ) {
+    return user?.login?.trim() ?? '';
+  }
+
+  const initials = givenNames
+    .flatMap(part => part.split('.'))
+    .filter(Boolean)
+    .map(part => part[0].toLocaleUpperCase('ru') + '.');
+
+  return [surname, initials.join('')].filter(Boolean).join(' ');
+}
+
 export interface JournalPresentationContext {
   sessions?: readonly IWorkModeSession[];
   events?: readonly IProductionJournalRecord[];
+  cycleStarts?: ReadonlyMap<unknown, IProductionJournalRecord>;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -56,6 +80,39 @@ export const getEventType = (record: IProductionJournalRecord): string => {
 const getName = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() ? value.trim() : null;
 
+export function describeJournalError(message: string, action = ''): string {
+  if (!message && /аварийно остановлен/i.test(action))
+    return 'Причина аварийного останова в исходной записи не указана.';
+
+  return message.replace(
+    /(^|: )Req timed out(?:; err: Timeout)?$/i,
+    '$1контроллер не прислал ответ на запрос Modbus в отведённое время (Req timed out)'
+  );
+}
+
+export function emergencyDescription(
+  record: Pick<IProductionJournalRecord, 'action' | 'details'>
+): string {
+  const error = getName(record.details?.error);
+  const source = record.details?.source;
+  const origin =
+    source === 'physical_panel'
+      ? 'С пульта'
+      : source === 'screen'
+        ? 'С экрана'
+        : '';
+  const address = record.details?.registerAddress;
+  return [
+    record.action,
+    getName(record.details?.controlLabel) ?? getName(record.details?.buttonLabel),
+    describeJournalError(error ?? '', origin ? '' : record.action),
+    origin,
+    address != null && `Регистр ${address}`
+  ]
+    .filter(Boolean)
+    .join('. ');
+}
+
 const isLegacyStoppedCycle = (record: IProductionJournalRecord): boolean =>
   getEventType(record) === 'cycle_stop' &&
   !record.success &&
@@ -63,6 +120,7 @@ const isLegacyStoppedCycle = (record: IProductionJournalRecord): boolean =>
   /остановлен/i.test(record.action);
 
 export const getEventLabel = (record: IProductionJournalRecord): string => {
+  if (record.isEmergency) return 'Авария';
   if (isLegacyStoppedCycle(record)) return 'Прерывание выполнения';
 
   return EVENT_LABELS[getEventType(record)] ?? 'Производственное событие';
@@ -85,7 +143,7 @@ export const getCycleName = (
     .find(run => run.cycleId === cycleId);
   if (sessionRun?.cycleName) return sessionRun.cycleName;
 
-  const relatedStart = context.events?.find(
+  const relatedStart = context.cycleStarts?.get(cycleId) ?? context.events?.find(
     event =>
       event.details?.cycleId === cycleId &&
       getEventType(event) === 'cycle_start'
@@ -109,6 +167,7 @@ export const getEventDescription = (
   const cycleName = getCycleName(record, context);
   const eventType = getEventType(record);
 
+  if (record.isEmergency) return emergencyDescription(record);
   if (isLegacyStoppedCycle(record)) {
     return cycleName
       ? `Выполнение цикла «${cycleName}» прервано командой СТОП`
@@ -146,7 +205,7 @@ export const getEventDescription = (
 
   const error = record.details?.error;
   if (typeof error === 'string' && error.trim()) {
-    return `${record.action}: ${error}`;
+    return `${record.action}: ${describeJournalError(error)}`;
   }
 
   return record.action;
@@ -155,6 +214,8 @@ export const getEventDescription = (
 export const getEventResult = (
   record: IProductionJournalRecord
 ): { label: string; badgeType: 'green' | 'orange' | 'red' } => {
+  if (record.isEmergency) return { label: 'Авария', badgeType: 'red' };
+
   if (
     isLegacyStoppedCycle(record) ||
     (record.success &&
@@ -169,6 +230,16 @@ export const getEventResult = (
 };
 
 export const getEventSource = (record: IProductionJournalRecord): string => {
+  if (record.isEmergency) {
+    if (record.details?.source === 'physical_panel') return 'Пульт';
+    if (
+      record.details?.source === 'screen' ||
+      getEventType(record) === 'manual_action'
+    )
+      return 'Пользователь';
+    return 'Процесс';
+  }
+
   const operatorEvents = [
     'mode_enter',
     'mode_exit',
@@ -310,6 +381,7 @@ export const getNewValue = (record: IProductionJournalRecord): string => {
     return formatValue(details.enabled);
   }
 
+  if (record.isEmergency && details.newStatus == null) return 'Авария';
   if (details.newStatus !== undefined) {
     return formatValue(details.newStatus);
   }

@@ -12,6 +12,34 @@ const sections = [
   ['inputs-outputs', 'StoragePage']
 ];
 
+test('находит и выбирает переменную аварийного стопа с клавиатуры', async ({ page }) => {
+  const user = { id: 1, role: 'admin', login: 'Fixture', serviceNumber: '001', token: 'fixture' };
+  await page.addInitScript(auth => localStorage.setItem('auth', JSON.stringify(auth)), user);
+  await page.route('**/api/auth/check', route => route.fulfill({ json: { ok: true, user } }));
+  await page.route('**/api/variables', route => route.fulfill({
+    json: [
+      { id: 7, name: 'Насос подачи', registerAddress: 100 },
+      { id: 8, name: 'Задвижка', registerAddress: 101 }
+    ]
+  }));
+  let saved;
+  await page.route('**/api/stop-button/settings', async route => {
+    const settings = { inputAddress: 42, outputs: [{ variableId: 8, value: 0 }, { variableId: 8, value: 1 }] };
+    if (route.request().method() === 'PUT') saved = route.request().postDataJSON();
+    await route.fulfill({ json: settings });
+  });
+
+  await page.goto('/settings/emergency-stop');
+  const field = page.getByRole('combobox', { name: /Переменная 1/ });
+  await field.focus();
+  await field.fill('подачи');
+  await expect(page.getByRole('option', { name: 'Насос подачи' })).toBeVisible();
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect.poll(() => saved?.outputs[0].variableId).toBe(7);
+});
+
 test('factory password protects each settings page and its configuration requests', async ({
   context,
   page,
@@ -38,7 +66,8 @@ test('factory password protects each settings page and its configuration request
   } = await login.json();
   const headers = { Authorization: 'Bearer ' + token };
   try {
-    await page.addInitScript(
+    await page.goto('/');
+    await page.evaluate(
       auth => localStorage.setItem('auth', JSON.stringify(auth)),
       {
         token,
@@ -87,11 +116,13 @@ test('factory password protects each settings page and its configuration request
     await page.getByRole('button', { name: 'Отмена', exact: true }).click();
     await expect(page.getByTestId('SettingsPage')).toBeVisible();
 
+    await page.getByTestId('SettingsPage-Link-ControlValve').click();
+    await expect(field).toBeVisible();
+    await field.fill(FACTORY_PASSWORD);
+    await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+    await expect(page.getByTestId('ControlValvePage')).toBeVisible();
+
     for (const [path, testId] of sections) {
-      await page.goto('/settings/' + path);
-      await expect(field, path).toBeVisible({ timeout: 15000 });
-      await expect(page.getByTestId(testId)).toHaveCount(0);
-      await field.fill(FACTORY_PASSWORD);
       const registers =
         path === 'inputs-outputs'
           ? page.waitForResponse(
@@ -99,8 +130,9 @@ test('factory password protects each settings page and its configuration request
                 new URL(response.url()).pathname === '/api/common-io-registers'
             )
           : undefined;
-      await page.getByRole('button', { name: 'Открыть', exact: true }).click();
+      await page.goto('/settings/' + path);
       await expect(page.getByTestId(testId)).toBeVisible();
+      await expect(field).toHaveCount(0);
       if (registers) {
         const response = await registers;
         expect(response.status()).toBe(200);
@@ -110,10 +142,29 @@ test('factory password protects each settings page and its configuration request
     await expect.poll(() => protectedRequests.length).toBeGreaterThan(0);
     expect(protectedRequests).not.toContain('missing');
     await page.reload();
-    await expect(field).toBeVisible();
+    await expect(page.getByTestId('StoragePage')).toBeVisible();
+    await expect(field).toHaveCount(0);
     await page.goto('/settings/variables');
     await expect(page.getByTestId('VariablesPage')).toBeVisible();
     await expect(field).toHaveCount(0);
+    const nextLogin = await context.request.post('/api/auth/login', {
+      data: { serviceNumber: SP_TEST_USER, password: SP_TEST_PASSWORD }
+    });
+    expect(nextLogin.status()).toBe(201);
+    const nextUser = await nextLogin.json();
+    try {
+      await page.evaluate(
+        user => localStorage.setItem('auth', JSON.stringify(user)),
+        nextUser
+      );
+      await page.goto('/settings/inputs');
+      await expect(field).toBeVisible();
+      await expect(page.getByTestId('PlcInputsPage')).toHaveCount(0);
+    } finally {
+      await context.request.post('/api/auth/logout', {
+        headers: { Authorization: 'Bearer ' + nextUser.token }
+      });
+    }
   } finally {
     await context.request.post('/api/auth/logout', { headers });
   }

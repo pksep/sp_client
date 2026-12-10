@@ -5,104 +5,44 @@
         <div class="timeline__legend">
           <YBadges disabled text="Переменные" :type="BadgesTypeEnum.blue" />
           <YBadges disabled text="События" :type="BadgesTypeEnum.orange" />
-          <YBadges disabled text="Сеансы" :type="BadgesTypeEnum.green" />
+          <YBadges disabled text="Аварии" :type="BadgesTypeEnum.red" />
         </div>
         <div class="timeline__clock">
+          <span
+            v-if="cursorMode !== 'pinned' || selectedRange || selectedSession"
+            data-testid="ReportsTimeline-Period"
+            >{{ periodLabel }}</span
+          >
           <time
+            v-if="cursorMode === 'pinned'"
             data-testid="ReportsTimeline-Time"
             :datetime="new Date(cursor).toISOString()"
           >
-            <span>{{ dateLabel(cursor) }}</span
-            ><span class="timeline__clock-divider"> · </span
-            ><span>{{ formatTime(cursor) }}</span>
+            На момент {{ dateLabel(cursor) }} · {{ formatTime(cursor, true) }}
           </time>
-          <YButton
-            class="timeline__fullscreen"
-            data-testid="TimelineFullscreen"
-            :type="ButtonTypeEnum.outline"
-            :size="SizesEnum.small"
-            :aria-label="fullscreenLabel"
-            :title="fullscreenLabel"
-            @click="emit('toggleFullscreen')"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                fill="currentColor"
-                :d="
-                  fullscreen
-                    ? 'M6 2h2v5H2V5h4V2zm6 0v3h3v2H9V2h3zM6 14v-3H2V9h6v5H6zm6 0v-2h3V9h-6v5h3z'
-                    : 'M2 2h5v2H4v3H2V2zm12 0v5h-2V4H9V2h5zM2 14v-5h2v3h3v2H2zm12 0H9v-2h3V9h2v5z'
-                "
-              />
-            </svg>
-          </YButton>
         </div>
       </div>
     </Teleport>
     <TimelineWaterfall
+      ref="waterfall"
       :from="periodStart"
       :to="periodEnd"
       :lanes="lanes"
       :cursor="cursor"
       :pinned="cursorPinned"
+      :show-cursor="
+        cursorMode === 'pinned' || (cursorMode === 'hover' && !selectedRange)
+      "
       :selected-range="selectedRange"
       @seek="seek"
+      @session="selectModeInterval"
       @select-range="focusRange"
       @reset-range="resetRange"
       @escape="escapeSelection"
     />
     <div class="timeline__details" :aria-busy="loadingWindow">
-      <section class="timeline__section timeline__readings">
-        <div class="timeline__reading-filters">
-          <h2>Значения переменных</h2>
-          <label class="timeline__system-filter">
-            <YCheckbox v-model="showSystem" data-testid="TimelineShowSystem" />
-            <span>Показывать системные</span>
-          </label>
-        </div>
-        <YTableNew
-          class="timeline__table"
-          is-show-vertical-scroll
-          @unmount-scroll="() => {}"
-        >
-          <template #head>
-            <YHeadTableRowNew>
-              <YTableTh scope="col">Переменная</YTableTh>
-              <YTableTh scope="col">Значение</YTableTh>
-            </YHeadTableRowNew>
-          </template>
-          <template #search>
-            <YSearch
-              v-model="search"
-              placeholder="Поиск переменной"
-              data-testid="TimelineSearch"
-            />
-          </template>
-          <template #body>
-            <YTableRowNew
-              v-for="reading in filteredReadings"
-              :key="reading.id"
-              :type="
-                isSelectedSecond(reading.changedAt) ? 'selected' : 'default'
-              "
-            >
-              <YTableTd
-                >{{ reading.name }}
-                <small v-if="duplicateNames.has(reading.name)"
-                  >№{{ reading.id }}</small
-                ></YTableTd
-              >
-              <YTableTd
-                >{{ displayValue(reading) }}
-                <small v-if="reading.archived">архив графика</small></YTableTd
-              >
-            </YTableRowNew>
-          </template>
-        </YTableNew>
-      </section>
-
       <section class="timeline__section">
-        <h2>Сеансы</h2>
+        <h2>Рабочие режимы</h2>
         <YTableNew
           class="timeline__table"
           is-show-vertical-scroll
@@ -111,7 +51,7 @@
           <template #head>
             <YHeadTableRowNew>
               <YTableTh scope="col">Пользователь</YTableTh>
-              <YTableTh scope="col">Сеанс</YTableTh>
+              <YTableTh scope="col">Тип сеанса</YTableTh>
               <YTableTh scope="col">Время</YTableTh>
             </YHeadTableRowNew>
           </template>
@@ -128,10 +68,16 @@
               <YTableTd
                 ><button
                   class="timeline__session-link"
-                  :aria-label="'Показать сеанс №' + session.id"
+                  :aria-label="
+                    sessionLabel(session) +
+                    ' · ' +
+                    session.name +
+                    ' · ' +
+                    sessionTimes(session)
+                  "
                   @click="focusSession(session)"
                 >
-                  {{ sessionLabel(session) }} · №{{ session.id }}
+                  {{ sessionLabel(session) }}
                 </button>
               </YTableTd>
               <YTableTd class="timeline__session-time">{{
@@ -143,7 +89,7 @@
       </section>
 
       <section class="timeline__section">
-        <h2>События выбранной минуты</h2>
+        <h2>{{ eventsTitle }}</h2>
         <YTableNew
           class="timeline__table"
           is-show-vertical-scroll
@@ -151,8 +97,10 @@
         >
           <template #head>
             <YHeadTableRowNew>
-              <YTableTh scope="col">Время</YTableTh>
+              <YTableTh class="timeline__event-time" scope="col">Время</YTableTh>
+              <YTableTh scope="col">Тип</YTableTh>
               <YTableTh scope="col">Событие</YTableTh>
+              <YTableTh scope="col">Инициатор</YTableTh>
             </YHeadTableRowNew>
           </template>
           <template #search>
@@ -166,45 +114,65 @@
             <YTableRowNew
               v-for="event in filteredEvents"
               :key="event.key"
-              :type="isSelectedSecond(event.time) ? 'selected' : 'default'"
+              :type="isSelectedEvent(event.time) ? 'selected' : 'default'"
+              :class="{ 'timeline__alarm-event': event.alarm }"
+              tabindex="0"
               @click="seek(event.time)"
+              @keydown.enter.prevent="seek(event.time)"
+              @keydown.space.prevent="seek(event.time)"
             >
-              <YTableTd
-                ><YButton
-                  :size="SizesEnum.small"
-                  :type="ButtonTypeEnum.outline"
-                  @click.stop="seek(event.time)"
-                  >{{ formatTime(event.time) }}</YButton
-                ></YTableTd
-              >
-              <YTableTd
-                >{{ event.text
-                }}<small v-if="event.context" class="timeline__context">{{
-                  event.context
-                }}</small></YTableTd
-              >
+              <YTableTd class="timeline__event-time">
+                <time
+                  :datetime="new Date(event.time).toISOString()"
+                  :title="sampleTime(event.time)"
+                >
+                  {{ dateLabel(event.time) }}<br />{{ eventClock.format(event.time) }}
+                </time>
+              </YTableTd>
+              <YTableTd>
+                <YBadges
+                  v-if="event.alarm"
+                  disabled
+                  text="Авария"
+                  :type="BadgesTypeEnum.red"
+                />
+                <template v-else>{{ event.type }}</template>
+              </YTableTd>
+              <YTableTd>{{ event.text }}</YTableTd>
+              <YTableTd>{{ event.initiator }}</YTableTd>
             </YTableRowNew>
           </template>
         </YTableNew>
-        <p v-if="detail?.extraEvents">
-          Ещё {{ detail.extraEvents }} событий этой минуты доступно в журналах
-        </p>
       </section>
+      <ReportVariableReadings
+        ref="readingTable"
+        :points="minuteOnly ? undefined : history.points"
+        :period="periodLabel"
+        :detail="detail"
+        :cursor="cursor"
+        :key="readingFilterKey"
+        :point="minuteOnly || cursorMode === 'pinned'"
+        :catalogue="catalogue"
+        :tracks="(selectedRange ? selectedActivity : overview)?.variables ?? []"
+      />
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
 import { showMessage } from '@/utils';
+import {
+  downloadReport,
+  printReport,
+  type ReportDocument
+} from '@/utils/report-export';
+import type { IProductionJournalRecord } from '@/api/journals';
+import { sampleTime } from '@/utils/report-series';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
-  Checkbox as YCheckbox,
   Badges as YBadges,
   BadgesTypeEnum,
-  Button as YButton,
-  ButtonTypeEnum,
-  SizesEnum,
   Search as YSearch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -217,7 +185,9 @@ import {
   activityLanes,
   mergeTimelineActivity
 } from '@/utils/report-timeline-chart';
-import type { ReportMode } from '@/api/journals';
+import useVariablesApi from '@/api/variables';
+import ReportVariableReadings from './ReportVariableReadings.vue';
+import { useTimelineHistory } from './useTimelineHistory';
 import {
   fetchTimelineActivity,
   fetchTimelineWindow,
@@ -227,26 +197,20 @@ import {
   type TimelineWindow
 } from '@/api/reports-timeline';
 import {
+  reportUserName,
   getEventDescription,
-  getEventResult,
+  getEventLabel,
   getEventType,
   getNewValue
 } from '@/utils/journal-presentation';
-import { replayTimeline, type DisplayReading } from '@/utils/timeline-readings';
 
 const props = defineProps<{
   range: IRangeForDatePicker;
   toolbar: HTMLElement | null;
-  mode: ReportMode;
+  initialTime?: number;
+  initialSession?: TimelineSession;
   userId: string;
-  fullscreen: boolean;
 }>();
-
-const emit = defineEmits<{ toggleFullscreen: [] }>();
-
-const fullscreenLabel = computed(() =>
-  props.fullscreen ? 'Выйти из полноэкранного режима' : 'На весь экран'
-);
 
 type CursorSelection = 'hover' | 'pinned';
 
@@ -254,7 +218,9 @@ interface TimelineEvent {
   key: string;
   time: number;
   text: string;
-  context?: string;
+  initiator: string;
+  alarm?: boolean;
+  type: string;
 }
 
 const MINUTE = 60_000;
@@ -263,7 +229,13 @@ const clock = new Intl.DateTimeFormat('ru-RU', {
   minute: '2-digit',
   second: '2-digit'
 });
-const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
+
+const eventClock = new Intl.DateTimeFormat('ru-RU', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  fractionalSecondDigits: 3
+});
 
 function midnight(time: Date | number, days = 0): number {
   const date = new Date(time);
@@ -275,7 +247,7 @@ function midnight(time: Date | number, days = 0): number {
 
 const selectedRange = shallowRef<{ from: number; to: number } | null>(null);
 const selectedSession = shallowRef<TimelineSession | null>(null);
-const definitions = shallowRef<TimelineVariable[]>([]);
+
 let chooseLastReading = false;
 const firstRecordedDay = ref<number>();
 const now = ref(Date.now());
@@ -285,11 +257,49 @@ const cursorMode = ref<CursorSelection | 'range' | 'live'>('live');
 const cursorPinned = computed(
   () => cursorMode.value === 'pinned' || cursorMode.value === 'range'
 );
-const showSystem = ref(true);
-const search = ref('');
+
 const eventSearch = ref('');
 const sessionSearch = ref('');
 const overview = shallowRef<TimelineActivity | null>(null);
+const variablesApi = useVariablesApi();
+const catalogue = shallowRef<TimelineVariable[]>([]);
+const catalogueReady = ref(false);
+let catalogueWarning = false;
+let catalogueRequest: AbortController | undefined;
+
+async function loadCatalogue(): Promise<void> {
+  if (catalogueReady.value || catalogueRequest) return;
+
+  const request = new AbortController();
+  catalogueRequest = request;
+  try {
+    const definitions = await variablesApi.fetchVariables(request.signal);
+    if (request.signal.aborted) return;
+
+    catalogue.value = definitions.map(variable => ({
+      id: variable.id,
+      name: variable.name,
+      unit:
+        variable.fieldType === 'Boolean'
+          ? 'flag'
+          : variable.unit === 'tons'
+            ? 'tons'
+            : 'number',
+      isSystem: variable.readOnly
+    }));
+    catalogueReady.value = true;
+  } catch {
+    if (!request.signal.aborted && !catalogueWarning) {
+      catalogueWarning = true;
+      showMessage('', 'Не удалось загрузить список переменных', 'e');
+    }
+  } finally {
+    catalogueRequest = undefined;
+  }
+}
+
+const readingFilterKey = ref(0);
+const selectedActivity = shallowRef<TimelineActivity | null>(null);
 const detail = shallowRef<TimelineWindow | null>(null);
 const loadingWindow = ref(false);
 const overviewError = ref(false);
@@ -301,12 +311,17 @@ let windowRequest: AbortController | undefined;
 let seekTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
+let initialSelection = true;
 const requestedStart = computed(() =>
   props.range.start
     ? midnight(props.range.start)
     : props.range.end
       ? undefined
-      : today.value
+      : props.initialSession
+        ? midnight(Date.parse(props.initialSession.startedAt))
+        : props.initialTime !== undefined
+          ? midnight(props.initialTime)
+          : today.value
 );
 const rangeEnd = computed(() =>
   midnight(
@@ -354,130 +369,154 @@ let historyCache: { key: string; data: TimelineActivity } | undefined;
 
 const windowStart = computed(() => Math.floor(cursor.value / MINUTE) * MINUTE);
 const windowEnd = computed(() => windowStart.value + MINUTE);
-const windowKey = computed(
-  () => `${windowStart.value}/${props.mode}/${props.userId}`
+const windowKey = computed(() => `${windowStart.value}/${props.userId}`);
+const sessions = computed(() =>
+  (overview.value?.sessions ?? [])
+    .filter(session => session.mode !== 'login')
+    .map(session => ({
+      ...session,
+      name:
+        reportUserName({ initial: session.initial, login: session.name }) ||
+        `#${session.userId}`
+    }))
 );
-const sessions = computed(() => overview.value?.sessions ?? []);
 
-const readings = computed(() => {
-  const available = new Map<number, DisplayReading>();
-  for (const variable of [
-    ...definitions.value,
-    ...(overview.value?.variables ?? [])
-  ]) {
-    available.set(variable.id, {
-      id: variable.id,
-      name: variable.name,
-      unit: variable.unit,
-      isSystem: variable.isSystem ?? available.get(variable.id)?.isSystem,
-      value: null,
-      changedAt: null
-    });
-  }
-  if (detail.value) {
-    for (const reading of replayTimeline(detail.value, cursor.value))
-      available.set(reading.id, {
-        ...reading,
-        isSystem: reading.isSystem ?? available.get(reading.id)?.isSystem
-      });
-  }
+const {
+  history,
+  refreshHistory,
+  loadedUntil,
+  minuteOnly,
+  ready: historyReady
+} = useTimelineHistory(detailFrom, detailTo, () => props.userId);
 
-  return [...available.values()];
-});
-const duplicateNames = computed(() => {
-  const names = new Set<string>();
-  const duplicates = new Set<string>();
-  for (const reading of readings.value) {
-    if (names.has(reading.name)) duplicates.add(reading.name);
-    names.add(reading.name);
-  }
+let selectionRequest: AbortController | undefined;
+let selectionError = false;
 
-  return duplicates;
-});
-const filteredReadings = computed(() => {
-  const term = search.value.trim().toLocaleLowerCase('ru');
+async function loadSelectedActivity(): Promise<void> {
+  const range = selectedRange.value;
+  if (!range || selectionRequest) return;
 
-  return readings.value
-    .filter(
-      reading =>
-        (showSystem.value || !reading.isSystem) &&
-        reading.name.toLocaleLowerCase('ru').includes(term)
-    )
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
+  const request = new AbortController();
+  selectionRequest = request;
+  try {
+    const data = await fetchTimelineActivity(
+      { ...range, mode: 'all', userId: props.userId },
+      request.signal
     );
+    if (!request.signal.aborted) {
+      selectedActivity.value = data;
+      selectionError = false;
+    }
+  } catch {
+    if (!request.signal.aborted && !selectionError) {
+      selectionError = true;
+      showMessage('', 'Не удалось загрузить показания за период', 'e');
+    }
+  } finally {
+    if (selectionRequest === request) selectionRequest = undefined;
+  }
+}
+
+watch([selectedRange, () => props.userId], (): void => {
+  selectionRequest?.abort();
+  selectionRequest = undefined;
+  selectedActivity.value = null;
+  selectionError = false;
+  void loadSelectedActivity();
 });
+
+const eventsTitle = computed(() => minuteOnly.value
+  ? 'События за минуту · ' + sampleTime(windowStart.value) + (detail.value?.extraEvents ? ' (не все записи)' : '')
+  : 'События');
 
 const events = computed(() => {
   const rows: TimelineEvent[] = [];
-  for (const event of detail.value?.events ?? []) {
-    const user =
-      event.user?.login ||
-      event.user?.initial ||
-      (event.userId ? `#${event.userId}` : 'Система');
-    const scope = event.sessionId ? ` · сеанс №${event.sessionId}` : '';
+  const { messages, events: records, actions, changes } = minuteOnly.value
+    ? {
+        messages: (detail.value?.alarms ?? []).map(alarm => ({ ...alarm, severity: 'emergency' })),
+        events: detail.value?.events ?? [],
+        actions: detail.value?.actions ?? [],
+        changes: []
+      }
+    : history.value;
+  const cycleStarts = new Map<unknown, IProductionJournalRecord>();
+  for (const record of records) {
+    const cycleId = record.details?.cycleId;
+    if (cycleId && !cycleStarts.has(cycleId) && getEventType(record) === 'cycle_start')
+      cycleStarts.set(cycleId, record);
+  }
+
+  const initiators = new Map(
+    records.map(event => [
+      event.journal + '-' + event.id,
+      reportUserName(event.user) ||
+        (event.userId ? '#' + event.userId : 'Система')
+    ])
+  );
+  const messageKeys = new Set(messages.map(a => a.source + '-' + a.id));
+  for (const message of messages) {
+    rows.push({
+      key: message.source + '-' + message.id,
+      time: Date.parse(message.createdAt),
+      text: [message.title, message.description?.trim()].filter(Boolean).join(' · '),
+      type:
+        message.severity === 'emergency'
+          ? 'Авария'
+          : message.severity === 'warning'
+            ? 'Предупреждение'
+            : 'Сообщение',
+      initiator:
+        message.source === 'system'
+          ? 'Система'
+          : initiators.get(message.source + '-' + message.id) ?? 'Не указан',
+      alarm: message.severity === 'emergency'
+    });
+  }
+  for (const event of records) {
+    const key = event.journal + '-' + event.id;
+    if (messageKeys.has(key)) continue;
     const value =
       getEventType(event) === 'variable_change'
         ? ` · ${getNewValue(event)}`
         : '';
-    const result = event.success ? '' : ` · ${getEventResult(event).label}`;
     rows.push({
       key: `journal-${event.id}`,
       time: Date.parse(event.createdAt),
-      text:
-        getEventDescription(event, { events: detail.value?.events }) + value,
-      context: user + scope + result
+      text: getEventDescription(event, { cycleStarts }) + value,
+      alarm: event.isEmergency,
+      type: getEventLabel(event),
+      initiator: initiators.get(key) ?? 'Не указан'
     });
   }
-  for (const event of detail.value?.actions ?? []) {
+  for (const event of actions) {
     rows.push({
       key: `action-${event.id}`,
       time: Date.parse(event.createdAt),
+      type: 'Действие пользователя',
       text: event.action.map(item => item.text).join(' '),
-      context:
-        event.responsible?.login || event.responsible?.initial || 'Система'
+      initiator:
+        reportUserName(event.responsible) ||
+        (event.responsibleId ? '#' + event.responsibleId : 'Система')
     });
   }
-  for (const session of sessions.value) {
-    const markers = [
-      {
-        time: Date.parse(session.startedAt),
-        text:
-          session.mode === 'login' ? 'Вход в систему' : 'Открыт рабочий сеанс'
-      },
-      {
-        time: Date.parse(session.endedAt ?? ''),
-        text:
-          session.mode === 'login'
-            ? 'Завершён сеанс входа'
-            : 'Завершён рабочий сеанс'
-      }
-    ];
-    for (const marker of markers) {
-      if (marker.time >= windowStart.value && marker.time < windowEnd.value) {
-        rows.push({
-          key: `session-${session.id}-${marker.text}`,
-          ...marker,
-          context:
-            session.mode === 'login'
-              ? undefined
-              : `${session.name} · ${sessionLabel(session)} · №${session.id}`
-        });
-      }
-    }
+  for (const [index, change] of changes.entries()) {
+    rows.push({
+      key: 'reading-' + index,
+      type: 'Изменение переменной',
+      initiator: 'Система',
+      time: Date.parse(change.at),
+      text: change.name + ' · ' + change.previous + ' → ' + change.value
+    });
   }
 
-  return rows
-    .filter(row => row.time >= detailFrom.value && row.time < detailTo.value)
-    .sort((a, b) => a.time - b.time);
+  return rows.sort((a, b) => a.time - b.time);
 });
 
 const filteredEvents = computed(() => {
   const term = eventSearch.value.trim().toLocaleLowerCase('ru');
 
   return events.value.filter(event =>
-    [event.text, event.context, formatTime(event.time)]
+    [event.type, event.text, event.initiator, sampleTime(event.time)]
       .join(' ')
       .toLocaleLowerCase('ru')
       .includes(term)
@@ -486,15 +525,8 @@ const filteredEvents = computed(() => {
 
 const filteredSessions = computed(() => {
   const term = sessionSearch.value.trim().toLocaleLowerCase('ru');
-  const minute = cursorMode.value === 'pinned';
-  const from = minute
-    ? Math.max(detailFrom.value, windowStart.value)
-    : detailFrom.value;
-  const to = Math.min(
-    minute ? windowEnd.value : detailTo.value,
-    detailTo.value,
-    now.value + 1
-  );
+  const from = detailFrom.value;
+  const to = Math.min(detailTo.value, now.value + 1);
 
   return [...sessions.value].reverse().filter(session => {
     const start = Date.parse(session.startedAt);
@@ -502,12 +534,7 @@ const filteredSessions = computed(() => {
     if (from >= to || start >= to || (start < from && end <= from))
       return false;
 
-    return [
-      session.name,
-      sessionLabel(session),
-      '№' + session.id,
-      sessionTimes(session)
-    ]
+    return [session.name, sessionLabel(session), sessionTimes(session)]
       .join(' ')
       .toLocaleLowerCase('ru')
       .includes(term);
@@ -518,7 +545,8 @@ const lanes = computed(() =>
   activityLanes(
     overview.value,
     periodStart.value,
-    Math.min(now.value, periodEnd.value)
+    Math.min(now.value, periodEnd.value),
+    catalogue.value
   )
 );
 const dates = new Intl.DateTimeFormat('ru-RU', {
@@ -531,12 +559,44 @@ function dateLabel(time: number): string {
   return dates.format(time);
 }
 
+const periodLabel = computed((): string => {
+  const from = detailFrom.value;
+  const sessionEnd = !selectedRange.value && selectedSession.value?.endedAt;
+  const to = sessionEnd
+    ? Math.min(detailTo.value, Date.parse(sessionEnd))
+    : detailTo.value;
+  if (from === midnight(from) && to === midnight(to)) {
+    const lastDay = dateLabel(to - 1);
+    return dateLabel(from) === lastDay
+      ? 'За ' + lastDay
+      : 'Период с ' + dateLabel(from) + ' по ' + lastDay;
+  }
+
+  const firstDay = dateLabel(from);
+  const sameDay = firstDay === dateLabel(to);
+  const precise = Math.floor(from / 1000) === Math.floor(to / 1000);
+  return (
+    'Период с ' +
+    firstDay +
+    ' ' +
+    formatTime(from, precise) +
+    ' до ' +
+    (sameDay ? '' : dateLabel(to) + ' ') +
+    formatTime(to, precise)
+  );
+});
+
 function sessionTimes(session: TimelineSession): string {
   const end = session.endedAt
     ? formatTime(Date.parse(session.endedAt))
     : 'Активен';
 
   return formatTime(Date.parse(session.startedAt)) + ' / ' + end;
+}
+
+function selectModeInterval(id: number): void {
+  const session = sessions.value.find(item => item.id === id);
+  if (session) focusSession(session);
 }
 
 function focusSession(session: TimelineSession | null): void {
@@ -556,9 +616,11 @@ function focusRange(from: number, to: number): void {
 }
 
 function resetRange(): void {
-  if (selectedRange.value) selectedRange.value = null;
-  else if (selectedSession.value) focusSession(null);
-  cursorMode.value = 'hover';
+  focusSession(null);
+  cursorMode.value = includesNow.value ? 'live' : 'hover';
+  eventSearch.value = '';
+  sessionSearch.value = '';
+  readingFilterKey.value++;
 }
 
 function escapeSelection(): void {
@@ -567,27 +629,21 @@ function escapeSelection(): void {
   else resetRange();
 }
 
-function formatTime(time: number): string {
-  return Number.isFinite(time) ? clock.format(time) : '';
+function formatTime(time: number, precise = false): string {
+  if (!Number.isFinite(time)) return '';
+  const milliseconds = new Date(time).getMilliseconds();
+  const suffix = precise && milliseconds ? ' (' + milliseconds + ' мс)' : '';
+  return clock.format(time) + suffix;
 }
 
 function sessionLabel(session: TimelineSession): string {
   if (session.mode === 'login') return 'Сеанс входа';
 
-  return session.mode === 'auto' ? 'Автоматический режим' : 'Ручной режим';
+  return session.mode === 'auto' ? 'Автоматический' : 'Ручной';
 }
 
-function isSelectedSecond(at: number | null): boolean {
-  return (
-    at !== null && Math.floor(at / 1000) === Math.floor(cursor.value / 1000)
-  );
-}
-
-function displayValue(reading: DisplayReading): string {
-  if (!detail.value) return loadingWindow.value ? '…' : '';
-  if (reading.value === null) return '';
-
-  return numbers.format(reading.value) + (reading.unit === 'tons' ? ' т' : '');
+function isSelectedEvent(at: number): boolean {
+  return cursorMode.value === 'pinned' && at === cursor.value;
 }
 
 function seek(
@@ -624,7 +680,7 @@ async function loadOverview(reset: boolean): Promise<void> {
     const from = activityFrom.value;
     const to = periodEnd.value;
     const boundary = today.value;
-    const filters = { mode: props.mode, userId: props.userId };
+    const filters = { mode: 'all' as const, userId: props.userId };
     const signal = request.signal;
     let data: TimelineActivity;
     if (
@@ -632,7 +688,7 @@ async function loadOverview(reset: boolean): Promise<void> {
       to > boundary &&
       includesNow.value
     ) {
-      const key = [from, boundary, props.mode, props.userId].join('/');
+      const key = [from, boundary, props.userId].join('/');
       const past =
         historyCache?.key === key
           ? historyCache.data
@@ -661,7 +717,12 @@ async function loadOverview(reset: boolean): Promise<void> {
         session => session.id === chosen.id && session.endedAt
       );
       if (closed) {
-        focusSession(closed);
+        if (cursorMode.value === 'pinned' && cursor.value >= Date.parse(closed.startedAt) &&
+          cursor.value <= Date.parse(closed.endedAt!)) {
+          selectedSession.value = closed;
+        } else {
+          focusSession(closed);
+        }
         return;
       }
     }
@@ -702,14 +763,14 @@ async function loadWindow(force = false): Promise<void> {
 
   try {
     const data = await fetchTimelineWindow(
-      { from, to, mode: props.mode, userId: props.userId },
+      { from, to, mode: 'all' as const, userId: props.userId },
       request.signal
     );
     if (request.signal.aborted || windowKey.value !== key) return;
 
     detail.value = data;
     windowError.value = false;
-    definitions.value = data.variables;
+
     if (to < Date.now() - 5_000) {
       if (cache.size >= 32) {
         const oldest = cache.keys().next().value;
@@ -729,16 +790,19 @@ async function loadWindow(force = false): Promise<void> {
 }
 
 watch(
-  [requestedStart, rangeEnd, () => props.mode, () => props.userId],
+  [requestedStart, rangeEnd, () => props.userId],
   (): void => {
     firstRecordedDay.value = undefined;
     historyCache = undefined;
-    focusSession(null);
+    focusSession(initialSelection ? props.initialSession ?? null : null);
+    if (initialSelection && props.initialTime !== undefined)
+      seek(props.initialTime);
+    initialSelection = false;
   },
   { immediate: true }
 );
 watch(
-  [activityFrom, periodEnd, () => props.mode, () => props.userId],
+  [activityFrom, periodEnd, () => props.userId],
   (): void => {
     void loadOverview(true);
   },
@@ -746,10 +810,16 @@ watch(
 );
 
 watch(
-  windowKey,
+  [windowKey, () => minuteOnly.value || cursorMode.value === 'pinned'],
   (): void => {
     clearTimeout(seekTimer);
     windowRequest?.abort();
+    if (!minuteOnly.value && cursorMode.value !== 'pinned') {
+      detail.value = null;
+      loadingWindow.value = false;
+      return;
+    }
+
     detail.value = cache.get(windowKey.value) ?? null;
     if (detail.value) windowError.value = false;
     loadingWindow.value = !detail.value;
@@ -762,8 +832,18 @@ watch(
 );
 
 onMounted((): void => {
+  void loadCatalogue();
   refreshTimer = setInterval((): void => {
     now.value = Date.now();
+    void refreshHistory();
+    void loadCatalogue();
+    const range = selectedRange.value;
+    if (
+      range &&
+      (selectionError ||
+        (range.from <= now.value && range.to >= now.value - 5000))
+    )
+      void loadSelectedActivity();
     if (cursorMode.value === 'live') {
       cursor.value = Math.min(now.value, periodEnd.value - 1);
     }
@@ -775,6 +855,7 @@ onMounted((): void => {
     )
       void loadOverview(false);
     if (
+      (minuteOnly.value || cursorMode.value === 'pinned') &&
       (!detail.value ||
         windowError.value ||
         windowEnd.value >= now.value - 5_000) &&
@@ -786,13 +867,104 @@ onMounted((): void => {
 
 onUnmounted((): void => {
   clearInterval(refreshTimer);
+  catalogueRequest?.abort();
+  selectionRequest?.abort();
   clearTimeout(seekTimer);
   overviewRequest?.abort();
   windowRequest?.abort();
 });
+const waterfall = ref<InstanceType<typeof TimelineWaterfall> | null>(null);
+const readingTable = ref<InstanceType<typeof ReportVariableReadings> | null>(
+  null
+);
+const canExport = computed(() =>
+  Boolean(
+    readingTable.value &&
+      catalogueReady.value &&
+      (minuteOnly.value ? detail.value && !windowError.value && !detail.value.extraEvents : historyReady.value) &&
+      overview.value &&
+      !overviewError.value &&
+      (!selectedRange.value || selectedActivity.value) &&
+      (cursorMode.value !== 'pinned' || (detail.value && !windowError.value && (minuteOnly.value || loadedUntil.value > cursor.value)))
+  )
+);
+
+async function exportTimeline(
+  type: 'excel' | 'print',
+  userLabel: string
+): Promise<void> {
+  if (!canExport.value || !readingTable.value)
+    throw new Error('Дождитесь загрузки отчёта');
+  const from = detailFrom.value;
+  const to = detailTo.value;
+  const runs = (overview.value?.runs ?? []).filter(
+    run =>
+      Date.parse(run.startedAt) < to &&
+      (!run.endedAt || Date.parse(run.endedAt) >= from)
+  );
+
+  const report: ReportDocument = {
+    title: 'Отчёты · График',
+    description: [
+      periodLabel.value,
+      userLabel,
+      ...(minuteOnly.value ? ['События и показания доступны только за минуту: ' + sampleTime(windowStart.value)] : []),
+      ...(cursorMode.value === 'pinned'
+        ? ['На момент ' + sampleTime(cursor.value)]
+        : [])
+    ],
+    chartImages: type === 'print' ? waterfall.value?.printImages() : undefined,
+    sections: [
+      {
+        name: 'Рабочие режимы',
+        columns: [
+          'Пользователь',
+          'Тип сеанса',
+          'Начало сеанса',
+          'Конец сеанса'
+        ],
+        rows: filteredSessions.value.map(s => [
+          s.name,
+          sessionLabel(s),
+          sampleTime(Date.parse(s.startedAt)),
+          s.endedAt ? sampleTime(Date.parse(s.endedAt)) : 'Активен'
+        ])
+      },
+      {
+        name: 'Циклы',
+        columns: ['Название цикла', 'Начало', 'Конец'],
+        rows: runs.map(run => [
+          run.cycleName,
+          sampleTime(Date.parse(run.startedAt)),
+          run.endedAt ? sampleTime(Date.parse(run.endedAt)) : ''
+        ])
+      },
+      {
+        name: eventsTitle.value,
+        columns: ['Дата и время', 'Тип', 'Событие', 'Инициатор'],
+        rows: filteredEvents.value.map(event => [
+          sampleTime(event.time),
+          event.type,
+          event.text,
+          event.initiator
+        ])
+      },
+      ...readingTable.value.exportSections()
+    ]
+  };
+
+  if (type === 'print') await printReport(report);
+  else await downloadReport(report, 'отчёт-график-' + dateLabel(from));
+}
+
+defineExpose({ canExport, exportTimeline });
 </script>
 
 <style scoped>
+.timeline__alarm-event {
+  color: #a52032;
+}
+
 .timeline,
 .timeline__section {
   display: flex;
@@ -805,73 +977,60 @@ onUnmounted((): void => {
   flex: 1;
   overflow: auto;
 }
-.timeline__heading {
+.timeline__heading,
+.timeline__legend,
+.timeline__clock {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  text-align: end;
 }
-.timeline__clock,
+.timeline__heading {
+  gap: 2px 8px;
+}
 .timeline__legend {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 6px;
 }
 .timeline__clock {
-  flex-wrap: nowrap;
-  min-height: 44px;
-}
-.timeline__clock time {
-  white-space: nowrap;
-  font-size: 16px;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  width: 19rem;
+  max-width: 100%;
+  min-height: calc(2.5em + 2px);
+  line-height: 1.25;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.timeline__fullscreen {
-  width: 40px;
-  padding: 0;
-}
-@media (max-width: 1699px) {
-  .timeline__legend {
-    max-width: 164px;
-    row-gap: 2px;
-  }
-  .timeline__clock time {
-    display: flex;
-    flex-direction: column;
-    text-align: right;
-    line-height: 1.2;
-  }
-  .timeline__clock-divider {
-    display: none;
-  }
 }
 .timeline__details {
   display: grid;
   flex: 1 0 230px;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.4fr);
+  grid-auto-rows: auto minmax(160px, 1fr);
   gap: 12px;
 }
-.timeline__session-time {
+.timeline__details > .timeline__section {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+}
+.timeline__details > .timeline__section > h2 {
+  align-self: center;
+}
+.timeline__session-time,
+.timeline__event-time {
   font-variant-numeric: tabular-nums;
 }
-.timeline__reading-filters {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 4px 12px;
+.timeline__event-time time {
+  white-space: nowrap;
 }
-.timeline__system-filter {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  cursor: pointer;
+.timeline__details :deep(th.timeline__event-time) {
+  width: 7.25rem;
 }
 .timeline__section h2 {
   margin: 0;
@@ -896,23 +1055,22 @@ onUnmounted((): void => {
   flex: 1;
   min-height: 0;
 }
-.timeline__table :deep(th),
-.timeline__table :deep(td) {
+.timeline__details :deep(.timeline__table th),
+.timeline__details :deep(.timeline__table td) {
   padding: 6px 8px;
   overflow-wrap: anywhere;
 }
-.timeline__table :deep(th) {
+.timeline__details :deep(.head-table-row:not(.table-new-yui-kit__search) > th) {
+  box-sizing: border-box;
+  height: 52px;
+  line-height: 18px;
   text-align: center;
   vertical-align: middle;
-}
-.timeline__context {
-  display: block;
-  color: var(--text-neutral-color);
 }
 @media (max-width: 900px) {
   .timeline__details {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(240px, 1fr);
+    grid-auto-rows: auto minmax(190px, 1fr);
   }
 }
 @media (max-width: 640px) {
@@ -927,7 +1085,7 @@ onUnmounted((): void => {
   }
   .timeline__details {
     flex: none;
-    grid-auto-rows: 240px;
+    grid-auto-rows: auto 240px;
   }
 }
 </style>

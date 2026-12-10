@@ -50,20 +50,26 @@ test('shows all four notification types and closes one card at a time', async ({
   }
 
   async function fitOnScreen() {
-    return cards.evaluateAll(elements =>
-      elements.every((card, index) => {
-        const bounds = card.getBoundingClientRect();
-        const previousBottom = index
-          ? elements[index - 1].getBoundingClientRect().bottom
-          : 68;
-        return (
-          card.matches(':popover-open') &&
-          bounds.top >= previousBottom &&
-          bounds.bottom <= innerHeight &&
-          bounds.left >= 0 &&
-          bounds.right <= innerWidth
-        );
-      })
+    const minimumTop = await page
+      .getByTestId('Header', { exact: true })
+      .evaluate(header => header.getBoundingClientRect().bottom + 8);
+
+    return cards.evaluateAll(
+      (elements, firstTop) =>
+        elements.every((card, index) => {
+          const bounds = card.getBoundingClientRect();
+          const previousBottom = index
+            ? elements[index - 1].getBoundingClientRect().bottom
+            : firstTop;
+          return (
+            card.matches(':popover-open') &&
+            bounds.top >= previousBottom &&
+            bounds.bottom <= innerHeight &&
+            bounds.left >= 0 &&
+            bounds.right <= innerWidth
+          );
+        }),
+      minimumTop
     );
   }
   await expect.poll(fitOnScreen).toBe(true);

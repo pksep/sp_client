@@ -1,9 +1,21 @@
-import type { TimelineActivity, TimelineMark } from '@/api/reports-timeline';
+import type {
+  TimelineActivity,
+  TimelineMark,
+  TimelineVariable
+} from '@/api/reports-timeline';
 
 export interface TimelineLane {
   name: string;
   color: string;
   marks: TimelineMark[];
+  intervals?: boolean;
+  alarm?: boolean;
+  items?: Array<{
+    start: number;
+    end: number;
+    label: string;
+    sessionId?: number;
+  }>;
 }
 
 export function mergeTimelineActivity(
@@ -15,7 +27,16 @@ export function mergeTimelineActivity(
     const earlier = variables.get(item.id);
     variables.set(
       item.id,
-      earlier ? { ...item, marks: [...earlier.marks, ...item.marks] } : item
+      earlier
+        ? {
+            ...item,
+            firstValue: earlier.firstValue ?? item.firstValue,
+            lastValue: item.lastValue ?? earlier.lastValue,
+            lastValueAt: item.lastValueAt ?? earlier.lastValueAt,
+            changes: (earlier.changes ?? 0) + (item.changes ?? 0),
+            marks: [...earlier.marks, ...item.marks]
+          }
+        : item
     );
   }
   const sessions = new Map(history.sessions.map(item => [item.id, item]));
@@ -23,6 +44,15 @@ export function mergeTimelineActivity(
 
   return {
     from: history.from,
+    alarms: [...new Set([...(history.alarms ?? []), ...(today.alarms ?? [])])],
+    runs: [
+      ...new Map(
+        [...(history.runs ?? []), ...(today.runs ?? [])].map(run => [
+          run.id,
+          run
+        ])
+      ).values()
+    ],
     variables: [...variables.values()],
     events: [...history.events, ...today.events],
     sessions: [...sessions.values()].sort(
@@ -32,21 +62,28 @@ export function mergeTimelineActivity(
 }
 
 // A brief change can be narrower than a pixel. Clicking its visible mark selects a recorded timestamp.
+export function markBounds(start: number, end: number, width: number, minimum: number): TimelineMark {
+  const left = Math.min(width - minimum, Math.floor(start));
+
+  return [left, Math.max(left + minimum, end)];
+}
+
 export function timeOnMark(
   marks: TimelineMark[],
   at: number,
-  minimumWidth: number
+  minimumWidth: number,
+  pixel = at,
+  bounds: (mark: TimelineMark) => TimelineMark | null = ([start, end]) =>
+    markBounds(start, end, Infinity, minimumWidth)
 ): number | undefined {
   let nearest: number | undefined;
-  for (const [first, last] of marks) {
-    if (
-      at < first - minimumWidth / 6 ||
-      at > Math.max(first + minimumWidth, last)
-    )
-      continue;
+  for (const mark of marks) {
+    const extent = bounds(mark);
+    if (!extent || pixel < extent[0] || pixel >= extent[1]) continue;
+
+    const [first, last] = mark;
     const point = Math.abs(at - first) < Math.abs(at - last) ? first : last;
-    if (nearest === undefined || Math.abs(point - at) < Math.abs(nearest - at))
-      nearest = point;
+    if (nearest === undefined || Math.abs(point - at) < Math.abs(nearest - at)) nearest = point;
   }
 
   return nearest;
@@ -55,25 +92,52 @@ export function timeOnMark(
 export function activityLanes(
   activity: TimelineActivity | null,
   from: number,
-  until: number
+  until: number,
+  catalogue: TimelineVariable[] = []
 ): TimelineLane[] {
-  const sessions: TimelineMark[] = [];
-  const events: TimelineMark[] = [...(activity?.events ?? [])];
-  for (const session of activity?.sessions ?? []) {
-    const start = Date.parse(session.startedAt);
-    const end = session.endedAt ? Date.parse(session.endedAt) : until;
-    if (start > until || end < from) continue;
-    sessions.push([Math.max(from, start), Math.min(until, end)]);
-    if (start >= from) events.push([start, start]);
-    if (session.endedAt && end >= from && end <= until) events.push([end, end]);
+  function interval(started: string, ended: string | null): TimelineMark[] {
+    const start = Math.max(from, Date.parse(started));
+    const end = ended ? Math.min(until, Date.parse(ended)) : until;
+    return end < start ? [] : [[start, end]];
   }
 
-  const tracks = (activity?.variables ?? [])
-    .filter(variable => variable.marks.length)
-    .sort(
-      (a, b) =>
-        a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
-    );
+  const sessions = activity?.sessions ?? [];
+  const modeLanes = (['manual', 'auto'] as const).flatMap(mode => {
+    const name = mode === 'manual' ? 'Ручной режим' : 'Автоматический режим';
+    const makeLane = (): TimelineLane => ({
+      name, color: mode === 'manual' ? '#218453' : '#7453a7',
+      intervals: true, marks: [], items: []
+    });
+    const lanes = [makeLane()];
+    for (const session of sessions.filter(item => item.mode === mode)
+      .sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt) || left.id - right.id)) {
+      const [mark] = interval(session.startedAt, session.endedAt);
+      if (!mark) continue;
+
+      let lane = lanes.find(row => !row.marks.length || row.marks[row.marks.length - 1][1] <= mark[0]);
+      if (!lane) {
+        lane = makeLane();
+        lanes.push(lane);
+      }
+
+      lane.marks.push(mark);
+      lane.items?.push({
+        start: mark[0], end: mark[1], label: session.name + ' · ' + name, sessionId: session.id
+      });
+    }
+
+    return lanes;
+  });
+
+  const byId = new Map<number, TimelineVariable & { marks: TimelineMark[] }>(
+    catalogue.map(variable => [variable.id, { ...variable, marks: [] }])
+  );
+  for (const track of activity?.variables ?? []) byId.set(track.id, track);
+
+  const tracks = [...byId.values()].sort(
+    (a, b) =>
+      a.name.localeCompare(b.name, 'ru', { numeric: true }) || a.id - b.id
+  );
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const track of tracks) {
@@ -82,8 +146,27 @@ export function activityLanes(
   }
 
   return [
-    { name: 'Сеансы', color: '#218453', marks: sessions },
-    { name: 'События', color: '#b86a12', marks: events },
+    ...modeLanes,
+    {
+      name: 'Циклы',
+      color: '#476882',
+      items: (activity?.runs ?? []).map(r => ({
+        start: Date.parse(r.startedAt),
+        end: r.endedAt ? Date.parse(r.endedAt) : until,
+        label: r.cycleName + ' · №' + r.id
+      })),
+      intervals: true,
+      marks: (activity?.runs ?? []).flatMap(r =>
+        interval(r.startedAt, r.endedAt)
+      )
+    },
+    { name: 'События', color: '#b86a12', marks: activity?.events ?? [] },
+    {
+      name: 'Аварии',
+      alarm: true,
+      color: '#c32738',
+      marks: (activity?.alarms ?? []).map(at => [at, at])
+    },
     ...tracks.map(track => ({
       name: duplicates.has(track.name)
         ? track.name + ' №' + track.id

@@ -21,7 +21,7 @@
           @pointerdown="startSelection"
           @pointermove="movePointer"
           @pointerup="finishSelection"
-          @dblclick.left.prevent="resetOnDoubleClick"
+          @dblclick.left.prevent="emit('resetRange')"
           @keydown.left.prevent="stepCursor(-1)"
           @keydown.right.prevent="stepCursor(1)"
           @pointercancel="cancelPointer"
@@ -38,7 +38,7 @@
           }"
         />
         <i
-          v-if="cursor >= from && cursor <= to"
+          v-if="showCursor && cursor >= from && cursor <= to"
           class="waterfall__cursor"
           :class="{ waterfall__cursor_pinned: pinned }"
           :style="{ left: x(cursor) + 'px' }"
@@ -56,7 +56,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { timeOnMark, type TimelineLane } from '@/utils/report-timeline-chart';
+import { markBounds, timeOnMark, type TimelineLane } from '@/utils/report-timeline-chart';
 
 const props = defineProps<{
   lanes: TimelineLane[];
@@ -64,10 +64,12 @@ const props = defineProps<{
   to: number;
   cursor: number;
   pinned: boolean;
+  showCursor: boolean;
   selectedRange: { from: number; to: number } | null;
 }>();
 const emit = defineEmits<{
   seek: [time: number, mode: 'hover' | 'pinned', onMarker?: boolean];
+  session: [id: number, time: number];
   resetRange: [];
   escape: [];
   selectRange: [from: number, to: number];
@@ -131,13 +133,18 @@ const seconds = new Intl.DateTimeFormat('ru-RU', {
 });
 let observer: ResizeObserver | undefined;
 let frame = 0;
-let endedWithRange = false;
 
 function x(time: number): number {
   return (
     gutter.value +
     (plotWidth.value * (time - props.from)) / Math.max(1, props.to - props.from)
   );
+}
+
+function markExtent([start, end]: [number, number]): [number, number] | null {
+  if (end < props.from || start > props.to) return null;
+
+  return markBounds(x(Math.max(start, props.from)), x(Math.min(end, props.to)), width.value, markWidth);
 }
 
 function timeAt(pixel: number): number {
@@ -206,7 +213,6 @@ function finishSelection(event: PointerEvent): void {
 
   updateEndpoint(event);
   const area = draftSelection.value;
-  endedWithRange = Boolean(area);
   clearSelection();
   if (!area) {
     point(event, 'pinned');
@@ -216,10 +222,6 @@ function finishSelection(event: PointerEvent): void {
   const from = timeAt(area.left);
   const to = timeAt(area.left + area.width);
   if (to > from) emit('selectRange', from, to);
-}
-
-function resetOnDoubleClick(): void {
-  if (!endedWithRange) emit('resetRange');
 }
 
 function stepCursor(direction: number): void {
@@ -241,38 +243,65 @@ function point(event: MouseEvent, mode: 'hover' | 'pinned'): void {
   const lane = props.lanes[index];
   const at = timeAt(px);
   const mark =
-    lane && index > 0 && px >= gutter.value
+    lane && !lane.intervals && px >= gutter.value
       ? timeOnMark(
           lane.marks,
           at,
-          ((props.to - props.from) * markWidth) / plotWidth.value
+          markWidth, px, markExtent
         )
       : undefined;
+  const item = lane?.items?.find(item => {
+    const bounds = markExtent([item.start, item.end]);
+    return bounds && px >= bounds[0] && px < bounds[1];
+  });
   tip.value =
     px < gutter.value
       ? lane?.name ?? ''
-      : mark !== undefined && lane
-        ? lane.name + ' · ' + seconds.format(mark)
-        : '';
+      : item
+        ? item.label
+        : mark !== undefined && lane
+          ? lane.name + ' · ' + seconds.format(mark)
+          : '';
   tipX.value = Math.max(3, Math.min(px + 10, width.value - 188));
   tipY.value = Math.max(2, Math.min(py + 9, height.value - 27));
   if (px < gutter.value || (mode === 'hover' && props.pinned)) return;
 
-  const onMarker = Math.abs(px - x(props.cursor)) <= 3 || mark === props.cursor;
+  if (mode === 'pinned' && item?.sessionId !== undefined) {
+    emit(
+      'session',
+      item.sessionId,
+      Math.max(item.start, Math.min(item.end, at))
+    );
+    return;
+  }
+  const onMarker =
+    !lane?.alarm &&
+    (mark === undefined
+      ? Math.abs(px - x(props.cursor)) <= 3
+      : mark === props.cursor);
   emit('seek', mark ?? at, mode, onMarker);
 }
 
 function draw(): void {
   const el = canvas.value;
   const box = viewport.value;
-  const ctx = el?.getContext('2d');
-  if (!ctx || !el || !box || !box.clientWidth) return;
-
+  if (!el || !box || !box.clientWidth) return;
   width.value = box.clientWidth;
   height.value = box.clientHeight;
-  const w = width.value,
-    h = height.value;
-  const dpr = window.devicePixelRatio || 1;
+  paint(el, box, height.value, box.scrollTop, window.devicePixelRatio || 1);
+}
+
+function paint(
+  el: HTMLCanvasElement,
+  box: HTMLElement,
+  h: number,
+  scrollTop: number,
+  dpr: number
+): void {
+  const ctx = el.getContext('2d');
+  if (!ctx) return;
+
+  const w = width.value;
   el.width = Math.round(w * dpr);
   el.height = Math.round(h * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -367,7 +396,7 @@ function draw(): void {
   ctx.clip();
   ctx.textAlign = 'left';
   for (const [index, lane] of props.lanes.entries()) {
-    const y = axisHeight + (index + 0.5) * laneHeight - box.scrollTop;
+    const y = axisHeight + (index + 0.5) * laneHeight - scrollTop;
     if (y < axisHeight - laneHeight / 2 || y > h + laneHeight / 2) continue;
     ctx.save();
     ctx.beginPath();
@@ -378,21 +407,53 @@ function draw(): void {
     ctx.restore();
     ctx.fillStyle = lane.color;
     for (const [start, end] of lane.marks) {
-      if (end < props.from || start > props.to) continue;
-      const left = Math.min(
-        w - markWidth,
-        Math.floor(x(Math.max(start, props.from)))
-      );
+      const extent = markExtent([start, end]);
+      if (!extent) continue;
+
+      const [left, right] = extent;
       ctx.fillRect(
         left,
-        Math.round(y) - 2,
-        Math.max(markWidth, x(Math.min(props.to, end)) - left),
-        4
+        Math.round(y) - (lane.alarm ? 5 : 2),
+        right - left,
+        lane.alarm ? 10 : 4
       );
     }
   }
   ctx.restore();
 }
+
+function printImages(): string[] {
+  const box = viewport.value;
+  if (!box || !width.value) return [];
+  const images: string[] = [];
+  const rowsPerImage = 17;
+  for (let start = 0; start < props.lanes.length; start += rowsPerImage) {
+    const image = document.createElement('canvas');
+    const h =
+      axisHeight +
+      Math.min(rowsPerImage, props.lanes.length - start) * laneHeight;
+    paint(image, box, h, start * laneHeight, 1.5);
+    const ctx = image.getContext('2d');
+    if (ctx && props.selectedRange) {
+      ctx.fillStyle = 'rgba(42, 106, 207, 0.12)';
+      ctx.fillRect(
+        x(props.selectedRange.from),
+        0,
+        x(props.selectedRange.to) - x(props.selectedRange.from),
+        h
+      );
+    }
+    if (ctx && props.showCursor) {
+      ctx.fillStyle = '#286acf';
+      ctx.fillRect(x(props.cursor), 0, 1, h);
+    }
+    images.push(image.toDataURL('image/png'));
+  }
+
+  return images;
+}
+
+defineExpose({ printImages });
 
 function scheduleDraw(): void {
   cancelAnimationFrame(frame);

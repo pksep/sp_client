@@ -4,12 +4,14 @@ export type ReportCell = string | number;
 
 export interface ReportSection {
   name: string;
+  sparkPaths?: readonly string[];
   columns: readonly string[];
   rows: readonly (readonly ReportCell[])[];
 }
 
 export interface ReportDocument {
   title: string;
+  chartImages?: readonly string[];
   description: readonly string[];
   sections: readonly ReportSection[];
 }
@@ -283,23 +285,35 @@ export const buildReportHtml = (report: ReportDocument): string => `
     table { width: 100%; border-collapse: collapse; }
     th, td { border: 1px solid #ccc; padding: 5px; text-align: left; vertical-align: top; overflow-wrap: anywhere; white-space: pre-wrap; }
     thead { display: table-header-group; }
-    tr { break-inside: avoid; }
+    tr, .report-chart { break-inside: avoid; }
+    .report-chart { display: block; width: 100%; margin: 8px 0; }
+    .alarm-type { color: #a52032; font-weight: bold; }
   </style>
   <h1>${escapeHtml(report.title)}</h1>
   ${report.description.map(line => `<p>${escapeHtml(line)}</p>`).join('')}
+  ${(report.chartImages ?? []).map(src => `<img class="report-chart" alt="Шкала отчёта" src="${escapeHtml(src)}" />`).join('')}
   ${report.sections
     .map(
       section => `
     <h2>${escapeHtml(section.name)}</h2>
     <table>
-      <thead><tr>${section.columns.map(column => `<th>${escapeHtml(column)}</th>`).join('')}</tr></thead>
+      <thead><tr>${section.columns.map(column => `<th>${escapeHtml(column)}</th>`).join('')}${section.sparkPaths ? '<th>График</th>' : ''}</tr></thead>
       <tbody>${
         section.rows.length
           ? section.rows
-              .map(
-                row =>
-                  `<tr>${section.columns.map((_, index) => `<td>${escapeHtml(row[index] ?? '')}</td>`).join('')}</tr>`
-              )
+              .map((row, rowIndex) => {
+                const cells = section.columns
+                  .map(
+                    (column, index) =>
+                      `<td${column === 'Тип' && row[index] === 'Авария' ? ' class="alarm-type"' : ''}>${escapeHtml(row[index] ?? '')}</td>`
+                  )
+                  .join('');
+                const path = section.sparkPaths?.[rowIndex];
+                const chart = path
+                  ? `<svg width="100" height="24" viewBox="0 0 100 24"><path d="${escapeHtml(path)}" fill="none" stroke="#286acf" stroke-width="2" stroke-linecap="round"/></svg>`
+                  : '';
+                return `<tr>${cells}${section.sparkPaths ? '<td>' + chart + '</td>' : ''}</tr>`;
+              })
               .join('')
           : `<tr><td colspan="${section.columns.length}">Нет записей за выбранный период</td></tr>`
       }

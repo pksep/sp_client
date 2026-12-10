@@ -1354,8 +1354,8 @@ div.content-modal-right-menu {
 .container {
   flex-direction: column;
   padding: 10px;
-  margin-top: 40px;
-  padding-top: 40px;
+  margin-top: var(--desktop-header-height, 40px);
+  padding-top: 16px;
   padding-bottom: 15px;
 }
 
@@ -1566,6 +1566,15 @@ mark {
 .drag-handle {
   touch-action: none;
   user-select: none;
+}
+
+.settings-record-row {
+  height: 44px;
+}
+
+.settings-record-row > td {
+  --td-vertical-padding: 12px;
+  vertical-align: middle;
 }
 
 .drag-handle_active {

@@ -3,7 +3,10 @@ fn main() {
         "can_shutdown_computer",
         "shutdown_computer",
         "exit_kiosk",
+        "set_report_fullscreen",
         "restart_after_update",
+        "write_application_log",
+        "open_log_folder",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))
         .expect("failed to build Smart Press");

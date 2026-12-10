@@ -13,11 +13,18 @@ test('shows native window controls on desktop before login', async ({ page }) =>
 
   await page.addInitScript(() => {
     let maximized = true;
+    let fullscreen = true;
     window.windowActions = [];
     const core = {
       metadata: { currentWindow: { label: 'main' } },
-      invoke: async command => {
+      invoke: async (command, args) => {
         if (command === 'plugin:window|is_maximized') return maximized;
+        if (command === 'plugin:window|is_fullscreen') return fullscreen;
+        if (command === 'set_report_fullscreen') {
+          fullscreen = args.expand;
+          window.windowActions.push([command, fullscreen]);
+          return;
+        }
         if (!command.startsWith('plugin:window|')) return null;
 
         window.windowActions.push(command);
@@ -28,11 +35,21 @@ test('shows native window controls on desktop before login', async ({ page }) =>
     window.__TAURI_INTERNALS__ = core;
   });
   await page.reload();
+  const icon = page.getByTestId('Header').getByRole('img', { name: 'Smart Press' });
+  await expect(icon).toBeVisible();
+  expect(await icon.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+  const fullscreenButton = page.getByTestId('Header-Fullscreen');
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'false');
+  await fullscreenButton.click();
+  await expect(fullscreenButton).toHaveAttribute('aria-pressed', 'true');
   await controls.getByRole('button', { name: 'Восстановить размер' }).click();
   await controls.getByRole('button', { name: 'Развернуть' }).click();
   await controls.getByRole('button', { name: 'Свернуть' }).click();
   await controls.getByRole('button', { name: 'Закрыть окно' }).click();
   expect(await page.evaluate(() => window.windowActions)).toEqual([
+    ['set_report_fullscreen', false], ['set_report_fullscreen', true],
     'plugin:window|toggle_maximize', 'plugin:window|toggle_maximize',
     'plugin:window|minimize', 'plugin:window|close'
   ]);
@@ -52,6 +69,7 @@ test('downloads automatically, honors deferral and retries installation on confi
       transformCallback: () => 1,
       invoke: async command => {
         if (command === 'plugin:window|is_maximized') return true;
+        if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'can_shutdown_computer') return true;
         calls.push(command);
         if (command === 'plugin:updater|check') {
@@ -93,11 +111,18 @@ test('downloads automatically, honors deferral and retries installation on confi
     .poll(() => page.evaluate(() => window.updateCalls))
     .toEqual(['plugin:updater|check', 'plugin:updater|download']);
   await expect(yes).toHaveCount(0);
+  const updateButton = page.getByRole('button', { name: 'Обновить', exact: true });
+  await expect(updateButton).toHaveCount(0);
   await page.evaluate(() => window.finishUpdateDownload());
+  await expect(updateButton).toBeVisible();
+  await expect(yes).toHaveCount(0);
+  await updateButton.click();
   await expect(yes).toBeVisible();
   await page.getByTestId('DesktopUpdate-Install-Content-Buttons-No').click();
   await expect(yes).toHaveCount(0);
   await page.clock.fastForward('06:00:00');
+  await expect(yes).toHaveCount(0);
+  await updateButton.click();
   await expect(yes).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.updateCalls))
@@ -128,6 +153,77 @@ test('omits the power controls in a browser', async ({ page }) => {
   ).toHaveCount(0);
 });
 
+test('desktop menu opens logs and reports manual update results to an operator', async ({
+  page
+}) => {
+  const user = {
+    id: 18,
+    serviceNumber: '018',
+    login: 'Fixture',
+    role: 'operator',
+    token: 'fixture'
+  };
+  await page.addInitScript(auth => {
+    localStorage.setItem('auth', JSON.stringify(auth));
+    window.openedFolders = 0;
+    window.updateChecks = 0;
+    const core = {
+      metadata: { currentWindow: { label: 'main' } },
+      transformCallback: () => 1,
+      invoke: async command => {
+        if (command === 'open_log_folder') {
+          window.openedFolders++;
+          return;
+        }
+        if (command === 'plugin:updater|check') {
+          window.updateChecks++;
+          if (window.updateChecks === 3)
+            throw new Error('fixture feed offline');
+          if (window.updateChecks === 4)
+            return {
+              rid: 1,
+              version: '1.2.0',
+              currentVersion: '1.0.0',
+              rawJson: {}
+            };
+          return null;
+        }
+        if (command === 'plugin:updater|download') return 2;
+      }
+    };
+    window.__TAURI__ = { core };
+    window.__TAURI_INTERNALS__ = core;
+  }, user);
+  await page.route('**/api/auth/check', route =>
+    route.fulfill({ json: { ok: true, user } })
+  );
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
+  const menu = page.getByRole('button', { name: 'Остальное' });
+  const check = page.getByRole('button', { name: 'Проверить обновления' });
+  await menu.click();
+  await expect(page.getByRole('link', { name: 'Тестирование' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Открыть папку с логами' }).click();
+  await expect.poll(() => page.evaluate(() => window.openedFolders)).toBe(1);
+  await menu.click();
+  await check.click();
+  await expect(
+    page.getByText('Установлена актуальная версия Smart Press.')
+  ).toBeVisible();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText(/fixture feed offline/)).toBeVisible();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText('Обновление Smart Press 1.2.0')).toBeVisible();
+  await page.getByRole('button', { name: 'Позже' }).click();
+  await menu.click();
+  await check.click();
+  await expect(page.getByText('Обновление Smart Press 1.2.0')).toBeVisible();
+  expect(await page.evaluate(() => window.updateChecks)).toBe(4);
+});
+
 test('requires a native shutdown capability and explicit confirmation', async ({
   page
 }) => {
@@ -137,6 +233,7 @@ test('requires a native shutdown capability and explicit confirmation', async ({
       metadata: { currentWindow: { label: 'main' } },
       invoke: async command => {
         if (command === 'plugin:window|is_maximized') return true;
+        if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'plugin:updater|check') return null;
         window.powerCalls.push(command);
         if (command === 'can_shutdown_computer')

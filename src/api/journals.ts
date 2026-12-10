@@ -1,3 +1,4 @@
+import { InternalServerError, NotFoundError } from '@pksep/reqi';
 import serverApi from '@/utils/api/server-api';
 import { workModeTabId } from '@/utils/work-mode-tab';
 
@@ -18,6 +19,7 @@ export interface IProductionJournalRecord {
   sessionId?: number | null;
   action: string;
   success: boolean;
+  isEmergency?: boolean;
   details: Record<string, unknown> | null;
   createdAt: string;
   user?: IJournalUser | null;
@@ -33,6 +35,11 @@ export interface IWorkModeSession {
   closeAfter?: string | null;
   closedReason: 'left' | 'interrupted' | 'expired' | null;
   user?: IJournalUser | null;
+  lastEmergency?: Pick<
+    IProductionJournalRecord,
+    'id' | 'action' | 'createdAt' | 'details'
+  > | null;
+  cycleNames?: string[];
   chartRuns?: Array<{
     id: number;
     cycleId: number | null;
@@ -47,6 +54,7 @@ export interface IProductionJournalQuery {
   dateFrom?: string;
   dateTo?: string;
   withSession?: boolean;
+  unassignedEmergencies?: boolean;
 }
 
 export interface IProductionJournalResponse {
@@ -65,7 +73,7 @@ export interface IWorkModeSessionsResponse {
 
 export type IWorkModeSessionStatus = Pick<
   IWorkModeSession,
-  'id' | 'endedAt' | 'closedReason'
+  'id' | 'endedAt' | 'closedReason' | 'lastEmergency' | 'cycleNames'
 >;
 
 const useJournalsApi = () => {
@@ -81,15 +89,41 @@ const useJournalsApi = () => {
     return query.size ? `?${query.toString()}` : '';
   };
 
+  const fetchUserList = async (path: string): Promise<IJournalUser[]> => {
+    const users = await serverApi.get<IJournalUser[]>(path, { parsed: true });
+    if (!Array.isArray(users))
+      throw new Error('Не удалось загрузить список сотрудников');
+
+    return users;
+  };
+
+  const fetchReportUsers = async (): Promise<IJournalUser[]> => {
+    try {
+      return await fetchUserList('/users/list/report');
+    } catch (error) {
+      if (
+        !(
+          error instanceof NotFoundError || error instanceof InternalServerError
+        )
+      ) {
+        throw error;
+      }
+
+      return fetchUserList('/users/list');
+    }
+  };
+
   const fetchJournal = async (
     mode: ReportMode,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IProductionJournalResponse> => {
     const suffix = buildQuery(params);
     return (await serverApi.get(
       `/journals/${mode === 'all' ? 'production' : mode}${suffix}`,
       {
-        parsed: true
+        parsed: true,
+        request: { signal }
       }
     )) as IProductionJournalResponse;
   };
@@ -132,22 +166,24 @@ const useJournalsApi = () => {
 
   const fetchSessions = async (
     mode: ReportMode,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IWorkModeSessionsResponse> => {
     return (await serverApi.get(
       `/journals/${mode}/sessions${buildQuery(params)}`,
-      { parsed: true }
+      { parsed: true, request: { signal } }
     )) as IWorkModeSessionsResponse;
   };
 
   const fetchSessionEvents = async (
     mode: ProductionJournalMode,
     sessionId: number,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IProductionJournalResponse> => {
     return (await serverApi.get(
       `/journals/${mode}/sessions/${sessionId}/events${buildQuery(params)}`,
-      { parsed: true }
+      { parsed: true, request: { signal } }
     )) as IProductionJournalResponse;
   };
 
@@ -171,6 +207,7 @@ const useJournalsApi = () => {
   };
 
   return {
+    fetchReportUsers,
     fetchJournal,
     fetchSessions,
     fetchSessionEvents,

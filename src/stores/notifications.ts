@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { isDesktopApp } from '@/utils/desktop';
 import type { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifications.dto';
 
 interface ActiveNotification extends AddUserActionNotifiedDto {
@@ -18,6 +19,19 @@ export const useNotificationsStore = defineStore('notifications', {
       action: AddUserActionNotifiedDto,
       distinctOccurrence = false
     ): void {
+      if (isDesktopApp()) {
+        const text = [action.title, action.message].filter(Boolean).join(': ');
+        if (
+          action.type === 'e' ||
+          action.type === 'Ошибка' ||
+          action.type === 'Авария'
+        )
+          console.error(text);
+        else if (action.type === 'w' || action.type === 'Предупреждение')
+          console.warn(text);
+        else console.info(text);
+      }
+
       const queue = this._userActionNotified;
       const index = queue.findIndex(item => item.id === action.id);
       if (

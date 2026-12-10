@@ -36,7 +36,7 @@ test('reports keep the active login when the cookie is stale and request a new l
   ]);
 
   const sessions = page.waitForResponse(response =>
-    response.url().includes('/api/journals/all/sessions?')
+    response.url().includes('/api/journals/manual/sessions?')
   );
   await page.goto('/storage');
   expect((await sessions).status()).toBe(200);
@@ -44,15 +44,15 @@ test('reports keep the active login when the cookie is stale and request a new l
   const overview = page.waitForResponse(response =>
     response.url().includes('/api/reports/timeline/activity?')
   );
-  const minute = page.waitForResponse(response =>
-    response.url().includes('/api/reports/timeline/window?')
+  const history = page.waitForResponse(response =>
+    response.url().includes('/api/reports/timeline/history?')
   );
   await page
     .getByTestId('StorageJournal-ViewSwitch')
     .getByText('График', { exact: true })
     .click();
   expect((await overview).status()).toBe(200);
-  expect((await minute).status()).toBe(200);
+  expect((await history).status()).toBe(200);
 
   const logout = await context.request.post('/api/auth/logout', {
     headers: { Authorization: 'Bearer ' + user.token }
@@ -63,10 +63,8 @@ test('reports keep the active login when the cookie is stale and request a new l
     if (response.url().endsWith('/api/auth/check') && response.status() === 401)
       rejectedChecks++;
   });
-  await page
-    .getByTestId('StorageJournal-ModeSwitch')
-    .getByText('Ручной режим', { exact: true })
-    .click();
+  const canvas = page.getByTestId('TimelineDayChart').locator('canvas');
+  await canvas.click({ position: { x: 180, y: 12 } });
   await expect(page.getByTestId('Authorization')).toBeVisible();
   await expect(
     page.getByText('Сеанс завершён. Войдите снова.', { exact: true })

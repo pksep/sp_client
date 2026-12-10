@@ -118,8 +118,11 @@ export const mapVariablePayload = (
 };
 
 const useVariablesApi = () => {
-  const fetchVariables = async (): Promise<IVariable[]> => {
-    const res = await serverApi.get('/variables', { parsed: true });
+  const fetchVariables = async (signal?: AbortSignal): Promise<IVariable[]> => {
+    const res = await serverApi.get('/variables', {
+      parsed: true,
+      request: { signal }
+    });
     return (res as IServerVariable[]).map(mapServerVariable);
   };
 

@@ -62,23 +62,55 @@
         </label>
       </div>
     </template>
+    <template #after-variables>
+      <div class="message-action">
+        <span>Действие после срабатывания</span>
+        <div class="message-action__buttons">
+          <YButton
+            :type="ButtonTypeEnum.outline"
+            data-testid="SystemMessage-Operation"
+            @click="pickerOpen = true"
+            >{{ selectedOperation?.name ?? 'Выбрать действие' }}</YButton
+          >
+          <YButton
+            v-if="selectedOperationId !== null"
+            :type="ButtonTypeEnum.ghost"
+            data-testid="SystemMessage-OperationClear"
+            @click="selectedOperationId = null"
+            >Сбросить</YButton
+          >
+        </div>
+      </div>
+    </template>
   </OperationEditModal>
+  <ActionPickerModal
+    v-if="pickerOpen"
+    test-id-prefix="SystemMessage"
+    :initial-id="selectedOperationId"
+    :operations="operations"
+    @select="selectOperation"
+    @close="pickerOpen = false"
+  />
 </template>
 
 <script setup lang="ts">
 import { showRequestError } from '@/utils';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import {
   Input as YInput,
+  Button as YButton,
+  ButtonTypeEnum,
   Textarea as YTextarea,
   TextareaTypeEnum,
   Dropdown as YDropdown
 } from '@pksep/yui';
 import OperationEditModal from './OperationEditModal.vue';
+import ActionPickerModal from './ActionPickerModal.vue';
 import {
   saveMessage,
   severityLabels,
   type MessageRule,
+  type MessageSettings,
   type MessageTrigger,
   type Severity
 } from '@/api/system-messages';
@@ -88,6 +120,7 @@ import { useOperationVariableStore } from '@/stores/operation-variable';
 const props = defineProps<{
   rule?: MessageRule;
   events: Record<string, string>;
+  operations: MessageSettings['operations'];
 }>();
 const emit = defineEmits<{ close: []; saved: [rule: MessageRule] }>();
 const store = useOperationVariableStore();
@@ -98,6 +131,16 @@ const trigger = props.rule?.trigger;
 const source = ref<MessageTrigger['kind']>(trigger?.kind ?? 'event');
 const event = ref(trigger?.kind === 'event' ? trigger.event : '');
 const busy = ref(false);
+const pickerOpen = ref(false);
+const selectedOperationId = ref(props.rule?.operationId ?? null);
+const selectedOperation = computed(() =>
+  props.operations.find(operation => operation.id === selectedOperationId.value)
+);
+
+function selectOperation(operationId: number): void {
+  selectedOperationId.value = operationId;
+  pickerOpen.value = false;
+}
 
 function initialVariables(): IOperationVariable[] {
   if (trigger?.kind !== 'condition') return [];
@@ -184,6 +227,7 @@ async function save({
         title: title.value.trim(),
         description: description.value.trim(),
         severity: severity.value,
+        operationId: selectedOperationId.value,
         trigger: selectedTrigger(resultVariables)
       },
       props.rule?.id
@@ -207,5 +251,24 @@ async function save({
 .message-fields {
   gap: 16px;
   margin-bottom: 16px;
+}
+
+.message-fields :deep(fieldset.input-yui-kit) {
+  background-color: var(
+    --surface-input-secondary,
+    var(--background-light-color)
+  );
+}
+
+.message-action {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.message-action__buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 </style>
