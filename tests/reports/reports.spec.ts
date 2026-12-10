@@ -407,11 +407,8 @@ test('суточный график открывается в ширину ст�
   );
   await expect(header.getByTestId('Header-Fullscreen')).toHaveAttribute(
     'aria-pressed',
-    'true'
+    'false'
   );
-  await header
-    .getByRole('button', { name: 'Выйти из полноэкранного режима' })
-    .click();
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(false);
@@ -604,6 +601,74 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
   await expect(page.locator('.reports-page__unassigned')).toContainText(
     'Аварийный Стоп. С пульта'
   );
+});
+
+test('печать требует успешной загрузки сеансов и системных аварий', async ({ page }): Promise<void> => {
+  let status = 503;
+  await page.route('**/api/journals/manual/sessions?**', route =>
+    route.fulfill({ status, json: { rows: [], count: 0 } })
+  );
+  const print = page.getByTestId('Reports-Print');
+  const retry = page.getByRole('button', { name: 'Повторить загрузку' });
+  await page.goto('/storage?view=tables');
+  await expect(retry).toBeVisible();
+  await expect(print).toBeDisabled();
+
+  status = 200;
+  await page.route('**/api/system-messages/monitoring?**', route =>
+    route.fulfill({ status: 503, json: {} })
+  );
+  await page.reload();
+  await expect(retry).toBeVisible();
+  await expect(print).toBeDisabled();
+
+  await page.unroute('**/api/system-messages/monitoring?**');
+  await page.route('**/api/system-messages/monitoring?**', route =>
+    route.fulfill({ json: { rows: [], next: null } })
+  );
+  await retry.click();
+  await expect(print).toBeEnabled();
+});
+
+test('старый сервер: ищет аварии вне сеансов и на следующих страницах', async ({ page }): Promise<void> => {
+  let pages = 0;
+  await page.route('**/api/journals/manual?**', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('unassignedEmergencies')) return route.fallback();
+
+    pages++;
+    const firstPage = params.get('page') === '1';
+    const rows = firstPage ? records('manual', 1).slice(0, 50).map(event => ({
+      ...event, isEmergency: true, action: 'Авария внутри сеанса'
+    })) : [{ ...records('manual', 1)[0], id: 51, isEmergency: true, sessionId: null, action: 'Отдельная авария' }];
+    await route.fulfill({ json: { rows, count: 51, limit: 50 } });
+  });
+  await page.goto('/storage?view=tables');
+  const section = page.locator('details').filter({ hasText: 'Аварии вне сеансов' });
+  await section.locator('summary').click();
+  await expect(section.locator('li')).toHaveCount(0);
+  await section.getByRole('button', { name: 'Показать ещё' }).click();
+  await expect(section.locator('li')).toHaveCount(1);
+  await expect(section).toContainText('Отдельная авария');
+  await expect(section).not.toContainText('Авария внутри сеанса');
+  expect(pages).toBeGreaterThanOrEqual(2);
+});
+
+test('старый сервер: показывает и экспортирует доступные события за минуту', async ({ page }): Promise<void> => {
+  await page.route('**/api/reports/timeline/history?**', route => route.fulfill({
+    status: 404, json: { message: 'Not found' }
+  }));
+  await page.route('**/api/reports/timeline/activity?**', route => route.fulfill({
+    json: { from: new Date().toISOString(), variables: [], sessions: [], events: [] }
+  }));
+  await page.route('**/api/reports/timeline/window?**', route => route.fulfill({
+    json: { alarms: [{ source: 'system', id: 'test', createdAt: new Date().toISOString(), title: 'Потеря связи', description: 'Канал 2' }],
+      variables: [], frames: [], legacySamples: [], events: [], actions: [], extraEvents: 0, maxReadingAgeMs: 15000 }
+  }));
+  await page.goto('/storage?view=chart');
+  await expect(page.getByRole('heading', { name: /События за минуту/ })).toBeVisible();
+  await expect(page.getByTestId('ReportsTimeline')).toContainText('Потеря связи · Канал 2');
+  await expect(page.getByTestId('Reports-ExportExcel')).toBeEnabled();
 });
 
 for (const mode of ['manual', 'auto'] as const) {
@@ -1846,7 +1911,7 @@ test('красная отметка вне сеанса показывает п�
       .getByRole('cell')
       .last()
   ).toHaveText('Система');
-  await expect(eventsTable).not.toContainText(alarm.description);
+  await expect(eventsTable).toContainText(alarm.description);
   await timeline
     .getByRole('button', { name: 'Открыть график · Сигнал датчика' })
     .click();
@@ -1870,7 +1935,7 @@ test('красная отметка вне сеанса показывает п�
   ]);
   expect(exported.rows.map(row => row.slice(2))).toEqual([
     ['Открыт режим', 'Смирнов И.А.'],
-    [alarm.title, 'Система']
+    [alarm.title + ' · ' + alarm.description, 'Система']
   ]);
   await page.getByTestId('Reports-Print').click();
   await expect

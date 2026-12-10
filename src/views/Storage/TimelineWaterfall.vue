@@ -56,7 +56,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { timeOnMark, type TimelineLane } from '@/utils/report-timeline-chart';
+import { markBounds, timeOnMark, type TimelineLane } from '@/utils/report-timeline-chart';
 
 const props = defineProps<{
   lanes: TimelineLane[];
@@ -139,6 +139,12 @@ function x(time: number): number {
     gutter.value +
     (plotWidth.value * (time - props.from)) / Math.max(1, props.to - props.from)
   );
+}
+
+function markExtent([start, end]: [number, number]): [number, number] | null {
+  if (end < props.from || start > props.to) return null;
+
+  return markBounds(x(Math.max(start, props.from)), x(Math.min(end, props.to)), width.value, markWidth);
 }
 
 function timeAt(pixel: number): number {
@@ -241,14 +247,13 @@ function point(event: MouseEvent, mode: 'hover' | 'pinned'): void {
       ? timeOnMark(
           lane.marks,
           at,
-          ((props.to - props.from) * markWidth) / plotWidth.value
+          markWidth, px, markExtent
         )
       : undefined;
-  const hitWidth = ((props.to - props.from) * markWidth) / plotWidth.value;
-  const item = lane?.items?.find(
-    i =>
-      at >= i.start - hitWidth / 6 && at <= Math.max(i.end, i.start + hitWidth)
-  );
+  const item = lane?.items?.find(item => {
+    const bounds = markExtent([item.start, item.end]);
+    return bounds && px >= bounds[0] && px < bounds[1];
+  });
   tip.value =
     px < gutter.value
       ? lane?.name ?? ''
@@ -402,15 +407,14 @@ function paint(
     ctx.restore();
     ctx.fillStyle = lane.color;
     for (const [start, end] of lane.marks) {
-      if (end < props.from || start > props.to) continue;
-      const left = Math.min(
-        w - markWidth,
-        Math.floor(x(Math.max(start, props.from)))
-      );
+      const extent = markExtent([start, end]);
+      if (!extent) continue;
+
+      const [left, right] = extent;
       ctx.fillRect(
         left,
         Math.round(y) - (lane.alarm ? 5 : 2),
-        Math.max(markWidth, x(Math.min(props.to, end)) - left),
+        right - left,
         lane.alarm ? 10 : 4
       );
     }

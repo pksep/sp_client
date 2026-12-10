@@ -709,8 +709,8 @@ watch(
   align-self: stretch;
   height: auto;
   min-height: 48px;
-  background: var(--action-primary-bg);
-  color: var(--text-on-brand);
+  background: #2455a4;
+  color: #fff;
   border: 0;
   border-radius: 4px;
   padding: 8px 14px;
@@ -720,7 +720,7 @@ watch(
 }
 
 .auto-mode__emergency-stop:enabled:is(:hover, :active) {
-  background: var(--action-primary-active-bg);
+  background: #173e80;
 }
 
 .auto-mode__filter {

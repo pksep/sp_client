@@ -21,17 +21,22 @@
             class="stop-settings__row"
           >
             <div class="stop-settings__field">
-              <span>Переменная {{ index + 1 }}</span>
-              <YBaseFilter
+              <label :id="`stop-label-${index}`" :for="`stop-variable-${index}`">Переменная {{ index + 1 }}</label>
+              <Multiselect
+                :id="`stop-variable-${index}`"
+                v-model="output.variableId"
                 class="stop-settings__variable"
-                default-option="Выберите переменную"
-                is-search
-                :title="`Переменная ${index + 1}`"
-                :model-value="String(output.variableId)"
-                :options="variableOptions"
-                @update:model-value="
-                  value => (output.variableId = value ? Number(value) : '')
-                "
+                :options="variables"
+                value-prop="id"
+                label="name"
+                track-by="name"
+                searchable
+                :aria="{ 'aria-labelledby': `stop-label-${index}` }"
+                :can-clear="false"
+                :can-deselect="false"
+                placeholder="Выберите переменную"
+                no-options-text="Нет доступных переменных"
+                no-results-text="Переменная не найдена"
               />
             </div>
             <label>
@@ -47,7 +52,7 @@
         </div>
         <YButton
           v-if="auth.isAdmin"
-          size="small"
+          :size="SizesEnum.small"
           :disabled="saving"
           @click.prevent="save"
           >Сохранить</YButton
@@ -58,8 +63,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
-import { BaseFilter as YBaseFilter, Button as YButton } from '@pksep/yui';
+import { onMounted, ref } from 'vue';
+import { Button as YButton, SizesEnum } from '@pksep/yui';
+import Multiselect from '@vueform/multiselect';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import useVariablesApi from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
@@ -85,12 +91,6 @@ interface OutputForm {
 const auth = useAuthStore();
 const variablesApi = useVariablesApi();
 const variables = ref<IVariable[]>([]);
-const variableOptions = computed(() =>
-  variables.value.map(variable => ({
-    key: String(variable.id),
-    value: variable.name
-  }))
-);
 const outputs = ref<OutputForm[]>([]);
 const inputAddress = ref<number | ''>('');
 const ready = ref(false);
@@ -221,40 +221,11 @@ onMounted(load);
   outline: 2px solid var(--text-link, #407bff);
 }
 .stop-settings__variable {
+  --ms-bg: var(--surface-input-secondary, #eef4ff);
+  --ms-border-color: transparent;
+  --ms-radius: 5px;
   width: 100%;
   min-width: 0;
-}
-.stop-settings__variable :deep(.filter__header) {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: none;
-  height: 40px;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 5px;
-  background: var(--surface-input-secondary, #eef4ff);
-}
-.stop-settings__variable :deep(.filter__header-title) {
-  display: none;
-}
-.stop-settings__variable :deep(.filter__header-tooltip),
-.stop-settings__variable :deep(.filter__options-badge),
-.stop-settings__variable :deep(.badges-text) {
-  max-width: 100%;
-}
-.stop-settings__variable :deep(.filter__options-badge) {
-  padding: 0;
-  background: transparent;
-  font: inherit;
-}
-.stop-settings__variable :deep(.filter__header)::after {
-  content: '';
-  margin-inline-start: auto;
-  width: 7px;
-  height: 7px;
-  border: solid currentColor;
-  border-width: 0 1px 1px 0;
-  transform: translateY(-2px) rotate(45deg);
 }
 .stop-settings > button {
   justify-self: end;

@@ -89,7 +89,7 @@
       </section>
 
       <section class="timeline__section">
-        <h2>События</h2>
+        <h2>{{ eventsTitle }}</h2>
         <YTableNew
           class="timeline__table"
           is-show-vertical-scroll
@@ -124,9 +124,9 @@
               <YTableTd class="timeline__event-time">
                 <time
                   :datetime="new Date(event.time).toISOString()"
-                  :title="formatTime(event.time, true)"
+                  :title="sampleTime(event.time)"
                 >
-                  {{ formatTime(event.time) }}
+                  {{ sampleTime(event.time) }}
                 </time>
               </YTableTd>
               <YTableTd>
@@ -146,12 +146,12 @@
       </section>
       <ReportVariableReadings
         ref="readingTable"
-        :points="history.points"
+        :points="minuteOnly ? undefined : history.points"
         :period="periodLabel"
         :detail="detail"
         :cursor="cursor"
         :key="readingFilterKey"
-        :point="cursorMode === 'pinned'"
+        :point="minuteOnly || cursorMode === 'pinned'"
         :catalogue="catalogue"
         :tracks="(selectedRange ? selectedActivity : overview)?.variables ?? []"
       />
@@ -166,6 +166,7 @@ import {
   printReport,
   type ReportDocument
 } from '@/utils/report-export';
+import type { IProductionJournalRecord } from '@/api/journals';
 import { sampleTime } from '@/utils/report-series';
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import TimelineWaterfall from './TimelineWaterfall.vue';
@@ -376,6 +377,8 @@ const sessions = computed(() =>
 const {
   history,
   refreshHistory,
+  loadedUntil,
+  minuteOnly,
   ready: historyReady
 } = useTimelineHistory(detailFrom, detailTo, () => props.userId);
 
@@ -415,9 +418,27 @@ watch([selectedRange, () => props.userId], (): void => {
   void loadSelectedActivity();
 });
 
+const eventsTitle = computed(() => minuteOnly.value
+  ? 'События за минуту · ' + sampleTime(windowStart.value) + (detail.value?.extraEvents ? ' (не все записи)' : '')
+  : 'События');
+
 const events = computed(() => {
   const rows: TimelineEvent[] = [];
-  const { messages, events: records, actions, changes } = history.value;
+  const { messages, events: records, actions, changes } = minuteOnly.value
+    ? {
+        messages: (detail.value?.alarms ?? []).map(alarm => ({ ...alarm, severity: 'emergency' })),
+        events: detail.value?.events ?? [],
+        actions: detail.value?.actions ?? [],
+        changes: []
+      }
+    : history.value;
+  const cycleStarts = new Map<unknown, IProductionJournalRecord>();
+  for (const record of records) {
+    const cycleId = record.details?.cycleId;
+    if (cycleId && !cycleStarts.has(cycleId) && getEventType(record) === 'cycle_start')
+      cycleStarts.set(cycleId, record);
+  }
+
   const initiators = new Map(
     records.map(event => [
       event.journal + '-' + event.id,
@@ -430,7 +451,7 @@ const events = computed(() => {
     rows.push({
       key: message.source + '-' + message.id,
       time: Date.parse(message.createdAt),
-      text: message.title,
+      text: [message.title, message.description?.trim()].filter(Boolean).join(' · '),
       type:
         message.severity === 'emergency'
           ? 'Авария'
@@ -454,7 +475,7 @@ const events = computed(() => {
     rows.push({
       key: `journal-${event.id}`,
       time: Date.parse(event.createdAt),
-      text: getEventDescription(event, { events: records }) + value,
+      text: getEventDescription(event, { cycleStarts }) + value,
       alarm: event.isEmergency,
       type: getEventLabel(event),
       initiator: initiators.get(key) ?? 'Не указан'
@@ -488,7 +509,7 @@ const filteredEvents = computed(() => {
   const term = eventSearch.value.trim().toLocaleLowerCase('ru');
 
   return events.value.filter(event =>
-    [event.type, event.text, event.initiator, formatTime(event.time)]
+    [event.type, event.text, event.initiator, sampleTime(event.time)]
       .join(' ')
       .toLocaleLowerCase('ru')
       .includes(term)
@@ -689,7 +710,12 @@ async function loadOverview(reset: boolean): Promise<void> {
         session => session.id === chosen.id && session.endedAt
       );
       if (closed) {
-        focusSession(closed);
+        if (cursorMode.value === 'pinned' && cursor.value >= Date.parse(closed.startedAt) &&
+          cursor.value <= Date.parse(closed.endedAt!)) {
+          selectedSession.value = closed;
+        } else {
+          focusSession(closed);
+        }
         return;
       }
     }
@@ -777,11 +803,11 @@ watch(
 );
 
 watch(
-  [windowKey, () => cursorMode.value === 'pinned'],
+  [windowKey, () => minuteOnly.value || cursorMode.value === 'pinned'],
   (): void => {
     clearTimeout(seekTimer);
     windowRequest?.abort();
-    if (cursorMode.value !== 'pinned') {
+    if (!minuteOnly.value && cursorMode.value !== 'pinned') {
       detail.value = null;
       loadingWindow.value = false;
       return;
@@ -822,7 +848,7 @@ onMounted((): void => {
     )
       void loadOverview(false);
     if (
-      cursorMode.value === 'pinned' &&
+      (minuteOnly.value || cursorMode.value === 'pinned') &&
       (!detail.value ||
         windowError.value ||
         windowEnd.value >= now.value - 5_000) &&
@@ -848,11 +874,11 @@ const canExport = computed(() =>
   Boolean(
     readingTable.value &&
       catalogueReady.value &&
-      historyReady.value &&
+      (minuteOnly.value ? detail.value && !windowError.value && !detail.value.extraEvents : historyReady.value) &&
       overview.value &&
       !overviewError.value &&
       (!selectedRange.value || selectedActivity.value) &&
-      (cursorMode.value !== 'pinned' || (detail.value && !windowError.value))
+      (cursorMode.value !== 'pinned' || (detail.value && !windowError.value && (minuteOnly.value || loadedUntil.value > cursor.value)))
   )
 );
 
@@ -875,6 +901,7 @@ async function exportTimeline(
     description: [
       periodLabel.value,
       userLabel,
+      ...(minuteOnly.value ? ['События и показания доступны только за минуту: ' + sampleTime(windowStart.value)] : []),
       ...(cursorMode.value === 'pinned'
         ? ['На момент ' + sampleTime(cursor.value)]
         : [])
@@ -906,7 +933,7 @@ async function exportTimeline(
         ])
       },
       {
-        name: 'События',
+        name: eventsTitle.value,
         columns: ['Дата и время', 'Тип', 'Событие', 'Инициатор'],
         rows: filteredEvents.value.map(event => [
           sampleTime(event.time),

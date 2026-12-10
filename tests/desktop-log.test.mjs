@@ -26,7 +26,9 @@ function desktop(fetch) {
     console: Object.create(console),
     URL,
     Request,
-    TextDecoder
+    TextDecoder,
+    setTimeout,
+    clearTimeout
   });
 
   return { window, entries };
@@ -60,6 +62,18 @@ test('HTTP failure retains the original response and logs only diagnostic fields
   assert.match(entries[0].message, /request-8/);
   assert.match(entries[0].message, /previous/);
   assert.doesNotMatch(entries[0].message, /secret-(body|query|payload)/);
+});
+
+test('logs status and request id even when the diagnostic body stalls', async () => {
+  const stream = new ReadableStream({ start() {} });
+  const { window, entries } = desktop(async () => new Response(stream, {
+    status: 502, headers: { 'content-type': 'application/json', 'x-request-id': 'stalled-response' }
+  }));
+  await window.fetch('/api/busy');
+  await new Promise(resolve => setTimeout(resolve, 2100));
+  assert.equal(entries.length, 1);
+  assert.match(entries[0].message, /stalled-response/);
+  assert.match(entries[0].message, /502/);
 });
 
 test('repeated health failures keep their count and recovery is logged', async () => {

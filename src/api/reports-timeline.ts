@@ -3,7 +3,10 @@ import type {
   IProductionJournalRecord,
   ProductionJournalMode
 } from '@/api/journals';
+import { NotFoundError } from '@pksep/reqi';
 import serverApi from '@/utils/api/server-api';
+
+export class TimelineHistoryUnavailable extends Error {}
 
 export interface TimelineVariable {
   id: number;
@@ -146,6 +149,7 @@ async function request<T>(
   const response = await serverApi.get(`/reports/timeline${path}?${params}`, {
     request: { signal }
   });
+  if (path === '/history' && response.status === 404) throw new TimelineHistoryUnavailable();
   if (!response.ok) throw new Error('Не удалось загрузить отчёт');
 
   return response.json();
@@ -158,12 +162,17 @@ export function fetchTimelineActivity(
   return request('/activity', query, signal);
 }
 
-export function fetchTimelineHistory(
+export async function fetchTimelineHistory(
   query: TimelineQuery,
   page: number,
   signal: AbortSignal
 ): Promise<TimelineHistory> {
-  return request('/history', query, signal, page);
+  try {
+    return await request<TimelineHistory>('/history', query, signal, page);
+  } catch (error) {
+    if (error instanceof NotFoundError) throw new TimelineHistoryUnavailable();
+    throw error;
+  }
 }
 
 export function fetchTimelineWindow(

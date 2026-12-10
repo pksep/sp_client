@@ -2,6 +2,8 @@ interface DesktopWindow extends Window {
   __TAURI__?: { core: { invoke: <T = void>(command: string) => Promise<T> } };
 }
 
+export const EXIT_FULLSCREEN_EVENT = 'smart-press-exit-fullscreen';
+
 export function isDesktopApp(): boolean {
   return (
     typeof (window as DesktopWindow).__TAURI__?.core?.invoke === 'function'

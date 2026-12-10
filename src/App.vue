@@ -8,6 +8,9 @@
       @exit="unAuth"
     />
   </div>
+  <div v-if="connectionStore.isBlocking" role="status" class="connection-status">
+    {{ connectionStatusText }}
+  </div>
   <PushNotification :is-not-app="desktop || state.renderApplication" />
   <div :inert="connectionStore.isBlocking ? true : undefined">
     <div v-if="state.renderApplication" id="nav">
@@ -124,25 +127,22 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 
-watch(
-  () => connectionStore.status,
-  (status, previous): void => {
-    const id = 'backend-connection';
-    if (status === 'online' && previous !== 'offline') {
-      notifications.removeUserActionNotified(id);
-      return;
-    }
+const connectionStatusText = computed((): string => {
+  if (connectionStore.status === 'offline')
+    return 'Нет связи с сервером. Восстанавливаем соединение.';
+  if (connectionStore.status === 'recovering')
+    return 'Связь с сервером восстановлена. Обновляем страницу.';
 
-    const restored = status === 'recovering' || status === 'online';
-    const message = restored ? 'Связь с сервером восстановлена'
-      : status === 'offline' ? 'Нет связи с сервером' : 'Проверка связи с сервером';
+  return 'Проверка связи с сервером';
+});
+
+watch(() => connectionStore.status, (status, previous): void => {
+  if (status === 'online' && previous === 'offline')
     notifications.addUserActionNotified({
-      id, title: 'Связь с сервером', message,
-      type: restored ? 's' : status === 'offline' ? 'e' : 'i'
+      id: 'backend-connection', title: 'Связь с сервером',
+      message: 'Связь с сервером восстановлена', type: 's'
     });
-  },
-  { immediate: true }
-);
+});
 
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 let updateTimer: number | undefined;
@@ -213,6 +213,16 @@ const unAuth = async (): Promise<void> => {
 
 <style src="@vueform/multiselect/themes/default.css"></style>
 <style>
+.connection-status {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  z-index: 9999;
+  padding: 0.75rem 1rem;
+  border-radius: 5px;
+  color: white;
+  background: #8b2430;
+}
+
 :root:fullscreen,
 :root::backdrop {
   background-color: var(--white, #fff);

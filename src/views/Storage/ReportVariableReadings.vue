@@ -214,7 +214,7 @@ const readings = computed<DisplayReading[]>(() => {
         ...reading,
         previousValue: precedingChange(
           reading,
-          series.value.get(reading.id) ?? []
+          snapshot.value.groups.get(reading.id) ?? []
         ),
         isSystem: reading.isSystem ?? variable.isSystem,
         changes: props.tracks ? track?.changes ?? 0 : reading.changes

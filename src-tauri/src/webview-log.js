@@ -65,6 +65,7 @@
     if (length > 8192 || !response.body) return;
 
     const reader = response.clone().body.getReader();
+    const timeout = setTimeout(() => { void reader.cancel().catch(() => {}); }, 2000);
     const decoder = new TextDecoder();
     let size = 0;
     let text = '';
@@ -80,6 +81,7 @@
         text += decoder.decode(value, { stream: true });
       }
     } finally {
+      clearTimeout(timeout);
       reader.releaseLock();
     }
   }

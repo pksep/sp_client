@@ -62,21 +62,28 @@ export function mergeTimelineActivity(
 }
 
 // A brief change can be narrower than a pixel. Clicking its visible mark selects a recorded timestamp.
+export function markBounds(start: number, end: number, width: number, minimum: number): TimelineMark {
+  const left = Math.min(width - minimum, Math.floor(start));
+
+  return [left, Math.max(left + minimum, end)];
+}
+
 export function timeOnMark(
   marks: TimelineMark[],
   at: number,
-  minimumWidth: number
+  minimumWidth: number,
+  pixel = at,
+  bounds: (mark: TimelineMark) => TimelineMark | null = ([start, end]) =>
+    markBounds(start, end, Infinity, minimumWidth)
 ): number | undefined {
   let nearest: number | undefined;
-  for (const [first, last] of marks) {
-    if (
-      at < first - minimumWidth / 6 ||
-      at > Math.max(first + minimumWidth, last)
-    )
-      continue;
+  for (const mark of marks) {
+    const extent = bounds(mark);
+    if (!extent || pixel < extent[0] || pixel >= extent[1]) continue;
+
+    const [first, last] = mark;
     const point = Math.abs(at - first) < Math.abs(at - last) ? first : last;
-    if (nearest === undefined || Math.abs(point - at) < Math.abs(nearest - at))
-      nearest = point;
+    if (nearest === undefined || Math.abs(point - at) < Math.abs(nearest - at)) nearest = point;
   }
 
   return nearest;
@@ -95,23 +102,32 @@ export function activityLanes(
   }
 
   const sessions = activity?.sessions ?? [];
-  const modeLanes: TimelineLane[] = (['manual', 'auto'] as const).map(mode => ({
-    name: mode === 'manual' ? 'Ручной режим' : 'Автоматический режим',
-    color: mode === 'manual' ? '#218453' : '#7453a7',
-    intervals: true,
-    items: sessions
-      .filter(s => s.mode === mode)
-      .map(s => ({
-        start: Date.parse(s.startedAt),
-        end: s.endedAt ? Date.parse(s.endedAt) : until,
-        label:
-          s.name + ' · ' + (mode === 'manual' ? 'Ручной' : 'Автоматический'),
-        sessionId: s.id
-      })),
-    marks: sessions
-      .filter(s => s.mode === mode)
-      .flatMap(s => interval(s.startedAt, s.endedAt))
-  }));
+  const modeLanes = (['manual', 'auto'] as const).flatMap(mode => {
+    const name = mode === 'manual' ? 'Ручной режим' : 'Автоматический режим';
+    const makeLane = (): TimelineLane => ({
+      name, color: mode === 'manual' ? '#218453' : '#7453a7',
+      intervals: true, marks: [], items: []
+    });
+    const lanes = [makeLane()];
+    for (const session of sessions.filter(item => item.mode === mode)
+      .sort((left, right) => Date.parse(left.startedAt) - Date.parse(right.startedAt) || left.id - right.id)) {
+      const [mark] = interval(session.startedAt, session.endedAt);
+      if (!mark) continue;
+
+      let lane = lanes.find(row => !row.marks.length || row.marks[row.marks.length - 1][1] <= mark[0]);
+      if (!lane) {
+        lane = makeLane();
+        lanes.push(lane);
+      }
+
+      lane.marks.push(mark);
+      lane.items?.push({
+        start: mark[0], end: mark[1], label: session.name + ' · ' + name, sessionId: session.id
+      });
+    }
+
+    return lanes;
+  });
 
   const byId = new Map<number, TimelineVariable & { marks: TimelineMark[] }>(
     catalogue.map(variable => [variable.id, { ...variable, marks: [] }])

@@ -115,13 +115,15 @@ const useJournalsApi = () => {
 
   const fetchJournal = async (
     mode: ReportMode,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IProductionJournalResponse> => {
     const suffix = buildQuery(params);
     return (await serverApi.get(
       `/journals/${mode === 'all' ? 'production' : mode}${suffix}`,
       {
-        parsed: true
+        parsed: true,
+        request: { signal }
       }
     )) as IProductionJournalResponse;
   };
@@ -164,22 +166,24 @@ const useJournalsApi = () => {
 
   const fetchSessions = async (
     mode: ReportMode,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IWorkModeSessionsResponse> => {
     return (await serverApi.get(
       `/journals/${mode}/sessions${buildQuery(params)}`,
-      { parsed: true }
+      { parsed: true, request: { signal } }
     )) as IWorkModeSessionsResponse;
   };
 
   const fetchSessionEvents = async (
     mode: ProductionJournalMode,
     sessionId: number,
-    params: IProductionJournalQuery = {}
+    params: IProductionJournalQuery = {},
+    signal?: AbortSignal
   ): Promise<IProductionJournalResponse> => {
     return (await serverApi.get(
       `/journals/${mode}/sessions/${sessionId}/events${buildQuery(params)}`,
-      { parsed: true }
+      { parsed: true, request: { signal } }
     )) as IProductionJournalResponse;
   };
 

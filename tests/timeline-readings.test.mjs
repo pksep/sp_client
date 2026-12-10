@@ -3,6 +3,7 @@ import { replayTimeline } from '../src/utils/timeline-readings.ts';
 import {
   activityLanes,
   mergeTimelineActivity,
+  markBounds,
   timeOnMark
 } from '../src/utils/report-timeline-chart.ts';
 
@@ -160,6 +161,48 @@ test('две границы импульса между опросами вид�
     value: 0,
     changes: 2
   });
+});
+
+test('пустой архивный образец не отменяет свежее измерение', () => {
+  const sample = { variableId: 1, variableName: variable.name, measurementUnit: variable.unit };
+  const source = { ...window, frames: [], legacySamples: [
+    { ...sample, recordedAt: iso(0), value: 12 },
+    { ...sample, recordedAt: iso(2000), value: null }
+  ] };
+  expect(replayTimeline(source, time + 3000)[0]).toMatchObject({ value: 12, lastAt: time });
+  expect(replayTimeline(source, time + 16000)[0].value).toBeNull();
+});
+
+test('учитывает новую запись после одинакового показания предыдущей минуты', () => {
+  const source = { ...window, frames: [-3000, -2000].map((offset, index) => ({
+    recordedAt: iso(offset), checkpoint: true, changes: [{ ...variable, value: index }]
+  })), writes: [{ variableId: 1, name: variable.name, at: iso(200), previous: 0, value: 1, raw: false }] };
+  expect(replayTimeline(source, time + 475)[0]).toMatchObject({ changes: 1, previousValue: 0, value: 1 });
+});
+
+test('выбирает отметку по окрашенным пикселям у правого края', () => {
+  expect(timeOnMark([[994, 994]], 992, 9, 992, ([first, last]) => markBounds(first, last, 1000, 9))).toBe(994);
+});
+
+test('совпавшие по времени опрос и запись учитываются один раз только при одинаковом переходе', () => {
+  const frames = window.frames.slice(0, 2);
+  const write = { variableId: 1, name: variable.name, value: 42, at: iso(2000), raw: false };
+  const changes = previous => replayTimeline({
+    ...window, frames, writes: [{ ...write, previous }]
+  }, time + 2000)[0].changes;
+
+  expect(changes(0)).toBe(1);
+  expect(changes(7)).toBe(2);
+});
+
+test('разделяет перекрывающиеся сеансы и исключает невидимые из выбора', () => {
+  const sessions = [[1,-1000,-1], [2,-500,900], [3,300,650]].map(([id,start,end]) => ({
+    id, name: String(id), mode: 'manual', startedAt: iso(start), endedAt: iso(end)
+  }));
+  const manual = activityLanes({ sessions, variables: [] }, time, time + 1000)
+    .filter(lane => lane.name === 'Ручной режим');
+  expect(manual.map(lane => lane.items.map(item => item.sessionId))).toEqual([[2], [3]]);
+  expect(manual[0].items[0].start).toBe(time);
 });
 
 describe('Дорожки суточного графика', () => {

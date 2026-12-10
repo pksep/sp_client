@@ -23,10 +23,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { isDesktopApp } from '@/utils/desktop';
+import { EXIT_FULLSCREEN_EVENT, isDesktopApp } from '@/utils/desktop';
 import { showMessage } from '@/utils';
 
 const desktop = isDesktopApp();
@@ -50,8 +50,10 @@ async function setFullscreen(expand: boolean): Promise<void> {
       fullscreen.value = expand;
     } else if (expand) {
       await document.documentElement.requestFullscreen();
+      syncBrowser();
     } else {
       await document.exitFullscreen();
+      syncBrowser();
     }
   } catch (error) {
     console.error('Полноэкранный режим', error);
@@ -59,6 +61,15 @@ async function setFullscreen(expand: boolean): Promise<void> {
   } finally {
     pending.value = false;
   }
+}
+
+function exitFullscreen(): void {
+  if (pending.value) {
+    watch(pending, exitFullscreen, { once: true });
+    return;
+  }
+
+  void setFullscreen(false);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -69,6 +80,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 onMounted(async (): Promise<void> => {
+  window.addEventListener(EXIT_FULLSCREEN_EVENT, exitFullscreen);
   if (desktop) {
     window.addEventListener('keydown', onKeydown);
     try {
@@ -85,6 +97,7 @@ onMounted(async (): Promise<void> => {
 });
 
 onBeforeUnmount((): void => {
+  window.removeEventListener(EXIT_FULLSCREEN_EVENT, exitFullscreen);
   window.removeEventListener('keydown', onKeydown);
   document.removeEventListener('fullscreenchange', syncBrowser);
 });

@@ -30,6 +30,7 @@ export function reportUserName(
 export interface JournalPresentationContext {
   sessions?: readonly IWorkModeSession[];
   events?: readonly IProductionJournalRecord[];
+  cycleStarts?: ReadonlyMap<unknown, IProductionJournalRecord>;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -103,6 +104,7 @@ export function emergencyDescription(
   const address = record.details?.registerAddress;
   return [
     record.action,
+    getName(record.details?.controlLabel) ?? getName(record.details?.buttonLabel),
     describeJournalError(error ?? '', origin ? '' : record.action),
     origin,
     address != null && `Регистр ${address}`
@@ -141,7 +143,7 @@ export const getCycleName = (
     .find(run => run.cycleId === cycleId);
   if (sessionRun?.cycleName) return sessionRun.cycleName;
 
-  const relatedStart = context.events?.find(
+  const relatedStart = context.cycleStarts?.get(cycleId) ?? context.events?.find(
     event =>
       event.details?.cycleId === cycleId &&
       getEventType(event) === 'cycle_start'

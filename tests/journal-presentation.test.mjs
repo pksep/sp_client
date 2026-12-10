@@ -19,6 +19,12 @@ const entry = (details, overrides = {}) => ({
   details,
   ...overrides
 });
+test('ошибка команды сохраняет имя элемента и причину', () => {
+  const record = entry({ eventType: 'manual_action', controlLabel: 'Насос', error: 'Сбой связи' }, { isEmergency: true });
+  expect(getEventDescription(record)).toContain('Насос');
+  expect(getEventDescription(record)).toContain('Сбой связи');
+});
+
 test('old toggle events show the panel and block names without exposing the control ID', () => {
   const record = entry({
     blockId: 4,

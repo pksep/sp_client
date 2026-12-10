@@ -28,11 +28,12 @@ export function useFactorySettingsApi(): Reqi {
   const grant = inject(factoryGrantKey);
   const auth = useAuthStore();
   const sessionToken = auth.getAuth?.token;
+  const clientGrant = grant?.value;
   const api = createServerApi();
 
   api.request.use(request => {
-    if (grant?.value && sessionToken === auth.getAuth?.token) {
-      request.headers.set('X-Factory-Access', grant.value);
+    if (clientGrant && grant?.value === clientGrant && sessionToken === auth.getAuth?.token) {
+      request.headers.set('X-Factory-Access', clientGrant);
     }
 
     return request;
@@ -41,7 +42,7 @@ export function useFactorySettingsApi(): Reqi {
   api.response.use(response => {
     if (
       response.status === 403 &&
-      grant?.value &&
+      clientGrant && grant?.value === clientGrant &&
       sessionToken === auth.getAuth?.token
     ) {
       if (readFactoryGrant(sessionToken) === grant.value) clearFactorySession();

@@ -30,6 +30,7 @@ export function replayTimeline(
 ): DisplayReading[] {
   const readings = new Map<number, DisplayReading>();
   const activeFrameValues = new Map<number, TimelineReading>();
+  const sampledTransitions = new Map<number, number>();
   const entries: Entry[] = [
     ...window.legacySamples.map(sample => ({
       at: Date.parse(sample.recordedAt),
@@ -56,12 +57,10 @@ export function replayTimeline(
     const before = write ? write.previous : continuous ? old.value : null;
     const changed =
       before != null && input.value != null && before !== input.value;
-    const alreadyObserved =
-      write &&
-      !write.raw &&
-      continuous &&
-      old.value === input.value &&
-      old.changedAt != null;
+    const alreadyObserved = write && !write.raw && continuous &&
+      old.value === input.value && sampledTransitions.get(input.id) === before;
+    if (alreadyObserved) sampledTransitions.delete(input.id);
+    if (!write && changed) sampledTransitions.set(input.id, before);
     const countChange = at >= from && changed && !alreadyObserved;
     const changes = (old?.changes ?? 0) + (countChange ? 1 : 0);
     if (!write?.raw && at >= from) {
@@ -93,11 +92,18 @@ export function replayTimeline(
     });
   }
 
+  let sampleTime: number | undefined;
   for (const entry of entries) {
     const { at } = entry;
     if (at > cursor) break;
+    if (sampleTime !== at) {
+      sampleTime = at;
+      sampledTransitions.clear();
+    }
     if ('sample' in entry) {
       const s = entry.sample;
+      if (s.value === null) continue;
+
       observe(
         {
           id: s.variableId,

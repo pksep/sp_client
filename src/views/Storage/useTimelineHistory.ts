@@ -1,6 +1,7 @@
 import { shallowRef, watch, type Ref, type ShallowRef } from 'vue';
 import {
   fetchTimelineHistory,
+  TimelineHistoryUnavailable,
   type TimelineHistory
 } from '@/api/reports-timeline';
 import { showMessage } from '@/utils';
@@ -19,25 +20,31 @@ export function useTimelineHistory(
   history: ShallowRef<HistoryRows>;
   refreshHistory: () => Promise<void>;
   ready: ShallowRef<boolean>;
+  loadedUntil: ShallowRef<number>;
+  minuteOnly: ShallowRef<boolean>;
 } {
   const ready = shallowRef(false);
+  const minuteOnly = shallowRef(false);
   const history = shallowRef(emptyHistory());
   let controller: AbortController;
-  let loadedUntil = 0;
+  const loadedUntil = shallowRef(0);
+  const overlapMs = 15_000;
+  let finalized = false;
   let loading = false;
   let reportedError = false;
 
   async function refreshHistory(): Promise<void> {
     const request = controller;
-    const end = Math.min(to.value, Date.now() + 1);
-    if (loading || request.signal.aborted) return;
-    if (loadedUntil >= end) {
+    const now = Date.now();
+    const end = Math.min(to.value, now + 1);
+    if (loading || minuteOnly.value || request.signal.aborted) return;
+    if (loadedUntil.value >= end && (finalized || now < end + overlapMs)) {
       ready.value = true;
       return;
     }
 
     // A reading can be committed shortly after its recorded timestamp.
-    const start = Math.max(from.value, loadedUntil - 15_000);
+    const start = Math.max(from.value, loadedUntil.value - overlapMs);
     const query = {
       from: start,
       to: end,
@@ -91,10 +98,15 @@ export function useTimelineHistory(
           publish();
       }
 
-      loadedUntil = end;
+      loadedUntil.value = end;
+      finalized = end === to.value && now >= end + overlapMs;
       ready.value = true;
       reportedError = false;
-    } catch {
+    } catch (error) {
+      if (!request.signal.aborted && error instanceof TimelineHistoryUnavailable) {
+        minuteOnly.value = true;
+        return;
+      }
       if (!request.signal.aborted && !reportedError) {
         ready.value = false;
         reportedError = true;
@@ -111,7 +123,8 @@ export function useTimelineHistory(
       const request = new AbortController();
       controller = request;
       onCleanup(() => request.abort());
-      loadedUntil = from.value;
+      loadedUntil.value = from.value;
+      finalized = false;
       history.value = emptyHistory();
       ready.value = false;
       loading = false;
@@ -121,5 +134,5 @@ export function useTimelineHistory(
     { immediate: true }
   );
 
-  return { history, refreshHistory, ready };
+  return { history, refreshHistory, ready, loadedUntil, minuteOnly };
 }

@@ -12,6 +12,34 @@ const sections = [
   ['inputs-outputs', 'StoragePage']
 ];
 
+test('находит и выбирает переменную аварийного стопа с клавиатуры', async ({ page }) => {
+  const user = { id: 1, role: 'admin', login: 'Fixture', serviceNumber: '001', token: 'fixture' };
+  await page.addInitScript(auth => localStorage.setItem('auth', JSON.stringify(auth)), user);
+  await page.route('**/api/auth/check', route => route.fulfill({ json: { ok: true, user } }));
+  await page.route('**/api/variables', route => route.fulfill({
+    json: [
+      { id: 7, name: 'Насос подачи', registerAddress: 100 },
+      { id: 8, name: 'Задвижка', registerAddress: 101 }
+    ]
+  }));
+  let saved;
+  await page.route('**/api/stop-button/settings', async route => {
+    const settings = { inputAddress: 42, outputs: [{ variableId: 8, value: 0 }, { variableId: 8, value: 1 }] };
+    if (route.request().method() === 'PUT') saved = route.request().postDataJSON();
+    await route.fulfill({ json: settings });
+  });
+
+  await page.goto('/settings/emergency-stop');
+  const field = page.getByRole('combobox', { name: /Переменная 1/ });
+  await field.focus();
+  await field.fill('подачи');
+  await expect(page.getByRole('option', { name: 'Насос подачи' })).toBeVisible();
+  await field.press('ArrowDown');
+  await field.press('Enter');
+  await page.getByRole('button', { name: 'Сохранить' }).click();
+  await expect.poll(() => saved?.outputs[0].variableId).toBe(7);
+});
+
 test('factory password protects each settings page and its configuration requests', async ({
   context,
   page,

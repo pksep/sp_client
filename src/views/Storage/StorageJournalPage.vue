@@ -206,10 +206,10 @@
           </div>
 
           <details
-            v-if="unassignedEvents.length"
+            v-if="unassignedEvents.length || unassignedHasMore"
             class="reports-page__unassigned"
           >
-            <summary>Аварии вне сеансов ({{ unassignedCount }})</summary>
+            <summary>Аварии вне сеансов ({{ unassignedEvents.length }})</summary>
             <ul>
               <li v-for="event in unassignedEvents" :key="event.id">
                 <button
@@ -217,13 +217,13 @@
                   class="reports-page__time-link"
                   @click="openGraph(event.createdAt)"
                 >
-                  {{ formatDate(event.createdAt) }}
+                  {{ formatEventDate(event.createdAt) }}
                 </button>
                 · {{ emergencyDescription(event) }}
               </li>
             </ul>
             <YButton
-              v-if="unassignedEvents.length < unassignedCount"
+              v-if="unassignedHasMore"
               :size="SizesEnum.small"
               :disabled="unassignedLoading"
               @click="loadUnassigned(true)"
@@ -240,7 +240,7 @@
                   class="reports-page__time-link"
                   @click="openGraph(alarm.createdAt)"
                 >
-                  {{ formatDate(alarm.createdAt) }}
+                  {{ formatEventDate(alarm.createdAt) }}
                 </button>
                 · {{ alarm.title }} {{ alarm.description }}
               </li>
@@ -299,7 +299,7 @@
               >
                 Последняя авария сеанса ·
                 {{
-                  formatDate(selectedSession.lastEmergency.createdAt)
+                  formatEventDate(selectedSession.lastEmergency.createdAt)
                 }}</button>
             </p>
             <div class="reports-page__table-wrapper">
@@ -366,7 +366,7 @@
                     :key="record.id"
                   >
                     <YTableTd class="reports-page__td">
-                      <time :datetime="record.createdAt">{{ formatDate(record.createdAt) }}</time>
+                      <time :datetime="record.createdAt">{{ formatEventDate(record.createdAt) }}</time>
                     </YTableTd>
                     <YTableTd class="reports-page__td">
                       {{ getEventSource(record) }}
@@ -414,6 +414,11 @@
 
       <div class="reports-page__export-actions">
         <YButton
+          v-if="view === 'Таблицы' && tableLoadFailed"
+          :size="SizesEnum.small"
+          @click="retryTableLoad"
+        >Повторить загрузку</YButton>
+        <YButton
           data-testid="Reports-ExportExcel"
           :disabled="
             reportExport !== null || (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading)
@@ -428,8 +433,7 @@
           data-testid="Reports-Print"
           :disabled="
             reportExport !== null ||
-            (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading ||
-            (selectedSession !== null && sessionEvents.isLoading))
+            (view === 'График' ? !timeline?.canExport : !tablesReadyToPrint)
           "
           :size="SizesEnum.small"
           :type="ButtonTypeEnum.primary"
@@ -481,6 +485,8 @@ import {
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ReportsTimeline from './ReportsTimeline.vue';
 import ReportVariableReadings from './ReportVariableReadings.vue';
+import { sampleTime } from '@/utils/report-series';
+import { EXIT_FULLSCREEN_EVENT } from '@/utils/desktop';
 import {
   fetchTimelineWindow,
   type TimelineWindow,
@@ -509,7 +515,10 @@ import {
 
 defineOptions({ name: 'StorageJournalPage' });
 
+type PageLoadStatus = 'pending' | 'ready' | 'failed';
+
 interface SessionSectionState {
+  status: PageLoadStatus;
   records: IWorkModeSession[];
   count: number;
   page: number;
@@ -518,6 +527,7 @@ interface SessionSectionState {
 }
 
 interface SessionEventsState {
+  status: PageLoadStatus;
   records: IProductionJournalRecord[];
   count: number;
   page: number;
@@ -606,7 +616,10 @@ const changeView = ({ value }: { value: string }): void => {
 };
 
 watch(view, next => {
-  if (next === 'Таблицы') void reloadAll();
+  if (next === 'Таблицы') {
+    window.dispatchEvent(new Event(EXIT_FULLSCREEN_EVENT));
+    void reloadAll();
+  }
 });
 
 const journalsApi = useJournalsApi();
@@ -633,12 +646,7 @@ const sessionRequestIds: Record<ProductionJournalMode, number> = {
 };
 
 watch(
-  () =>
-    [
-      view.value,
-      selectedSessionId.value,
-      tableTime.value ? Math.floor(Date.parse(tableTime.value) / 60000) : null
-    ] as const,
+  [view, selectedSessionId, () => tableTime.value ? Math.floor(Date.parse(tableTime.value) / 60000) : null],
   async ([section, id, minute], _, onCleanup): Promise<void> => {
     tableWindow.value = null;
     if (section !== 'Таблицы' || id == null || minute == null) return;
@@ -662,6 +670,7 @@ watch(
   }
 );
 const createSessionSectionState = (): SessionSectionState => ({
+  status: 'pending',
   records: [],
   count: 0,
   page: 1,
@@ -677,6 +686,7 @@ const sessionState = reactive<
 });
 
 const sessionEvents = reactive<SessionEventsState>({
+  status: 'pending',
   records: [],
   count: 0,
   page: 1,
@@ -703,6 +713,12 @@ const userFilterOptions = computed(() =>
     }))
     .sort((left, right) => left.value.localeCompare(right.value, 'ru'))
 );
+
+const formatEventDate = (iso: string): string => {
+  const at = Date.parse(iso);
+
+  return Number.isFinite(at) ? sampleTime(at) : iso;
+};
 
 const formatDate = (iso: string): string => {
   const date = new Date(iso);
@@ -784,7 +800,7 @@ const buildSessionsSection = (
     [
       getSessionStatus(session).label,
       session.lastEmergency &&
-        formatDate(session.lastEmergency.createdAt) +
+        formatEventDate(session.lastEmergency.createdAt) +
           ' · ' +
           emergencyDescription(session.lastEmergency)
     ]
@@ -830,7 +846,7 @@ const buildEventsSection = (
       'Результат'
     ],
     rows: events.map(record => [
-      formatDate(record.createdAt),
+      formatEventDate(record.createdAt),
       getEventSource(record),
       `${getEventLabel(record)}\n${describeJournalEvent(record, context)}`,
       describeJournalObject(record, context),
@@ -844,16 +860,17 @@ const buildEventsSection = (
 const systemAlarms = ref<MonitoringEvent[]>([]);
 const systemAlarmCursor = ref<string | null>(null);
 const loadingSystemAlarms = ref(false);
+const systemAlarmsStatus = ref<PageLoadStatus>('pending');
+let exportRequest: AbortController | undefined;
 let systemAlarmRequest: AbortController | undefined;
 
 function systemAlarmQuery(
   cursor?: string | null,
-  cutoff?: string
+  dates = buildDateParams()
 ): URLSearchParams {
-  const dates = buildDateParams();
   const params = new URLSearchParams({ modes: 'false', severity: 'emergency' });
   if (dates.dateFrom) params.set('from', dates.dateFrom);
-  const end = cutoff ?? dates.dateTo;
+  const end = dates.dateTo;
   if (end) params.set('to', new Date(Date.parse(end) + 1).toISOString());
   if (cursor) params.set('cursor', cursor);
   return params;
@@ -865,6 +882,7 @@ async function loadSystemAlarms(append = false): Promise<void> {
   const request = new AbortController();
   systemAlarmRequest = request;
   if (!append) {
+    systemAlarmsStatus.value = 'pending';
     systemAlarms.value = [];
     systemAlarmCursor.value = null;
   }
@@ -879,9 +897,12 @@ async function loadSystemAlarms(append = false): Promise<void> {
       ? [...systemAlarms.value, ...page.rows]
       : page.rows;
     systemAlarmCursor.value = page.next;
+    systemAlarmsStatus.value = 'ready';
   } catch {
-    if (!request.signal.aborted)
+    if (!request.signal.aborted) {
+      if (!append) systemAlarmsStatus.value = 'failed';
       showMessage('', 'Не удалось загрузить системные аварии', 'e');
+    }
   } finally {
     if (!request.signal.aborted) loadingSystemAlarms.value = false;
   }
@@ -894,18 +915,51 @@ watch(
   { immediate: true }
 );
 const unassignedEvents = ref<IProductionJournalRecord[]>([]);
-const unassignedCount = ref(0);
+const unassignedHasMore = ref(false);
+const unassignedStatus = ref<PageLoadStatus>('pending');
+
+const tableLoadStatuses = computed((): PageLoadStatus[] => [
+  sessionState[activeMode.value].status,
+  systemAlarmsStatus.value,
+  unassignedStatus.value,
+  ...(selectedSession.value ? [sessionEvents.status] : [])
+]);
+
+const tableLoadFailed = computed(() => tableLoadStatuses.value.includes('failed'));
+
+const tablesReadyToPrint = computed((): boolean => {
+  const sessions = sessionState[activeMode.value];
+
+  return tableLoadStatuses.value.every(status => status === 'ready') &&
+    !sessions.isLoading && (!selectedSession.value || !sessionEvents.isLoading);
+});
+
+function retryTableLoad(): void {
+  const mode = activeMode.value;
+  if (sessionState[mode].status === 'failed') void loadSessions(mode);
+  else if (unassignedStatus.value === 'failed') void loadUnassigned();
+  if (systemAlarmsStatus.value === 'failed') void loadSystemAlarms();
+  if (selectedSession.value && sessionEvents.status === 'failed')
+    void loadSessionEvents(mode, selectedSession.value.id);
+}
+
+function isUnassignedEmergency(event: IProductionJournalRecord): boolean {
+  return event.isEmergency === true && event.sessionId == null;
+}
 const unassignedLoading = ref(false);
 let unassignedRequest = 0;
 let unassignedPage = 0;
+let unassignedFetched = 0;
 
 async function loadUnassigned(append = false): Promise<void> {
   if (append && unassignedLoading.value) return;
   const request = ++unassignedRequest;
   if (!append) {
     unassignedEvents.value = [];
-    unassignedCount.value = 0;
+    unassignedHasMore.value = false;
+    unassignedStatus.value = 'pending';
     unassignedPage = 0;
+    unassignedFetched = 0;
   }
   unassignedLoading.value = true;
   const page = unassignedPage + 1;
@@ -920,18 +974,19 @@ async function loadUnassigned(append = false): Promise<void> {
     });
     if (request !== unassignedRequest || isDisposed) return;
     // Старый сервер может проигнорировать новый фильтр.
-    const rows = result.rows.filter(event => event.isEmergency === true);
+    const rows = result.rows.filter(isUnassignedEmergency);
     unassignedEvents.value = append
       ? [...unassignedEvents.value, ...rows]
       : rows;
-    unassignedCount.value =
-      rows.length === result.rows.length
-        ? result.count
-        : unassignedEvents.value.length;
+    unassignedFetched += result.rows.length;
+    unassignedHasMore.value = result.rows.length > 0 && unassignedFetched < result.count;
+    unassignedStatus.value = 'ready';
     unassignedPage = page;
   } catch {
-    if (request === unassignedRequest && !isDisposed)
+    if (request === unassignedRequest && !isDisposed) {
+      if (!append) unassignedStatus.value = 'failed';
       showMessage('', 'Не удалось загрузить аварии вне сеансов', 'e');
+    }
   } finally {
     if (request === unassignedRequest) unassignedLoading.value = false;
   }
@@ -944,7 +999,7 @@ function buildUnassignedSection(
     name: 'Аварии вне сеансов',
     columns: ['Дата и время', 'Авария'],
     rows: events.map(event => [
-      formatDate(event.createdAt),
+      formatEventDate(event.createdAt),
       emergencyDescription(event)
     ])
   };
@@ -952,7 +1007,10 @@ function buildUnassignedSection(
 
 const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
   if (reportExport.value !== null) return;
+  if (type === 'print' && view.value === 'Таблицы' && !tablesReadyToPrint.value) return;
 
+  const request = new AbortController();
+  exportRequest = request;
   reportExport.value = type;
   const mode = activeMode.value;
   const session = selectedSession.value;
@@ -995,7 +1053,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
           dateTo: cutoff,
           page,
           limit: pageLimit
-        })
+        }, request.signal)
       );
 
       sections.push(
@@ -1014,7 +1072,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
           userId,
           page,
           limit: pageLimit
-        })
+        }, request.signal)
       );
 
       sections.push(
@@ -1033,24 +1091,24 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
           unassignedEmergencies: true,
           page,
           limit: pageLimit
-        })
+        }, request.signal)
       );
-      const emergencies = events.filter(event => event.isEmergency === true);
+      const emergencies = events.filter(isUnassignedEmergency);
       if (emergencies.length)
         sections.push(buildUnassignedSection(emergencies));
     }
 
     if (isDisposed) return;
 
-    if (!session) {
+    if (!session || type === 'print') {
       let alarms = systemAlarms.value;
       if (type === 'excel') {
         alarms = [];
         let cursor: string | null = null;
         do {
           const page = await loadMonitoring(
-            systemAlarmQuery(cursor, cutoff),
-            new AbortController().signal
+            systemAlarmQuery(cursor, { ...dates, dateTo: cutoff }),
+            request.signal
           );
           alarms.push(...page.rows);
           cursor = page.next;
@@ -1061,12 +1119,14 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
           name: 'Системные аварии без привязки к сеансу',
           columns: ['Дата и время', 'Авария', 'Описание'],
           rows: alarms.map(a => [
-            formatDate(a.createdAt),
+            formatEventDate(a.createdAt),
             a.title,
             a.description
           ])
         });
     }
+    if (request.signal.aborted) return;
+
     const report: ReportDocument = {
       title: `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
       description: [
@@ -1097,6 +1157,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       );
     }
   } finally {
+    exportRequest = undefined;
     reportExport.value = null;
   }
 };
@@ -1108,7 +1169,10 @@ const loadSessions = async (
   const state = sessionState[mode];
   if (append && state.isLoading) return;
 
-  if (!append) void loadUnassigned();
+  if (!append) {
+    state.status = 'pending';
+    void loadUnassigned();
+  }
   const requestId = ++sessionRequestIds[mode];
   state.isLoading = true;
 
@@ -1126,9 +1190,11 @@ const loadSessions = async (
       ? [...state.records, ...(response.rows ?? [])]
       : response.rows ?? [];
     state.count = response.count ?? 0;
+    state.status = 'ready';
   } catch (error) {
     if (isDisposed || requestId !== sessionRequestIds[mode]) return;
     if (append) state.page -= 1;
+    else state.status = 'failed';
 
     showMessage(
       '',
@@ -1149,6 +1215,7 @@ const loadSessionEvents = async (
 ): Promise<void> => {
   if (append && sessionEvents.isLoading) return;
 
+  if (!append) sessionEvents.status = 'pending';
   const requestId = ++sessionEventsRequestId;
   sessionEvents.isLoading = true;
 
@@ -1171,9 +1238,11 @@ const loadSessionEvents = async (
       ? [...sessionEvents.records, ...(response.rows ?? [])]
       : response.rows ?? [];
     sessionEvents.count = response.count ?? 0;
+    sessionEvents.status = 'ready';
   } catch (error) {
     if (isDisposed || requestId !== sessionEventsRequestId) return;
     if (append) sessionEvents.page -= 1;
+    else sessionEvents.status = 'failed';
 
     showMessage(
       '',
@@ -1397,6 +1466,7 @@ onMounted(async (): Promise<void> => {
 
 onUnmounted((): void => {
   isDisposed = true;
+  exportRequest?.abort();
   systemAlarmRequest?.abort();
   if (clockTimer !== null) clearInterval(clockTimer);
 });
