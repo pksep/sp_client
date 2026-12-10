@@ -1,3 +1,25 @@
+# [1.20.0](https://github.com/pksep/sp_client/compare/v1.19.0...v1.20.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* align backup settings page with shared UI [skip ci] ([966c5b6](https://github.com/pksep/sp_client/commit/966c5b6073c8d4bf9ffec38b69fe4fed7a218b42))
+* завершить исправления отчётов и настольного клиента по ревью ([192ddfc](https://github.com/pksep/sp_client/commit/192ddfc4f7ab032d71ef7b1a1c71200902dea7ee))
+* показывать аварии в отчётах и открывать сеанс по строке ([9a217d3](https://github.com/pksep/sp_client/commit/9a217d3271ebd6301e00f339ac919d83ce2c3a1d))
+* проверить ответ сервера для фильтра сотрудников ([52b8e5c](https://github.com/pksep/sp_client/commit/52b8e5c2ffc77f127de018ccf1a1fc46dea92e0f))
+* разместить время событий и действия отчёта без наложения ([a773256](https://github.com/pksep/sp_client/commit/a773256e708ab869a7d196b6a0fd791d64205078))
+* разместить фильтры слева, легенду справа и значок УП в шапке ([06e271a](https://github.com/pksep/sp_client/commit/06e271a259180e7db0db9d04a1711ccf03bf69ab))
+
+
+### Features
+
+* выбирать действие системного сообщения в общем окне цикла ([c9e836a](https://github.com/pksep/sp_client/commit/c9e836ac989c77cb8443bc66e66763bb87256587))
+* добавить быстрые переходы и кнопку обновления в шапку Smart Press ([d26fa26](https://github.com/pksep/sp_client/commit/d26fa26e7d81f07f89c7b4381a1668c14853fca8))
+* добавить журналы приложения и ручную проверку обновлений ([55f7381](https://github.com/pksep/sp_client/commit/55f73812e3c3410d69876b34f64175ab25c4b9e9))
+* сгруппировать разделы шапки и использовать одно окно Smart Press ([a5fb10c](https://github.com/pksep/sp_client/commit/a5fb10cf2febcf69652f365c84a33f497962a295))
+* согласовать события, графики показаний и экспорт отчётов за период ([eac69b5](https://github.com/pksep/sp_client/commit/eac69b5fe4f4bf1835ddfd13fb062b356950d318))
+* сохранить заводской доступ на сеанс и обновить страницы настроек ([055cf81](https://github.com/pksep/sp_client/commit/055cf81f48490270ded721c5a12af96db1e37d27))
+
 # [1.19.0](https://github.com/pksep/sp_client/compare/v1.18.0...v1.19.0) (2026-12-09)
 
 
