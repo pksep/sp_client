@@ -210,6 +210,167 @@ test('configures event and variable messages and delivers them outside settings'
   }
 });
 
+test('selects, runs and clears a follow-up operation', async ({
+  context,
+  page,
+  baseURL
+}) => {
+  test.skip(!process.env.SP_TEST_USER || !process.env.SP_TEST_PASSWORD);
+  expect(['127.0.0.1', 'localhost']).toContain(new URL(baseURL).hostname);
+  const api = context.request;
+  const login = await api.post('/api/auth/login', {
+    data: {
+      serviceNumber: process.env.SP_TEST_USER,
+      password: process.env.SP_TEST_PASSWORD
+    }
+  });
+  expect(login.status()).toBe(201);
+  const account = await login.json();
+  const headers = { Authorization: 'Bearer ' + account.token };
+  const title = 'Проверка сообщения ' + randomUUID();
+  const action = 'Проверка действия ' + randomUUID();
+  const actionDescription = 'Описание для поиска ' + randomUUID();
+  let ruleId, operationId, cycleId;
+  try {
+    const operation = await api.post('/api/operations', {
+      headers,
+      data: {
+        name: action,
+        description: actionDescription,
+        operationVariables: []
+      }
+    });
+    expect(operation.ok()).toBe(true);
+    operationId = (await operation.json()).id;
+    await context.addInitScript(
+      user => localStorage.setItem('auth', JSON.stringify(user)),
+      account
+    );
+    await page.goto('/settings/system-messages');
+    await page.getByTestId('SystemMessages-Create').click();
+    const titleField = page.getByTestId('SystemMessage-Title-Input');
+    await titleField.fill(title);
+    const fillColor = field =>
+      field.evaluate(
+        el => getComputedStyle(el.closest('fieldset')).backgroundColor
+      );
+    const blue = await fillColor(titleField);
+    expect(blue).not.toMatch(
+      /^(transparent|rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\))$/
+    );
+    expect(
+      await fillColor(page.getByTestId('SystemMessage-Description-Textarea'))
+    ).toBe(blue);
+    await page.getByTestId('SystemMessage-Source-SelectedText').click();
+    await page.getByText('Условие', { exact: true }).last().click();
+    await expect(
+      page.locator('.operations-modal__conditions thead th').first()
+    ).toHaveCSS('background-color', blue);
+    await page.getByTestId('SystemMessage-Source-SelectedText').click();
+    await page.getByText('Действие', { exact: true }).last().click();
+    await page.getByTestId('SystemMessage-Event-SelectedText').click();
+    await page.getByText('Удаление цикла', { exact: true }).last().click();
+    const picker = page.getByTestId('SystemMessage-Operation');
+    await picker.click();
+    const modal = page.getByTestId('SystemMessage-AddModal');
+    const row = page.getByTestId('SystemMessage-AddRow-' + operationId);
+    await expect(
+      modal.getByRole('heading', { name: 'Добавить действие' })
+    ).toBeVisible();
+    await page
+      .getByTestId('SystemMessage-AddSearch')
+      .locator('input')
+      .fill(actionDescription);
+    await expect(row).toContainText(action);
+    for (const width of [1280, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const bounds = await modal.boundingBox();
+      expect(bounds.width).toBeLessThanOrEqual(width);
+      expect(bounds.width).toBeGreaterThan(Math.min(850, width - 18));
+      expect((await row.boundingBox()).height).toBeGreaterThanOrEqual(40);
+      expect(
+        (await row.locator('td').nth(1).boundingBox()).width
+      ).toBeGreaterThan(bounds.width * 0.3);
+      expect(
+        (await row.locator('td').nth(2).boundingBox()).width
+      ).toBeGreaterThan(bounds.width * 0.32);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await row.click();
+    await page.getByTestId('SystemMessage-AddCancel').click();
+    await expect(picker).toHaveText('Выбрать действие');
+    await picker.click();
+    await row.click();
+    await page.getByTestId('SystemMessage-AddConfirm').click();
+    await expect(picker).toHaveText(action);
+    const saved = page.waitForResponse(
+      response =>
+        response.url().endsWith('/api/system-messages') &&
+        response.request().method() === 'POST'
+    );
+    await page.getByTestId('SystemMessage-Save').click();
+    const rule = await (await saved).json();
+    ruleId = rule.id;
+    expect(rule.operationId).toBe(operationId);
+    const cycle = await api.post('/api/automatic-mode', {
+      headers,
+      data: { name: title, actionIds: [] }
+    });
+    expect(cycle.ok()).toBe(true);
+    cycleId = (await cycle.json()).id;
+    expect(
+      (await api.delete('/api/automatic-mode/' + cycleId, { headers })).ok()
+    ).toBe(true);
+    cycleId = undefined;
+    await expect
+      .poll(async () => {
+        const journal = await (
+          await api.get('/api/journals/auto?limit=30', { headers })
+        ).json();
+        return journal.rows.some(
+          row =>
+            row.details?.operationId === operationId &&
+            row.details?.eventType === 'operation_start'
+        );
+      })
+      .toBe(true);
+    await page.reload();
+    await page.getByTestId('SystemMessages-Row-' + ruleId).click();
+    await page.getByTestId('SystemMessages-Edit').click();
+    await expect(picker).toContainText(action);
+    await picker.click();
+    await page.keyboard.press('Escape');
+    await expect(picker).toHaveText(action);
+    await page.getByTestId('SystemMessage-OperationClear').click();
+    const updated = page.waitForResponse(
+      response =>
+        response.url().endsWith('/api/system-messages/' + ruleId) &&
+        response.request().method() === 'PUT'
+    );
+    await page.getByTestId('SystemMessage-Save').click();
+    expect((await (await updated).json()).operationId).toBeNull();
+    await page.goto('/settings/cycles/editor/0');
+    await page.getByRole('button', { name: 'Добавить блок' }).first().click();
+    await page.getByRole('button', { name: '+ Действие', exact: true }).click();
+    await page
+      .getByTestId('CycleEditor-AddSearch')
+      .locator('input')
+      .fill(actionDescription);
+    await page.getByTestId('CycleEditor-AddRow-' + operationId).click();
+    await page.getByTestId('CycleEditor-AddConfirm').click();
+    await expect(
+      page.locator('.cycle-action-node__title').filter({ hasText: action })
+    ).toBeVisible();
+  } finally {
+    if (ruleId) await api.delete('/api/system-messages/' + ruleId, { headers });
+    if (cycleId)
+      await api.delete('/api/automatic-mode/' + cycleId, { headers });
+    if (operationId)
+      await api.delete('/api/operations/' + operationId, { headers });
+    await api.post('/api/auth/logout', { headers });
+  }
+});
+
 test('keeps the drawer controls visible while scrolling a long inbox', async ({
   page
 }) => {

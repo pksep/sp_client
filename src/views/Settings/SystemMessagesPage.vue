@@ -96,6 +96,7 @@
       v-if="editor"
       :rule="editor.rule"
       :events="events"
+      :operations="operations"
       @close="editor = null"
       @saved="onSaved"
     />
@@ -136,6 +137,7 @@ import {
   deleteMessage,
   severityLabels,
   type MessageRule,
+  type MessageSettings,
   type MessageTrigger
 } from '@/api/system-messages';
 import { useOperationVariableStore } from '@/stores/operation-variable';
@@ -155,6 +157,7 @@ const operators = {
 };
 const rules = ref<MessageRule[]>([]);
 const events = ref<Record<string, string>>({});
+const operations = ref<MessageSettings['operations']>([]);
 const search = ref('');
 const selectedId = ref<number>();
 const confirmId = ref<number>();
@@ -203,6 +206,7 @@ async function load(): Promise<void> {
     ]);
     rules.value = settings.rules;
     events.value = settings.events;
+    operations.value = settings.operations ?? [];
     variables.setVariables(definitions);
   } catch (cause) {
     loadFailed.value = true;

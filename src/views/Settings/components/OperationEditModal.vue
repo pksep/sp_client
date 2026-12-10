@@ -49,7 +49,7 @@
           {{ section.title }}
         </h3>
         <div class="table-yui-kit__border">
-          <table class="table-yui-kit">
+          <table class="table-yui-kit" :class="{ 'operations-modal__conditions': conditionOnly }">
             <thead>
               <tr class="table-yui-kit__tr">
                 <th
@@ -353,6 +353,7 @@
           </table>
         </div>
       </div>
+      <slot name="after-variables" />
     </template>
 
     <template #bottom>
@@ -1237,6 +1238,10 @@ table.table-yui-kit tr.table-yui-kit__tr:hover {
 
 table.table-yui-kit thead tr.table-yui-kit__tr {
   height: 40px;
+}
+
+table.operations-modal__conditions thead th.table-yui-kit__th {
+  background-color: var(--surface-input-secondary, var(--background-light-color));
 }
 
 tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {

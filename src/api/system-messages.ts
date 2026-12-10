@@ -56,6 +56,7 @@ export interface MessageDraft {
   description: string;
   severity: Severity;
   trigger: MessageTrigger;
+  operationId?: number | null;
 }
 export interface MessageRule extends MessageDraft {
   id: number;
@@ -64,6 +65,7 @@ export interface MessageRule extends MessageDraft {
 export interface MessageSettings {
   rules: MessageRule[];
   events: Record<string, string>;
+  operations: { id: number; name: string; description: string | null }[];
 }
 
 export async function getMessageSettings(): Promise<MessageSettings> {

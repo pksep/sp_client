@@ -107,93 +107,13 @@
       </ButtonSaveAndCancel>
 
       <!-- ═══════════ Модальное окно выбора действия ═══════════ -->
-      <YModal
-        v-if="addPopup.show"
-        class="cycle-add-modal"
-        data-testid="CycleEditor-AddModal"
-        :open="addPopup.open"
-        @close="closeAddPopup"
-      >
-        <div class="cycle-add-modal__content">
-          <div class="cycle-add-modal__main">
-            <h3 data-testid="CycleEditor-AddModal-Title">Добавить действие</h3>
-
-            <YTableNew
-              class="cycle-add-modal__table"
-              is-show-vertical-scroll
-              @unmount-scroll="() => {}"
-            >
-              <template #head>
-                <YHeadTableRowNew class="cycle-add-modal__head-row">
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
-                    >№</YTableTh
-                  >
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
-                    >Название</YTableTh
-                  >
-                  <YTableTh class="cycle-add-modal__th cycle-add-modal__cell"
-                    >Описание</YTableTh
-                  >
-                </YHeadTableRowNew>
-              </template>
-
-              <template #search>
-                <YSearch
-                  v-model="addPopup.search"
-                  data-testid="CycleEditor-AddSearch"
-                  placeholder="Поиск по названию"
-                  show-history
-                  @enter="(v: string) => (addPopup.search = v)"
-                />
-              </template>
-
-              <template #body>
-                <YTableRowNew
-                  v-for="(op, index) in filteredOperations"
-                  :key="op.id"
-                  class="cycle-add-modal__row"
-                  :class="{
-                    'cycle-add-modal__row_active': addPopup.selectedId === op.id
-                  }"
-                  :data-testid="`CycleEditor-AddRow-${op.id}`"
-                  @click="addPopup.selectedId = op.id"
-                >
-                  <YTableTd
-                    class="cycle-add-modal__cell cycle-add-modal__cell-center"
-                  >
-                    {{ index + 1 }}
-                  </YTableTd>
-                  <YTableTd class="cycle-add-modal__cell">
-                    {{ op.name }}
-                  </YTableTd>
-                  <YTableTd class="cycle-add-modal__cell">
-                    {{ op.description }}
-                  </YTableTd>
-                </YTableRowNew>
-              </template>
-            </YTableNew>
-          </div>
-
-          <div class="cycle-add-modal__footer">
-            <div class="cycle-add-modal__buttons">
-              <YButton
-                data-testid="CycleEditor-AddCancel"
-                type="outline"
-                @click="closeAddPopup"
-              >
-                Отменить
-              </YButton>
-              <YButton
-                data-testid="CycleEditor-AddConfirm"
-                :disabled="!addPopup.selectedId"
-                @click="confirmAddAction"
-              >
-                Добавить
-              </YButton>
-            </div>
-          </div>
-        </div>
-      </YModal>
+      <ActionPickerModal
+        v-if="addAfterNodeId !== null"
+        test-id-prefix="CycleEditor"
+        :operations="pickerOperations"
+        @close="addAfterNodeId = null"
+        @select="confirmAddAction"
+      />
 
       <CycleActionModal
         v-if="actionPopup"
@@ -228,13 +148,6 @@ import {
   Button as YButton,
   Icon as YIcon,
   IconNameEnum,
-  TableNew as YTableNew,
-  HeadTableRowNew as YHeadTableRowNew,
-  TableRowNew as YTableRowNew,
-  TableTh as YTableTh,
-  TableTd as YTableTd,
-  Search as YSearch,
-  Modal as YModal,
   Input as YInput,
   Textarea as YTextarea
 } from '@pksep/yui';
@@ -243,6 +156,7 @@ import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
 import CycleActionModal from './components/CycleActionModal.vue';
+import ActionPickerModal from './components/ActionPickerModal.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
@@ -713,35 +627,18 @@ const loadCycleForEdit = (cycleId: number): void => {
   setCycleGraph(nextNodes, nextEdges);
 };
 
-// ─── Список операций (для popup) ───────────────────────────────────────────
-const filteredOperations = computed(() => {
-  const q = addPopup.search.toLowerCase().trim();
-  // Задержки добавляются отдельной кнопкой «+ Задержка», в пикере действий их не показываем.
-  const ops = opVarStore.allOperations.filter(op => !isDelayOperation(op));
-  if (!q) return ops;
-  return ops.filter(
-    op =>
-      op.name.toLowerCase().includes(q) ||
-      op.description.toLowerCase().includes(q)
-  );
-});
+const pickerOperations = computed(() =>
+  opVarStore.allOperations.filter(operation => !isDelayOperation(operation))
+);
+const addAfterNodeId = ref<string | null>(null);
 
-// ─── Модалка добавления ────────────────────────────────────────────────────
-const addPopup = reactive({
-  show: false,
-  open: false,
-  afterNodeId: '',
-  search: '',
-  selectedId: null as number | null
-});
+function confirmAddAction(operationId: number): void {
+  const operation = opVarStore.getOperationById(operationId);
+  if (!operation || addAfterNodeId.value === null) return;
 
-const confirmAddAction = () => {
-  if (!addPopup.selectedId) return;
-  const op = opVarStore.getOperationById(addPopup.selectedId);
-  if (!op) return;
-  insertAction(op, addPopup.afterNodeId);
-  closeAddPopup();
-};
+  insertAction(operation, addAfterNodeId.value);
+  addAfterNodeId.value = null;
+}
 
 const actionPopup = shallowRef<{
   mode: 'insert' | 'edit';
@@ -925,26 +822,9 @@ const onNodesChange = (changes: NodeChange[]): void => {
   if (changes.some(change => change.type === 'dimensions')) spaceBranchRows();
 };
 
-const handleAddNode = (afterNodeId: string) => {
-  addPopup.afterNodeId = afterNodeId;
-  addPopup.search = '';
-  addPopup.selectedId = null;
-  addPopup.show = true;
-  // nextTick — сначала v-if отрисовывает DOM, потом open запускает анимацию
-  setTimeout(() => {
-    addPopup.open = true;
-  }, 10);
-};
-
-const closeAddPopup = () => {
-  addPopup.open = false;
-  addPopup.search = '';
-  addPopup.selectedId = null;
-  // Даём анимации завершиться
-  setTimeout(() => {
-    addPopup.show = false;
-  }, 300);
-};
+function handleAddNode(afterNodeId: string): void {
+  addAfterNodeId.value = afterNodeId;
+}
 
 const insertAction = (
   op: IOperation,
@@ -1459,92 +1339,5 @@ onUnmounted(() => {
   align-items: center;
 }
 
-/* ═══════ Модалка добавления действия ═══════ */
-/* Канвас vue-flow создаёт стек-контекст; поднимаем модалку поверх нод. */
-.cycle-add-modal {
-  overflow-y: auto;
-  width: 700px;
-  height: 100%;
-  z-index: 1100;
-}
-
-.cycle-add-modal__content {
-  padding: 30px;
-  display: flex;
-  flex-direction: column;
-  gap: 30px;
-  height: 100%;
-}
-
-.cycle-add-modal__main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.cycle-add-modal__main h3 {
-  margin: 0 0 15px;
-  font-weight: bold;
-  font-size: 20px;
-}
-
-.cycle-add-modal__table {
-  flex: 1;
-}
-
-.cycle-add-modal__row {
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-.cycle-add-modal__row:hover {
-  background-color: var(--primary-hover-light-color, #f0f4ff);
-}
-
-.cycle-add-modal__row_active {
-  background-color: var(--primary-hover-light-color, #e8eeff) !important;
-}
-
-.cycle-add-modal__th {
-  line-height: 100%;
-  word-wrap: break-word;
-  hyphens: auto;
-  --th-vertical-padding: 26px;
-  --th-horizontal-padding: 2px;
-}
-
-.cycle-add-modal__cell:first-child {
-  width: 56px;
-  text-align: center;
-}
-
-.cycle-add-modal__cell:nth-child(2) {
-  width: 25%;
-}
-
-.cycle-add-modal__cell:nth-child(3) {
-  width: auto;
-}
-
-.cycle-add-modal__cell-center {
-  text-align: center;
-}
-
-.cycle-add-modal__footer {
-  position: sticky;
-  bottom: 30px;
-  background-color: var(--white);
-}
-
-.cycle-add-modal__buttons {
-  display: grid;
-  place-content: center;
-  grid-auto-flow: column;
-  background: var(--white);
-  box-shadow: 0 0 22px 0 #00000012;
-  padding: 15px;
-  gap: 20px;
-  border-radius: 5px;
-}
 
 </style>
