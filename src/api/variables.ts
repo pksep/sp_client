@@ -152,7 +152,7 @@ const useVariablesApi = () => {
   };
 
   const deleteVariable = async (id: number): Promise<void> => {
-    await serverApi.delete(`/variables/${id}`, { parsed: true });
+    await serverApi.delete(`/variables/${id}`);
   };
 
   const readVariableValue = async (

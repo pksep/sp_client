@@ -9,6 +9,7 @@
           :key="column.key"
           class="cycles-page__column"
         >
+          <h2 class="cycles-page__heading">{{ column.title }}</h2>
           <CycleArchiveTable
             :cycles="column.isArchived ? archivedRows : activeRows"
             :dragged-cycle="draggedCycle"
@@ -68,16 +69,39 @@
           </template>
           <template #default>Редактировать</template>
         </YButton>
+        <YButton
+          v-if="selectedInactive"
+          data-testid="CyclesPage-ArchiveBtn"
+          size="small"
+          :disabled="isSaving || isLoading"
+          @click="pendingDelete = selectedInactive"
+        >
+          <template #left-icon><YIcon name="archive" :height="16" :width="16" /></template>
+          <template #default>В архив</template>
+        </YButton>
       </div>
+      <ModalConfirm
+        v-if="pendingDelete"
+        data-testid="CyclesPage-ConfirmDelete"
+        :open="true"
+        cancel-label="Отмена"
+        confirm-label="Удалить"
+        @unmount-close="pendingDelete = null"
+        @unmount-confirm="deleteInactiveCycle"
+      >
+        <template #title>Удалить цикл?</template>
+        Цикл «{{ pendingDelete.name }}» будет полностью удалён. Восстановить его нельзя.
+      </ModalConfirm>
     </template>
   </BasePage>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue';
+import { computed, ref, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import CycleArchiveTable from './components/CycleArchiveTable.vue';
+import ModalConfirm from '@/UI/ModalConfirm.vue';
 import { useCycleStore } from '@/stores/cycle';
 import type { ICycle } from '@/stores/interfaces/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
@@ -90,10 +114,12 @@ defineOptions({ name: 'CyclesPage' });
 const columns = [
   {
     key: 'Active',
+    title: 'Активные',
     isArchived: false
   },
   {
     key: 'Archive',
+    title: 'Неактивные',
     isArchived: true
   }
 ];
@@ -109,6 +135,8 @@ const archiveSearch = ref('');
 const activeRows = ref<ICycle[]>([]);
 const archivedRows = ref<ICycle[]>([]);
 const selectedCycleId = ref<number | null>(null);
+const selectedInactive = computed(() => archivedRows.value.find(cycle => cycle.id === selectedCycleId.value));
+const pendingDelete = ref<ICycle | null>(null);
 const draggedCycle = ref<ICycle | null>(null);
 const dropTarget = ref<boolean | null>(null);
 const isLoading = ref(false);
@@ -168,6 +196,23 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
   return fallback;
 };
 
+const deleteInactiveCycle = async (): Promise<void> => {
+  const cycle = pendingDelete.value;
+  if (!cycle || isSaving.value || cycle.id !== selectedInactive.value?.id) return;
+
+  isSaving.value = true;
+  try {
+    await cyclesApi.deleteCycle(cycle.id);
+    cycleStore.deleteCycle(cycle.id);
+    selectedCycleId.value = null;
+    showMessage('', 'Цикл удалён', 's');
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось удалить цикл'), 'e');
+  } finally {
+    isSaving.value = false;
+  }
+};
+
 const transferCycle = async (
   cycle: ICycle,
   isArchived: boolean
@@ -189,7 +234,7 @@ const transferCycle = async (
     selectedCycleId.value = saved.id;
     showMessage(
       '',
-      isArchived ? 'Цикл перенесён в архив' : 'Цикл возвращён в актуальные',
+      isArchived ? 'Цикл стал неактивным' : 'Цикл активирован',
       's'
     );
   } catch (error) {
@@ -260,6 +305,11 @@ onMounted(loadCycles);
 
 .cycles-page__column {
   min-width: 0;
+}
+
+.cycles-page__heading {
+  margin: 0 0 8px;
+  font-size: 18px;
 }
 
 .cycles-page__buttons {

@@ -191,7 +191,7 @@
         @unmount-confirm="confirmDelete"
       >
         <template #title>Удалить переменную</template>
-        Вы уверены, что хотите удалить переменную?
+        Удалить переменную «{{ selectedVariable?.name }}»? Ранее записанные показания сохранятся.
       </ModalConfirm>
     </template>
   </BasePage>
@@ -444,16 +444,17 @@ const hideConfirm = () => {
   isShowConfirm.value = false;
 };
 
-const confirmDelete = async () => {
-  if (!selectedVariableId.value) return;
+const confirmDelete = async (): Promise<void> => {
+  const id = selectedVariableId.value;
+  if (!id) return;
   if (isSaving.value) return;
 
   isSaving.value = true;
 
   try {
-    await variablesApi.deleteVariable(selectedVariableId.value);
-    store.deleteVariable(selectedVariableId.value);
-    selectedVariableId.value = null;
+    await variablesApi.deleteVariable(id);
+    store.deleteVariable(id);
+    if (selectedVariableId.value === id) selectedVariableId.value = null;
     isShowConfirm.value = false;
     showMessage('', 'Переменная удалена', 's');
   } catch (error) {
