@@ -7,6 +7,7 @@
     "allow-terminal-resources",
     "allow-shutdown-computer",
     "allow-exit-kiosk",
+    "allow-save-report-workbook",
     "allow-restart-after-update",
     "allow-write-application-log",
     "allow-open-log-folder",

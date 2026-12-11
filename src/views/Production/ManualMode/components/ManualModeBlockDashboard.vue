@@ -924,7 +924,7 @@ const widgetResizeObserver = new ResizeObserver(entries => {
       ? entry.borderBoxSize[0]?.blockSize
       : entry.borderBoxSize?.blockSize;
 
-    syncItemHeight(id, getMeasuredWidgetHeight(element, borderBoxHeight));
+    syncItemHeight(id, element, borderBoxHeight);
   }
 });
 
@@ -999,6 +999,7 @@ const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
 const pendingRuntimeControls = ref<string[]>([]);
 let runtimeStateRefreshInterval: number | null = null;
 let runtimeStateRefreshInProgress = false;
+let runtimeStateGeneration = 0;
 const RUNTIME_STATE_REFRESH_INTERVAL_MS = 100;
 
 const getRuntimeControlKey = (widgetId: string, controlId: string) =>
@@ -1419,7 +1420,10 @@ const handleRuntimeToggle = async (
   }
 };
 
-const refreshRuntimeBlockState = async (widgetId: string) => {
+const refreshRuntimeBlockState = async (
+  widgetId: string,
+  generation: number
+): Promise<void> => {
   if (props.editable) return;
 
   const controls = getBlockControls(widgetId);
@@ -1437,6 +1441,8 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
 
   try {
     const state = await manualModeBlocksApi.fetchBlockState(blockId);
+    if (generation !== runtimeStateGeneration) return;
+
     runtimeWatchValues[widgetId] = state.values.reduce<
       Record<number, number | null>
     >((values, item) => {
@@ -1444,26 +1450,34 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
       return values;
     }, {});
   } catch (error) {
+    if (generation !== runtimeStateGeneration) return;
+
+    delete runtimeWatchValues[widgetId];
     console.error('Failed to refresh manual mode block state', error);
   }
 };
 
-const refreshRuntimeState = async () => {
+const refreshRuntimeState = async (): Promise<void> => {
   if (props.editable || runtimeStateRefreshInProgress) return;
 
   runtimeStateRefreshInProgress = true;
+  const generation = runtimeStateGeneration;
   try {
     await Promise.all(
       Object.keys(props.blockControls).map(widgetId =>
-        refreshRuntimeBlockState(widgetId)
+        refreshRuntimeBlockState(widgetId, generation)
       )
     );
   } finally {
-    runtimeStateRefreshInProgress = false;
+    if (generation === runtimeStateGeneration) runtimeStateRefreshInProgress = false;
   }
 };
 
-const stopRuntimeStateRefresh = () => {
+const stopRuntimeStateRefresh = (): void => {
+  runtimeStateGeneration++;
+  runtimeStateRefreshInProgress = false;
+  for (const widgetId of Object.keys(runtimeWatchValues)) delete runtimeWatchValues[widgetId];
+
   if (runtimeStateRefreshInterval === null) return;
 
   window.clearInterval(runtimeStateRefreshInterval);
@@ -1801,12 +1815,20 @@ const initGrid = async () => {
   syncGridFromLayout();
 };
 
-const syncItemHeight = (id: string, measuredHeight: number) => {
-  if (!props.editable) return;
+const syncItemHeight = (
+  id: string,
+  widget: HTMLElement,
+  borderBoxHeight?: number
+): void => {
+  if (!props.editable || !grid) return;
+
+  const element = widget.closest<GridItemHTMLElement>('.grid-stack-item');
+  if (element?.gridstackNode?.grid !== grid || !widget.clientWidth) return;
 
   const meta = getWidgetMeta(id);
   if (!meta) return;
 
+  const measuredHeight = getMeasuredWidgetHeight(widget, borderBoxHeight);
   const nextH = Math.max(
     meta.minH,
     Math.ceil((measuredHeight + GRID_GAP_Y * 2 + 2) / ROW_HEIGHT)
@@ -1814,17 +1836,6 @@ const syncItemHeight = (id: string, measuredHeight: number) => {
   const target = props.layout.find(item => item.i === id);
 
   if (!target || target.h >= nextH) return;
-
-  const element = getGridItemElement(id);
-
-  if (!grid || !element) {
-    emitLayoutIfChanged(
-      normalizeLayout(
-        props.layout.map(item => (item.i === id ? { ...item, h: nextH } : item))
-      )
-    );
-    return;
-  }
 
   isSyncingGrid = true;
 
@@ -1846,7 +1857,7 @@ const setWidgetRef = (id: string, el: Element | null) => {
     const element = el as HTMLElement;
     widgetElements.set(id, element);
     widgetResizeObserver.observe(element);
-    syncItemHeight(id, getMeasuredWidgetHeight(element));
+    syncItemHeight(id, element);
   } else if (prev) {
     widgetResizeObserver.unobserve(prev);
     widgetElements.delete(id);
@@ -2573,6 +2584,11 @@ onBeforeUnmount(() => {
 
 .mm-dashboard__grid :deep(.grid-stack-item) {
   overflow: hidden;
+}
+
+/* Measure wrapping at the saved width as soon as the grid places the block. */
+.mm-dashboard--editable .grid-stack-animate :deep(.grid-stack-item) {
+  transition-property: left, top, height;
 }
 
 .mm-dashboard__grid :deep(.grid-stack-item-content) {

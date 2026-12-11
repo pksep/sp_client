@@ -72,10 +72,10 @@ const variablesApi = useVariablesApi();
 
 const state = reactive({
   networkPressure: null as number | null,
-  pistonPressure: 85 as number | null,
-  rodPressure: 42 as number | null,
-  calculatedPressure: 64 as number | null,
-  setPressure: 72 as number | null,
+  pistonPressure: null as number | null,
+  rodPressure: null as number | null,
+  calculatedPressure: null as number | null,
+  setPressure: null as number | null,
   maxPressureSupport: 120,
   minPressureSupport: 20,
   isSupportEnabled: false,
@@ -87,8 +87,8 @@ const state = reactive({
   lowerLimitPressure: 10,
   lowerLimitForce: 5,
   isOnline: true,
-  hydraulicPressure: 126,
-  pressureChangeSpeed: 2.4,
+  hydraulicPressure: null as number | null,
+  pressureChangeSpeed: null as number | null,
   isHydraulic: false,
   alarmTime: new Date(),
   alarmEnabled: false,
@@ -194,9 +194,12 @@ const applyBlocks = (blocks: ManualModeBlock[]): void => {
 const loadManualModeConfiguration = async (
   configurationId: number
 ): Promise<void> => {
+  applyBlocks([]);
   const blocks = await manualModeBlocksStore.fetchBlocks(configurationId);
 
-  applyBlocks(blocks);
+  if (manualModeBlocksStore.selectedConfigurationId === configurationId) {
+    applyBlocks(blocks);
+  }
 };
 
 const handleConfigurationChange = async (value: string): Promise<void> => {

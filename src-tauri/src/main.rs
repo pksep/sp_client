@@ -2,6 +2,7 @@
 
 mod journal;
 mod power;
+mod report_file;
 mod report_window;
 mod resources;
 
@@ -63,6 +64,7 @@ fn main() {
             resources::terminal_resources,
             shutdown_computer,
             exit_kiosk,
+            report_file::save_report_workbook,
             report_window::set_report_fullscreen,
             restart_after_update,
             journal::write_application_log,
