@@ -3548,6 +3548,7 @@ dependencies = [
  "chrono",
  "log",
  "open",
+ "percent-encoding",
  "serde_json",
  "tauri",
  "tauri-build",

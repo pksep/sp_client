@@ -46,6 +46,7 @@
           class="modal-confirm__button"
           size="small"
           :data-testid="`${props.dataTestid}-Content-Buttons-Yes`"
+          v-if="!hideConfirm"
           @click="confirm"
         >
           {{ confirmLabel }}

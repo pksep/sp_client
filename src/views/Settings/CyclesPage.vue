@@ -70,11 +70,11 @@
           <template #default>Редактировать</template>
         </YButton>
         <YButton
-          v-if="selectedInactive"
+          v-if="selectedCycle"
           data-testid="CyclesPage-ArchiveBtn"
           size="small"
           :disabled="isSaving || isLoading"
-          @click="pendingDelete = selectedInactive"
+          @click="pendingDelete = selectedCycle"
         >
           <template #left-icon><YIcon name="archive" :height="16" :width="16" /></template>
           <template #default>В архив</template>
@@ -87,7 +87,7 @@
         cancel-label="Отмена"
         confirm-label="Удалить"
         @unmount-close="pendingDelete = null"
-        @unmount-confirm="deleteInactiveCycle"
+        @unmount-confirm="archiveCycle"
       >
         <template #title>Удалить цикл?</template>
         Цикл «{{ pendingDelete.name }}» будет полностью удалён. Восстановить его нельзя.
@@ -135,7 +135,7 @@ const archiveSearch = ref('');
 const activeRows = ref<ICycle[]>([]);
 const archivedRows = ref<ICycle[]>([]);
 const selectedCycleId = ref<number | null>(null);
-const selectedInactive = computed(() => archivedRows.value.find(cycle => cycle.id === selectedCycleId.value));
+const selectedCycle = computed(() => [...activeRows.value, ...archivedRows.value].find(cycle => cycle.id === selectedCycleId.value));
 const pendingDelete = ref<ICycle | null>(null);
 const draggedCycle = ref<ICycle | null>(null);
 const dropTarget = ref<boolean | null>(null);
@@ -196,9 +196,9 @@ const getErrorMessage = (error: unknown, fallback: string): string => {
   return fallback;
 };
 
-const deleteInactiveCycle = async (): Promise<void> => {
+const archiveCycle = async (): Promise<void> => {
   const cycle = pendingDelete.value;
-  if (!cycle || isSaving.value || cycle.id !== selectedInactive.value?.id) return;
+  if (!cycle || isSaving.value || cycle.id !== selectedCycle.value?.id) return;
 
   isSaving.value = true;
   try {

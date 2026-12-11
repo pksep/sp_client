@@ -76,9 +76,11 @@ export const getReportCutoff = (dateTo?: string, now = new Date()): string => {
   return new Date(Math.min(selectedEnd, now.getTime())).toISOString();
 };
 
-export async function downloadReport(report: ReportDocument, fileName: string): Promise<void> {
+export async function downloadReport(report: ReportDocument, fileName: string): Promise<string> {
   const workbook = await import('./report-workbook');
-  await workbook.downloadReport(report, fileName);
+  const saved = await workbook.downloadReport(report, fileName);
+
+  return saved ? `Отчёт сохранён. ${saved}` : `Файл «${fileName}.xlsx» передан в загрузки браузера.`;
 }
 
 const escapeHtml = (value: ReportCell): string =>
