@@ -1,3 +1,10 @@
+# [1.21.0](https://github.com/pksep/sp_client/compare/v1.20.0...v1.21.0) (2026-12-11)
+
+
+### Features
+
+* ускорить отчёты и показать ЦП и ОЗУ терминала ([476f2ef](https://github.com/pksep/sp_client/commit/476f2ef4701a610c9f7bfd3980f2c43a0a761d6c))
+
 # [1.20.0](https://github.com/pksep/sp_client/compare/v1.19.0...v1.20.0) (2026-12-10)
 
 
