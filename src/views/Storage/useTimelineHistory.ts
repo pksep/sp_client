@@ -15,29 +15,44 @@ function emptyHistory(): HistoryRows {
 export function useTimelineHistory(
   from: Ref<number>,
   to: Ref<number>,
-  userId: () => string
+  userId: () => string,
+  eventsOnly: () => boolean
 ): {
   history: ShallowRef<HistoryRows>;
   refreshHistory: () => Promise<void>;
   ready: ShallowRef<boolean>;
   loadedUntil: ShallowRef<number>;
+  pointsUntil: ShallowRef<number>;
   minuteOnly: ShallowRef<boolean>;
+  deferredPoints: ShallowRef<boolean>;
 } {
   const ready = shallowRef(false);
   const minuteOnly = shallowRef(false);
+  const deferredPoints = shallowRef(false);
   const history = shallowRef(emptyHistory());
   let controller: AbortController;
   const loadedUntil = shallowRef(0);
+  const pointsUntil = shallowRef(0);
   const overlapMs = 15_000;
   let finalized = false;
-  let loading = false;
+  let pending: Promise<void> | undefined;
   let reportedError = false;
 
-  async function refreshHistory(): Promise<void> {
-    const request = controller;
+  function refreshHistory(): Promise<void> {
+    if (!pending) {
+      const request = controller;
+      pending = loadHistory(request).finally((): void => {
+        if (controller === request) pending = undefined;
+      });
+    }
+
+    return pending;
+  }
+
+  async function loadHistory(request: AbortController): Promise<void> {
     const now = Date.now();
     const end = Math.min(to.value, now + 1);
-    if (loading || minuteOnly.value || request.signal.aborted) return;
+    if (minuteOnly.value || request.signal.aborted) return;
     if (loadedUntil.value >= end && (finalized || now < end + overlapMs)) {
       ready.value = true;
       return;
@@ -73,11 +88,12 @@ export function useTimelineHistory(
       };
     }
 
-    loading = true;
     try {
       for (let page = 1; ; page++) {
-        const data = await fetchTimelineHistory(query, page, request.signal);
+        const data = await fetchTimelineHistory(query, page, request.signal, eventsOnly());
         if (request.signal.aborted) return;
+        deferredPoints.value = data.deferredPoints === true;
+        if (deferredPoints.value) pointsUntil.value = end;
         batch.events.push(...data.events);
         batch.actions.push(...data.actions);
         batch.points.push(...(data.points ?? []));
@@ -112,27 +128,27 @@ export function useTimelineHistory(
         reportedError = true;
         showMessage('', 'Не удалось загрузить события за период', 'e');
       }
-    } finally {
-      if (controller === request) loading = false;
     }
   }
 
   watch(
-    [from, to, userId],
+    [from, to, userId, eventsOnly],
     (_, __, onCleanup): void => {
       const request = new AbortController();
       controller = request;
       onCleanup(() => request.abort());
       loadedUntil.value = from.value;
+      pointsUntil.value = from.value;
       finalized = false;
       history.value = emptyHistory();
       ready.value = false;
-      loading = false;
+      deferredPoints.value = false;
+      pending = undefined;
       reportedError = false;
       void refreshHistory();
     },
     { immediate: true }
   );
 
-  return { history, refreshHistory, ready, loadedUntil, minuteOnly };
+  return { history, refreshHistory, ready, loadedUntil, pointsUntil, minuteOnly, deferredPoints };
 }

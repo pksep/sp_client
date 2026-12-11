@@ -4,6 +4,16 @@ interface DesktopWindow extends Window {
 
 export const EXIT_FULLSCREEN_EVENT = 'smart-press-exit-fullscreen';
 
+export interface TerminalResources {
+  cpu: number | null;
+  usedMiB: number;
+  totalMiB: number;
+}
+
+export async function readTerminalResources(): Promise<TerminalResources | null> {
+  return (await (window as DesktopWindow).__TAURI__?.core.invoke<TerminalResources | null>('terminal_resources')) ?? null;
+}
+
 export function isDesktopApp(): boolean {
   return (
     typeof (window as DesktopWindow).__TAURI__?.core?.invoke === 'function'

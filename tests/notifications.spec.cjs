@@ -106,3 +106,24 @@ test('restarts the three-second timeout when a message is replaced', async ({
   await page.clock.fastForward(2000);
   await expect(card).toHaveCount(0);
 });
+
+test('shows a server event with its initiator in the standard notification', async ({ page }) => {
+  const message = 'Список обновлён';
+  await page.route('**/api/sclad/sse-deficit', route =>
+    route.fulfill({
+      contentType: 'text/event-stream',
+      body: 'data: ' + JSON.stringify({ user_id: 7, message }) + '\n\n'
+    })
+  );
+  await page.evaluate(async () => {
+    const { RouterSseEvents } = await import('/src/router/modules/sse.ts');
+    const { useUsersStore } = await import('/src/stores/users.ts');
+    useUsersStore().updateUsers([{ id: 7, login: 'Operator' }]);
+    new RouterSseEvents().updateListener('/deficitizd');
+  });
+
+  const card = page.getByTestId('Notification').filter({ hasText: message });
+  await expect(card.getByRole('heading')).toHaveText('Operator');
+  await expect(card.getByRole('button')).toHaveCount(1);
+  await expect(card.getByRole('button', { name: 'Закрыть уведомление' })).toBeVisible();
+});

@@ -152,7 +152,6 @@ router.beforeEach(async (to, from) => {
   }
 
   try {
-    routerSseEvents.setStore();
     routerSseEvents.removeListeners();
 
     const redirect = to.query.redirect as string | undefined;

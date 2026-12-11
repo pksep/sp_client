@@ -8,8 +8,16 @@
           <YBadges disabled text="Аварии" :type="BadgesTypeEnum.red" />
         </div>
         <div class="timeline__clock">
+          <button
+            v-if="cursorMode === 'pinned' && selectedRange"
+            class="timeline__session-link"
+            type="button"
+            title="Вернуться к выделенному периоду"
+            data-testid="ReportsTimeline-Period"
+            @click="cursorMode = 'range'"
+          >{{ periodLabel }}</button>
           <span
-            v-if="cursorMode !== 'pinned' || selectedRange || selectedSession"
+            v-else-if="cursorMode !== 'pinned' || selectedSession"
             data-testid="ReportsTimeline-Period"
             >{{ periodLabel }}</span
           >
@@ -18,7 +26,7 @@
             data-testid="ReportsTimeline-Time"
             :datetime="new Date(cursor).toISOString()"
           >
-            На момент {{ dateLabel(cursor) }} · {{ formatTime(cursor, true) }}
+            На момент {{ dateLabel(cursor) }} · {{ formatTime(cursor) }}
           </time>
         </div>
       </div>
@@ -35,7 +43,6 @@
       "
       :selected-range="selectedRange"
       @seek="seek"
-      @session="selectModeInterval"
       @select-range="focusRange"
       @reset-range="resetRange"
       @escape="escapeSelection"
@@ -126,7 +133,7 @@
                   :datetime="new Date(event.time).toISOString()"
                   :title="sampleTime(event.time)"
                 >
-                  {{ dateLabel(event.time) }}<br />{{ eventClock.format(event.time) }}
+                  {{ dateLabel(event.time) }}<br />{{ formatTime(event.time) }}
                 </time>
               </YTableTd>
               <YTableTd>
@@ -147,13 +154,20 @@
       <ReportVariableReadings
         ref="readingTable"
         :points="minuteOnly ? undefined : history.points"
-        :period="periodLabel"
+        :deferred-points="deferredPoints && !pointReadings"
+        :points-until="pointsUntil"
+        :period-key="JSON.stringify([tableFrom, tableTo, userId])"
+        :user-id="userId"
+        :period="cursorMode === 'pinned' ? formatPeriod(tableFrom, tableTo) : periodLabel"
         :detail="detail"
+        :from="detailFrom"
+        :to="Math.max(detailFrom, Math.min(detailTo, now))"
         :cursor="cursor"
         :key="readingFilterKey"
-        :point="minuteOnly || cursorMode === 'pinned'"
+        :point="pointReadings"
+        :loading="readingsLoading"
         :catalogue="catalogue"
-        :tracks="(selectedRange ? selectedActivity : overview)?.variables ?? []"
+        :tracks="readingActivity?.variables"
       />
     </div>
   </section>
@@ -168,7 +182,7 @@ import {
 } from '@/utils/report-export';
 import type { IProductionJournalRecord } from '@/api/journals';
 import { sampleTime } from '@/utils/report-series';
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
   Badges as YBadges,
@@ -230,13 +244,6 @@ const clock = new Intl.DateTimeFormat('ru-RU', {
   second: '2-digit'
 });
 
-const eventClock = new Intl.DateTimeFormat('ru-RU', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  fractionalSecondDigits: 3
-});
-
 function midnight(time: Date | number, days = 0): number {
   const date = new Date(time);
   date.setHours(0, 0, 0, 0);
@@ -266,10 +273,15 @@ const catalogue = shallowRef<TimelineVariable[]>([]);
 const catalogueReady = ref(false);
 let catalogueWarning = false;
 let catalogueRequest: AbortController | undefined;
+let catalogueLoad = Promise.resolve();
 
-async function loadCatalogue(): Promise<void> {
-  if (catalogueReady.value || catalogueRequest) return;
+function loadCatalogue(): Promise<void> {
+  if (!catalogueReady.value && !catalogueRequest) catalogueLoad = fetchCatalogue();
 
+  return catalogueLoad;
+}
+
+async function fetchCatalogue(): Promise<void> {
   const request = new AbortController();
   catalogueRequest = request;
   try {
@@ -308,6 +320,8 @@ const windowError = ref(false);
 const cache = new Map<string, TimelineWindow>();
 let overviewRequest: AbortController | undefined;
 let windowRequest: AbortController | undefined;
+let overviewLoad = Promise.resolve();
+let windowLoad = Promise.resolve();
 let seekTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -370,8 +384,14 @@ let historyCache: { key: string; data: TimelineActivity } | undefined;
 const windowStart = computed(() => Math.floor(cursor.value / MINUTE) * MINUTE);
 const windowEnd = computed(() => windowStart.value + MINUTE);
 const windowKey = computed(() => `${windowStart.value}/${props.userId}`);
+const tableFrom = computed(() => cursorMode.value === 'pinned'
+  ? Math.max(detailFrom.value, windowStart.value)
+  : detailFrom.value);
+const tableTo = computed(() => cursorMode.value === 'pinned'
+  ? Math.min(detailTo.value, windowEnd.value)
+  : detailTo.value);
 const sessions = computed(() =>
-  (overview.value?.sessions ?? [])
+  ((selectedActivity.value ?? overview.value)?.sessions ?? [])
     .filter(session => session.mode !== 'login')
     .map(session => ({
       ...session,
@@ -385,17 +405,34 @@ const {
   history,
   refreshHistory,
   loadedUntil,
+  pointsUntil,
+  deferredPoints,
   minuteOnly,
   ready: historyReady
-} = useTimelineHistory(detailFrom, detailTo, () => props.userId);
+} = useTimelineHistory(tableFrom, tableTo, () => props.userId, () => cursorMode.value !== 'pinned');
 
 let selectionRequest: AbortController | undefined;
-let selectionError = false;
+let selectionLoad = Promise.resolve();
+const selectionError = ref(false);
+const readingActivity = computed(() => selectedRange.value ? selectedActivity.value : overview.value);
+const pointReadings = computed(() => minuteOnly.value || cursorMode.value === 'pinned');
+const readingsLoading = computed((): boolean => {
+  if (pointReadings.value) return !detail.value && loadingWindow.value;
 
-async function loadSelectedActivity(): Promise<void> {
+  const failed = selectedRange.value ? selectionError.value : overviewError.value;
+  return !readingActivity.value && !failed;
+});
+
+function loadSelectedActivity(refresh = false): Promise<void> {
   const range = selectedRange.value;
-  if (!range || selectionRequest) return;
+  if (range && !selectionRequest && (refresh || !selectedActivity.value || selectionError.value)) {
+    selectionLoad = fetchSelectedActivity(range);
+  }
 
+  return selectionLoad;
+}
+
+async function fetchSelectedActivity(range: { from: number; to: number }): Promise<void> {
   const request = new AbortController();
   selectionRequest = request;
   try {
@@ -405,11 +442,11 @@ async function loadSelectedActivity(): Promise<void> {
     );
     if (!request.signal.aborted) {
       selectedActivity.value = data;
-      selectionError = false;
+      selectionError.value = false;
     }
   } catch {
-    if (!request.signal.aborted && !selectionError) {
-      selectionError = true;
+    if (!request.signal.aborted && !selectionError.value) {
+      selectionError.value = true;
       showMessage('', 'Не удалось загрузить показания за период', 'e');
     }
   } finally {
@@ -421,7 +458,7 @@ watch([selectedRange, () => props.userId], (): void => {
   selectionRequest?.abort();
   selectionRequest = undefined;
   selectedActivity.value = null;
-  selectionError = false;
+  selectionError.value = false;
   void loadSelectedActivity();
 });
 
@@ -475,8 +512,11 @@ const events = computed(() => {
   for (const event of records) {
     const key = event.journal + '-' + event.id;
     if (messageKeys.has(key)) continue;
+    const type = getEventType(event);
+    if (!pointReadings.value && type === 'variable_change' && event.success &&
+        !event.details?.raw && !event.details?.testMode && event.details?.plcWriteVerified !== false) continue;
     const value =
-      getEventType(event) === 'variable_change'
+      type === 'variable_change'
         ? ` · ${getNewValue(event)}`
         : '';
     rows.push({
@@ -499,7 +539,7 @@ const events = computed(() => {
         (event.responsibleId ? '#' + event.responsibleId : 'Система')
     });
   }
-  for (const [index, change] of changes.entries()) {
+  for (const [index, change] of (pointReadings.value ? changes : []).entries()) {
     rows.push({
       key: 'reading-' + index,
       type: 'Изменение переменной',
@@ -514,8 +554,11 @@ const events = computed(() => {
 
 const filteredEvents = computed(() => {
   const term = eventSearch.value.trim().toLocaleLowerCase('ru');
+  const from = tableFrom.value;
+  const to = tableTo.value;
 
   return events.value.filter(event =>
+    event.time >= from && event.time < to &&
     [event.type, event.text, event.initiator, sampleTime(event.time)]
       .join(' ')
       .toLocaleLowerCase('ru')
@@ -525,8 +568,8 @@ const filteredEvents = computed(() => {
 
 const filteredSessions = computed(() => {
   const term = sessionSearch.value.trim().toLocaleLowerCase('ru');
-  const from = detailFrom.value;
-  const to = Math.min(detailTo.value, now.value + 1);
+  const from = tableFrom.value;
+  const to = Math.min(tableTo.value, now.value + 1);
 
   return [...sessions.value].reverse().filter(session => {
     const start = Date.parse(session.startedAt);
@@ -560,11 +603,15 @@ function dateLabel(time: number): string {
 }
 
 const periodLabel = computed((): string => {
-  const from = detailFrom.value;
   const sessionEnd = !selectedRange.value && selectedSession.value?.endedAt;
   const to = sessionEnd
     ? Math.min(detailTo.value, Date.parse(sessionEnd))
     : detailTo.value;
+
+  return formatPeriod(detailFrom.value, to);
+});
+
+function formatPeriod(from: number, to: number): string {
   if (from === midnight(from) && to === midnight(to)) {
     const lastDay = dateLabel(to - 1);
     return dateLabel(from) === lastDay
@@ -574,17 +621,16 @@ const periodLabel = computed((): string => {
 
   const firstDay = dateLabel(from);
   const sameDay = firstDay === dateLabel(to);
-  const precise = Math.floor(from / 1000) === Math.floor(to / 1000);
   return (
     'Период с ' +
     firstDay +
     ' ' +
-    formatTime(from, precise) +
+    formatTime(from) +
     ' до ' +
     (sameDay ? '' : dateLabel(to) + ' ') +
-    formatTime(to, precise)
+    formatTime(to)
   );
-});
+}
 
 function sessionTimes(session: TimelineSession): string {
   const end = session.endedAt
@@ -592,11 +638,6 @@ function sessionTimes(session: TimelineSession): string {
     : 'Активен';
 
   return formatTime(Date.parse(session.startedAt)) + ' / ' + end;
-}
-
-function selectModeInterval(id: number): void {
-  const session = sessions.value.find(item => item.id === id);
-  if (session) focusSession(session);
 }
 
 function focusSession(session: TimelineSession | null): void {
@@ -629,11 +670,8 @@ function escapeSelection(): void {
   else resetRange();
 }
 
-function formatTime(time: number, precise = false): string {
-  if (!Number.isFinite(time)) return '';
-  const milliseconds = new Date(time).getMilliseconds();
-  const suffix = precise && milliseconds ? ' (' + milliseconds + ' мс)' : '';
-  return clock.format(time) + suffix;
+function formatTime(time: number): string {
+  return Number.isFinite(time) ? clock.format(time) : '';
 }
 
 function sessionLabel(session: TimelineSession): string {
@@ -667,7 +705,13 @@ function seek(
   );
 }
 
-async function loadOverview(reset: boolean): Promise<void> {
+function loadOverview(reset: boolean): Promise<void> {
+  if (reset || !overviewRequest) overviewLoad = fetchOverview(reset);
+
+  return overviewLoad;
+}
+
+async function fetchOverview(reset: boolean): Promise<void> {
   overviewRequest?.abort();
   if (reset) {
     overviewError.value = false;
@@ -679,7 +723,10 @@ async function loadOverview(reset: boolean): Promise<void> {
   try {
     const from = activityFrom.value;
     const to = periodEnd.value;
-    const boundary = today.value;
+    // Keep a complete, closed prefix. Re-read the current hour and a grace period for late commits.
+    const boundary = deferredPoints.value && overview.value
+      ? Math.floor((Date.now() - 60_000) / 3_600_000) * 3_600_000
+      : today.value;
     const filters = { mode: 'all' as const, userId: props.userId };
     const signal = request.signal;
     let data: TimelineActivity;
@@ -744,7 +791,13 @@ async function loadOverview(reset: boolean): Promise<void> {
   }
 }
 
-async function loadWindow(force = false): Promise<void> {
+function loadWindow(force = false): Promise<void> {
+  if (!windowRequest || windowRequest.signal.aborted) windowLoad = fetchWindow(force);
+
+  return windowLoad;
+}
+
+async function fetchWindow(force: boolean): Promise<void> {
   const key = windowKey.value;
   const from = windowStart.value;
   const to = windowEnd.value;
@@ -784,8 +837,10 @@ async function loadWindow(force = false): Promise<void> {
       showMessage('', 'Не удалось загрузить показания и события', 'e');
     }
   } finally {
-    if (!request.signal.aborted && windowKey.value === key)
-      loadingWindow.value = false;
+    if (windowRequest === request) {
+      windowRequest = undefined;
+      if (!request.signal.aborted && windowKey.value === key) loadingWindow.value = false;
+    }
   }
 }
 
@@ -834,16 +889,17 @@ watch(
 onMounted((): void => {
   void loadCatalogue();
   refreshTimer = setInterval((): void => {
+    if (document.hidden) return;
     now.value = Date.now();
     void refreshHistory();
     void loadCatalogue();
     const range = selectedRange.value;
     if (
       range &&
-      (selectionError ||
+      (selectionError.value ||
         (range.from <= now.value && range.to >= now.value - 5000))
     )
-      void loadSelectedActivity();
+      void loadSelectedActivity(true);
     if (cursorMode.value === 'live') {
       cursor.value = Math.min(now.value, periodEnd.value - 1);
     }
@@ -865,7 +921,10 @@ onMounted((): void => {
   }, 5000);
 });
 
+let disposed = false;
+
 onUnmounted((): void => {
+  disposed = true;
   clearInterval(refreshTimer);
   catalogueRequest?.abort();
   selectionRequest?.abort();
@@ -877,30 +936,65 @@ const waterfall = ref<InstanceType<typeof TimelineWaterfall> | null>(null);
 const readingTable = ref<InstanceType<typeof ReportVariableReadings> | null>(
   null
 );
-const canExport = computed(() =>
-  Boolean(
-    readingTable.value &&
-      catalogueReady.value &&
-      (minuteOnly.value ? detail.value && !windowError.value && !detail.value.extraEvents : historyReady.value) &&
-      overview.value &&
-      !overviewError.value &&
-      (!selectedRange.value || selectedActivity.value) &&
-      (cursorMode.value !== 'pinned' || (detail.value && !windowError.value && (minuteOnly.value || loadedUntil.value > cursor.value)))
-  )
-);
+const exportRange = computed(() => cursorMode.value === 'range' ? selectedRange.value : null);
+const exportReady = computed((): boolean => {
+  if (!readingTable.value || !catalogueReady.value) return false;
+  if (exportRange.value) {
+    return Boolean(selectedActivity.value && !selectionError.value && historyReady.value && !minuteOnly.value);
+  }
+  if (!overview.value || overviewError.value || (selectedRange.value && !selectedActivity.value)) return false;
+  if (minuteOnly.value) return Boolean(detail.value && !windowError.value && !detail.value.extraEvents);
+
+  return historyReady.value && (cursorMode.value !== 'pinned' ||
+    Boolean(detail.value && !windowError.value && loadedUntil.value > cursor.value));
+});
 
 async function exportTimeline(
   type: 'excel' | 'print',
-  userLabel: string
+  userLabel: string,
+  signal: AbortSignal
 ): Promise<void> {
-  if (!canExport.value || !readingTable.value)
-    throw new Error('Дождитесь загрузки отчёта');
-  const from = detailFrom.value;
-  const to = detailTo.value;
-  const runs = (overview.value?.runs ?? []).filter(
+  const range = exportRange.value;
+  const selected = selectedRange.value;
+  const sessionId = selectedSession.value?.id;
+  const pinnedTime = (): number | null => cursorMode.value === 'pinned' ? cursor.value : null;
+  const at = pinnedTime();
+  const cancelled = (): boolean => disposed || signal.aborted || selected !== selectedRange.value ||
+    sessionId !== selectedSession.value?.id || at !== pinnedTime();
+  const minuteReport = minuteOnly.value || at !== null;
+
+  if (!exportReady.value || range) {
+    await Promise.all([
+      loadCatalogue(),
+      !range && (!overview.value || overviewError.value) ? loadOverview(false) : undefined,
+      selected ? loadSelectedActivity() : undefined
+    ]);
+    if (cancelled()) return;
+
+    if (!minuteOnly.value && (!historyReady.value || range || (at !== null && loadedUntil.value <= at))) {
+      await refreshHistory();
+      if (cancelled()) return;
+    }
+    if (minuteOnly.value && (range || !minuteReport))
+      throw new Error('Сервер не поддерживает выгрузку истории за интервал.');
+    if (!range && (minuteOnly.value || at !== null) && (!detail.value || windowError.value)) {
+      clearTimeout(seekTimer);
+      await loadWindow();
+      if (cancelled()) return;
+    }
+  }
+
+  await nextTick();
+  if (cancelled()) return;
+  if (!exportReady.value || !readingTable.value)
+    throw new Error('Не удалось загрузить весь отчёт. Повторите выгрузку.');
+  const from = tableFrom.value;
+  const to = tableTo.value;
+  const activity = selectedActivity.value ?? overview.value;
+  const runs = (activity?.runs ?? []).filter(
     run =>
       Date.parse(run.startedAt) < to &&
-      (!run.endedAt || Date.parse(run.endedAt) >= from)
+      (!run.endedAt || Date.parse(run.endedAt) > from || Date.parse(run.startedAt) >= from)
   );
 
   const report: ReportDocument = {
@@ -913,7 +1007,11 @@ async function exportTimeline(
         ? ['На момент ' + sampleTime(cursor.value)]
         : [])
     ],
-    chartImages: type === 'print' ? waterfall.value?.printImages() : undefined,
+    chartImages: type === 'print'
+      ? waterfall.value?.printImages(range ?? undefined, range
+        ? activityLanes(activity, from, Math.min(to, now.value), catalogue.value)
+        : undefined)
+      : undefined,
     sections: [
       {
         name: 'Рабочие режимы',
@@ -949,15 +1047,16 @@ async function exportTimeline(
           event.initiator
         ])
       },
-      ...readingTable.value.exportSections()
+      await readingTable.value.completeSection()
     ]
   };
 
+  if (cancelled() || signal.aborted) return;
   if (type === 'print') await printReport(report);
   else await downloadReport(report, 'отчёт-график-' + dateLabel(from));
 }
 
-defineExpose({ canExport, exportTimeline });
+defineExpose({ exportTimeline });
 </script>
 
 <style scoped>

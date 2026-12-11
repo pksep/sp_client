@@ -56,7 +56,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { markBounds, timeOnMark, type TimelineLane } from '@/utils/report-timeline-chart';
+import { markBounds, timeOnMark, timeOnSession, type TimelineLane } from '@/utils/report-timeline-chart';
 
 const props = defineProps<{
   lanes: TimelineLane[];
@@ -69,11 +69,15 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   seek: [time: number, mode: 'hover' | 'pinned', onMarker?: boolean];
-  session: [id: number, time: number];
   resetRange: [];
   escape: [];
   selectRange: [from: number, to: number];
 }>();
+
+interface TimeRange {
+  from: number;
+  to: number;
+}
 
 interface SelectionDrag {
   pointer: number;
@@ -134,17 +138,17 @@ const seconds = new Intl.DateTimeFormat('ru-RU', {
 let observer: ResizeObserver | undefined;
 let frame = 0;
 
-function x(time: number): number {
+function x(time: number, range: TimeRange = props): number {
   return (
     gutter.value +
-    (plotWidth.value * (time - props.from)) / Math.max(1, props.to - props.from)
+    (plotWidth.value * (time - range.from)) / Math.max(1, range.to - range.from)
   );
 }
 
-function markExtent([start, end]: [number, number]): [number, number] | null {
-  if (end < props.from || start > props.to) return null;
+function markExtent([start, end]: [number, number], range: TimeRange = props): [number, number] | null {
+  if (end < range.from || start >= range.to) return null;
 
-  return markBounds(x(Math.max(start, props.from)), x(Math.min(end, props.to)), width.value, markWidth);
+  return markBounds(x(Math.max(start, range.from), range), x(Math.min(end, range.to), range), width.value, markWidth);
 }
 
 function timeAt(pixel: number): number {
@@ -266,20 +270,16 @@ function point(event: MouseEvent, mode: 'hover' | 'pinned'): void {
   tipY.value = Math.max(2, Math.min(py + 9, height.value - 27));
   if (px < gutter.value || (mode === 'hover' && props.pinned)) return;
 
-  if (mode === 'pinned' && item?.sessionId !== undefined) {
-    emit(
-      'session',
-      item.sessionId,
-      Math.max(item.start, Math.min(item.end, at))
-    );
-    return;
-  }
+  const sessionTime = mode === 'pinned' && mark === undefined
+    ? timeOnSession(item?.sessionId !== undefined && lane ? [lane] : props.lanes, at, px, markExtent)
+    : undefined;
+  const recordedTime = mark ?? sessionTime;
   const onMarker =
     !lane?.alarm &&
-    (mark === undefined
+    (recordedTime === undefined
       ? Math.abs(px - x(props.cursor)) <= 3
-      : mark === props.cursor);
-  emit('seek', mark ?? at, mode, onMarker);
+      : recordedTime === props.cursor);
+  emit('seek', recordedTime ?? at, mode, onMarker);
 }
 
 function draw(): void {
@@ -296,33 +296,30 @@ function paint(
   box: HTMLElement,
   h: number,
   scrollTop: number,
-  dpr: number
+  dpr: number,
+  range: TimeRange = props,
+  lanes: TimelineLane[] = props.lanes
 ): void {
   const ctx = el.getContext('2d');
   if (!ctx) return;
 
   const w = width.value;
-  el.width = Math.round(w * dpr);
-  el.height = Math.round(h * dpr);
+  const pixelWidth = Math.round(w * dpr);
+  const pixelHeight = Math.round(h * dpr);
+  if (el.width !== pixelWidth) el.width = pixelWidth;
+  if (el.height !== pixelHeight) el.height = pixelHeight;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
   ctx.font = '12px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   const style = getComputedStyle(box);
   const gridColor = style.getPropertyValue('--chart-grid').trim();
   const labelColor = style.getPropertyValue('--chart-label').trim();
-  const span = props.to - props.from;
+  const { from, to } = range;
+  const span = to - from;
   const target = span / Math.max(1, Math.floor(plotWidth.value / 95));
   const interval =
     [
-      1,
-      2,
-      5,
-      10,
-      25,
-      50,
-      100,
-      250,
-      500,
       1000,
       2000,
       5000,
@@ -348,46 +345,42 @@ function paint(
       90 * 86400000,
       365 * 86400000
     ].find(step => step >= target) ?? span;
-  const midnight = new Date(props.from).setHours(0, 0, 0, 0);
-  const ticks = [props.from];
+  const midnight = new Date(from).setHours(0, 0, 0, 0);
+  const ticks = [from];
   for (
     let at =
       midnight +
-      (Math.floor((props.from - midnight) / interval) + 1) * interval;
-    at < props.to;
+      (Math.floor((from - midnight) / interval) + 1) * interval;
+    at < to;
     at += interval
   ) {
-    if (x(at) - x(props.from) >= 85 && x(props.to) - x(at) >= 85)
+    if (x(at, range) - x(from, range) >= 85 && x(to, range) - x(at, range) >= 85)
       ticks.push(at);
   }
-  ticks.push(props.to);
-  const firstDay = new Date(props.from);
-  const lastDay = new Date(props.to - 1);
+  ticks.push(to);
+  const firstDay = new Date(from);
+  const lastDay = new Date(to - 1);
   const multiDay = firstDay.toDateString() !== lastDay.toDateString();
   const dateFormat =
     firstDay.getFullYear() === lastDay.getFullYear() ? days : fullDates;
-  const endAtMidnight = new Date(props.to).setHours(0, 0, 0, 0) === props.to;
+  const endAtMidnight = new Date(to).setHours(0, 0, 0, 0) === to;
   for (const at of ticks) {
-    const px = Math.round(x(at));
+    const px = Math.round(x(at, range));
     ctx.fillStyle = gridColor;
     ctx.fillRect(px, 0, 1, h);
     ctx.fillStyle = labelColor;
-    const first = at === props.from;
-    ctx.textAlign = first ? 'left' : at === props.to ? 'right' : 'center';
+    const first = at === from;
+    ctx.textAlign = first ? 'left' : at === to ? 'right' : 'center';
     const time =
-      at === props.to && endAtMidnight && span >= 23 * 3600000
+      at === to && endAtMidnight && span >= 23 * 3600000
         ? '24:00'
-        : span < 10000
-          ? seconds.format(at) +
-            '.' +
-            String(new Date(at).getMilliseconds()).padStart(3, '0')
-          : (span >= 3600000 ? minutes : seconds).format(at);
-    const showTime = interval < 86400000 || first || at === props.to;
+        : (span >= 3600000 ? minutes : seconds).format(at);
+    const showTime = interval < 86400000 || first || at === to;
     const tickLabel = multiDay
       ? dateFormat.format(time === '24:00' ? at - 1 : at) +
         (showTime ? ' ' + time : '')
       : time;
-    ctx.fillText(tickLabel, px + (first ? 4 : at === props.to ? -4 : 0), 12);
+    ctx.fillText(tickLabel, px + (first ? 4 : at === to ? -4 : 0), 12);
   }
 
   ctx.save();
@@ -395,9 +388,11 @@ function paint(
   ctx.rect(0, axisHeight, w, h - axisHeight);
   ctx.clip();
   ctx.textAlign = 'left';
-  for (const [index, lane] of props.lanes.entries()) {
+  const firstLane = Math.max(0, Math.floor(scrollTop / laneHeight));
+  const lastLane = Math.min(lanes.length, Math.ceil((scrollTop + h - axisHeight) / laneHeight));
+  for (let index = firstLane; index < lastLane; index++) {
+    const lane = lanes[index];
     const y = axisHeight + (index + 0.5) * laneHeight - scrollTop;
-    if (y < axisHeight - laneHeight / 2 || y > h + laneHeight / 2) continue;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, axisHeight, gutter.value - 5, h - axisHeight);
@@ -407,7 +402,7 @@ function paint(
     ctx.restore();
     ctx.fillStyle = lane.color;
     for (const [start, end] of lane.marks) {
-      const extent = markExtent([start, end]);
+      const extent = markExtent([start, end], range);
       if (!extent) continue;
 
       const [left, right] = extent;
@@ -422,19 +417,19 @@ function paint(
   ctx.restore();
 }
 
-function printImages(): string[] {
+function printImages(range: TimeRange = props, lanes: TimelineLane[] = props.lanes): string[] {
   const box = viewport.value;
   if (!box || !width.value) return [];
   const images: string[] = [];
   const rowsPerImage = 17;
-  for (let start = 0; start < props.lanes.length; start += rowsPerImage) {
+  for (let start = 0; start < lanes.length; start += rowsPerImage) {
     const image = document.createElement('canvas');
     const h =
       axisHeight +
-      Math.min(rowsPerImage, props.lanes.length - start) * laneHeight;
-    paint(image, box, h, start * laneHeight, 1.5);
+      Math.min(rowsPerImage, lanes.length - start) * laneHeight;
+    paint(image, box, h, start * laneHeight, 1.5, range, lanes);
     const ctx = image.getContext('2d');
-    if (ctx && props.selectedRange) {
+    if (ctx && props.selectedRange && props.showCursor) {
       ctx.fillStyle = 'rgba(42, 106, 207, 0.12)';
       ctx.fillRect(
         x(props.selectedRange.from),

@@ -55,6 +55,52 @@ test('shows native window controls on desktop before login', async ({ page }) =>
   ]);
 });
 
+test('resource warnings use strict thresholds and preserve the header layout', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 480 });
+  await page.clock.install();
+  await page.addInitScript(() => {
+    window.resourceSample = { cpu: 9, usedMiB: 1024, totalMiB: 20 * 1024 };
+    const core = {
+      metadata: { currentWindow: { label: 'main' } },
+      invoke: async command => command === 'terminal_resources' ? { ...window.resourceSample } : null
+    };
+    window.__TAURI__ = { core };
+    window.__TAURI_INTERNALS__ = core;
+  });
+  await page.goto('/');
+
+  const header = page.getByTestId('Header-Resources');
+  const metrics = header.locator(':scope > span:not([aria-hidden])');
+  await expect(metrics.first()).toHaveText(/9%/);
+  await expect(metrics).toHaveCount(2);
+  await expect(metrics.last()).toContainText('ОЗУ');
+  const divider = header.getByText('|', { exact: true });
+  await expect(divider).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const positions = () => metrics.evaluateAll(elements => elements.map(element => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return [x, y, width, height];
+  }));
+  const initial = await positions();
+  const bar = await divider.boundingBox();
+  expect(bar.x - initial[0][0] - initial[0][2]).toBeCloseTo(initial[1][0] - bar.x - bar.width, 1);
+  const normal = await header.evaluate(el => getComputedStyle(el).color);
+  for (const [cpu, usedMiB, cpuAlert, memoryAlert] of [
+    [80, 16384, false, false],
+    [81, 16383, true, false],
+    [100, 16385, true, true],
+    [9, 20480, false, true],
+    [0, 0, false, false]
+  ]) {
+    await page.evaluate(sample => Object.assign(window.resourceSample, sample), { cpu, usedMiB });
+    await page.clock.fastForward(10_000);
+    await expect(metrics.first()).toHaveText(new RegExp(cpu + '%'));
+    const colors = await metrics.evaluateAll(elements => elements.map(el => getComputedStyle(el).color));
+    expect(colors.map(color => color !== normal)).toEqual([cpuAlert, memoryAlert]);
+    expect(await positions()).toEqual(initial);
+  }
+});
+
 test('downloads automatically, honors deferral and retries installation on confirmation', async ({
   page
 }) => {
@@ -71,6 +117,7 @@ test('downloads automatically, honors deferral and retries installation on confi
         if (command === 'plugin:window|is_maximized') return true;
         if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'can_shutdown_computer') return true;
+        if (command === 'terminal_resources') return null;
         calls.push(command);
         if (command === 'plugin:updater|check') {
           return {
@@ -235,6 +282,7 @@ test('requires a native shutdown capability and explicit confirmation', async ({
         if (command === 'plugin:window|is_maximized') return true;
         if (command === 'plugin:window|is_fullscreen') return false;
         if (command === 'plugin:updater|check') return null;
+        if (command === 'terminal_resources') return null;
         window.powerCalls.push(command);
         if (command === 'can_shutdown_computer')
           return sessionStorage.getItem('canShutdown') === 'yes';

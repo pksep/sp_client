@@ -115,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+import { ContentEditor as YContentEditor } from '@pksep/yui';
 import { ref } from 'vue';
 import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
 import { useCommentEntityStore } from '@/stores/comment-entity';

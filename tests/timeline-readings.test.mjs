@@ -4,7 +4,8 @@ import {
   activityLanes,
   mergeTimelineActivity,
   markBounds,
-  timeOnMark
+  timeOnMark,
+  timeOnSession
 } from '../src/utils/report-timeline-chart.ts';
 
 const variable = { id: 1, name: 'Давление', unit: 'number' };
@@ -203,6 +204,19 @@ test('разделяет перекрывающиеся сеансы и искл
     .filter(lane => lane.name === 'Ручной режим');
   expect(manual.map(lane => lane.items.map(item => item.sessionId))).toEqual([[2], [3]]);
   expect(manual[0].items[0].start).toBe(time);
+});
+
+test('выбирает ближайший сеанс под указателем внутри видимой отметки', () => {
+  const lanes = [{ items: [
+    { start: 5, end: 7, sessionId: 1 },
+    { start: 8, end: 9, sessionId: 2 },
+    { start: 16, end: 30, sessionId: 3 }
+  ] }];
+  const bounds = ([from, to]) => markBounds(from, to, 100, 9);
+
+  expect(timeOnSession(lanes, 10, 10, bounds)).toBe(8);
+  expect(timeOnSession(lanes, 16, 16, bounds)).toBe(16);
+  expect(timeOnSession(lanes, 35, 35, bounds)).toBeUndefined();
 });
 
 describe('Дорожки суточного графика', () => {

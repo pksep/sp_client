@@ -15,6 +15,7 @@
     </div>
     <YTableNew
       class="timeline__table"
+      :aria-busy="loading"
       is-show-vertical-scroll
       @unmount-scroll="() => {}"
     >
@@ -34,6 +35,9 @@
         />
       </template>
       <template #body>
+        <YTableRowNew v-if="loading && !filteredReadings.length">
+          <YTableTd :colspan="4"><YSkeleton class="timeline__pending-value" /></YTableTd>
+        </YTableRowNew>
         <YTableRowNew
           v-for="reading in filteredReadings"
           :key="reading.id"
@@ -45,14 +49,11 @@
           "
         >
           <YTableTd
-            >{{ reading.name }}
-            <small v-if="duplicateNames.has(reading.name)"
-              >№{{ reading.id }}</small
-            ></YTableTd
-          >
-          <YTableTd class="timeline__value">{{
-            formatValue(reading.previousValue, reading.unit)
-          }}</YTableTd>
+            >{{ reading.label }}</YTableTd>
+          <YTableTd class="timeline__value">
+            <YSkeleton v-if="loading" class="timeline__pending-value" />
+            <template v-else>{{ reportCellText(reading.before) }}</template>
+          </YTableTd>
           <YTableTd
             class="timeline__value"
             :title="
@@ -61,14 +62,13 @@
                 : undefined
             "
           >
-            {{
-              formatValue(reading.value ?? reading.lastValue, reading.unit) ||
-              'Нет замера'
-            }}
+            <YSkeleton v-if="loading" class="timeline__pending-value" />
+            <template v-else>{{ reportCellText(reading.after) }}</template>
           </YTableTd>
-          <YTableTd>
+          <YTableTd v-observe-trend="reading.id">
             <button
-              v-if="reading.path"
+              v-if="!loading && reading.hasHistory.value"
+              :disabled="!reading.source.value.length"
               type="button"
               class="reading-preview"
               :aria-label="'Открыть график · ' + reading.name"
@@ -80,7 +80,7 @@
                 aria-hidden="true"
                 preserveAspectRatio="none"
               >
-                <path :d="reading.path" />
+                <path v-if="visible.has(reading.id) && (!deferredPoints || trendCache.has(reading.id))" :d="reading.chart.value.path" />
               </svg>
             </button>
           </YTableTd>
@@ -92,24 +92,26 @@
       :name="selected.name"
       :unit="selected.unit"
       :period="period || sampleTime(cursor)"
-      :points="selected.points"
+      :points="selected.chart.value.points"
       :format="formatSelectedValue"
       @close="selectedId = null"
     />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import ReadingDetails from './ReadingDetails.vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import {
   groupReadingPoints,
+  periodTrendPath,
+  resolveReadingPoints,
   sampleTime,
   seriesShape,
   type ReadingPoint
 } from '@/utils/report-series';
-import type { ReportSection } from '@/utils/report-export';
+import { reportCellText, type ReportCell, type ReportSection } from '@/utils/report-export';
 import {
   Checkbox as YCheckbox,
+  Skeleton as YSkeleton,
   Search as YSearch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -124,23 +126,40 @@ import type {
   TimelineVariable
 } from '@/api/reports-timeline';
 import { replayTimeline, type DisplayReading } from '@/utils/timeline-readings';
+import { useVisibleTrends } from './useVisibleTrends';
+const ReadingDetails = defineAsyncComponent(() => import('./ReadingDetails.vue'));
 const props = defineProps<{
   detail: TimelineWindow | null;
+  from: number;
+  to?: number;
   cursor: number;
   tracks?: TimelineTrack[];
   catalogue?: TimelineVariable[];
   point?: boolean;
+  loading?: boolean;
   points?: TimelinePoint[];
+  deferredPoints?: boolean;
+  pointsUntil?: number;
+  periodKey?: string;
+  userId?: string;
   period?: string;
 }>();
+const { visible, observe: vObserveTrend, cache: trendCache, load: loadTrends, trim } = useVisibleTrends(
+  () => props.periodKey ?? '', () => Boolean(props.deferredPoints),
+  () => props.from, () => props.pointsUntil ?? props.from, () => props.userId ?? ''
+);
 const showSystem = ref(true),
   changedOnly = ref(false),
   search = ref('');
 const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
-function formatValue(value: number | null, unit: string): string {
-  return value == null
-    ? ''
-    : numbers.format(value) + (unit === 'tons' ? ' т' : '');
+function formatValue(value: number, unit: string): string {
+  return numbers.format(value) + (unit === 'tons' ? ' т' : '');
+}
+
+function readingCell(value: number, unit: string): ReportCell {
+  const fraction = numbers.formatToParts(value).find(part => part.type === 'fraction');
+  const decimals = fraction ? '.' + '0'.repeat(fraction.value.length) : '';
+  return { value, text: formatValue(value, unit), numberFormat: '#,##0' + decimals + (unit === 'tons' ? '" т"' : '') };
 }
 const periodSummary = computed(
   () => props.tracks !== undefined && !props.point
@@ -164,6 +183,15 @@ const series = computed(() =>
   props.points ? groupReadingPoints(props.points) : snapshot.value.groups
 );
 
+const minuteBaseline = computed(() => {
+  if (periodSummary.value || !props.detail) return new Map<number, number | null>();
+
+  const start = Math.max(props.from, Math.floor(props.cursor / 60_000) * 60_000);
+  const prior = replayTimeline(props.detail, start - 1);
+
+  return new Map(prior.map(row => [row.id, row.lastValue]));
+});
+
 function precedingChange(
   reading: DisplayReading,
   points: ReadingPoint[]
@@ -173,7 +201,7 @@ function precedingChange(
     const point = points[index];
     if (point.at > props.cursor || point.value === null) continue;
     if (point.value !== current) break;
-    if (point.previous !== point.value) return point.previous;
+    if (point.previous !== point.value) return point.previous ?? reading.previousValue;
   }
   return reading.previousValue;
 }
@@ -216,15 +244,21 @@ const readings = computed<DisplayReading[]>(() => {
     }
 
     const summary = periodSummary.value ? track : undefined;
+    const points = periodSummary.value ? series.value.get(variable.id) : undefined;
+    const first = points?.find(point => point.value !== null || point.previous !== null);
+    const last = points?.findLast(point => point.value !== null);
+    const before = summary?.firstValue !== undefined ? summary.firstValue :
+      first?.previous ?? (first?.at === props.from ? first.value : null) ??
+      (summary?.lastValueAt != null && summary.lastValueAt <= props.from ? summary.lastValue : null);
     return {
       ...variable,
-      previousValue: summary?.firstValue ?? null,
+      previousValue: before ?? null,
       value:
-        summary && summary.lastValueAt === summary.lastAt
+        summary && summary.lastValueAt === summary.lastAt && summary.lastAt >= props.from
           ? summary.lastValue ?? null
           : null,
-      lastValue: summary?.lastValue ?? null,
-      lastAt: summary?.lastValueAt ?? null,
+      lastValue: summary?.lastValue ?? last?.value ?? null,
+      lastAt: summary?.lastValueAt ?? last?.at ?? null,
       changedAt: null,
       changes: track?.changes ?? 0
     };
@@ -242,6 +276,8 @@ const duplicateNames = computed(() => {
   return duplicates;
 });
 const filteredReadings = computed(() => {
+  if (!props.loading && !periodSummary.value && !props.detail) return [];
+
   const term = search.value.trim().toLocaleLowerCase('ru');
 
   return readings.value
@@ -258,9 +294,23 @@ const filteredReadings = computed(() => {
         a.id - b.id
     )
     .map(reading => {
-      const points = series.value.get(reading.id) ?? [];
-      const path = seriesShape(points, 100, 24).path;
-      return { ...reading, points, path };
+      const rawPoints = series.value.get(reading.id) ?? [];
+      const initial = periodSummary.value ? reading.previousValue : minuteBaseline.value.get(reading.id);
+      const start = reading.previousValue ?? initial ?? 0;
+      const end = reading.value ?? reading.lastValue ?? start;
+      const source = computed(() => props.deferredPoints ? trendCache.get(reading.id)?.points ?? [] : rawPoints);
+      const hasHistory = computed(() => source.value.length > 0 || reading.previousValue != null || reading.lastValue != null);
+      const chart = computed(() => {
+        const points = resolveReadingPoints(source.value, initial ?? 0);
+        const path = periodSummary.value && props.to !== undefined && hasHistory.value
+          ? periodTrendPath(points, props.from, props.to, start, end)
+          : seriesShape(points, 100, 24).path;
+
+        return { points, path };
+      });
+      const label = duplicateNames.value.has(reading.name) ? reading.name + ' №' + reading.id : reading.name;
+
+      return { ...reading, chart, source, hasHistory, label, before: readingCell(start, reading.unit), after: readingCell(end, reading.unit) };
     });
 });
 const selectedId = ref<number | null>(null);
@@ -268,41 +318,43 @@ const selected = computed(() =>
   filteredReadings.value.find(row => row.id === selectedId.value)
 );
 
-function formatSelectedValue(value: number | null): string {
+function formatSelectedValue(value: number): string {
   return formatValue(value, selected.value?.unit ?? 'number');
 }
 
-function exportSections(): ReportSection[] {
+function exportSection(): ReportSection {
   const rows = filteredReadings.value;
-  const label = (row: DisplayReading): string =>
-    duplicateNames.value.has(row.name) ? row.name + ' №' + row.id : row.name;
-  return [
-    {
-      name: 'Значения переменных',
-      columns: ['Переменная', 'Было', 'Стало'],
-      rows: rows.map(row => [
-        label(row),
-        row.previousValue ?? '',
-        row.value ?? row.lastValue ?? 'Нет замера'
-      ]),
-      sparkPaths: rows.map(row => row.path)
-    },
-    {
-      name: 'Показания переменных',
-      columns: ['Переменная', 'Дата и время', 'Было', 'Стало'],
-      rows: rows.flatMap(row =>
-        row.points.map(p => [
-          label(row),
-          sampleTime(p.at),
-          p.previous ?? '',
-          p.value ?? 'Нет замера'
-        ])
-      )
-    }
-  ];
+
+  return {
+    name: 'Значения переменных',
+    columns: ['Переменная', 'Было', 'Стало'],
+    rows: rows.map(row => [row.label, row.before, row.after]),
+    sparkPaths: rows.map(row => row.chart.value.path)
+  };
 }
 
-defineExpose({ exportSections });
+async function completeSection(): Promise<ReportSection> {
+  if (!props.deferredPoints) return exportSection();
+
+  const rows = filteredReadings.value;
+  const until = props.pointsUntil ?? props.from;
+  const section: ReportSection = {
+    name: 'Значения переменных', columns: ['Переменная', 'Было', 'Стало'],
+    rows: rows.map(row => [row.label, row.before, row.after])
+  };
+  const paths: string[] = [];
+  for (let i = 0; i < rows.length; i += 64) {
+    const batch = rows.slice(i, i + 64);
+    await loadTrends(batch.map(row => row.id), until, (): void => {
+      paths.push(...batch.map(row => row.chart.value.path));
+      trim();
+    });
+  }
+
+  return { ...section, sparkPaths: paths };
+}
+
+defineExpose({ exportSection, completeSection });
 </script>
 <style scoped>
 .timeline__section {
@@ -337,6 +389,11 @@ defineExpose({ exportSections });
 .timeline__value {
   text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.timeline__pending-value {
+  width: 3ch;
+  height: 0.8em;
+  margin: 0 auto;
 }
 .timeline__system-filter {
   font-size: 14px;
