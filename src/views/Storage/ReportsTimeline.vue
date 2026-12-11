@@ -1125,6 +1125,15 @@ defineExpose({ exportTimeline });
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+@media (min-width: 1360px) {
+  .timeline__heading {
+    flex-wrap: nowrap;
+  }
+
+  .timeline__clock {
+    min-width: 0;
+  }
+}
 .timeline__details {
   display: grid;
   flex: 1 0 230px;

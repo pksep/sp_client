@@ -1452,7 +1452,7 @@ onUnmounted((): void => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 13rem;
+  max-width: 10rem;
   font-size: 14px;
   cursor: pointer;
 }

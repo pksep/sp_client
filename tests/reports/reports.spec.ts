@@ -2148,7 +2148,10 @@ test('красная отметка вне сеанса показывает п�
     .locator('.timeline__legend')
     .boundingBox())!;
   expect(calendar.x).toBeCloseTo(toolbar.x, 0);
-  expect(view.x + view.width).toBeLessThan(legend.x);
+  const changedFilter = (await page.getByText('Показать только изменённые', { exact: true }).boundingBox())!;
+  expect(view.x + view.width).toBeLessThan(changedFilter.x);
+  expect(changedFilter.y + changedFilter.height / 2).toBeCloseTo(view.y + view.height / 2, 0);
+  expect(changedFilter.x + changedFilter.width).toBeLessThan(legend.x);
   const excel = (await page.getByTestId('Reports-ExportExcel').boundingBox())!;
   const print = (await page.getByTestId('Reports-Print').boundingBox())!;
   expect(time.x + time.width).toBeLessThan(excel.x);
