@@ -31,22 +31,31 @@
         </div>
       </div>
     </Teleport>
-    <TimelineWaterfall
-      ref="waterfall"
-      :from="periodStart"
-      :to="periodEnd"
-      :lanes="lanes"
-      :cursor="cursor"
-      :pinned="cursorPinned"
-      :show-cursor="
-        cursorMode === 'pinned' || (cursorMode === 'hover' && !selectedRange)
-      "
-      :selected-range="selectedRange"
-      @seek="seek"
-      @select-range="focusRange"
-      @reset-range="resetRange"
-      @escape="escapeSelection"
-    />
+    <div class="timeline__chart">
+      <label class="timeline__chart-filter">
+        <YCheckbox
+          v-model="chartChangedOnly"
+          data-testid="TimelineChartChangedOnly"
+        />
+        <span>Показать только изменённые</span>
+      </label>
+      <TimelineWaterfall
+        ref="waterfall"
+        :from="periodStart"
+        :to="periodEnd"
+        :lanes="lanes"
+        :cursor="cursor"
+        :pinned="cursorPinned"
+        :show-cursor="
+          cursorMode === 'pinned' || (cursorMode === 'hover' && !selectedRange)
+        "
+        :selected-range="selectedRange"
+        @seek="seek"
+        @select-range="focusRange"
+        @reset-range="resetRange"
+        @escape="escapeSelection"
+      />
+    </div>
     <div class="timeline__details" :aria-busy="loadingWindow">
       <section class="timeline__section">
         <h2>Рабочие режимы</h2>
@@ -187,6 +196,7 @@ import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
   Badges as YBadges,
   BadgesTypeEnum,
+  Checkbox as YCheckbox,
   Search as YSearch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -584,12 +594,28 @@ const filteredSessions = computed(() => {
   });
 });
 
+const chartChangedOnly = ref(false);
+
+// Сводка за интервал учитывает и импульсы с одинаковым начальным и конечным значением.
+const visibleChartVariables = computed<ReadonlySet<number> | undefined>(() => {
+  if (!chartChangedOnly.value) return undefined;
+
+  const tracks = readingActivity.value?.variables ?? [];
+
+  const changed = tracks.filter(
+    track => track.marks.length > 0 || (track.changes ?? 0) > 0
+  );
+
+  return new Set(changed.map(track => track.id));
+});
+
 const lanes = computed(() =>
   activityLanes(
     overview.value,
     periodStart.value,
     Math.min(now.value, periodEnd.value),
-    catalogue.value
+    catalogue.value,
+    visibleChartVariables.value
   )
 );
 const dates = new Intl.DateTimeFormat('ru-RU', {
@@ -1009,7 +1035,13 @@ async function exportTimeline(
     ],
     chartImages: type === 'print'
       ? waterfall.value?.printImages(range ?? undefined, range
-        ? activityLanes(activity, from, Math.min(to, now.value), catalogue.value)
+        ? activityLanes(
+            activity,
+            from,
+            Math.min(to, now.value),
+            catalogue.value,
+            visibleChartVariables.value
+          )
         : undefined)
       : undefined,
     sections: [
@@ -1103,6 +1135,20 @@ defineExpose({ exportTimeline });
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.timeline__chart {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  min-width: 0;
+}
+.timeline__chart-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  font-size: 14px;
+  cursor: pointer;
 }
 .timeline__details {
   display: grid;

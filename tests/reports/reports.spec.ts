@@ -385,7 +385,7 @@ test('суточный график открывается в ширину ст�
       name: i === 0 ? 'Давление' : `Датчик ${i + 1}`,
       unit: 'number',
       lastAt: at,
-      marks: [[at, at]]
+      marks: i === 1 ? [[at, at]] : []
     }));
 
     return route.fulfill({
@@ -504,6 +504,12 @@ test('суточный график открывается в ширину ст�
     .filter({ hasText: 'Давление' });
   await expect(reading).toBeVisible({ timeout: 12_000 });
   expect(overviewCalls).toBeGreaterThan(1);
+  const chartFilter = timeline.getByText('Показать только изменённые', { exact: true });
+  await chartFilter.click();
+  await expect.poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(false);
+  await expect(reading).toBeVisible();
+  await chartFilter.click();
+  await expect.poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(reading.getByRole('cell').last()).toBeEmpty();
   await tables.nth(2).getByPlaceholder('Поиск переменной').fill('Отсутствует');
   await expect(timeline.locator('tbody tr')).toHaveCount(0);
