@@ -999,6 +999,7 @@ const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
 const pendingRuntimeControls = ref<string[]>([]);
 let runtimeStateRefreshInterval: number | null = null;
 let runtimeStateRefreshInProgress = false;
+let runtimeStateGeneration = 0;
 const RUNTIME_STATE_REFRESH_INTERVAL_MS = 100;
 
 const getRuntimeControlKey = (widgetId: string, controlId: string) =>
@@ -1419,7 +1420,10 @@ const handleRuntimeToggle = async (
   }
 };
 
-const refreshRuntimeBlockState = async (widgetId: string) => {
+const refreshRuntimeBlockState = async (
+  widgetId: string,
+  generation: number
+): Promise<void> => {
   if (props.editable) return;
 
   const controls = getBlockControls(widgetId);
@@ -1437,6 +1441,8 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
 
   try {
     const state = await manualModeBlocksApi.fetchBlockState(blockId);
+    if (generation !== runtimeStateGeneration) return;
+
     runtimeWatchValues[widgetId] = state.values.reduce<
       Record<number, number | null>
     >((values, item) => {
@@ -1444,26 +1450,34 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
       return values;
     }, {});
   } catch (error) {
+    if (generation !== runtimeStateGeneration) return;
+
+    delete runtimeWatchValues[widgetId];
     console.error('Failed to refresh manual mode block state', error);
   }
 };
 
-const refreshRuntimeState = async () => {
+const refreshRuntimeState = async (): Promise<void> => {
   if (props.editable || runtimeStateRefreshInProgress) return;
 
   runtimeStateRefreshInProgress = true;
+  const generation = runtimeStateGeneration;
   try {
     await Promise.all(
       Object.keys(props.blockControls).map(widgetId =>
-        refreshRuntimeBlockState(widgetId)
+        refreshRuntimeBlockState(widgetId, generation)
       )
     );
   } finally {
-    runtimeStateRefreshInProgress = false;
+    if (generation === runtimeStateGeneration) runtimeStateRefreshInProgress = false;
   }
 };
 
-const stopRuntimeStateRefresh = () => {
+const stopRuntimeStateRefresh = (): void => {
+  runtimeStateGeneration++;
+  runtimeStateRefreshInProgress = false;
+  for (const widgetId of Object.keys(runtimeWatchValues)) delete runtimeWatchValues[widgetId];
+
   if (runtimeStateRefreshInterval === null) return;
 
   window.clearInterval(runtimeStateRefreshInterval);
