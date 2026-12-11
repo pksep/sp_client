@@ -385,7 +385,7 @@ test('суточный график открывается в ширину ст�
       name: i === 0 ? 'Давление' : `Датчик ${i + 1}`,
       unit: 'number',
       lastAt: at,
-      marks: [[at, at]]
+      marks: i === 1 ? [[at, at]] : []
     }));
 
     return route.fulfill({
@@ -504,6 +504,12 @@ test('суточный график открывается в ширину ст�
     .filter({ hasText: 'Давление' });
   await expect(reading).toBeVisible({ timeout: 12_000 });
   expect(overviewCalls).toBeGreaterThan(1);
+  const chartFilter = timeline.getByText('Показать только изменённые', { exact: true });
+  await chartFilter.click();
+  await expect.poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(false);
+  await expect(reading).toBeVisible();
+  await chartFilter.click();
+  await expect.poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
   await expect(reading.getByRole('cell').last()).toBeEmpty();
   await tables.nth(2).getByPlaceholder('Поиск переменной').fill('Отсутствует');
   await expect(timeline.locator('tbody tr')).toHaveCount(0);
@@ -2142,7 +2148,10 @@ test('красная отметка вне сеанса показывает п�
     .locator('.timeline__legend')
     .boundingBox())!;
   expect(calendar.x).toBeCloseTo(toolbar.x, 0);
-  expect(view.x + view.width).toBeLessThan(legend.x);
+  const changedFilter = (await page.getByText('Показать только изменённые', { exact: true }).boundingBox())!;
+  expect(view.x + view.width).toBeLessThan(changedFilter.x);
+  expect(changedFilter.y + changedFilter.height / 2).toBeCloseTo(view.y + view.height / 2, 0);
+  expect(changedFilter.x + changedFilter.width).toBeLessThan(legend.x);
   const excel = (await page.getByTestId('Reports-ExportExcel').boundingBox())!;
   const print = (await page.getByTestId('Reports-Print').boundingBox())!;
   expect(time.x + time.width).toBeLessThan(excel.x);

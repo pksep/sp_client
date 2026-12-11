@@ -221,6 +221,7 @@ import {
 const props = defineProps<{
   range: IRangeForDatePicker;
   toolbar: HTMLElement | null;
+  chartChangedOnly: boolean;
   initialTime?: number;
   initialSession?: TimelineSession;
   userId: string;
@@ -584,12 +585,26 @@ const filteredSessions = computed(() => {
   });
 });
 
+// Сводка за интервал учитывает и импульсы с одинаковым начальным и конечным значением.
+const visibleChartVariables = computed<ReadonlySet<number> | undefined>(() => {
+  if (!props.chartChangedOnly) return undefined;
+
+  const tracks = readingActivity.value?.variables ?? [];
+
+  const changed = tracks.filter(
+    track => track.marks.length > 0 || (track.changes ?? 0) > 0
+  );
+
+  return new Set(changed.map(track => track.id));
+});
+
 const lanes = computed(() =>
   activityLanes(
     overview.value,
     periodStart.value,
     Math.min(now.value, periodEnd.value),
-    catalogue.value
+    catalogue.value,
+    visibleChartVariables.value
   )
 );
 const dates = new Intl.DateTimeFormat('ru-RU', {
@@ -1009,7 +1024,13 @@ async function exportTimeline(
     ],
     chartImages: type === 'print'
       ? waterfall.value?.printImages(range ?? undefined, range
-        ? activityLanes(activity, from, Math.min(to, now.value), catalogue.value)
+        ? activityLanes(
+            activity,
+            from,
+            Math.min(to, now.value),
+            catalogue.value,
+            visibleChartVariables.value
+          )
         : undefined)
       : undefined,
     sections: [
@@ -1103,6 +1124,15 @@ defineExpose({ exportTimeline });
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+@media (min-width: 1360px) {
+  .timeline__heading {
+    flex-wrap: nowrap;
+  }
+
+  .timeline__clock {
+    min-width: 0;
+  }
 }
 .timeline__details {
   display: grid;

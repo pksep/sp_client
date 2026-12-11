@@ -220,6 +220,22 @@ test('выбирает ближайший сеанс под указателем
 });
 
 describe('Дорожки суточного графика', () => {
+  test('фильтрует только дорожки переменных и сохраняет номер одноимённого входа', () => {
+    const catalogue = [{ id: 87, name: 'Вход А12' }, { id: 88, name: 'Вход А12' }];
+    const activity = {
+      sessions: [], events: [], variables: [{
+        ...catalogue[1], firstValue: 0, lastValue: 0, changes: 2,
+        marks: [[time + 100, time + 200]]
+      }]
+    };
+    const all = activityLanes(activity, time, time + 1000, catalogue);
+    const filtered = activityLanes(activity, time, time + 1000, catalogue, new Set([88]));
+
+    expect(filtered).toEqual(all.filter(lane => lane.name !== 'Вход А12 №87'));
+    expect(filtered.at(-1).name).toBe('Вход А12 №88');
+    expect(activityLanes(activity, time, time + 1000, catalogue, new Set())).toEqual(all.slice(0, -2));
+  });
+
   test('ограничивает сеансы периодом и рисует события и изменения отдельно', () => {
     const data = {
       variables: [

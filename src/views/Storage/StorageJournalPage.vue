@@ -35,6 +35,13 @@
             :items="VIEW_SWITCH_ITEMS"
             @change="changeView"
           />
+          <label v-if="view === 'График'" class="reports-page__changed-filter">
+            <YCheckbox
+              v-model="chartChangedOnly"
+              data-testid="TimelineChartChangedOnly"
+            />
+            <span>Показать только изменённые</span>
+          </label>
           <div v-if="view === 'Таблицы'" class="reports-page__mode-filter">
             <YSwitch
               class="reports-page__mode-switch"
@@ -87,6 +94,7 @@
         v-if="view === 'График'"
         :range="dateRange"
         :toolbar="chartTools"
+        :chart-changed-only="chartChangedOnly"
         :initial-time="graphTime"
         :initial-session="graphSession"
         :user-id="userFilter"
@@ -445,6 +453,7 @@ import {
   ButtonTypeEnum,
   Button as YButton,
   Calendar as YCalendar,
+  Checkbox as YCheckbox,
   HeadTableRowNew as YHeadTableRowNew,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -592,6 +601,7 @@ function openGraph(time: string, session?: IWorkModeSession): void {
   void router.replace({ query: { ...route.query, view: 'chart' } });
 }
 const timeline = ref<InstanceType<typeof ReportsTimeline> | null>(null);
+const chartChangedOnly = ref(false);
 const chartTools = ref<HTMLElement | null>(null);
 const changeView = ({ value }: { value: string }): void => {
   if (view.value === value) return;
@@ -1436,6 +1446,15 @@ onUnmounted((): void => {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+.reports-page__changed-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 10rem;
+  font-size: 14px;
+  cursor: pointer;
 }
 
 .reports-page__tools {
