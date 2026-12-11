@@ -3,10 +3,10 @@ import * as XLSX from 'xlsx';
 import * as XLSXStyle from 'xlsx-js-style';
 import {
   buildReportHtml,
-  buildReportWorkbook,
   collectReportRows,
   getReportCutoff
 } from '../src/utils/report-export';
+import { buildReportWorkbook } from '../src/utils/report-workbook';
 test('collects rows beyond the first screen, including a shorter final page', async () => {
   const requested = [];
   const rows = await collectReportRows(async (page, limit) => {
@@ -195,4 +195,15 @@ test('empty reports still contain their headings and explain the absence of rows
   expect(workbook.SheetNames).toEqual(['Отчёт']);
   expect(workbook.Sheets.Отчёт.A6.v).toBe('Нет записей за выбранный период');
   expect(buildReportHtml(empty)).toContain('Нет записей за выбранный период');
+});
+
+test('поиск без переменных сохраняет пустую таблицу с графиком в обоих форматах', () => {
+  const empty = { ...report, sections: [{
+    name: 'Значения переменных', columns: ['Переменная', 'Было', 'Стало'], rows: [], sparkPaths: []
+  }] };
+  const csv = XLSX.utils.sheet_to_csv(buildReportWorkbook(empty).Sheets.Отчёт);
+  expect(csv).toContain('Переменная,Было,Стало,График');
+  expect(csv).not.toContain('Нет записей');
+  expect(buildReportHtml(empty)).toContain('<th>График</th>');
+  expect(buildReportHtml(empty)).not.toContain('Нет записей');
 });

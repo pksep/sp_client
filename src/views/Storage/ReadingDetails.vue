@@ -48,7 +48,7 @@
             format(point.previous)
           }}</YTableTd>
           <YTableTd class="reading-details__value">{{
-            point.value === null ? 'Нет замера' : format(point.value)
+            format(point.value)
           }}</YTableTd>
         </YTableRowNew>
       </template>
@@ -77,14 +77,14 @@ import {
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
 import { sensorLineOption } from '@/components/SensorDashboard/sensor-line-option';
-import { sampleTime, type ReadingPoint } from '@/utils/report-series';
+import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
 
 const props = defineProps<{
   name: string;
   period: string;
   unit: string;
-  points: ReadingPoint[];
-  format: (value: number | null) => string;
+  points: DisplayReadingPoint[];
+  format: (value: number) => string;
 }>();
 const emit = defineEmits<{ close: [] }>();
 
@@ -94,22 +94,17 @@ const chart = computed(() => {
   let max = -Infinity;
   let last: number | null = null;
   for (const point of props.points) {
-    if (point.value === null) {
-      data.push([point.at, '-']);
-      last = null;
-      continue;
-    }
     if (
       last !== null &&
-      (!point.connected || (point.previous !== null && point.previous !== last))
+      (!point.connected || point.previous !== last)
     )
       data.push([point.at, '-']);
-    if (point.previous !== null && point.previous !== point.value)
+    if (point.previous !== point.value)
       data.push([point.at, point.previous]);
 
     data.push([point.at, point.value]);
-    min = Math.min(min, point.previous ?? point.value, point.value);
-    max = Math.max(max, point.previous ?? point.value, point.value);
+    min = Math.min(min, point.previous, point.value);
+    max = Math.max(max, point.previous, point.value);
     last = point.value;
   }
   if (!Number.isFinite(min)) return null;

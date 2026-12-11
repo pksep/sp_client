@@ -4,6 +4,7 @@
   "windows": ["main"],
   "permissions": [
     "allow-can-shutdown-computer",
+    "allow-terminal-resources",
     "allow-shutdown-computer",
     "allow-exit-kiosk",
     "allow-restart-after-update",

@@ -83,6 +83,7 @@ export interface TimelinePoint {
 }
 
 export interface TimelineHistory {
+  deferredPoints?: boolean;
   points: TimelinePoint[];
   events: IProductionJournalRecord[];
   actions: IActionHistoryRecord[];
@@ -135,12 +136,16 @@ async function request<T>(
   path: string,
   query: Omit<TimelineQuery, 'from'> & { from?: number },
   signal: AbortSignal,
-  page?: number
+  page?: number,
+  extra?: Record<string, string>
 ): Promise<T> {
   const params = new URLSearchParams({
-    to: new Date(query.to).toISOString()
+    to: new Date(query.to).toISOString(),
+    ...extra
   });
-  if (page !== undefined) params.set('page', String(page));
+  if (page !== undefined) {
+    params.set('page', String(page));
+  }
   if (query.from !== undefined)
     params.set('from', new Date(query.from).toISOString());
   if (query.mode !== 'all') params.set('mode', query.mode);
@@ -165,14 +170,21 @@ export function fetchTimelineActivity(
 export async function fetchTimelineHistory(
   query: TimelineQuery,
   page: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  eventsOnly = false
 ): Promise<TimelineHistory> {
   try {
-    return await request<TimelineHistory>('/history', query, signal, page);
+    return await request<TimelineHistory>('/history', query, signal, page, { series: eventsOnly ? 'events' : 'trend' });
   } catch (error) {
     if (error instanceof NotFoundError) throw new TimelineHistoryUnavailable();
     throw error;
   }
+}
+
+export function fetchReadingPoints(
+  query: TimelineQuery, ids: number[], page: number, signal: AbortSignal
+): Promise<{ points: TimelinePoint[]; hasMore: boolean }> {
+  return request('/points', query, signal, page, { ids: ids.join(',') });
 }
 
 export function fetchTimelineWindow(

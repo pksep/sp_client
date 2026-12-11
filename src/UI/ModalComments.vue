@@ -25,6 +25,7 @@
   </ModalRight>
 </template>
 <script setup lang="ts">
+import { ContentEditor as YContentEditor } from '@pksep/yui';
 import {
   IModalCommentsProps,
   IModalDescriptionEmit

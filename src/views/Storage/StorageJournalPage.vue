@@ -59,9 +59,7 @@
             >Повторить загрузку</YButton>
             <YButton
               data-testid="Reports-ExportExcel"
-              :disabled="
-                reportExport !== null || (view === 'График' ? !timeline?.canExport : sessionState[activeMode].isLoading)
-              "
+              :disabled="reportExport !== null"
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.primary"
               @click="exportReport('excel')"
@@ -72,7 +70,7 @@
               data-testid="Reports-Print"
               :disabled="
                 reportExport !== null ||
-                (view === 'График' ? !timeline?.canExport : !tablesReadyToPrint)
+                (view === 'Таблицы' && tableLoadFailed)
               "
               :size="SizesEnum.small"
               :type="ButtonTypeEnum.primary"
@@ -263,180 +261,165 @@
             >
           </details>
 
-          <details v-if="systemAlarms.length" class="reports-page__unassigned">
-            <summary>Системные аварии без привязки к сеансу</summary>
-            <ul>
-              <li v-for="alarm in systemAlarms" :key="alarm.id">
-                <button
-                  type="button"
-                  class="reports-page__time-link"
-                  @click="openGraph(alarm.createdAt)"
-                >
-                  {{ formatEventDate(alarm.createdAt) }}
-                </button>
-                · {{ alarm.title }} {{ alarm.description }}
-              </li>
-            </ul>
-            <YButton
-              v-if="systemAlarmCursor"
-              :disabled="loadingSystemAlarms"
-              :size="SizesEnum.small"
-              @click="loadSystemAlarms(true)"
-              >Показать ещё</YButton
-            >
-          </details>
           <hr v-if="selectedSession" class="reports-page__separator" />
 
           <div v-if="selectedSession" class="reports-page__session-details">
-            <header class="reports-page__details-header">
-              <h3 class="reports-page__details-title">
-                {{ getSessionEventsTitle(selectedSession) }}
-              </h3>
+            <section class="reports-page__session-events">
+              <div class="reports-page__events-heading">
+                <header class="reports-page__details-header">
+                  <h3 class="reports-page__details-title">
+                    {{ getSessionEventsTitle(selectedSession) }}
+                  </h3>
 
-              <YButton
-                :size="SizesEnum.small"
-                @click="
-                  openGraph(
-                    tableTime ?? selectedSession.startedAt,
-                    selectedSession
-                  )
-                "
-                >На графике</YButton
-              >
-              <YButton
-                v-if="sessionEvents.count > sessionEvents.records.length"
-                class="reports-page__more-events"
-                :disabled="sessionEvents.isLoading"
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                @click="loadMoreSessionEvents"
-              >
-                Показать ещё
-              </YButton>
-            </header>
-
-            <p
-              v-if="selectedSession.lastEmergency"
-              class="reports-page__last-emergency"
-            >
-              <button
-                class="reports-page__time-link"
-                type="button"
-                @click="
-                  openGraph(
-                    selectedSession.lastEmergency.createdAt,
-                    selectedSession
-                  )
-                "
-              >
-                Последняя авария сеанса ·
-                {{
-                  formatEventDate(selectedSession.lastEmergency.createdAt)
-                }}</button>
-            </p>
-            <div class="reports-page__table-wrapper">
-              <YTableNew
-                class="reports-page__table reports-page__events-table"
-                is-show-horizontal-scroll
-                is-show-vertical-scroll
-                @unmount-scroll="() => {}"
-              >
-                <template #head>
-                  <YHeadTableRowNew>
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Дата и время</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Источник</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Событие</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Объект</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Было</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Стало</YTableTh
-                    >
-                    <YTableTh
-                      role="columnheader"
-                      scope="col"
-                      class="reports-page__th"
-                      >Результат</YTableTh
-                    >
-                  </YHeadTableRowNew>
-                </template>
-
-                <template #body>
-                  <YTableRowNew
-                    v-for="record in sessionEvents.records"
-                    tabindex="0"
-                    @click="tableTime = record.createdAt"
-                    @keydown.enter.prevent="tableTime = record.createdAt"
-                    @keydown.space.prevent="tableTime = record.createdAt"
-                    :key="record.id"
+                  <YButton
+                    :size="SizesEnum.small"
+                    @click="
+                      openGraph(
+                        tableTime ?? selectedSession.startedAt,
+                        selectedSession
+                      )
+                    "
+                    >На графике</YButton
                   >
-                    <YTableTd class="reports-page__td">
-                      <time :datetime="record.createdAt">{{ formatEventDate(record.createdAt) }}</time>
-                    </YTableTd>
-                    <YTableTd class="reports-page__td">
-                      {{ getEventSource(record) }}
-                    </YTableTd>
-                    <YTableTd class="reports-page__td">
-                      <div class="reports-page__event">
-                        <span class="reports-page__event-label">
-                          {{ getEventLabel(record) }}
-                        </span>
-                        <span class="reports-page__event-description">
-                          {{ getEventDescription(record) }}
-                        </span>
-                      </div>
-                    </YTableTd>
-                    <YTableTd class="reports-page__td">
-                      {{ getObjectLabel(record) }}
-                    </YTableTd>
-                    <YTableTd class="reports-page__td reports-page__td_value">
-                      {{ getPreviousValue(record) }}
-                    </YTableTd>
-                    <YTableTd class="reports-page__td reports-page__td_value">
-                      {{ getNewValue(record) }}
-                    </YTableTd>
-                    <YTableTd class="reports-page__td">
-                      <YBadges
-                        disabled
-                        readonly
-                        :text="getEventResult(record).label"
-                        :type="getEventResult(record).badgeType"
-                      />
-                    </YTableTd>
-                  </YTableRowNew>
-                </template>
-              </YTableNew>
-            </div>
+                  <YButton
+                    v-if="sessionEvents.count > sessionEvents.records.length"
+                    class="reports-page__more-events"
+                    :disabled="sessionEvents.isLoading"
+                    :size="SizesEnum.small"
+                    :type="ButtonTypeEnum.outline"
+                    @click="loadMoreSessionEvents"
+                  >
+                    Показать ещё
+                  </YButton>
+                </header>
+
+                <p
+                  v-if="selectedSession.lastEmergency"
+                  class="reports-page__last-emergency"
+                >
+                  <button
+                    class="reports-page__time-link"
+                    type="button"
+                    @click="
+                      openGraph(
+                        selectedSession.lastEmergency.createdAt,
+                        selectedSession
+                      )
+                    "
+                  >
+                    Последняя авария сеанса ·
+                    {{
+                      formatEventDate(selectedSession.lastEmergency.createdAt)
+                    }}</button>
+                </p>
+              </div>
+              <div class="reports-page__table-wrapper">
+                <YTableNew
+                  class="reports-page__table reports-page__events-table"
+                  is-show-horizontal-scroll
+                  is-show-vertical-scroll
+                  @unmount-scroll="() => {}"
+                >
+                  <template #head>
+                    <YHeadTableRowNew>
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Дата и время</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Источник</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Событие</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Объект</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Было</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Стало</YTableTh
+                      >
+                      <YTableTh
+                        role="columnheader"
+                        scope="col"
+                        class="reports-page__th"
+                        >Результат</YTableTh
+                      >
+                    </YHeadTableRowNew>
+                  </template>
+
+                  <template #body>
+                    <YTableRowNew
+                      v-for="record in sessionEvents.records"
+                      tabindex="0"
+                      @click="tableTime = record.createdAt"
+                      @keydown.enter.prevent="tableTime = record.createdAt"
+                      @keydown.space.prevent="tableTime = record.createdAt"
+                      :key="record.id"
+                    >
+                      <YTableTd class="reports-page__td">
+                        <time :datetime="record.createdAt">{{ formatEventDate(record.createdAt) }}</time>
+                      </YTableTd>
+                      <YTableTd class="reports-page__td">
+                        {{ getEventSource(record) }}
+                      </YTableTd>
+                      <YTableTd class="reports-page__td">
+                        <div class="reports-page__event">
+                          <span class="reports-page__event-label">
+                            {{ getEventLabel(record) }}
+                          </span>
+                          <span class="reports-page__event-description">
+                            {{ getEventDescription(record) }}
+                          </span>
+                        </div>
+                      </YTableTd>
+                      <YTableTd class="reports-page__td">
+                        {{ getObjectLabel(record) }}
+                      </YTableTd>
+                      <YTableTd class="reports-page__td reports-page__td_value">
+                        {{ getPreviousValue(record) }}
+                      </YTableTd>
+                      <YTableTd class="reports-page__td reports-page__td_value">
+                        {{ getNewValue(record) }}
+                      </YTableTd>
+                      <YTableTd class="reports-page__td">
+                        <YBadges
+                          disabled
+                          readonly
+                          :text="getEventResult(record).label"
+                          :type="getEventResult(record).badgeType"
+                        />
+                      </YTableTd>
+                    </YTableRowNew>
+                  </template>
+                </YTableNew>
+              </div>
+            </section>
             <ReportVariableReadings
               v-if="tableTime && view === 'Таблицы'"
+              ref="tableReadings"
+              class="reports-page__session-readings"
               :detail="tableWindow"
+              :loading="tableWindowLoading"
               :cursor="Date.parse(tableTime)"
               :from="Date.parse(selectedSession.startedAt)"
             />
@@ -493,7 +476,6 @@ import {
   type TimelineWindow,
   type TimelineSession
 } from '@/api/reports-timeline';
-import { loadMonitoring, type MonitoringEvent } from '@/api/system-messages';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import useJournalsApi, {
@@ -588,6 +570,9 @@ const graphTime = ref<number>();
 const graphSession = ref<TimelineSession>();
 const tableTime = ref<string>();
 const tableWindow = ref<TimelineWindow | null>(null);
+const tableReadings = ref<InstanceType<typeof ReportVariableReadings> | null>(null);
+let tableWindowLoad = Promise.resolve();
+const tableWindowLoading = ref(false);
 function openGraph(time: string, session?: IWorkModeSession): void {
   const at = Date.parse(time);
   const end =
@@ -648,26 +633,24 @@ const sessionRequestIds: Record<ProductionJournalMode, number> = {
 
 watch(
   [view, selectedSessionId, () => tableTime.value ? Math.floor(Date.parse(tableTime.value) / 60000) : null],
-  async ([section, id, minute], _, onCleanup): Promise<void> => {
+  ([section, id, minute], _, onCleanup): void => {
     tableWindow.value = null;
+    tableWindowLoading.value = false;
     if (section !== 'Таблицы' || id == null || minute == null) return;
     const controller = new AbortController();
+    tableWindowLoading.value = true;
     onCleanup(() => controller.abort());
-    try {
-      const data = await fetchTimelineWindow(
-        {
-          from: minute * 60000,
-          to: (minute + 1) * 60000,
-          mode: 'all',
-          userId: ''
-        },
-        controller.signal
-      );
+    tableWindowLoad = fetchTimelineWindow(
+      { from: minute * 60000, to: (minute + 1) * 60000, mode: 'all', userId: '' },
+      controller.signal
+    ).then((data): void => {
       if (!controller.signal.aborted) tableWindow.value = data;
-    } catch {
+    }).catch((): void => {
       if (!controller.signal.aborted)
         showMessage('', 'Не удалось загрузить показания', 'e');
-    }
+    }).finally((): void => {
+      if (!controller.signal.aborted) tableWindowLoading.value = false;
+    });
   }
 );
 const createSessionSectionState = (): SessionSectionState => ({
@@ -858,70 +841,19 @@ const buildEventsSection = (
   };
 };
 
-const systemAlarms = ref<MonitoringEvent[]>([]);
-const systemAlarmCursor = ref<string | null>(null);
-const loadingSystemAlarms = ref(false);
-const systemAlarmsStatus = ref<PageLoadStatus>('pending');
 let exportRequest: AbortController | undefined;
-let systemAlarmRequest: AbortController | undefined;
 
-function systemAlarmQuery(
-  cursor?: string | null,
-  dates = buildDateParams()
-): URLSearchParams {
-  const params = new URLSearchParams({ modes: 'false', severity: 'emergency' });
-  if (dates.dateFrom) params.set('from', dates.dateFrom);
-  const end = dates.dateTo;
-  if (end) params.set('to', new Date(Date.parse(end) + 1).toISOString());
-  if (cursor) params.set('cursor', cursor);
-  return params;
-}
-
-async function loadSystemAlarms(append = false): Promise<void> {
-  if (append && (loadingSystemAlarms.value || !systemAlarmCursor.value)) return;
-  systemAlarmRequest?.abort();
-  const request = new AbortController();
-  systemAlarmRequest = request;
-  if (!append) {
-    systemAlarmsStatus.value = 'pending';
-    systemAlarms.value = [];
-    systemAlarmCursor.value = null;
-  }
-  loadingSystemAlarms.value = true;
-  try {
-    const page = await loadMonitoring(
-      systemAlarmQuery(systemAlarmCursor.value),
-      request.signal
-    );
-    if (request.signal.aborted) return;
-    systemAlarms.value = append
-      ? [...systemAlarms.value, ...page.rows]
-      : page.rows;
-    systemAlarmCursor.value = page.next;
-    systemAlarmsStatus.value = 'ready';
-  } catch {
-    if (!request.signal.aborted) {
-      if (!append) systemAlarmsStatus.value = 'failed';
-      showMessage('', 'Не удалось загрузить системные аварии', 'e');
-    }
-  } finally {
-    if (!request.signal.aborted) loadingSystemAlarms.value = false;
-  }
-}
 watch(
-  () => [view.value, dateRange.start, dateRange.end],
-  () => {
-    if (view.value === 'Таблицы') void loadSystemAlarms();
-  },
-  { immediate: true }
+  [view, activeMode, selectedSessionId, userFilter, () => dateRange.start, () => dateRange.end],
+  (): void => exportRequest?.abort()
 );
+
 const unassignedEvents = ref<IProductionJournalRecord[]>([]);
 const unassignedHasMore = ref(false);
 const unassignedStatus = ref<PageLoadStatus>('pending');
 
 const tableLoadStatuses = computed((): PageLoadStatus[] => [
   sessionState[activeMode.value].status,
-  systemAlarmsStatus.value,
   unassignedStatus.value,
   ...(selectedSession.value ? [sessionEvents.status] : [])
 ]);
@@ -939,7 +871,6 @@ function retryTableLoad(): void {
   const mode = activeMode.value;
   if (sessionState[mode].status === 'failed') void loadSessions(mode);
   else if (unassignedStatus.value === 'failed') void loadUnassigned();
-  if (systemAlarmsStatus.value === 'failed') void loadSystemAlarms();
   if (selectedSession.value && sessionEvents.status === 'failed')
     void loadSessionEvents(mode, selectedSession.value.id);
 }
@@ -1006,9 +937,28 @@ function buildUnassignedSection(
   };
 }
 
+function waitForTablesToPrint(signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted || tableLoadFailed.value) return Promise.resolve(false);
+  if (tablesReadyToPrint.value) return Promise.resolve(true);
+
+  return new Promise(resolve => {
+    const stop = watch([tablesReadyToPrint, tableLoadFailed], ([ready, failed]): void => {
+      if (ready || failed) finish(ready && !failed);
+    });
+    const cancel = (): void => finish(false);
+
+    function finish(ready: boolean): void {
+      stop();
+      signal.removeEventListener('abort', cancel);
+      resolve(ready);
+    }
+
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
   if (reportExport.value !== null) return;
-  if (type === 'print' && view.value === 'Таблицы' && !tablesReadyToPrint.value) return;
 
   const request = new AbortController();
   exportRequest = request;
@@ -1024,13 +974,14 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       userFilterOptions.value.find(option => Number(option.key) === userId)
         ?.value ?? 'Все пользователи';
     if (view.value === 'График') {
-      await timeline.value?.exportTimeline(type, String(userName));
+      await timeline.value?.exportTimeline(type, String(userName), request.signal);
       return;
     }
 
     const sections: ReportSection[] = [];
 
     if (type === 'print') {
+      if (!await waitForTablesToPrint(request.signal) || request.signal.aborted) return;
       sections.push(
         buildSessionsSection(
           'Сеансы пользователей',
@@ -1101,32 +1052,15 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
 
     if (isDisposed) return;
 
-    if (!session || type === 'print') {
-      let alarms = systemAlarms.value;
-      if (type === 'excel') {
-        alarms = [];
-        let cursor: string | null = null;
-        do {
-          const page = await loadMonitoring(
-            systemAlarmQuery(cursor, { ...dates, dateTo: cutoff }),
-            request.signal
-          );
-          alarms.push(...page.rows);
-          cursor = page.next;
-        } while (cursor && !isDisposed);
-      }
-      if (alarms.length)
-        sections.push({
-          name: 'Системные аварии без привязки к сеансу',
-          columns: ['Дата и время', 'Авария', 'Описание'],
-          rows: alarms.map(a => [
-            formatEventDate(a.createdAt),
-            a.title,
-            a.description
-          ])
-        });
-    }
     if (request.signal.aborted) return;
+
+    if (session && tableReadings.value) {
+      await tableWindowLoad;
+      await nextTick();
+      if (request.signal.aborted) return;
+      const readings = tableReadings.value?.exportSection();
+      if (readings?.rows.length) sections.push(readings);
+    }
 
     const report: ReportDocument = {
       title: `Отчёты: ${MODE_LABELS[mode].toLowerCase()} режим`,
@@ -1150,7 +1084,7 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
       await printReport(report);
     }
   } catch (error) {
-    if (!isDisposed) {
+    if (!isDisposed && !request.signal.aborted) {
       showMessage(
         '',
         error instanceof Error ? error.message : 'Не удалось подготовить отчёт',
@@ -1468,7 +1402,6 @@ onMounted(async (): Promise<void> => {
 onUnmounted((): void => {
   isDisposed = true;
   exportRequest?.abort();
-  systemAlarmRequest?.abort();
   if (clockTimer !== null) clearInterval(clockTimer);
 });
 </script>
@@ -1626,10 +1559,8 @@ onUnmounted((): void => {
   height: max(200px, 39dvh);
 }
 
-.reports-page__sections_expanded
-  .reports-page__session-details
-  .reports-page__table-wrapper {
-  height: max(220px, 43dvh);
+.reports-page__session-events > .reports-page__table-wrapper {
+  height: 100%;
 }
 
 .reports-page__table {
@@ -1648,12 +1579,35 @@ onUnmounted((): void => {
 }
 
 .reports-page__session-details {
-  display: flex;
+  display: grid;
   flex: none;
-  flex-direction: column;
-  gap: 10px;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-auto-rows: auto max(220px, 43dvh);
+  gap: 10px 16px;
   min-width: 0;
-  min-height: 0;
+}
+
+.reports-page__session-details > section {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
+.reports-page__events-heading {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+}
+
+.reports-page__events-table :deep(.table__table) {
+  min-width: 640px;
+}
+
+@media (max-width: 820px) {
+  .reports-page__session-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .reports-page__separator {
@@ -1665,6 +1619,7 @@ onUnmounted((): void => {
 
 .reports-page__details-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1683,14 +1638,16 @@ onUnmounted((): void => {
   flex: none;
 }
 
-.reports-page__th {
+.reports-page__th,
+.reports-page__session-readings :deep(th[scope='col']) {
   line-height: 1.1;
   word-wrap: break-word;
   --th-vertical-padding: 14px;
   --th-horizontal-padding: 6px;
 }
 
-.reports-page__td {
+.reports-page__td,
+.reports-page__session-readings :deep(td) {
   padding: 8px 6px;
   hyphens: auto;
   vertical-align: top;
@@ -1791,7 +1748,8 @@ onUnmounted((): void => {
     gap: 6px;
   }
 
-  .reports-page__th {
+  .reports-page__th,
+  .reports-page__session-readings :deep(th[scope='col']) {
     --th-vertical-padding: 10px;
   }
 }

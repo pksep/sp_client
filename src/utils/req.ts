@@ -1,6 +1,5 @@
 import { showMessage } from '@/utils/';
 import PATH_TO_SERVER, { DIRECT_PATH_TO_SERVER } from '@/utils/path';
-import { decompressJson } from '@pksep/zod-shared';
 import { parse } from 'content-type';
 import {
   attachServerSession,
@@ -62,6 +61,7 @@ async function requestWithBase(
 
   if (encoding === 'lz-string') {
     const compressedData = await result.text();
+    const { decompressJson } = await import('@pksep/zod-shared');
     const decompressedData = decompressJson(compressedData);
     const parsedData = JSON.parse(decompressedData);
 

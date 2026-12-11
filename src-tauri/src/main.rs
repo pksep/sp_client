@@ -3,6 +3,7 @@
 mod journal;
 mod power;
 mod report_window;
+mod resources;
 
 use tauri::Manager;
 
@@ -32,6 +33,10 @@ fn restart_after_update(app: tauri::AppHandle) {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    if std::env::args_os().any(|arg| arg == "--software-rendering") {
+        std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "true");
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -44,7 +49,10 @@ fn main() {
             if let Ok(dir) = app.path().app_log_dir() {
                 journal::install(dir);
                 log::info!("Запуск Smart Press {}", app.package_info().version);
+                #[cfg(target_os = "linux")]
+                log::info!("LIBGL_ALWAYS_SOFTWARE={:?}", std::env::var_os("LIBGL_ALWAYS_SOFTWARE"));
             }
+            app.manage(resources::Resources::start());
             Ok(())
         })
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
@@ -52,6 +60,7 @@ fn main() {
         .manage(report_window::ReportWindowState::default())
         .invoke_handler(tauri::generate_handler![
             can_shutdown_computer,
+            resources::terminal_resources,
             shutdown_computer,
             exit_kiosk,
             report_window::set_report_fullscreen,

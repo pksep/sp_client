@@ -1,6 +1,7 @@
 fn main() {
     let manifest = tauri_build::AppManifest::new().commands(&[
         "can_shutdown_computer",
+        "terminal_resources",
         "shutdown_computer",
         "exit_kiosk",
         "set_report_fullscreen",

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { readFile } from 'node:fs/promises';
 import type { IProductionJournalRecord } from '../../src/api/journals';
 
@@ -246,6 +247,128 @@ test.afterEach(async ({ page }): Promise<void> => {
     await page.request.post('/api/auth/logout');
   }
 });
+
+for (const view of ['chart', 'tables'] as const) {
+  for (const action of ['excel', 'print'] as const) {
+    test(`первый вход, ${view}, ${action}: принимает нажатие до загрузки отчёта`, async ({ page }): Promise<void> => {
+      const release = Promise.withResolvers<void>();
+      const lastPage = Promise.withResolvers<void>();
+      const day = new Date(2026, 10, 24);
+      await page.clock.setFixedTime(new Date(2026, 10, 24, 16));
+      if (view === 'chart') {
+        await page.route('**/api/variables', route => route.fulfill({ json: [
+          { id: 12, name: 'Температура масла', unit: 'number' }
+        ] }));
+        await page.route('**/api/reports/timeline/activity?**', async route => {
+          await release.promise;
+          await route.fulfill({ json: { from: day.toISOString(), sessions: [], events: [], variables: [{
+            id: 10, name: 'Пробный датчик', unit: 'number', firstValue: 0, lastValue: 0,
+            lastAt: +day + 2000, lastValueAt: +day + 2000, marks: [], changes: 2
+          }, {
+            id: 11, name: 'Усилие', unit: 'tons', firstValue: 2, lastValue: 12.75,
+            lastAt: +day + 2000, lastValueAt: +day + 2000, marks: [], changes: 1
+          }] } });
+        });
+        await page.route('**/api/reports/timeline/history?**', async route => {
+          if (action === 'excel') {
+            expect(new URL(route.request().url()).searchParams.get('series')).toBe('events');
+            await route.fulfill({ json: { events: [], messages: [], actions: [], changes: [], points: [], deferredPoints: true, hasMore: false } });
+            return;
+          }
+          const first = new URL(route.request().url()).searchParams.get('page') === '1';
+          if (!first) await lastPage.promise;
+          await route.fulfill({ json: {
+            events: [], messages: [], actions: [], changes: [],
+            points: [{ variableId: 10, previous: first ? 0 : 5, value: first ? 5 : 0,
+              at: new Date(+day + (first ? 1000 : 2000)).toISOString(), connected: true },
+              { variableId: 11, previous: null, value: first ? null : 12.75,
+                at: new Date(+day + (first ? 1000 : 2000)).toISOString(), connected: false }],
+            hasMore: first
+          } });
+        });
+        await page.route('**/api/reports/timeline/points?**', async route => {
+          const query = new URL(route.request().url()).searchParams;
+          const ids = query.get('ids')!.split(',').map(Number);
+          const first = query.get('page') === '1';
+          if (!first) await lastPage.promise;
+          const at = new Date(+day + (first ? 1000 : 2000)).toISOString();
+          await route.fulfill({ json: {
+            points: [
+              { variableId: 10, previous: first ? 0 : 5, value: first ? 5 : 0, at, connected: true },
+              { variableId: 11, previous: null, value: first ? null : 12.75, at, connected: false }
+            ].filter(point => ids.includes(point.variableId)),
+            hasMore: first
+          } });
+        });
+      } else {
+        await page.route('**/api/journals/manual/sessions?**', async route => {
+          await release.promise;
+          await route.fallback();
+        });
+      }
+
+      await page.goto('/storage?view=' + view);
+      const excel = page.getByTestId('Reports-ExportExcel');
+      const print = page.getByTestId('Reports-Print');
+      const button = action === 'excel' ? excel : print;
+      await expect(excel).toBeEnabled();
+      await expect(print).toBeEnabled();
+      const download = action === 'excel' ? page.waitForEvent('download') : null;
+      await button.click();
+      await expect(button).toHaveText('Подготовка...');
+      await expect(excel).toBeDisabled();
+      await expect(print).toBeDisabled();
+      release.resolve();
+      lastPage.resolve();
+
+      const sectionName = view === 'chart' ? 'Значения переменных' : 'Сеансы пользователей';
+      const expected = view === 'chart' ? 'Пробный датчик' : 'Смирнов И.А.';
+      if (download) {
+        const path = await (await download).path();
+        if (!path) throw new Error('Файл отчёта не сохранён');
+        const workbook = XLSX.read(await readFile(path));
+        const [section] = workbookSections(workbook, [sectionName]);
+        expect(section.rows.flat().join(' ')).toContain(expected);
+        if (view === 'chart') {
+          expect(section.rows).toEqual([
+            [expected, '0', '0', ''], ['Усилие', '2', '12.75', ''],
+            ['Температура масла', '0', '0', '']
+          ]);
+          const illustrated = new ExcelJS.Workbook();
+          await illustrated.xlsx.readFile(path);
+          const sheet = illustrated.worksheets[0];
+          expect(sheet.getImages()).toHaveLength(2);
+          const force = sheet.getColumn(1).values.findIndex(value => value === 'Усилие');
+          expect(sheet.getCell(force, 3).value).toBe(12.75);
+          expect(sheet.getCell(force, 3).numFmt).toContain('" т"');
+          expect(XLSX.utils.sheet_to_csv(workbook.Sheets.Отчёт)).not.toContain('Показания переменных');
+        }
+      } else {
+        await expect.poll(async () => (await printedSections(page))
+          .find(section => section.name === sectionName)?.rows.flat().join(' ')).toContain(expected);
+        if (view === 'chart') {
+          const html = await page.evaluate(() => (window as TestPrintWindow).reportPrintHtml!);
+          const preview = await page.getByRole('button', { name: 'Открыть график · ' + expected }).locator('path').getAttribute('d');
+          expect(html).toContain('d="' + preview + '"');
+          expect(html).not.toContain('Показания переменных');
+          expect((await printedSections(page)).find(section => section.name === sectionName)?.rows)
+            .toEqual([
+              [expected, '0', '0', ''], ['Усилие', '2 т', '12,75 т', ''],
+              ['Температура масла', '0', '0', '']
+            ]);
+        }
+      }
+      await expect(excel).toBeEnabled();
+      await expect(print).toBeEnabled();
+      if (view === 'chart') {
+        await page.getByRole('button', { name: 'Открыть график · Усилие' }).click();
+        const rows = page.getByTestId('ReadingDetails-Table').locator('tbody tr');
+        await expect(rows.first().getByRole('cell')).toHaveText([/00:00:01$/, '2 т', '2 т']);
+        await expect(rows.last().getByRole('cell')).toHaveText([/00:00:02$/, '2 т', '12,75 т']);
+      }
+    });
+  }
+}
 
 test('суточный график открывается в ширину страницы и восстанавливает данные после ошибки загрузки', async ({
   page
@@ -603,31 +726,44 @@ test('shows a session emergency and an unassigned panel stop without mixing the 
   );
 });
 
-test('печать требует успешной загрузки сеансов и системных аварий', async ({ page }): Promise<void> => {
+test('табличный отчёт печатает сеансы без запроса системных аварий', async ({ page }): Promise<void> => {
   let status = 503;
-  await page.route('**/api/journals/manual/sessions?**', route =>
-    route.fulfill({ status, json: { rows: [], count: 0 } })
-  );
+  let monitoringRequests = 0;
+  await page.route('**/api/system-messages/monitoring?**', route => {
+    monitoringRequests++;
+    return route.fulfill({ status: 503, json: {} });
+  });
+  const firstLoad = Promise.withResolvers<void>();
+  await page.route('**/api/journals/manual/sessions?**', async route => {
+    await firstLoad.promise;
+    await route.fulfill({ status, json: { rows: [], count: 0 } });
+  });
   const print = page.getByTestId('Reports-Print');
   const retry = page.getByRole('button', { name: 'Повторить загрузку' });
   await page.goto('/storage?view=tables');
+  await print.click();
+  await expect(print).toHaveText('Подготовка...');
+  firstLoad.resolve();
   await expect(retry).toBeVisible();
+  await expect(print).toHaveText('Печать');
+  expect(await printedSections(page)).toEqual([]);
   await expect(print).toBeDisabled();
 
   status = 200;
-  await page.route('**/api/system-messages/monitoring?**', route =>
-    route.fulfill({ status: 503, json: {} })
-  );
-  await page.reload();
-  await expect(retry).toBeVisible();
-  await expect(print).toBeDisabled();
-
-  await page.unroute('**/api/system-messages/monitoring?**');
-  await page.route('**/api/system-messages/monitoring?**', route =>
-    route.fulfill({ json: { rows: [], next: null } })
-  );
   await retry.click();
   await expect(print).toBeEnabled();
+  await print.click();
+  await expect.poll(async () => (await printedSections(page)).map(section => section.name))
+    .toEqual(['Сеансы пользователей']);
+  const download = page.waitForEvent('download');
+  await page.getByTestId('Reports-ExportExcel').click();
+  const file = await (await download).path();
+  if (!file) throw new Error('Файл отчёта не сохранён');
+  const workbook = XLSX.read(await readFile(file));
+  const sheet = XLSX.utils.sheet_to_csv(workbook.Sheets.Отчёт);
+  expect(sheet).toContain('Сеансы пользователей');
+  expect(sheet).not.toContain('Системные аварии без привязки к сеансу');
+  expect(monitoringRequests).toBe(0);
 });
 
 test('старый сервер: ищет аварии вне сеансов и на следующих страницах', async ({ page }): Promise<void> => {
@@ -769,7 +905,14 @@ for (const mode of ['manual', 'auto'] as const) {
       .toContain('Параметр 50');
     const printed = await printedSections(page);
 
-    expect(printed).toHaveLength(2);
+    const readingCells = await details.locator('.timeline__readings tbody tr').evaluateAll(rows =>
+      rows.map(row => [...row.querySelectorAll('td')].slice(0, 3).map(cell => cell.textContent?.trim())));
+    expect(printed).toHaveLength(readingCells.length ? 3 : 2);
+    if (readingCells.length) {
+      expect(printed[2].name).toBe('Значения переменных');
+      expect(printed[2].rows.map(row => row.slice(0, 3))).toEqual(readingCells);
+      expect(workbookSections(workbook, ['Значения переменных'])[0].rows).toHaveLength(readingCells.length);
+    }
     expect(printed[0].name).toBe('Сеансы пользователей');
     expect(printed[0].rows).toEqual(sections[0].rows);
     expect(printed[1].name).toContain('События сеанса · Смирнов И.А.');
@@ -852,7 +995,15 @@ test('reports fill the viewport until a session opens with taller tables', async
       pageWidth: document.documentElement.scrollWidth
     }));
 
-    expect(layout.pageHeight).toBeGreaterThan(viewport.height);
+    const readingsBox = (await report.locator('.reports-page__session-readings .timeline__table').boundingBox())!;
+    const eventsBox = (await report.locator('.reports-page__session-events > .reports-page__table-wrapper').boundingBox())!;
+    if (viewport.width >= 1056) {
+      expect(readingsBox.x).toBeGreaterThanOrEqual(eventsBox.x + eventsBox.width);
+      expect(Math.abs(readingsBox.y - eventsBox.y)).toBeLessThanOrEqual(1);
+    } else {
+      expect(readingsBox.y).toBeGreaterThan(eventsBox.y + eventsBox.height);
+      expect(layout.pageHeight).toBeGreaterThan(viewport.height);
+    }
     expect(layout.pageWidth).toBeLessThanOrEqual(viewport.width);
     expect((await sessions.boundingBox())!.height).toBeGreaterThan(200);
     expect((await events.boundingBox())!.height).toBeGreaterThan(220);
@@ -1372,7 +1523,7 @@ test('график показывает все сеансы и переменн�
   const unmeasured = values
     .getByRole('row')
     .filter({ hasText: 'Температура масла' });
-  await expect(unmeasured).toContainText('Нет замера');
+  await expect(unmeasured.getByRole('cell')).toHaveText(['Температура масла', '0', '0', '']);
   await page.getByTestId('TimelineChangedOnly').click();
   await expect(unmeasured).toHaveCount(0);
   await page.getByTestId('TimelineChangedOnly').click();
@@ -1520,6 +1671,7 @@ test('выделение сохраняется на исходной шкале
   await page.clock.setFixedTime(new Date(2026, 10, 24, 18));
   const ranges: number[][] = [];
   const day = new Date(2026, 10, 24).getTime();
+  let finalPage = Promise.withResolvers<void>();
   const changes = [4, 8, 15].map(hour => ({
     name: 'Давление',
     variableId: 1,
@@ -1527,19 +1679,24 @@ test('выделение сохраняется на исходной шкале
     value: hour,
     at: new Date(day + hour * 3_600_000).toISOString()
   }));
-  await page.route('**/api/reports/timeline/history?**', route => {
+  await page.route('**/api/reports/timeline/history?**', async route => {
     const query = new URL(route.request().url()).searchParams;
     const from = Date.parse(query.get('from')!);
     const to = Date.parse(query.get('to')!);
+    const inRange = changes.filter(change => Date.parse(change.at) >= from && Date.parse(change.at) < to);
+    const paginated = from > day && to - from > 60_000;
+    const firstPage = query.get('page') === '1';
+    if (paginated && !firstPage) await finalPage.promise;
+
     return route.fulfill({
       json: {
-        changes: changes.filter(
-          change => Date.parse(change.at) >= from && Date.parse(change.at) < to
-        ),
-        messages: [],
+        changes: inRange,
+        messages: (paginated ? (firstPage ? inRange.slice(0, 1) : inRange.slice(1)) : inRange)
+          .map(change => ({ source: 'system', id: change.value, createdAt: change.at,
+            title: 'Давление · ' + change.previous + ' → ' + change.value, severity: 'info' })),
         actions: [],
         events: [],
-        hasMore: false
+        hasMore: paginated && firstPage
       }
     });
   });
@@ -1602,6 +1759,20 @@ test('выделение сохраняется на исходной шкале
   await drag(x1, x2);
   await page.mouse.up();
   await expectSelection(x1, x2);
+  const excel = page.getByTestId('Reports-ExportExcel');
+  const print = page.getByTestId('Reports-Print');
+  const download = page.waitForEvent('download');
+  await excel.click();
+  await expect(excel).toHaveText('Подготовка...');
+  await expect(print).toBeDisabled();
+  finalPage.resolve();
+  const file = await (await download).path();
+  if (!file) throw new Error('Файл отчёта не сохранён');
+
+  const workbook = XLSX.read(await readFile(file));
+  const [exported] = workbookSections(workbook, ['События']);
+  expect(workbook.Sheets.Отчёт.A2.v).toBe(await page.getByTestId('ReportsTimeline-Period').innerText());
+  expect(exported.rows.map(row => row[2])).toEqual(['Давление · 7 → 8', 'Давление · 14 → 15']);
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('7 → 8');
   await expect(rows.last()).toContainText('14 → 15');
@@ -1612,9 +1783,17 @@ test('выделение сохраняется на исходной шкале
   await page.mouse.up();
   await expectSelection(x1, x2);
 
+  finalPage = Promise.withResolvers<void>();
   await drag(x3, x4);
   await page.mouse.up();
   await expectSelection(x3, x4);
+  const period = await page.getByTestId('ReportsTimeline-Period').innerText();
+  await print.click();
+  await expect(print).toHaveText('Подготовка...');
+  finalPage.resolve();
+  await expect.poll(() => page.evaluate(() => (window as TestPrintWindow).reportPrintHtml)).toContain(period);
+  const printed = (await printedSections(page)).find(section => section.name === 'События');
+  expect(printed?.rows.map(row => row[2])).toEqual(['Давление · 3 → 4', 'Давление · 7 → 8']);
   expect(await chartImage()).toBe(fullImage);
   await page.mouse.dblclick(x2, y);
   await expect(selection).toHaveCount(0);
@@ -1626,9 +1805,10 @@ test('выделение сохраняется на исходной шкале
   await expect(reset).toHaveCount(0);
 });
 
-test('сеансы следуют за выделением и сохраняются при выборе точки', async ({
+test('клик в 09:10 показывает режимы и события этой минуты и все переменные', async ({
   page
 }): Promise<void> => {
+  await page.setViewportSize({ width: 2000, height: 900 });
   const day = new Date(2026, 10, 24);
   await page.clock.setFixedTime(new Date(2026, 10, 24, 23, 55));
   const hour = 3_600_000;
@@ -1646,38 +1826,66 @@ test('сеансы следуют за выделением и сохраняю�
     endedAt: to === null ? null : at(to)
   });
   const noon = 12 * hour;
+  const minute = 9 * hour + 10 * 60_000;
+  const rangeResponse = Promise.withResolvers<void>();
+  const pointResponse = Promise.withResolvers<void>();
+  const pressure = { id: 21, name: 'Давление', unit: 'number' };
+  const temperature = { id: 22, name: 'Температура масла', unit: 'number' };
   const sessions = [
     session(1, -hour, 0),
     session(2, hour, 2 * hour),
     session(3, 9 * hour, 10 * hour),
+    session(7, 9 * hour, minute),
+    session(8, minute + 60_000, 10 * hour),
     session(4, 11 * hour, 14 * hour),
     session(5, 11 * hour, noon),
     session(308, noon, noon + 15_000, 'login'),
     session(6, noon + 60_000, null)
   ];
-  await page.route('**/api/reports/timeline/activity?**', route =>
-    route.fulfill({
+  await page.route('**/api/reports/timeline/history?**', route =>
+    route.fulfill({ json: {
+      events: [], messages: [], actions: [], points: [], hasMore: false,
+      changes: [-1, 0, 59_999, 60_000].map((offset, index) => ({
+        variableId: pressure.id, name: pressure.name,
+        previous: index, value: index + 1, at: at(minute + offset)
+      }))
+    } })
+  );
+  await page.route('**/api/variables', route =>
+    route.fulfill({ json: [pressure, temperature] })
+  );
+  await page.route('**/api/reports/timeline/activity?**', async route => {
+    const from = new URL(route.request().url()).searchParams.get('from');
+    if (Date.parse(from!) > +day) await rangeResponse.promise;
+
+    return route.fulfill({
       json: {
-        from: new URL(route.request().url()).searchParams.get('from'),
+        from,
         sessions,
-        variables: [],
+        variables: [{
+          ...pressure, firstValue: 0, lastValue: 0, lastAt: +day, lastValueAt: +day, marks: []
+        }],
         events: []
       }
-    })
-  );
-  await page.route('**/api/reports/timeline/window?**', route =>
-    route.fulfill({
+    });
+  });
+  await page.route('**/api/reports/timeline/window?**', async route => {
+    await pointResponse.promise;
+    return route.fulfill({
       json: {
-        variables: [],
-        frames: [],
+        variables: [pressure, temperature],
+        frames: [
+          { recordedAt: at(minute), checkpoint: true, changes: [{ ...pressure, value: 12 }] },
+          { recordedAt: at(minute + 59_999), checkpoint: false, changes: [{ ...pressure, value: 18 }] }
+        ],
         legacySamples: [],
         events: [],
         actions: [],
         extraEvents: 0,
-        maxReadingAgeMs: 15_000
+        maxReadingAgeMs: 60_000
       }
-    })
-  );
+    });
+  });
   await page.goto('/storage?view=chart');
   const timeline = page.getByTestId('ReportsTimeline');
   const table = timeline.getByRole('table').nth(0);
@@ -1687,7 +1895,7 @@ test('сеансы следуют за выделением и сохраняю�
     exact: true
   });
   const highlightedRows = table.locator('tbody tr.table-row_active');
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(7);
   await expect(heading).toBeVisible();
   await expect(highlightedRows).toHaveCount(0);
   const canvas = timeline.locator('canvas');
@@ -1698,28 +1906,73 @@ test('сеансы следуют за выделением и сохраняю�
   await page.mouse.down();
   await page.mouse.move(x(0.75), y, { steps: 4 });
   await page.mouse.up();
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(6);
+  const valuesTable = timeline.getByRole('table').nth(2);
+  const pressureRow = valuesTable.getByRole('row').filter({ hasText: pressure.name });
+  const pendingCells = pressureRow.locator('td .timeline__pending-value');
+  await expect(pendingCells).toHaveCount(2);
+  await expect(valuesTable).not.toContainText('Нет замера');
+  rangeResponse.resolve();
+  await expect(pressureRow.getByRole('cell')).toHaveText([pressure.name, '0', '0', '']);
   await expect(heading).toBeVisible();
   await expect(highlightedRows).toHaveCount(0);
   await expect(
     table.getByText('01:00:00 / 02:00:00', { exact: true })
   ).toHaveCount(0);
-  await page.mouse.click(x(0.52), y);
+  const gutter = Math.min(146, Math.max(88, Math.round(box.width * 0.11)));
+  const pointX = box.x + gutter + (box.width - gutter - 5) * (minute + 30_000) / (24 * hour);
+  const minuteRequest = page.waitForRequest(request => {
+    const url = new URL(request.url());
+
+    return url.pathname.endsWith('/timeline/history') &&
+      url.searchParams.get('from') === at(minute) &&
+      url.searchParams.get('to') === at(minute + 60_000);
+  });
+  await page.mouse.click(pointX, y);
+  await minuteRequest;
+  await expect(pendingCells).toHaveCount(2);
+  await expect(valuesTable).not.toContainText('Нет замера');
+  pointResponse.resolve();
+  await expect(page.getByTestId('ReportsTimeline-Time')).toContainText('09:10:');
+  await expect(rows).toHaveCount(1);
   await expect(heading).toBeVisible();
   await expect(highlightedRows).toHaveCount(0);
   await expect(
     table.getByText('09:00:00 / 10:00:00', { exact: true })
   ).toBeVisible();
-  await page.mouse.click(x(0.52), y);
-  await expect(rows).toHaveCount(4);
+  const events = timeline.getByRole('table').nth(1).locator('tbody tr');
+  await expect(events).toHaveCount(2);
+  await expect(events.first().locator('time')).toHaveText(/09:10:00$/);
+  await expect(events.last().locator('time')).toHaveText(/09:10:59$/);
+  const readings = timeline.getByRole('table').nth(2).locator('tbody tr');
+  await expect(readings).toHaveCount(2);
+  await expect(readings.filter({ hasText: pressure.name }).getByRole('cell').nth(2)).toHaveText('12');
+  await expect(readings.filter({ hasText: temperature.name }).getByRole('cell')).toHaveText([temperature.name, '0', '0', '']);
+  await page.mouse.click(pointX, y);
+  await expect(rows).toHaveCount(6);
+  await expect(events).toHaveCount(0);
+  await page.mouse.click(pointX, y);
+  await expect(events).toHaveCount(2);
+  await page.getByRole('button', { name: /Период с/ }).click();
+  await expect(events).toHaveCount(0);
+  await expect(page.getByTestId('ReportsTimeline-Time')).toHaveCount(0);
   await page.mouse.dblclick(x(0.52), y);
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(7);
   await expect(
     table.getByText('12:00:00 / 12:00:15', { exact: true })
   ).toHaveCount(0);
   await expect(timeline.getByRole('table').nth(1)).not.toContainText(
     'Вход в систему'
   );
+  await page.mouse.click(x(0.24), y);
+  await expect(rows).toHaveCount(0);
+  await expect(events).toHaveCount(0);
+  await expect(readings).toHaveCount(2);
+  await page.mouse.click(pointX, box.y + 35);
+  await expect(page.getByTestId('ReportsTimeline-Time')).toContainText('09:10:');
+  await expect(rows).toHaveCount(1);
+  await expect(events).toHaveCount(2);
+  await expect(readings.filter({ hasText: pressure.name }).getByRole('cell').nth(2)).toHaveText('12');
 });
 
 test('красная отметка вне сеанса показывает показания точно на момент аварии', async ({
@@ -1765,6 +2018,13 @@ test('красная отметка вне сеанса показывает п�
             previous: 0,
             value: 1,
             connected: true
+          },
+          {
+            variableId: flag.id,
+            at: at(475),
+            previous: null,
+            value: null,
+            connected: false
           },
           {
             variableId: flag.id,
@@ -1921,7 +2181,10 @@ test('красная отметка вне сеанса показывает п�
     .click();
   const drawer = page.getByTestId('ReadingDetails');
   await expect(drawer.locator('canvas')).toBeVisible();
-  await expect(drawer.locator('tbody tr')).toHaveCount(2);
+  const drawerRows = drawer.locator('tbody tr');
+  await expect(drawerRows).toHaveCount(3);
+  await expect(drawerRows.nth(1).getByRole('cell')).toHaveText([/12:00:00$/, '1', '1']);
+  await expect(drawerRows.last().getByRole('cell')).toHaveText([/12:00:00$/, '1', '0']);
   await drawer.getByRole('button', { name: 'Закрыть' }).click();
 
   const downloadReady = page.waitForEvent('download');
@@ -1961,7 +2224,7 @@ test('красная отметка вне сеанса показывает п�
   const stamp = eventsTable.getByRole('row').filter({ hasText: alarm.title }).locator('time');
   for (const width of [1920, 1440, 1024, 901, 768, 375]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await stamp.innerText()).toBe('24.11.2026\n12:00:00,475');
+    expect(await stamp.innerText()).toBe('24.11.2026\n12:00:00');
     const textFits = await stamp.evaluate(element => {
       const range = document.createRange();
       range.selectNodeContents(element);

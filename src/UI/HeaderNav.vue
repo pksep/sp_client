@@ -1,5 +1,5 @@
 <template>
-  <header class="header" data-testid="Header">
+  <header class="header" :class="{ 'header--desktop': desktop }" data-testid="Header">
     <img
       alt="Smart Press"
       class="header__app-icon"
@@ -12,7 +12,9 @@
     <div
       class="header__space"
       :data-tauri-drag-region="desktop ? '' : undefined"
-    ></div>
+    >
+      <HeaderResources v-if="desktop" class="header__resources" />
+    </div>
     <button
       v-if="
         desktop && (updates.phase === 'ready' || updates.phase === 'installed')
@@ -80,7 +82,7 @@
       :open="state.supportChatOpen"
       @close="state.supportChatOpen = false"
     />
-    <QrAuth
+    <QrAuth v-if="state.authQrModalOpen"
       data-testid="Header-QrAuth"
       :open="state.authQrModalOpen"
       :value="state.chatUrl"
@@ -89,7 +91,8 @@
   </Teleport>
 </template>
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, defineAsyncComponent, reactive, watch } from 'vue';
+import HeaderResources from './HeaderResources.vue';
 import appIcon from '../../src-tauri/icons/64x64.png';
 import DesktopWindowControls from './DesktopWindowControls.vue';
 import HeaderFullscreen from './HeaderFullscreen.vue';
@@ -101,8 +104,6 @@ import { useRouter } from 'vue-router';
 import i18n from '@/langs/config';
 import { $tt } from '@/utils/translate';
 import useFile from '@/extensions/file/use-file';
-import QrAuth from './QrAuth/QrAuth.vue';
-import SupportChatModal from '@/components/SupportChat/SupportChatModal.vue';
 import NotificationModal from '@/components/Notification/NotificationModal.vue';
 import { useSystemMessageInbox } from '@/stores/system-message-inbox';
 import { MenuTypeEnum } from '@pksep/yui';
@@ -113,6 +114,9 @@ import {
 } from '@/components/Users/constants/roles';
 
 defineProps<{ windowOnly?: boolean }>();
+
+const QrAuth = defineAsyncComponent(() => import('./QrAuth/QrAuth.vue'));
+const SupportChatModal = defineAsyncComponent(() => import('@/components/SupportChat/SupportChatModal.vue'));
 
 const desktop = isDesktopApp();
 const router = useRouter();
@@ -246,6 +250,10 @@ watch(
 .header__space {
   flex: 1 1 20px;
   align-self: stretch;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
 }
 
 .logo__text {
@@ -415,6 +423,22 @@ button {
     display: block;
     width: 16px;
     height: 16px;
+  }
+}
+
+@media (max-width: 900px) {
+  :global(:root:has(.header--desktop)) {
+    --desktop-header-height: 58px;
+  }
+
+  .header--desktop {
+    padding-block-end: 18px;
+  }
+
+  .header__resources {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 2px;
   }
 }
 </style>

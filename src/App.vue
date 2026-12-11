@@ -8,13 +8,9 @@
       @exit="unAuth"
     />
   </div>
-  <div v-if="connectionStore.isBlocking" role="status" class="connection-status">
-    {{ connectionStatusText }}
-  </div>
   <PushNotification :is-not-app="desktop || state.renderApplication" />
   <div :inert="connectionStore.isBlocking ? true : undefined">
     <div v-if="state.renderApplication" id="nav">
-      <UserActionNotificationsVue />
       <div class="container">
         <YBreadCrumbs
           v-if="breadcrumbs"
@@ -70,7 +66,6 @@ import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
 import { listenForMessages } from '@/api/system-messages';
 import { useSystemMessageInbox } from '@/stores/system-message-inbox';
 import { useNotificationsStore } from '@/stores/notifications';
-import UserActionNotificationsVue from '@/UI/UserActionNotifications';
 import PushNotification from '@/UI/PushNotification';
 import { useAuthStore } from '@/stores/auth';
 import { RouteLocation, useRoute, useRouter } from 'vue-router';
@@ -127,21 +122,24 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 
-const connectionStatusText = computed((): string => {
-  if (connectionStore.status === 'offline')
-    return 'Нет связи с сервером. Восстанавливаем соединение.';
-  if (connectionStore.status === 'recovering')
-    return 'Связь с сервером восстановлена. Обновляем страницу.';
-
-  return 'Проверка связи с сервером';
-});
-
 watch(() => connectionStore.status, (status, previous): void => {
-  if (status === 'online' && previous === 'offline')
+  if (status === 'offline') {
     notifications.addUserActionNotified({
-      id: 'backend-connection', title: 'Связь с сервером',
-      message: 'Связь с сервером восстановлена', type: 's'
+      id: 'backend-connection',
+      title: 'Связь с сервером',
+      message: 'Нет связи с сервером. Восстанавливаем соединение.',
+      type: 'w'
     });
+  } else if (previous === 'offline' && (status === 'recovering' || status === 'online')) {
+    notifications.addUserActionNotified({
+      id: 'backend-connection',
+      title: 'Связь с сервером',
+      message: status === 'recovering'
+        ? 'Связь с сервером восстановлена. Обновляем страницу.'
+        : 'Связь с сервером восстановлена.',
+      type: 's'
+    });
+  }
 });
 
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
@@ -213,16 +211,6 @@ const unAuth = async (): Promise<void> => {
 
 <style src="@vueform/multiselect/themes/default.css"></style>
 <style>
-.connection-status {
-  position: fixed;
-  inset: auto 1rem 1rem auto;
-  z-index: 9999;
-  padding: 0.75rem 1rem;
-  border-radius: 5px;
-  color: white;
-  background: #8b2430;
-}
-
 :root:fullscreen,
 :root::backdrop {
   background-color: var(--white, #fff);

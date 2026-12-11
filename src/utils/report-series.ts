@@ -7,6 +7,25 @@ export interface ReadingPoint {
   connected: boolean;
 }
 
+export interface DisplayReadingPoint extends ReadingPoint {
+  previous: number;
+  value: number;
+}
+
+export function resolveReadingPoints(
+  points: readonly ReadingPoint[],
+  initialValue: number
+): DisplayReadingPoint[] {
+  let lastValue = initialValue;
+
+  return points.map((point): DisplayReadingPoint => {
+    const previous = point.previous ?? lastValue;
+    lastValue = point.value ?? previous;
+
+    return { ...point, previous, value: lastValue };
+  });
+}
+
 export function groupReadingPoints(
   points: readonly TimelinePoint[]
 ): Map<number, ReadingPoint[]> {
@@ -95,7 +114,29 @@ export function seriesShape(
   return { path: commands.join(' '), min, max };
 }
 
-const precisionClock = new Intl.DateTimeFormat('ru-RU', {
+export function periodTrendPath(
+  points: readonly ReadingPoint[],
+  from: number,
+  to: number,
+  before: number | null,
+  after: number | null
+): string {
+  const first = points[0];
+  const last = points[points.length - 1];
+  const bounded = [...points];
+  if (!first || first.at > from) {
+    bounded.unshift({ at: from, previous: null, value: before, connected: false });
+    if (first && before !== null && (first.previous ?? first.value) === before)
+      bounded[1] = { ...first, connected: true };
+  }
+  if (!last || last.at < to) {
+    bounded.push({ at: to, previous: null, value: after, connected: after !== null && (last ? last.value : before) === after });
+  }
+
+  return seriesShape(bounded, 100, 24).path;
+}
+
+const reportDateTime = new Intl.DateTimeFormat('ru-RU', {
   day: '2-digit',
   month: '2-digit',
   year: 'numeric',
@@ -105,8 +146,5 @@ const precisionClock = new Intl.DateTimeFormat('ru-RU', {
 });
 
 export function sampleTime(at: number): string {
-  const ms = new Date(at).getMilliseconds();
-  return (
-    precisionClock.format(at) + (ms ? ',' + String(ms).padStart(3, '0') : '')
-  );
+  return reportDateTime.format(at);
 }

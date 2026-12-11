@@ -30,13 +30,13 @@ export function mergeTimelineActivity(
       earlier
         ? {
             ...item,
-            firstValue: earlier.firstValue ?? item.firstValue,
+            firstValue: earlier.firstValue,
             lastValue: item.lastValue ?? earlier.lastValue,
             lastValueAt: item.lastValueAt ?? earlier.lastValueAt,
             changes: (earlier.changes ?? 0) + (item.changes ?? 0),
             marks: [...earlier.marks, ...item.marks]
           }
-        : item
+        : { ...item, firstValue: null }
     );
   }
   const sessions = new Map(history.sessions.map(item => [item.id, item]));
@@ -89,6 +89,30 @@ export function timeOnMark(
   return nearest;
 }
 
+export function timeOnSession(
+  lanes: TimelineLane[],
+  time: number,
+  pixel: number,
+  bounds: (mark: TimelineMark) => TimelineMark | null
+): number | undefined {
+  let nearest: number | undefined;
+  for (const lane of lanes) {
+    for (const item of lane.items ?? []) {
+      if (item.sessionId === undefined) continue;
+
+      const extent = bounds([item.start, item.end]);
+      if (!extent || pixel < extent[0] || pixel >= extent[1]) continue;
+
+      const last = Math.max(item.start, item.end - 1);
+      const point = Math.max(item.start, Math.min(time, last));
+      if (nearest === undefined || Math.abs(time - point) < Math.abs(time - nearest))
+        nearest = point;
+    }
+  }
+
+  return nearest;
+}
+
 export function activityLanes(
   activity: TimelineActivity | null,
   from: number,
@@ -96,6 +120,8 @@ export function activityLanes(
   catalogue: TimelineVariable[] = []
 ): TimelineLane[] {
   function interval(started: string, ended: string | null): TimelineMark[] {
+    if (ended && Date.parse(started) < from && Date.parse(ended) <= from) return [];
+
     const start = Math.max(from, Date.parse(started));
     const end = ended ? Math.min(until, Date.parse(ended)) : until;
     return end < start ? [] : [[start, end]];
