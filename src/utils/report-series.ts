@@ -26,6 +26,32 @@ export function resolveReadingPoints(
   });
 }
 
+export function readingChanges(
+  points: readonly ReadingPoint[],
+  initial: number | null,
+  format: (value: number) => string
+): DisplayReadingPoint[] {
+  const changes: DisplayReadingPoint[] = [];
+  let last = initial;
+
+  for (const point of points) {
+    const previous = point.previous ?? last;
+    const value = point.value;
+
+    if (
+      previous !== null &&
+      value !== null &&
+      previous !== value &&
+      format(previous) !== format(value)
+    ) {
+      changes.push({ ...point, previous, value });
+    }
+    last = value ?? previous;
+  }
+
+  return changes;
+}
+
 export function groupReadingPoints(
   points: readonly TimelinePoint[]
 ): Map<number, ReadingPoint[]> {

@@ -1,6 +1,6 @@
 <template>
   <BasePage class="cycles-page" data-testid="CyclesPage">
-    <template #title>Циклы</template>
+    <template #title>{{ isTest ? 'Тестовые циклы' : 'Циклы' }}</template>
 
     <template #default>
       <div class="cycles-page__content" :aria-busy="isSaving || isLoading">
@@ -76,8 +76,8 @@
           :disabled="isSaving || isLoading"
           @click="pendingDelete = selectedCycle"
         >
-          <template #left-icon><YIcon name="archive" :height="16" :width="16" /></template>
-          <template #default>В архив</template>
+          <template #left-icon><YIcon :name="IconNameEnum.trash" :height="16" :width="16" /></template>
+          <template #default>Удалить</template>
         </YButton>
       </div>
       <ModalConfirm
@@ -98,11 +98,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
+import { IconNameEnum } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import CycleArchiveTable from './components/CycleArchiveTable.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
-import { useCycleStore } from '@/stores/cycle';
+import { orderVisibleCycles } from '@/utils/cycle-catalog';
 import type { ICycle } from '@/stores/interfaces/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import useCyclesApi from '@/api/cycles';
@@ -125,7 +126,12 @@ const columns = [
 ];
 
 const router = useRouter();
-const cycleStore = useCycleStore();
+const route = useRoute();
+const isTest = computed(() => route.meta.testCycles === true);
+const editorName = computed(() =>
+  isTest.value ? 'test-cycles-editor' : 'cycles-editor'
+);
+const catalogue = ref<ICycle[]>([]);
 const opVarStore = useOperationVariableStore();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
@@ -146,15 +152,15 @@ const syncRows = (): void => {
   const matches = (cycle: ICycle, query: string): boolean =>
     cycle.name.toLowerCase().includes(query.trim().toLowerCase());
 
-  activeRows.value = cycleStore.allCycles.filter(
+  activeRows.value = catalogue.value.filter(
     cycle => !cycle.isArchived && matches(cycle, activeSearch.value)
   );
-  archivedRows.value = cycleStore.allCycles.filter(
+  archivedRows.value = catalogue.value.filter(
     cycle => cycle.isArchived && matches(cycle, archiveSearch.value)
   );
 };
 
-watch([() => cycleStore.allCycles, activeSearch, archiveSearch], syncRows, {
+watch([() => catalogue.value, activeSearch, archiveSearch], syncRows, {
   deep: true,
   immediate: true
 });
@@ -172,14 +178,14 @@ const selectCycle = (id: number): void => {
 };
 
 const goToCreate = (): void => {
-  router.push({ name: 'cycles-editor' });
+  router.push({ name: editorName.value });
 };
 
 const goToCopy = (): void => {
   if (!selectedCycleId.value) return;
 
   router.push({
-    name: 'cycles-editor',
+    name: editorName.value,
     query: { copyFrom: String(selectedCycleId.value) }
   });
 };
@@ -187,7 +193,10 @@ const goToCopy = (): void => {
 const goToEdit = (): void => {
   if (!selectedCycleId.value) return;
 
-  router.push({ name: 'cycles-editor', params: { id: selectedCycleId.value } });
+  router.push({
+    name: editorName.value,
+    params: { id: selectedCycleId.value }
+  });
 };
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
@@ -203,7 +212,7 @@ const archiveCycle = async (): Promise<void> => {
   isSaving.value = true;
   try {
     await cyclesApi.deleteCycle(cycle.id);
-    cycleStore.deleteCycle(cycle.id);
+    catalogue.value = catalogue.value.filter(item => item.id !== cycle.id);
     selectedCycleId.value = null;
     showMessage('', 'Цикл удалён', 's');
   } catch (error) {
@@ -230,7 +239,9 @@ const transferCycle = async (
       isArchived,
       opVarStore.allOperations
     );
-    cycleStore.upsertCycle(saved);
+    catalogue.value = catalogue.value.map(item =>
+      item.id === saved.id ? saved : item
+    );
     selectedCycleId.value = saved.id;
     showMessage(
       '',
@@ -257,15 +268,43 @@ const endCycleDrag = async (): Promise<void> => {
   draggedCycle.value = null;
   dropTarget.value = null;
 
-  if (cycle && isArchived !== null) {
-    if (Boolean(cycle.isArchived) !== isArchived) {
-      await transferCycle(cycle, isArchived);
-    }
-
+  if (
+    cycle &&
+    isArchived !== null &&
+    Boolean(cycle.isArchived) !== isArchived
+  ) {
+    await transferCycle(cycle, isArchived);
     return;
   }
 
-  syncRows();
+  if (!cycle || cycle.isArchived || isSaving.value) {
+    syncRows();
+    return;
+  }
+
+  const next = orderVisibleCycles(catalogue.value, activeRows.value);
+  if (!next) {
+    syncRows();
+    return;
+  }
+
+  isSaving.value = true;
+  try {
+    await cyclesApi.reorder(
+      next.filter(item => !item.isArchived).map(item => item.id),
+      isTest.value
+    );
+    catalogue.value = next;
+  } catch (error: unknown) {
+    showMessage(
+      '',
+      getErrorMessage(error, 'Не удалось сохранить порядок циклов'),
+      'e'
+    );
+  } finally {
+    syncRows();
+    isSaving.value = false;
+  }
 };
 
 const loadCycles = async (): Promise<void> => {
@@ -277,8 +316,8 @@ const loadCycles = async (): Promise<void> => {
     const operations = await operationsApi.fetchOperations();
     opVarStore.setOperations(operations);
 
-    const cycles = await cyclesApi.fetchCycles(operations, true);
-    cycleStore.setCycles(cycles);
+    const cycles = await cyclesApi.fetchCycles(operations, true, isTest.value);
+    catalogue.value = cycles;
 
     if (
       selectedCycleId.value &&
@@ -292,6 +331,12 @@ const loadCycles = async (): Promise<void> => {
     isLoading.value = false;
   }
 };
+
+watch(isTest, (): void => {
+  selectedCycleId.value = null;
+  catalogue.value = [];
+  void loadCycles();
+});
 
 onMounted(loadCycles);
 </script>

@@ -4,7 +4,8 @@ import Cookies from 'universal-cookie';
 import { clearFactorySession } from '@/utils/factory-session';
 import {
   isAdminRole,
-  isOperatorRole
+  isOperatorRole,
+  UserRole
 } from '@/components/Users/constants/roles';
 
 interface ILoginAuthData {
@@ -97,6 +98,7 @@ export const useAuthStore = defineStore('auth', {
     getAuth: state => state._auth,
     getSessionHistory: state => state._sessionHistory,
     isAdmin: state => isAdminRole(state._auth?.role),
+    isObserver: state => state._auth?.role === UserRole.observer,
     isOperator: state => isOperatorRole(state._auth?.role)
   },
   actions: {

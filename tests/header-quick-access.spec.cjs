@@ -23,6 +23,9 @@ for (const role of ['admin', 'operator']) {
     await page.route('**/api/auth/check', route =>
       route.fulfill({ json: { ok: true, user: auth } })
     );
+    await page.route('**/api/automatic-mode/tests', route =>
+      route.fulfill({ json: [] })
+    );
     await page.route('**/api/system-settings', route =>
       route.fulfill({
         json: { workMode: role === 'operator' ? 'manual' : null }
@@ -45,11 +48,8 @@ for (const role of ['admin', 'operator']) {
       await expect(
         nav.getByRole('link', { name: 'Автоматический режим' })
       ).toHaveAttribute('href', '/production/auto');
-      await other.click();
-      await expect(modes).toHaveAttribute('aria-expanded', 'false');
-      await expect(
-        nav.getByRole('link', { name: 'Тестирование' })
-      ).toHaveAttribute('href', '/testing');
+      await expect(other).toHaveCount(0);
+      await expect(nav.getByRole('link', { name: 'Тестирование' })).toHaveCount(0);
     } else {
       await expect(nav.getByText('Автоматический')).toHaveAttribute(
         'aria-disabled',

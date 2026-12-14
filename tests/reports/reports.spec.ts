@@ -363,12 +363,52 @@ for (const view of ['chart', 'tables'] as const) {
       if (view === 'chart') {
         await page.getByRole('button', { name: 'Открыть график · Усилие' }).click();
         const rows = page.getByTestId('ReadingDetails-Table').locator('tbody tr');
-        await expect(rows.first().getByRole('cell')).toHaveText([/00:00:01$/, '2 т', '2 т']);
+        await expect(rows).toHaveCount(1);
         await expect(rows.last().getByRole('cell')).toHaveText([/00:00:02$/, '2 т', '12,75 т']);
       }
     });
   }
 }
+
+test('бар в секунду открывается после перезагрузки без ложного изменения 0 в 0', async ({ page }): Promise<void> => {
+  const day = new Date(2026, 10, 24);
+  await page.clock.setFixedTime(new Date(2026, 10, 24, 16));
+  await page.route('**/api/reports/timeline/activity?**', route =>
+    route.fulfill({
+      json: {
+        sessions: [], events: [], variables: [{
+          id: 33, name: 'бар в секунду', unit: 'number', firstValue: 0, lastValue: 0,
+          lastAt: +day - 1000, lastValueAt: +day - 1000, marks: [], changes: 0
+        }]
+      }
+    })
+  );
+  await page.route('**/api/reports/timeline/history?**', route =>
+    route.fulfill({
+      json: {
+        events: [], messages: [], actions: [], changes: [], points: [],
+        deferredPoints: true, hasMore: false
+      }
+    })
+  );
+  await page.route('**/api/reports/timeline/points?**', route =>
+    route.fulfill({ json: { points: [], hasMore: false } })
+  );
+
+  await page.goto('/storage?view=chart');
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+
+    const preview = page.getByRole('button', { name: 'Открыть график · бар в секунду' });
+    await preview.click();
+    const modal = page.getByTestId('ReadingDetails');
+    await expect(modal.getByRole('img', { name: 'График показаний · бар в секунду' })).toBeVisible();
+    await expect(modal.locator('dd')).toHaveText(['0', '0']);
+    await expect(modal.locator('tbody tr')).toHaveCount(0);
+    await modal.getByRole('button', { name: 'Закрыть', exact: true }).last().click();
+    await expect(modal).toHaveCount(0);
+  }
+});
 
 test('суточный график открывается в ширину страницы и восстанавливает данные после ошибки загрузки', async ({
   page
@@ -444,7 +484,7 @@ test('суточный график открывается в ширину ст�
     exact: true
   });
   await expect(expand).toBeVisible();
-  await expect(toolbar.getByText('Переменные', { exact: true })).toBeVisible();
+  await expect(toolbar.getByText('Переменные', { exact: true })).toHaveCount(0);
   await expect(toolbar.getByTestId('ReportsTimeline-Period')).toBeVisible();
   await expect(timeline.locator('.card-yui-kit')).toHaveCount(0);
   expect(await page.evaluate(() => Boolean(document.fullscreenElement))).toBe(
@@ -504,7 +544,7 @@ test('суточный график открывается в ширину ст�
     .filter({ hasText: 'Давление' });
   await expect(reading).toBeVisible({ timeout: 12_000 });
   expect(overviewCalls).toBeGreaterThan(1);
-  const chartFilter = timeline.getByText('Показать только изменённые', { exact: true });
+  const chartFilter = page.getByText('Показать только изменённые', { exact: true });
   await chartFilter.click();
   await expect.poll(() => chart.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(false);
   await expect(reading).toBeVisible();
@@ -2146,15 +2186,12 @@ test('красная отметка вне сеанса показывает п�
     .getByTestId('StorageJournal-ViewSwitch')
     .boundingBox())!;
   const time = (await page.getByTestId('ReportsTimeline-Time').boundingBox())!;
-  const legend = (await page
-    .getByTestId('TimelineToolbar')
-    .locator('.timeline__legend')
-    .boundingBox())!;
+  await expect(page.locator('.timeline__legend')).toHaveCount(0);
   expect(calendar.x).toBeCloseTo(toolbar.x, 0);
   const changedFilter = (await page.getByText('Показать только изменённые', { exact: true }).boundingBox())!;
   expect(view.x + view.width).toBeLessThan(changedFilter.x);
   expect(changedFilter.y + changedFilter.height / 2).toBeCloseTo(view.y + view.height / 2, 0);
-  expect(changedFilter.x + changedFilter.width).toBeLessThan(legend.x);
+  expect(changedFilter.x + changedFilter.width).toBeLessThan(time.x);
   const excel = (await page.getByTestId('Reports-ExportExcel').boundingBox())!;
   const print = (await page.getByTestId('Reports-Print').boundingBox())!;
   expect(time.x + time.width).toBeLessThan(excel.x);
@@ -2194,8 +2231,8 @@ test('красная отметка вне сеанса показывает п�
   const drawer = page.getByTestId('ReadingDetails');
   await expect(drawer.locator('canvas')).toBeVisible();
   const drawerRows = drawer.locator('tbody tr');
-  await expect(drawerRows).toHaveCount(3);
-  await expect(drawerRows.nth(1).getByRole('cell')).toHaveText([/12:00:00$/, '1', '1']);
+  await expect(drawerRows).toHaveCount(2);
+  await expect(drawerRows.first().getByRole('cell')).toHaveText([/12:00:00$/, '0', '1']);
   await expect(drawerRows.last().getByRole('cell')).toHaveText([/12:00:00$/, '1', '0']);
   await drawer.getByRole('button', { name: 'Закрыть' }).click();
 

@@ -397,7 +397,7 @@ function paint(
     ctx.beginPath();
     ctx.rect(0, axisHeight, gutter.value - 5, h - axisHeight);
     ctx.clip();
-    ctx.fillStyle = labelColor;
+    ctx.fillStyle = lane.color;
     ctx.fillText(lane.name, 8, y);
     ctx.restore();
     ctx.fillStyle = lane.color;

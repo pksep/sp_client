@@ -16,11 +16,7 @@
         </template>
 
         <template v-else>
-          <div
-            ref="roleDropdownWrapperRef"
-            class="stable-contact-info__row-dropdown-wrapper"
-            :style="roleDropdownStyle"
-          >
+          <div class="stable-contact-info__row-dropdown-wrapper">
             <YDropdown
               class="minor stable-contact-info__row-dropdown"
               :class="errorClass.role"
@@ -141,15 +137,7 @@ import {
 } from '@/components/Users/interfaces/interfaces';
 import UserContactInfo from '@/components/Users/UserContactInfo.vue';
 import UserRowInfo from '@/components/Users/UserRowInfo.vue';
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  reactive,
-  ref,
-  useId
-} from 'vue';
+import { reactive, useId } from 'vue';
 
 defineOptions({
   name: 'StableContactInfo'
@@ -170,41 +158,9 @@ const state = reactive<{
   id: useId()
 });
 
-const roleDropdownWrapperRef = ref<HTMLElement | null>(null);
-const roleDropdownWidth = ref('100%');
-let roleDropdownResizeObserver: ResizeObserver | null = null;
-
-const roleDropdownStyle = computed<Record<string, string>>(() => ({
-  '--role-dropdown-list-width': roleDropdownWidth.value
-}));
-
-const updateRoleDropdownWidth = (): void => {
-  const element = roleDropdownWrapperRef.value;
-  if (!element) return;
-
-  const width = element.getBoundingClientRect().width;
-  if (width > 0) {
-    roleDropdownWidth.value = `${Math.round(width)}px`;
-  }
-};
-
 const unmountsChangeRole = (id: string): void => {
   emit('unmount-change-role', id);
 };
-
-onMounted(async () => {
-  await nextTick();
-  updateRoleDropdownWidth();
-
-  if (roleDropdownWrapperRef.value) {
-    roleDropdownResizeObserver = new ResizeObserver(updateRoleDropdownWidth);
-    roleDropdownResizeObserver.observe(roleDropdownWrapperRef.value);
-  }
-});
-
-onBeforeUnmount(() => {
-  roleDropdownResizeObserver?.disconnect();
-});
 </script>
 
 <style scoped>
@@ -230,24 +186,15 @@ onBeforeUnmount(() => {
 .stable-contact-info__row-dropdown :deep(.icon-yui-kit) {
   flex-shrink: 0;
 }
-.stable-contact-info__row-dropdown.stable-contact-info__row-dropdown_small {
-  --width: 100%;
-}
-
-.stable-contact-info__row-dropdown.stable-contact-info__row-dropdown_small
-  :deep(.select-list-yui-kit__list) {
-  width: 100%;
-  max-width: var(--dropdown-width, 100%);
-}
-
-.stable-contact-info__row-dropdown.stable-contact-info__row-dropdown_small
-  :deep(.select-list-yui-kit__current) {
-  padding: 0 5px;
-}
 
 .stable-contact-info__row-dropdown :deep(.select-list-yui-kit__list) {
-  width: var(--role-dropdown-list-width, 100%) !important;
-  max-width: var(--role-dropdown-list-width, 100%);
+  position: absolute;
+  inset-inline: 0;
+  top: 100% !important;
+  box-sizing: border-box;
+  width: 100% !important;
+  min-width: 0;
+  max-width: 100%;
   max-height: 160px;
 }
 .stable-contact-info__row-dropdown :deep(.dropdown-yui-kit__text) {

@@ -23,7 +23,7 @@
                 class="auto-mode__filter"
                 data-testid="AutoMode-CycleFilter"
                 default-option="Не выбрано"
-                title="Цикл:"
+                :title="testing ? 'Тестовый цикл:' : 'Цикл:'"
                 is-posible-to-clear
                 :options="cycleStore.cycleOptions"
               />
@@ -108,6 +108,7 @@
 
 <script setup lang="ts">
 import { ref, onBeforeUnmount, onMounted, watch, computed } from 'vue';
+import { useRoute } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
@@ -135,7 +136,17 @@ defineOptions({
   name: 'AutoMode'
 });
 
+const route = useRoute();
 const cycleStore = useCycleStore();
+const requestedTest = route.query.testCycle;
+const testing = requestedTest !== undefined;
+const testId = typeof requestedTest === 'string' ? Number(requestedTest) : null;
+const keepCurrent =
+  cycleStore.cycleStatus === 'running' || cycleStore.cycleStatus === 'paused';
+const selectionReady = ref(keepCurrent);
+let disposed = false;
+
+if (!keepCurrent) cycleStore.selectCycle(null);
 const opVarStore = useOperationVariableStore();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
@@ -277,9 +288,16 @@ const syncPhysicalBinding = (): void => {
   physicalBindingSync = physicalBindingSync
     .catch((): void => undefined)
     .then(async (): Promise<void> => {
-      if (!cycleSocket.isConnected.value) return;
+      if (disposed || !selectionReady.value || !cycleSocket.isConnected.value)
+        return;
 
-      const cycleId = cycleStore.selectedCycle?.id;
+      const selected = cycleStore.selectedCycle;
+      if (selected?.isTest && cycleStore.cycleStatus === 'idle') return;
+
+      const endedTest =
+        selected?.isTest &&
+        !['running', 'paused'].includes(cycleStore.cycleStatus);
+      const cycleId = endedTest ? null : selected?.id;
       const response = cycleId
         ? await cycleSocket.bindPhysicalControl(
             cycleId,
@@ -300,6 +318,8 @@ watch(
   [
     () => cycleStore.selectedCycle?.id ?? null,
     cycleSocket.isConnected,
+    selectionReady,
+    () => cycleStore.selectedCycle?.isTest && cycleStore.cycleStatus,
     () => selectedScheduleIds.value.join(',')
   ],
   syncPhysicalBinding,
@@ -492,7 +512,7 @@ const stopCycle = async (): Promise<void> => {
   }
 };
 
-const loadAutoModeData = async () => {
+const loadAutoModeData = async (): Promise<void> => {
   if (isLoadingCycles.value) return;
 
   isLoadingCycles.value = true;
@@ -504,13 +524,19 @@ const loadAutoModeData = async () => {
     const operations = await operationsApi.fetchOperations();
     opVarStore.setOperations(operations);
 
-    const cycles = await cyclesApi.fetchCycles(operations);
-    cycleStore.setCycles(cycles);
+    if (keepCurrent) return;
+
+    const cycles = await cyclesApi.fetchCycles(operations, false, testing);
+    if (!disposed) cycleStore.setCycles(cycles);
   } catch (error) {
+    if (disposed) return;
+
     opVarStore.setVariables([]);
     opVarStore.setOperations([]);
-    cycleStore.setCycles([]);
-    cycleStore.selectCycle(null);
+    if (!keepCurrent) {
+      cycleStore.setCycles([]);
+      cycleStore.selectCycle(null);
+    }
     showMessage(
       '',
       getErrorMessage(
@@ -611,7 +637,23 @@ const restoreDashboardLayout = async (): Promise<void> => {
   }
 };
 
-const restoreSelectedCycle = () => {
+const restoreSelectedCycle = (): void => {
+  if (keepCurrent) {
+    if (testing && cycleStore.selectedCycle?.id !== testId) {
+      showMessage('', 'Сначала завершите текущий цикл', 'w');
+    }
+    return;
+  }
+
+  if (testing) {
+    const selected = cycleStore.activeCycles.find(
+      cycle => cycle.isTest && cycle.id === testId
+    );
+    cycleStore.selectCycle(selected?.id ?? null);
+    if (!selected) showMessage('', 'Тестовый цикл недоступен', 'w');
+    return;
+  }
+
   const savedCycleId = localStorage.getItem(SELECTED_CYCLE_STORAGE_KEY);
   if (!savedCycleId) {
     cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
@@ -641,7 +683,10 @@ onMounted(async (): Promise<void> => {
   void checkStopButton();
   window.addEventListener('focus', checkStopButton);
   await Promise.all([loadAutoModeData(), restoreDashboardLayout()]);
+  if (disposed) return;
+
   restoreSelectedCycle();
+  selectionReady.value = true;
 });
 
 watch(dashboardLayout, newVal => persistDashboardLayout(newVal), {
@@ -653,6 +698,7 @@ watch(cycleSocket.isConnected, connected => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
   readinessRequest++;
   window.removeEventListener('focus', checkStopButton);
   if (dashboardLayoutSaveTimer !== null) {
@@ -699,6 +745,7 @@ watch(
     canContinuePausedCycle.value = false;
     stopRequestState.value = null;
     iterationCount.value = 1;
+    if (testing || cycleStore.selectedCycle?.isTest) return;
 
     if (cycleId === null) {
       localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);

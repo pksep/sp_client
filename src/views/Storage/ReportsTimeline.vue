@@ -2,11 +2,6 @@
   <section class="timeline" data-testid="ReportsTimeline">
     <Teleport v-if="toolbar" :to="toolbar">
       <div class="timeline__heading" data-testid="TimelineToolbar">
-        <div class="timeline__legend">
-          <YBadges disabled text="Переменные" :type="BadgesTypeEnum.blue" />
-          <YBadges disabled text="События" :type="BadgesTypeEnum.orange" />
-          <YBadges disabled text="Аварии" :type="BadgesTypeEnum.red" />
-        </div>
         <div class="timeline__clock">
           <button
             v-if="cursorMode === 'pinned' && selectedRange"
@@ -153,15 +148,23 @@
       </section>
       <ReportVariableReadings
         ref="readingTable"
-        :points="minuteOnly ? undefined : history.points"
+        :points="
+          minuteOnly || (pointReadings && !history.points.length)
+            ? undefined
+            : history.points
+        "
         :deferred-points="deferredPoints && !pointReadings"
         :points-until="pointsUntil"
         :period-key="JSON.stringify([tableFrom, tableTo, userId])"
         :user-id="userId"
-        :period="cursorMode === 'pinned' ? formatPeriod(tableFrom, tableTo) : periodLabel"
+        :period="
+          cursorMode === 'pinned'
+            ? formatPeriod(tableFrom, tableTo)
+            : periodLabel
+        "
         :detail="detail"
-        :from="detailFrom"
-        :to="Math.max(detailFrom, Math.min(detailTo, now))"
+        :from="tableFrom"
+        :to="Math.max(tableFrom, Math.min(tableTo, now))"
         :cursor="cursor"
         :key="readingFilterKey"
         :point="pointReadings"
@@ -180,9 +183,18 @@ import {
   printReport,
   type ReportDocument
 } from '@/utils/report-export';
+import { replayTimeline } from '@/utils/timeline-readings';
 import type { IProductionJournalRecord } from '@/api/journals';
 import { sampleTime } from '@/utils/report-series';
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  shallowRef,
+  watch
+} from 'vue';
 import TimelineWaterfall from './TimelineWaterfall.vue';
 import {
   Badges as YBadges,
@@ -589,10 +601,18 @@ const filteredSessions = computed(() => {
 const visibleChartVariables = computed<ReadonlySet<number> | undefined>(() => {
   if (!props.chartChangedOnly) return undefined;
 
+  if (cursorMode.value === 'pinned') {
+    if (!detail.value) return new Set<number>();
+
+    const rows = replayTimeline(detail.value, cursor.value, tableFrom.value);
+
+    return new Set(rows.filter(row => row.changes > 0).map(row => row.id));
+  }
+
   const tracks = readingActivity.value?.variables ?? [];
 
   const changed = tracks.filter(
-    track => track.marks.length > 0 || (track.changes ?? 0) > 0
+    track => (track.changes ?? track.marks.length) > 0
   );
 
   return new Set(changed.map(track => track.id));
@@ -1098,7 +1118,6 @@ defineExpose({ exportTimeline });
   overflow: auto;
 }
 .timeline__heading,
-.timeline__legend,
 .timeline__clock {
   display: flex;
   align-items: center;
@@ -1108,9 +1127,6 @@ defineExpose({ exportTimeline });
 }
 .timeline__heading {
   gap: 2px 8px;
-}
-.timeline__legend {
-  gap: 6px;
 }
 .timeline__clock {
   flex-direction: column;

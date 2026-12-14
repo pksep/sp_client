@@ -6,6 +6,47 @@ test.use({
   viewport: { width: 1920, height: 950 }
 });
 
+test('shows the block and every missing variable when saving, and keeps edits', async ({ page }) => {
+  const auth = { id: 1, role: 'admin', login: 'Fixture', token: 'fixture' };
+  const block = {
+    id: 126, configurationId: 3, name: 'Управление клапанами ПР103',
+    layout: { i: 'custom-valves', x: 0, y: 0, w: 17, h: 38 },
+    controls: [
+      { id: 'h1', type: 'heading', span: 2, label: 'Клапан 8' },
+      { id: 'a', type: 'toggle', span: 2, label: 'Тумблер', mode: 'writeVariable', variableId: 130, onValue: 1, offValue: 0 },
+      { id: 'h2', type: 'heading', span: 2, label: 'Клапан 9' },
+      { id: 'b', type: 'toggle', span: 2, label: 'Тумблер', mode: 'writeVariable', variableId: 129, onValue: 1, offValue: 0 }
+    ]
+  };
+  const message = 'Блок «Управление клапанами ПР103». «Клапан 8 / Тумблер». Переменная №130 не найдена. «Клапан 9 / Тумблер». Переменная №129 не найдена.';
+  await page.addInitScript(user => localStorage.setItem('auth', JSON.stringify(user)), auth);
+  await page.routeWebSocket('**/socket.io/**', () => {});
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/manual-mode/blocks/126' && request.method() === 'PUT') {
+      return route.fulfill({ status: 404, json: { statusCode: 404, message } });
+    }
+
+    const responses = {
+      '/api/auth/check': { ok: true, user: auth },
+      '/api/health': { status: 'ok' },
+      '/api/system-settings': { workMode: 'manual' },
+      '/api/manual-mode/configurations': [{ id: 3, name: 'Test' }],
+      '/api/manual-mode/blocks': [block]
+    };
+    return route.fulfill({ json: responses[path] ?? [] });
+  });
+
+  await page.goto('/settings/manual-mode-editor/3');
+  await expect(page.locator('.grid-stack-item[gs-id="custom-valves"]')).toBeVisible();
+  await page.locator('.manual-builder__palette').getByRole('button', { name: 'Заголовок' }).click();
+  const save = page.getByRole('button', { name: 'Сохранить изменения', exact: true });
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: message })).toBeVisible();
+  await expect(save).toBeEnabled();
+});
+
 test('reopens the manual editor at the saved block sizes and positions', async ({ page }) => {
   const auth = { id: 1, role: 'admin', login: 'Fixture', token: 'fixture' };
   const blocks = [

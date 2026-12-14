@@ -79,7 +79,7 @@ const useUsersForm = () => {
       initial: '',
       login: '',
       note: '',
-      role: UserRole.admin,
+      role: UserRole.observer,
       serviceNumber: '',
       image: null,
       requisites: createDefaultRequisites(),

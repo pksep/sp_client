@@ -31,6 +31,18 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'test-cycles',
+    name: 'test-cycles',
+    component: () => import('@/views/Settings/CyclesPage.vue'),
+    meta: { title: 'Тестовые циклы', testCycles: true }
+  },
+  {
+    path: 'test-cycles/editor/:id?',
+    name: 'test-cycles-editor',
+    component: () => import('@/views/Settings/CycleEditorPage.vue'),
+    meta: { title: 'Редактор тестового цикла', testCycles: true }
+  },
+  {
     path: 'manual-mode-editor',
     name: 'manual-mode-configurations',
     component: () =>

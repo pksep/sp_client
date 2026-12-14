@@ -4,8 +4,9 @@
 
     <template #default>
       <!-- Настройки (Фильтры) - в левом верхнем углу -->
-      <div v-if="!authStore.isOperator" class="main-page__settings">
+      <div class="main-page__settings">
         <YBaseFilter
+          v-if="authStore.isAdmin"
           :key="selectedMode || 'all'"
           class="main-page__filter"
           title="Режим работы:"
@@ -16,6 +17,7 @@
         />
 
         <YBaseFilter
+          v-if="authStore.isAdmin"
           class="main-page__filter"
           default-option="Любое управление"
           title="Управление:"
@@ -23,14 +25,7 @@
           :options="controlOptions"
           @change="handleControlChange"
         />
-        <YButton
-          v-if="authStore.isAdmin"
-          class="main-page__testing"
-          data-testid="MainPage-Testing"
-          @click="router.push({ name: 'equipment-testing' })"
-        >
-          Тестирование
-        </YButton>
+        <CycleTesting />
       </div>
     </template>
 
@@ -65,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import CycleTesting from './CycleTesting.vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useRouter } from 'vue-router';
 import { ref, computed, onMounted } from 'vue';
@@ -174,6 +170,8 @@ const cardsData: MainPageCard[] = [
 const getFiltered = (position: string) => {
   return cardsData.filter(card => {
     if (card.position !== position) return false;
+    if (authStore.isObserver)
+      return card.route === '/storage' || card.route === '/production/observer';
     if (card.adminOnly && !authStore.isAdmin) return false;
     if (
       selectedMode.value &&
@@ -237,7 +235,7 @@ onMounted(() => {
 }
 
 .main-page__filter :deep(.filter__header),
-.main-page__testing {
+.main-page :deep(.main-page__testing) {
   min-height: 48px;
 }
 
@@ -246,13 +244,13 @@ onMounted(() => {
   max-width: 100%;
 }
 
-.main-page__testing {
+.main-page :deep(.main-page__testing) {
   padding: 0 10px;
 }
 
 @media (max-width: 700px) {
   .main-page__filter,
-  .main-page__testing {
+  .main-page :deep(.main-page__testing) {
     width: 100%;
   }
 }

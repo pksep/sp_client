@@ -50,7 +50,7 @@
                 v-model="form.description"
                 data-testid="CycleEditor-Description"
                 placeholder="Введите описание"
-                type="minor"
+                :type="TextareaTypeEnum.minor"
               />
             </div>
             <button
@@ -81,23 +81,23 @@
       <!-- ═══════════ Footer: ButtonSaveAndCancel ═══════════ -->
       <ButtonSaveAndCancel
         data-testid="CycleEditor-ButtonSaveAndCancel"
-        exit-path="cycles"
+        :exit-path="catalogueName"
         panel-class="cycle-editor-page__bottom-panel"
-        route-name="cycles-editor"
+        :route-name="catalogueName + '-editor'"
         @save="saveCycle"
       >
         <div class="cycle-editor-page__footer-center">
           <YButton
             data-testid="CycleEditor-Back"
-            size="medium"
-            type="outline"
+            :size="SizesEnum.medium"
+            :type="ButtonTypeEnum.outline"
             @click="goBack"
           >
             Вернуться
           </YButton>
           <YButton
             data-testid="CycleEditor-Save"
-            size="medium"
+            :size="SizesEnum.medium"
             :disabled="!form.name.trim()"
             @click="saveCycle"
           >
@@ -146,6 +146,9 @@ import type { Node, Edge, NodeChange } from '@vue-flow/core';
 
 import {
   Button as YButton,
+  ButtonTypeEnum,
+  SizesEnum,
+  TextareaTypeEnum,
   Icon as YIcon,
   IconNameEnum,
   Input as YInput,
@@ -157,7 +160,7 @@ import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
 import CycleActionModal from './components/CycleActionModal.vue';
 import ActionPickerModal from './components/ActionPickerModal.vue';
-import { useCycleStore } from '@/stores/cycle';
+import type { ICycle } from '@/stores/interfaces/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from './composables/useCycleNodeOverrides';
 import useCyclesApi, {
@@ -180,7 +183,8 @@ defineOptions({ name: 'CycleEditorPage' });
 
 const router = useRouter();
 const route = useRoute();
-const cycleStore = useCycleStore();
+const isTest = route.meta.testCycles === true;
+const catalogueName = isTest ? 'test-cycles' : 'cycles';
 const opVarStore = useOperationVariableStore();
 const nodeOverrides = useCycleNodeOverrides();
 const cyclesApi = useCyclesApi();
@@ -413,10 +417,8 @@ const createDefaultNodes = (): void => {
   setCycleGraph(nextNodes, nextEdges);
 };
 
-const loadCycleForEdit = (cycleId: number): void => {
+const loadCycleForEdit = (cycle: ICycle): void => {
   nodeOverrides.clear();
-  const cycle = cycleStore.allCycles.find(c => c.id === cycleId);
-  if (!cycle) return createDefaultNodes();
 
   form.name = cycle.name;
   form.description = cycle.description;
@@ -886,9 +888,11 @@ const insertAction = (
 
   void nextTick().then(() => {
     const currentZoom = getViewport().zoom;
+    const dimensions = findNode(newNode.id)?.dimensions;
+
     return setCenter(
-      newNode.position.x + (newNode.dimensions?.width || 280) / 2,
-      newNode.position.y + (newNode.dimensions?.height || 160) / 2,
+      newNode.position.x + (dimensions?.width || 280) / 2,
+      newNode.position.y + (dimensions?.height || 160) / 2,
       { zoom: currentZoom, duration: 350 }
     );
   });
@@ -966,7 +970,7 @@ const updateNodeFlags = (): void => {
 
 // ─── Сохранение / Навигация ────────────────────────────────────────────────
 const goBack = (): void => {
-  router.push({ name: 'cycles' });
+  router.push({ name: catalogueName });
 };
 
 const getStartNode = (): Node | undefined => {
@@ -1065,6 +1069,7 @@ const saveCycle = async (): Promise<void> => {
 
   try {
     const payload = {
+      isTest,
       name: form.name.trim(),
       description: form.description,
       actions: await buildCycleActions(mainNodes),
@@ -1073,26 +1078,16 @@ const saveCycle = async (): Promise<void> => {
     };
 
     if (editId) {
-      const cycle = await cyclesApi.updateCycle(
-        editId,
-        payload,
-        opVarStore.allOperations
-      );
-      cycleStore.upsertCycle(cycle);
+      await cyclesApi.updateCycle(editId, payload, opVarStore.allOperations);
       showMessage('', 'Изменения сохранены', 's');
 
       const refreshed = await cyclesApi.fetchCycle(
         editId,
         opVarStore.allOperations
       );
-      cycleStore.upsertCycle(refreshed);
-      loadCycleForEdit(refreshed.id);
+      loadCycleForEdit(refreshed);
     } else {
-      const cycle = await cyclesApi.createCycle(
-        payload,
-        opVarStore.allOperations
-      );
-      cycleStore.upsertCycle(cycle);
+      await cyclesApi.createCycle(payload, opVarStore.allOperations);
       showMessage('', 'Цикл создан', 's');
       goBack();
     }
@@ -1169,16 +1164,16 @@ const loadEditorData = async () => {
 
     if (editId) {
       const cycle = await cyclesApi.fetchCycle(editId, operations);
-      cycleStore.upsertCycle(cycle);
-      loadCycleForEdit(cycle.id);
+      if (Boolean(cycle.isTest) !== isTest) return goBack();
+      loadCycleForEdit(cycle);
       return;
     }
 
     if (copySourceId) {
       const sourceCycle = await cyclesApi.fetchCycle(copySourceId, operations);
-      cycleStore.upsertCycle(sourceCycle);
-      loadCycleForEdit(sourceCycle.id);
-      form.name = `${sourceCycle.name} — копия`;
+      if (Boolean(sourceCycle.isTest) !== isTest) return goBack();
+      loadCycleForEdit(sourceCycle);
+      form.name = `${sourceCycle.name} (копия)`;
       return;
     }
 
@@ -1236,6 +1231,11 @@ onUnmounted(() => {
 /* ═══════ Белый блок информации (как Creator) ═══════ */
 .cycle-editor-page :deep(.base-page__content) {
   overflow: hidden;
+}
+
+.cycle-editor-page__details-panel :deep(fieldset.input-yui-kit),
+.cycle-editor-page__details-panel :deep(textarea) {
+  background-color: var(--surface-input-secondary, #eef4ff);
 }
 
 .cycle-editor-page__details-panel {

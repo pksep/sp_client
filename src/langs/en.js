@@ -179,6 +179,7 @@ export default {
     bases: 'Bases',
     other: 'Other',
     settings: 'Settings',
+    testCycles: 'Test cycles',
     cycles: 'Cycles',
     sensors: 'Sensors',
     employees: 'Employees',
