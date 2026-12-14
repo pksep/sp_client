@@ -1,3 +1,16 @@
+# [1.22.0](https://github.com/pksep/sp_client/compare/v1.21.0...v1.22.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* сохранять высоту блоков при повторном входе в конструктор ([19c7a4f](https://github.com/pksep/sp_client/commit/19c7a4f56a9cb2a349ca51de1e3d05294ee60695))
+
+
+### Features
+
+* filter unchanged variables on the report chart ([fa3bc20](https://github.com/pksep/sp_client/commit/fa3bc2014bd858d51a993b8f4cbada08215a238d))
+* подтверждать удаление неактивного цикла ([0d29710](https://github.com/pksep/sp_client/commit/0d29710efd0ce6c9a1aab17a6061c749367fbcb9))
+
 # [1.21.0](https://github.com/pksep/sp_client/compare/v1.20.0...v1.21.0) (2026-12-11)
 
 
