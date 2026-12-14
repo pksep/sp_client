@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
-import { reportCellText, type ReportCell, type ReportDocument } from './report-export';
+import { invoke } from '@tauri-apps/api/core';
+import { isDesktopApp } from './desktop';
+import { reportCellText, type ReportCell, type ReportDocument, type ReportSection } from './report-export';
 
 interface ReportCellStyle {
   font: {
@@ -198,18 +200,41 @@ export const buildReportWorkbook = (report: ReportDocument, charts: WorksheetCha
 export const downloadReport = async (
   report: ReportDocument,
   fileName: string
-): Promise<void> => {
-  const { write, writeFile } = await import('xlsx-js-style');
+): Promise<string | null> => {
+  const { write } = await import('xlsx-js-style');
   const charts: WorksheetChart[] = [];
   const workbook = buildReportWorkbook(report, charts);
-  if (!charts.length) {
-    writeFile(workbook, `${fileName}.xlsx`, { compression: true });
-    return;
+  const raw: ArrayBuffer = write(workbook, { type: 'array', bookType: 'xlsx', compression: true });
+  const bytes = charts.length ? await addCharts(raw, charts) : new Uint8Array(raw);
+
+  if (isDesktopApp()) {
+    try {
+      return await invoke<string>('save_report_workbook', bytes, {
+        headers: { 'x-report-name': encodeURIComponent(fileName) }
+      });
+    } catch (error) {
+      if (error instanceof Error) throw error;
+      throw new Error(typeof error === 'string' ? error : 'Не удалось сохранить файл Excel');
+    }
   }
 
+  const file = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName + '.xlsx';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout((): void => URL.revokeObjectURL(url), 1000);
+
+  return null;
+};
+
+async function addCharts(raw: ArrayBuffer, charts: WorksheetChart[]): Promise<Uint8Array> {
   const { default: ExcelJS } = await import('exceljs');
   const illustrated = new ExcelJS.Workbook();
-  await illustrated.xlsx.load(write(workbook, { type: 'array', bookType: 'xlsx' }));
+  await illustrated.xlsx.load(raw);
   const sheet = illustrated.worksheets[0];
   const images = new Map<string, number>();
   const canvas = document.createElement('canvas');
@@ -232,11 +257,6 @@ export const downloadReport = async (
     }
     sheet.addImage(id, { tl: { col: column + 0.03, row: row + 0.05 }, ext: { width: 100, height: 24 }, editAs: 'oneCell' });
   }
-  const file = new Blob([await illustrated.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName + '.xlsx';
-  link.click();
-  setTimeout((): void => URL.revokeObjectURL(url), 1000);
-};
+
+  return new Uint8Array(await illustrated.xlsx.writeBuffer());
+}

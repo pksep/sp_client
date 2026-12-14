@@ -34,6 +34,11 @@ export interface IVariableValueResult {
   rawValue?: number;
 }
 
+export interface VariableUsage {
+  category: string;
+  names: string[];
+}
+
 type ServerVariablePayload = {
   name: string;
   description?: string;
@@ -152,8 +157,11 @@ const useVariablesApi = () => {
   };
 
   const deleteVariable = async (id: number): Promise<void> => {
-    await serverApi.delete(`/variables/${id}`, { parsed: true });
+    await serverApi.delete(`/variables/${id}`);
   };
+
+  const fetchUsage = (id: number): Promise<VariableUsage[]> =>
+    serverApi.get(`/variables/${id}/usage`, { parsed: true });
 
   const readVariableValue = async (
     id: number
@@ -177,6 +185,7 @@ const useVariablesApi = () => {
     createVariable,
     updateVariable,
     deleteVariable,
+    fetchUsage,
     readVariableValue,
     writeVariableValue
   };

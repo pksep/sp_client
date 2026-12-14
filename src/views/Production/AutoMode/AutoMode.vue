@@ -71,6 +71,7 @@
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending || isSendingStop"
+            :is-start-disabled="!stopButtonReady"
             :is-stop-pending="isSendingStop"
             :is-stop-selection-disabled="
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
@@ -117,6 +118,7 @@ import { useCycleSocket } from './useCycleSocket';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
+import serverApi from '@/utils/api/server-api';
 import { showMessage } from '@/utils';
 import {
   DashboardLayoutItem,
@@ -145,6 +147,34 @@ useCycleBroadcast('publisher');
 const canContinuePausedCycle = ref(false);
 const stopRequestState = ref<'pending' | 'unconfirmed' | null>(null);
 const isSendingStop = ref(false);
+const stopButtonReady = ref(false);
+let readinessRequest = 0;
+let lastReadinessWarning = '';
+
+async function checkStopButton(): Promise<void> {
+  const request = ++readinessRequest;
+  stopButtonReady.value = false;
+  let warning = '';
+
+  try {
+    const response = await serverApi.get('/stop-button/settings/readiness');
+    if (!response.ok) throw new Error();
+    const status = await response.json();
+    if (request !== readinessRequest) return;
+
+    stopButtonReady.value = status.ready === true;
+    if (!stopButtonReady.value) {
+      warning = status.message || 'Проверьте аварийные значения в настройках «Аварийный Стоп».';
+    }
+  } catch {
+    if (request !== readinessRequest) return;
+    warning = 'Не удалось проверить настройки кнопки «Аварийный Стоп». Запуск цикла заблокирован.';
+  }
+
+  if (warning && warning !== lastReadinessWarning) showMessage('', warning, 'w');
+  lastReadinessWarning = warning;
+}
+
 const emergencyButtonPending = ref(false);
 const emergencyButtonMessage = ref('');
 let stopSequence = 0;
@@ -326,9 +356,9 @@ const selectStopAction = (cycleActionId: string | undefined): void => {
   isStopSelectionMode.value = true;
 };
 
-const startCycle = async () => {
+const startCycle = async (): Promise<void> => {
   const cycle = cycleStore.selectedCycle;
-  if (!cycle || isCycleCommandPending.value) return;
+  if (!cycle || !stopButtonReady.value || isCycleCommandPending.value) return;
 
   if (!isValidCycleIterationCount(iterationCount.value)) {
     showMessage(
@@ -607,7 +637,9 @@ const restoreSelectedCycle = () => {
   cycleStore.selectCycle(cycleId);
 };
 
-onMounted(async () => {
+onMounted(async (): Promise<void> => {
+  void checkStopButton();
+  window.addEventListener('focus', checkStopButton);
   await Promise.all([loadAutoModeData(), restoreDashboardLayout()]);
   restoreSelectedCycle();
 });
@@ -616,7 +648,13 @@ watch(dashboardLayout, newVal => persistDashboardLayout(newVal), {
   deep: true
 });
 
+watch(cycleSocket.isConnected, connected => {
+  if (connected) void checkStopButton();
+});
+
 onBeforeUnmount(() => {
+  readinessRequest++;
+  window.removeEventListener('focus', checkStopButton);
   if (dashboardLayoutSaveTimer !== null) {
     clearTimeout(dashboardLayoutSaveTimer);
     dashboardLayoutSaveTimer = null;

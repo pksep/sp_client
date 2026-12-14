@@ -371,7 +371,7 @@ const useCyclesApi = () => {
   };
 
   const deleteCycle = async (id: number): Promise<void> => {
-    await serverApi.delete(`${basePath}/${id}`, { parsed: true });
+    await serverApi.delete(`${basePath}/${id}`);
   };
 
   const setCycleArchived = async (

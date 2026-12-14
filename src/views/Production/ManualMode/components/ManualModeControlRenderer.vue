@@ -73,7 +73,7 @@
               class="mm-boolean-indicator"
               :class="{
                 'mm-boolean-indicator--on': getBooleanIndicatorValue(control),
-                'mm-boolean-indicator--off': !getBooleanIndicatorValue(control)
+                'mm-boolean-indicator--off': getBooleanIndicatorValue(control) === false
               }"
             >
               <span class="mm-boolean-indicator__dot" />
@@ -187,7 +187,7 @@
             class="mm-boolean-indicator"
             :class="{
               'mm-boolean-indicator--on': getBooleanIndicatorValue(control),
-              'mm-boolean-indicator--off': !getBooleanIndicatorValue(control)
+              'mm-boolean-indicator--off': getBooleanIndicatorValue(control) === false
             }"
           >
             <span class="mm-boolean-indicator__dot" />
@@ -580,37 +580,24 @@ const getNumberControlValue = (control: ManualModeNumberInputControl) =>
       ? props.numberValues[control.variableId]
       : control.defaultValue ?? 0;
 
-const getWatchControlValue = (control: ManualModeWatchValueControl) =>
+const getWatchControlValue = (control: ManualModeWatchValueControl): number | string | null | undefined =>
   control.systemBinding &&
   props.systemWatchValues[control.systemBinding] !== undefined
     ? props.systemWatchValues[control.systemBinding]
     : control.variableId !== undefined &&
         props.watchValues[control.variableId] !== undefined
       ? props.watchValues[control.variableId]
-      : control.defaultValue;
-
-const coerceBooleanValue = (value: unknown) => {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') return true;
-    if (normalized === 'false' || normalized === '0' || normalized === '') {
-      return false;
-    }
-  }
-
-  if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
-
-  return false;
-};
+      : props.editable ? control.defaultValue : null;
 
 const getBooleanIndicatorValue = (
   control: ManualModeBooleanIndicatorControl
-) =>
-  control.variableId !== undefined &&
-  props.watchValues[control.variableId] !== undefined
-    ? coerceBooleanValue(props.watchValues[control.variableId])
-    : control.defaultValue === true;
+): boolean | null => {
+  const value = control.variableId === undefined ? null : props.watchValues[control.variableId];
+
+  if (typeof value === 'number' && Number.isFinite(value)) return value !== 0;
+
+  return props.editable ? control.defaultValue === true : null;
+};
 
 const getBooleanIndicatorText = (control: ManualModeBooleanIndicatorControl) =>
   control.text?.trim() || '';
@@ -881,6 +868,10 @@ const getCellClasses = (control: ManualModeControl, kind: CellKind) => {
   height: 16px;
   border-radius: 50%;
   flex: 0 0 auto;
+  background: #94a3b8;
+}
+
+.mm-boolean-indicator--off .mm-boolean-indicator__dot {
   background: #ef4444;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
 }

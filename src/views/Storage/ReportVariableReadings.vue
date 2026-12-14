@@ -165,11 +165,13 @@ const periodSummary = computed(
   () => props.tracks !== undefined && !props.point
 );
 
+const pointFrom = computed(() => Math.max(props.from, Math.floor(props.cursor / 60_000) * 60_000));
+
 const snapshot = computed(() => {
   const groups = new Map<number, ReadingPoint[]>();
   const rows =
     !periodSummary.value && props.detail
-      ? replayTimeline(props.detail, props.cursor, undefined, (id, point) => {
+      ? replayTimeline(props.detail, props.cursor, pointFrom.value, (id, point) => {
           const group = groups.get(id);
           if (group) group.push(point);
           else groups.set(id, [point]);
@@ -186,8 +188,7 @@ const series = computed(() =>
 const minuteBaseline = computed(() => {
   if (periodSummary.value || !props.detail) return new Map<number, number | null>();
 
-  const start = Math.max(props.from, Math.floor(props.cursor / 60_000) * 60_000);
-  const prior = replayTimeline(props.detail, start - 1);
+  const prior = replayTimeline(props.detail, pointFrom.value - 1);
 
   return new Map(prior.map(row => [row.id, row.lastValue]));
 });
@@ -234,12 +235,11 @@ const readings = computed<DisplayReading[]>(() => {
     if (reading) {
       return {
         ...reading,
-        previousValue: precedingChange(
+        previousValue: reading.changes ? precedingChange(
           reading,
           snapshot.value.groups.get(reading.id) ?? []
-        ),
-        isSystem: reading.isSystem ?? variable.isSystem,
-        changes: props.tracks ? track?.changes ?? 0 : reading.changes
+        ) : reading.lastValue,
+        isSystem: reading.isSystem ?? variable.isSystem
       };
     }
 
@@ -260,7 +260,7 @@ const readings = computed<DisplayReading[]>(() => {
       lastValue: summary?.lastValue ?? last?.value ?? null,
       lastAt: summary?.lastValueAt ?? last?.at ?? null,
       changedAt: null,
-      changes: track?.changes ?? 0
+      changes: summary?.changes ?? 0
     };
   });
 });

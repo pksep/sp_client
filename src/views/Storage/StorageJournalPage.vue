@@ -1076,10 +1076,11 @@ const exportReport = async (type: 'excel' | 'print'): Promise<void> => {
         ? [mode, new Date(session.startedAt).toISOString().replace(/:/g, '-')].join('-')
         : mode;
 
-      await downloadReport(
+      const message = await downloadReport(
         report,
         `отчёты-${fileScope}-${cutoff.slice(0, 10)}`
       );
+      showMessage('', message, 's');
     } else {
       await printReport(report);
     }

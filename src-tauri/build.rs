@@ -4,6 +4,7 @@ fn main() {
         "terminal_resources",
         "shutdown_computer",
         "exit_kiosk",
+        "save_report_workbook",
         "set_report_fullscreen",
         "restart_after_update",
         "write_application_log",

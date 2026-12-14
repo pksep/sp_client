@@ -152,7 +152,7 @@
               class="variables-page__button"
               data-testid="VariablesPage-DeleteBtn"
               size="small"
-              :disabled="!selectedVariableId || selectedVariable?.readOnly"
+              :disabled="isSaving || !selectedVariableId || selectedVariable?.readOnly"
               :title="readOnlyReason || undefined"
               @click="handleDelete"
             >
@@ -160,7 +160,7 @@
                 <YIcon name="archive" :height="16" :width="16" />
               </template>
 
-              <template #default>Удалить</template>
+              <template #default>В архив</template>
             </YButton>
           </div>
           <p
@@ -186,12 +186,27 @@
       />
 
       <ModalConfirm
-        :open="isShowConfirm"
+        v-if="archiveCandidate"
+        :open="true"
+        :hide-confirm="usage.length > 0"
+        :cancel-label="usage.length ? 'Закрыть' : 'Отмена'"
+        confirm-label="В архив"
         @unmount-close="hideConfirm"
         @unmount-confirm="confirmDelete"
       >
-        <template #title>Удалить переменную</template>
-        Вы уверены, что хотите удалить переменную?
+        <template #title>{{ usage.length ? 'Переменная используется' : 'Перенести переменную в архив?' }}</template>
+        <template v-if="usage.length">
+          <div class="variables-page__usage">
+            <p>«{{ archiveCandidate.name }}»</p>
+            <p v-if="hasCycleUsage">Сначала перенесите указанные циклы в архив или замените в них переменную.</p>
+            <p v-if="hasOtherUsage">Уберите или замените привязку в перечисленных настройках.</p>
+            <div v-for="group in usage" :key="group.category">
+              <strong>{{ group.category }}</strong>
+              <ul><li v-for="name in group.names" :key="name">{{ name }}</li></ul>
+            </div>
+          </div>
+        </template>
+        <template v-else>Перенести «{{ archiveCandidate.name }}» в архив? Ранее записанные показания сохранятся.</template>
       </ModalConfirm>
     </template>
   </BasePage>
@@ -219,7 +234,7 @@ import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { usePlcStore } from '@/stores/plc';
 import usePlcApi from '@/api/plc';
-import useVariablesApi from '@/api/variables';
+import useVariablesApi, { type VariableUsage } from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
@@ -433,29 +448,45 @@ const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
   }
 };
 
-const isShowConfirm = ref(false);
+const archiveCandidate = ref<IVariable | null>(null);
+const usage = ref<VariableUsage[]>([]);
+const hasCycleUsage = computed(() => usage.value.some(group => group.category.endsWith('циклы')));
+const hasOtherUsage = computed(() => usage.value.some(group => !group.category.endsWith('циклы')));
 
-const handleDelete = () => {
-  if (!selectedVariableId.value) return;
-  isShowConfirm.value = true;
+const handleDelete = async (): Promise<void> => {
+  const candidate = selectedVariable.value;
+  if (!candidate || candidate.readOnly || isSaving.value) return;
+
+  isSaving.value = true;
+  try {
+    const groups = await variablesApi.fetchUsage(candidate.id);
+    if (selectedVariableId.value !== candidate.id) return;
+
+    usage.value = groups;
+    archiveCandidate.value = candidate;
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось проверить связи переменной'), 'e');
+  } finally {
+    isSaving.value = false;
+  }
 };
 
-const hideConfirm = () => {
-  isShowConfirm.value = false;
+const hideConfirm = (): void => {
+  archiveCandidate.value = null;
 };
 
-const confirmDelete = async () => {
-  if (!selectedVariableId.value) return;
+const confirmDelete = async (): Promise<void> => {
+  const id = archiveCandidate.value?.id;
+  if (!id || usage.value.length) return;
   if (isSaving.value) return;
 
   isSaving.value = true;
 
   try {
-    await variablesApi.deleteVariable(selectedVariableId.value);
-    store.deleteVariable(selectedVariableId.value);
-    selectedVariableId.value = null;
-    isShowConfirm.value = false;
-    showMessage('', 'Переменная удалена', 's');
+    await variablesApi.deleteVariable(id);
+    store.deleteVariable(id);
+    if (selectedVariableId.value === id) selectedVariableId.value = null;
+    showMessage('', 'Переменная перенесена в архив', 's');
   } catch (error) {
     showMessage(
       '',
@@ -502,6 +533,25 @@ onMounted(loadVariables);
 </script>
 
 <style scoped>
+.variables-page__usage {
+  max-height: 55vh;
+  overflow: auto;
+  text-align: left;
+}
+
+.variables-page__usage ul {
+  margin: 4px 0 12px;
+  padding-left: 22px;
+}
+
+.variables-page__usage strong {
+  display: block;
+}
+
+.variables-page__usage strong::first-letter {
+  text-transform: uppercase;
+}
+
 .variables-page__content {
   position: relative;
   display: flex;

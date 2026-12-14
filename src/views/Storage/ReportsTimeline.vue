@@ -1053,7 +1053,7 @@ async function exportTimeline(
 
   if (cancelled() || signal.aborted) return;
   if (type === 'print') await printReport(report);
-  else await downloadReport(report, 'отчёт-график-' + dateLabel(from));
+  else showMessage('', await downloadReport(report, 'отчёт-график-' + dateLabel(from)), 's');
 }
 
 defineExpose({ exportTimeline });

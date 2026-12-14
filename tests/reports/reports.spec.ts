@@ -2056,11 +2056,11 @@ test('красная отметка вне сеанса показывает п�
           },
           {
             ...other,
-            marks: [],
-            changes: 0,
-            lastAt: noon,
-            lastValue: 24,
-            lastValueAt: noon
+            marks: [[noon - 1000, noon - 1000], [noon + 900, noon + 900]],
+            changes: 2,
+            lastAt: noon + 900,
+            lastValue: 25,
+            lastValueAt: noon + 900
           }
         ],
         alarms: [noon + 475]
@@ -2078,6 +2078,8 @@ test('красная отметка вне сеанса показывает п�
         extraEvents: 0,
         maxReadingAgeMs: 15000,
         frames: [
+          { recordedAt: at(-2000), checkpoint: true, changes: [{ ...other, value: 23 }] },
+          { recordedAt: at(-1000), checkpoint: false, changes: [{ ...other, value: 24 }] },
           {
             recordedAt: at(0),
             checkpoint: true,
@@ -2085,7 +2087,8 @@ test('красная отметка вне сеанса показывает п�
               { ...flag, value: 0 },
               { ...other, value: 24 }
             ]
-          }
+          },
+          { recordedAt: at(900), checkpoint: false, changes: [{ ...other, value: 25 }] }
         ],
         writes: [
           {
@@ -2220,6 +2223,16 @@ test('красная отметка вне сеанса показывает п�
     '1',
     ''
   ]);
+
+  const filteredDownload = page.waitForEvent('download');
+  await page.getByTestId('Reports-ExportExcel').click();
+  const filteredFile = await (await filteredDownload).path();
+  if (!filteredFile) throw new Error('Файл отчёта не сохранён');
+  const [values] = workbookSections(XLSX.read(await readFile(filteredFile)), ['Значения переменных']);
+  expect(values.rows.map(row => row.slice(0, 3))).toEqual([[flag.name, '0', '1']]);
+  await page.getByTestId('Reports-Print').click();
+  await expect.poll(async () => (await printedSections(page)).find(section => section.name === values.name)?.rows
+    .map(row => row.slice(0, 3))).toEqual([[flag.name, '0', '1']]);
 
   const stamp = eventsTable.getByRole('row').filter({ hasText: alarm.title }).locator('time');
   for (const width of [1920, 1440, 1024, 901, 768, 375]) {

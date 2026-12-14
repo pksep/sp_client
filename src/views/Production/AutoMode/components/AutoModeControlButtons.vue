@@ -6,7 +6,7 @@
       data-testid="AutoModeControlButtons-Start"
       size="small"
       type="primary"
-      :disabled="isCommandPending || cycleStatus === 'running'"
+      :disabled="isStartDisabled || isCommandPending || cycleStatus === 'running'"
       @click="emit('start')"
     >
       <template #left-icon>
@@ -104,6 +104,7 @@ import type { CycleStatus } from '@/stores/interfaces/cycle';
 
 const props = defineProps<{
   cycleStatus: CycleStatus;
+  isStartDisabled: boolean;
   isCommandPending?: boolean;
   isStopPending?: boolean;
   canContinuePausedCycle?: boolean;
