@@ -23,23 +23,6 @@ export interface MonitoringEvent {
   description: string;
 }
 
-export interface MonitoringPage {
-  rows: MonitoringEvent[];
-  next: string | null;
-}
-
-export async function loadMonitoring(
-  params: URLSearchParams,
-  signal: AbortSignal
-): Promise<MonitoringPage> {
-  const response = await serverApi.get(
-    '/system-messages/monitoring?' + params,
-    { request: { signal } }
-  );
-  if (!response.ok) throw new Error('Не удалось загрузить мониторинг');
-
-  return response.json();
-}
 export type MessageTrigger =
   | { kind: 'event'; event: string }
   | {

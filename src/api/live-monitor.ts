@@ -33,6 +33,9 @@ interface Progress {
 }
 
 interface LiveAction extends Progress {
+  at?: string;
+  employee?: string;
+  mode?: 'auto' | 'manual';
   key: string;
   note: string;
   conditions: string[];

@@ -2298,102 +2298,58 @@ test('красная отметка вне сеанса показывает п�
   }
 });
 
-test('мониторинг отдельно фильтрует системные сообщения и аварии режимов за период', async ({
+test('мониторинг отдельно листает сообщения выбранной даты без перезагрузки шкалы', async ({
   page
 }): Promise<void> => {
-  await page.clock.setFixedTime(new Date(2026, 10, 24, 12));
-  const queries: URLSearchParams[] = [];
-  let fail = false;
-  await page.route('**/api/system-messages/monitoring?**', route => {
+  const calls: string[] = [];
+  await page.route('**/api/system-messages/history?**', route => {
     const query = new URL(route.request().url()).searchParams;
-    queries.push(query);
-    if (fail) return route.fulfill({ status: 503, body: '' });
-    const event = {
-      id: '1',
-      createdAt: '2026-11-24T08:00:00.001234Z',
-      description: ''
+    const part = query.get('part');
+    const pageNumber = query.get('page');
+    calls.push([part, pageNumber, query.get('from')].join('/'));
+    const messages = {
+      rows: [
+        {
+          id: pageNumber,
+          createdAt: query.get('from'),
+          source: 'system',
+          severity: 'warning',
+          title: pageNumber === '1' ? 'Проверить датчик' : 'Проверить связь',
+          description: ''
+        }
+      ],
+      more: pageNumber === '1'
     };
-    const rows = [
-      {
-        ...event,
-        source: 'system',
-        severity: 'warning',
-        title: 'Проверить датчик'
-      },
-      {
-        ...event,
-        id: '2',
-        source: 'system',
-        severity: 'emergency',
-        title: 'Превышен предел'
-      },
-      {
-        ...event,
-        source: 'auto',
-        severity: 'emergency',
-        title: 'Сработал аварийный стоп',
-        description:
-          'Не удалось прочитать регистр 16466: Req timed out; err: Timeout'
-      }
-    ].filter(row =>
-      row.source === 'system'
-        ? ['all', row.severity].includes(query.get('severity')!)
-        : query.get('modes') === 'true'
-    );
+
     return route.fulfill({
-      json: query.has('cursor')
-        ? { rows: [], next: null }
-        : { rows, next: 'older' }
+      json:
+        part === 'messages'
+          ? messages
+          : {
+              activity: { events: [], variables: [], sessions: [] },
+              outputs: [],
+              messages,
+              actions: { rows: [], more: false }
+            }
     });
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
   await page.getByRole('button', { name: 'История', exact: true }).click();
-  const toggle = page.getByRole('switch', { name: 'Аварии режимов' });
-  const rows = page.getByRole('table').locator('tbody tr');
-  await expect(rows.filter({ hasText: '16466' })).toContainText(
-    'контроллер не прислал ответ'
-  );
-  await expect(rows).toHaveCount(3);
-  await expect(toggle).toBeChecked();
-  expect(queries[0].get('from')).toBe(new Date(2026, 10, 24).toISOString());
-  expect(queries[0].get('to')).toBe(new Date(2026, 10, 25).toISOString());
-  await page.getByTestId('Monitoring-Type').click();
-  await page.getByText('Предупреждения', { exact: true }).click();
-  await expect(rows).toHaveCount(2);
-  await toggle.click();
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText('Проверить датчик');
-  await page.getByRole('button', { name: 'Далее' }).click();
-  await expect(rows).toHaveCount(0);
-  await expect(
-    page.getByRole('columnheader', { name: 'Источник' })
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Назад' }).click();
-  await expect(rows).toHaveCount(1);
+  const panel = page.getByTestId('Monitor-Messages');
+  await expect(panel).toContainText('Проверить датчик');
+  await panel.getByRole('button', { name: 'Позже' }).click();
+  await expect(panel).toContainText('Проверить связь');
+  expect(calls.filter(item => item.startsWith('period'))).toHaveLength(1);
+  await panel.getByRole('button', { name: 'Ранее' }).click();
+  await expect(panel).toContainText('Проверить датчик');
   await page
-    .getByTestId(
-      'Monitoring-Period-DataPickerRange-Component-Start-Choose-HeaderBtn-Trigger'
-    )
-    .click();
-  await page
-    .getByTestId('Monitoring-Period-DataPickerRange-Component-Start-Component')
-    .getByRole('gridcell', { name: 'November 20th, 2026' })
-    .click();
-  await page
-    .getByTestId('Monitoring-Period-DataPickerRange-Component-End-Component')
-    .getByRole('gridcell', { name: 'November 22nd, 2026' })
-    .click();
-  fail = true;
-  await page.getByTestId('Monitoring-Period-DataPickerRange-Save').click();
-  await expect(
-    page
-      .getByRole('status')
-      .filter({ hasText: 'Не удалось загрузить мониторинг' })
-  ).toBeVisible();
-  expect(queries.at(-1)?.get('to')).toBe(new Date(2026, 10, 23).toISOString());
-  fail = false;
-  await expect(page.getByRole('button', { name: 'Повторить' })).toHaveCount(0);
-  await expect(rows).toHaveCount(1, { timeout: 12000 });
+    .getByTestId('MonitoringHistory')
+    .locator('input[type=date]')
+    .fill('2026-11-20');
+  await expect
+    .poll(() => calls.at(-1))
+    .toBe('period/1/' + new Date(2026, 10, 20).toISOString());
+  await expect(page.getByTestId('TimelineDayChart')).toBeVisible();
 });

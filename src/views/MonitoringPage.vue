@@ -7,18 +7,35 @@
       </YButton>
     </template>
 
-    <MonitoringHistory v-if="history" />
-    <div v-else class="monitor__live" data-testid="LiveMonitor">
-      <header class="monitor__summary">
-        <div class="monitor__time">
+    <div
+      class="monitor__live"
+      :data-testid="history ? 'Monitor-Archive' : 'LiveMonitor'"
+    >
+      <MonitorTimeRange
+        v-if="history"
+        :date="archive.date"
+        :selection="archive.selection"
+        :day="archive.day"
+        :lanes="archive.lanes"
+        :busy="archive.busy"
+        :failed="archive.failed"
+        @date="archive.date = $event"
+        @select="archive.selection = $event"
+        @retry="archive.retry"
+      />
+      <header
+        v-if="!history || panel?.employee || panel?.mode"
+        class="monitor__summary"
+      >
+        <div v-if="!history" class="monitor__time">
           <span>Дата и время</span>
           <strong>{{ live.failed ? '–' : dateTime.format(live.now) }}</strong>
         </div>
-        <div>
+        <div v-if="!history || panel?.employee">
           <span>ФИО</span>
           <strong>{{ panel?.employee || '–' }}</strong>
         </div>
-        <div>
+        <div v-if="!history || panel?.mode">
           <span>Режим</span>
           <strong>{{ panel?.mode ? modes[panel.mode] : '–' }}</strong>
         </div>
@@ -36,10 +53,16 @@
             </template>
           </strong>
         </div>
-        <YButton v-if="live.failed" :size="SizesEnum.small" @click="live.retry"
+        <YButton
+          v-if="!history && live.failed"
+          :size="SizesEnum.small"
+          @click="live.retry"
           >Повторить</YButton
         >
-        <div v-else-if="live.panels.length > 1" class="monitor__sessions">
+        <div
+          v-else-if="!history && live.panels.length > 1"
+          class="monitor__sessions"
+        >
           <button
             v-for="session in live.panels"
             :key="session.id"
@@ -52,17 +75,45 @@
         </div>
       </header>
 
-      <div class="monitor__columns" data-testid="Monitor-Tables">
+      <div
+        :key="history ? archive.range.from + '-' + archive.range.to : 'live'"
+        class="monitor__columns"
+        data-testid="Monitor-Tables"
+      >
         <section
           class="monitor__panel monitor__messages"
           data-testid="Monitor-Messages"
         >
           <div class="monitor__heading">
             <h2>Сообщения</h2>
-            <span v-if="live.count" class="monitor__count">{{
+            <span v-if="!history && live.count" class="monitor__count">{{
               live.count
             }}</span>
-            <div v-if="live.offset || live.canGoBack" class="monitor__pages">
+            <div
+              v-if="
+                history && (archive.messagePage > 1 || archive.moreMessages)
+              "
+              class="monitor__pages"
+            >
+              <button
+                type="button"
+                :disabled="archive.busy || archive.messagePage <= 1"
+                @click="archive.changePage('messages', archive.messagePage - 1)"
+              >
+                Ранее
+              </button>
+              <button
+                type="button"
+                :disabled="archive.busy || !archive.moreMessages"
+                @click="archive.changePage('messages', archive.messagePage + 1)"
+              >
+                Позже
+              </button>
+            </div>
+            <div
+              v-else-if="!history && (live.offset || live.canGoBack)"
+              class="monitor__pages"
+            >
               <button
                 type="button"
                 :disabled="!live.offset"
@@ -79,7 +130,7 @@
               </button>
             </div>
           </div>
-          <div class="monitor__scroll">
+          <div :key="archive.messagePage" class="monitor__scroll">
             <table aria-label="Сообщения">
               <thead>
                 <tr>
@@ -89,7 +140,10 @@
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in live.messages" :key="row.source + row.id">
+                <tr
+                  v-for="row in history ? archive.messages : live.messages"
+                  :key="row.source + row.id"
+                >
                   <td class="monitor__time">
                     <time :datetime="row.createdAt">
                       {{ messageDate.format(new Date(row.createdAt)) }}
@@ -128,6 +182,25 @@
         <section class="monitor__panel" data-testid="Monitor-Actions">
           <div class="monitor__heading">
             <h2>Действия</h2>
+            <div
+              v-if="history && (archive.actionPage > 1 || archive.moreActions)"
+              class="monitor__pages"
+            >
+              <button
+                type="button"
+                :disabled="archive.busy || archive.actionPage <= 1"
+                @click="archive.changePage('actions', archive.actionPage - 1)"
+              >
+                Ранее
+              </button>
+              <button
+                type="button"
+                :disabled="archive.busy || !archive.moreActions"
+                @click="archive.changePage('actions', archive.actionPage + 1)"
+              >
+                Позже
+              </button>
+            </div>
             <span
               v-if="panel?.cycle && panel.actions.length"
               class="monitor__count"
@@ -135,7 +208,7 @@
               {{ panel.cycle.done ?? 0 }} из {{ panel.cycle.total || '∞' }}
             </span>
           </div>
-          <div ref="actions" class="monitor__scroll">
+          <div ref="actions" :key="archive.actionPage" class="monitor__scroll">
             <table aria-label="Действия">
               <colgroup>
                 <col class="monitor__index" />
@@ -157,9 +230,29 @@
                   :key="row.key"
                   :class="{ monitor__current: row.status === 'running' }"
                 >
-                  <td>{{ index + 1 }}</td>
                   <td>
+                    {{
+                      index + 1 + (history ? 50 * (archive.actionPage - 1) : 0)
+                    }}
+                  </td>
+                  <td>
+                    <time
+                      v-if="row.at"
+                      class="monitor__condition monitor__timestamp"
+                      :datetime="row.at"
+                      >{{ messageTime.format(new Date(row.at)) }}</time
+                    >
                     {{ row.name }}
+                    <div
+                      v-if="
+                        row.mode &&
+                        (row.mode !== panel?.mode ||
+                          row.employee !== panel?.employee)
+                      "
+                      class="monitor__condition"
+                    >
+                      {{ modes[row.mode] }} · {{ row.employee }}
+                    </div>
                     <div
                       v-for="(condition, n) in row.conditions"
                       :key="n"
@@ -193,13 +286,16 @@
             <h2>{{ column.title }}</h2>
           </div>
           <div class="monitor__scroll">
-            <table :aria-label="column.title">
+            <table
+              :class="{ 'monitor__archive-values': history }"
+              :aria-label="column.title"
+            >
               <colgroup>
                 <col class="monitor__index" />
                 <col />
                 <col style="width: 15%" />
                 <col style="width: 15%" />
-                <col style="width: 29%" />
+                <col v-if="!history" style="width: 29%" />
               </colgroup>
               <thead>
                 <tr>
@@ -207,7 +303,7 @@
                   <th>Наименование</th>
                   <th>Было</th>
                   <th>Стало</th>
-                  <th>Примечание</th>
+                  <th v-if="!history">Примечание</th>
                 </tr>
               </thead>
               <tbody>
@@ -235,7 +331,7 @@
                   <td class="monitor__number">
                     <strong>{{ value(row.current, row.unit) }}</strong>
                   </td>
-                  <td>{{ row.note }}</td>
+                  <td v-if="!history">{{ row.note }}</td>
                 </tr>
               </tbody>
             </table>
@@ -244,7 +340,7 @@
       </div>
     </div>
     <ReadingDetails
-      v-if="selected"
+      v-if="selected && (!history || archive.series)"
       :name="selected.name"
       :unit="selected.unit"
       :period="period"
@@ -258,14 +354,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
 import { Button as YButton, SizesEnum } from '@pksep/yui';
 import { liveStatus, type LiveReading } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { describeJournalError } from '@/utils/journal-presentation';
-import MonitoringHistory from './Monitoring/MonitoringHistory.vue';
+import { useMonitorHistory } from './Monitoring/useMonitorHistory';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
 const modes = { auto: 'Автоматический', manual: 'Ручной' };
@@ -292,18 +388,25 @@ function value(reading: number | null, unit: string): string {
 const ReadingDetails = defineAsyncComponent(
   () => import('./Storage/ReadingDetails.vue')
 );
+const MonitorTimeRange = defineAsyncComponent(
+  () => import('./Monitoring/MonitorTimeRange.vue')
+);
 const history = ref(false);
+const archive = reactive(useMonitorHistory(history));
 const actions = ref<HTMLElement>();
 const live = useLiveMonitor();
 const sessionId = ref<number>();
 const selected = ref<LiveReading>();
-const panel = computed(
-  () =>
-    live.panels.find(session => session.id === sessionId.value) ??
-    live.panels[0]
+const panel = computed(() =>
+  history.value
+    ? archive.panel
+    : live.panels.find(session => session.id === sessionId.value) ??
+      live.panels[0]
 );
 
 const points = computed<DisplayReadingPoint[]>(() => {
+  if (history.value) return archive.series ?? [];
+
   const id = selected.value?.id;
   if (id === undefined) return [];
 
@@ -311,6 +414,11 @@ const points = computed<DisplayReadingPoint[]>(() => {
 });
 
 const period = computed(() => {
+  if (history.value)
+    return (
+      sampleTime(archive.range.from) + ' – ' + sampleTime(archive.range.to)
+    );
+
   const first = points.value[0];
   const last = points.value.at(-1);
   return first && last && first.at !== last.at
@@ -324,13 +432,17 @@ function formatSelected(reading: number): string {
 
 function openDetails(row: LiveReading): void {
   selected.value = row;
-  live.selectVariable(row.id);
+  if (history.value) archive.selectVariable(row);
+  else live.selectVariable(row.id);
 }
 
 function closeDetails(): void {
   selected.value = undefined;
   live.selectVariable();
+  archive.selectVariable();
 }
+
+watch(history, closeDetails);
 
 watch(panel, (current, previous) => {
   const row = selected.value;
@@ -374,8 +486,11 @@ watch(
 .monitor__variable:focus-within {
   background: var(--blue10, #eaf4ff);
 }
-.monitor__variable-name {
+.monitor .monitor__variable-name {
   display: block;
+  height: auto;
+  min-height: 25px;
+  white-space: normal;
   width: 100%;
   border: none;
   padding: 0;
@@ -563,6 +678,17 @@ watch(
   white-space: nowrap;
 }
 .monitor__number {
+  font-variant-numeric: tabular-nums;
+}
+.monitor table.monitor__archive-values {
+  table-layout: auto;
+}
+.monitor .monitor__archive-values .monitor__number {
+  width: 1%;
+  white-space: nowrap;
+}
+.monitor__timestamp {
+  display: block;
   font-variant-numeric: tabular-nums;
 }
 .monitor__condition {

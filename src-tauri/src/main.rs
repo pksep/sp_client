@@ -33,11 +33,28 @@ fn restart_after_update(app: tauri::AppHandle) {
     app.request_restart();
 }
 
-fn main() {
-    #[cfg(target_os = "linux")]
-    if std::env::args_os().any(|arg| arg == "--software-rendering") {
+#[cfg(target_os = "linux")]
+fn configure_renderer() {
+    // WebKitGTK selects its backing store once, before the first webview.
+    let software = std::env::args_os().any(|arg| arg == "--software-rendering");
+    let native = std::env::args_os().any(|arg| arg == "--native-rendering");
+    let pi4 = std::fs::read_to_string("/proc/device-tree/model")
+        .map(|model| model.starts_with("Raspberry Pi 4 Model B"))
+        .unwrap_or(false);
+
+    if (software || (pi4 && !native))
+        && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+    {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+    if software {
         std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "true");
     }
+}
+
+fn main() {
+    #[cfg(target_os = "linux")]
+    configure_renderer();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -51,7 +68,11 @@ fn main() {
                 journal::install(dir);
                 log::info!("Запуск Smart Press {}", app.package_info().version);
                 #[cfg(target_os = "linux")]
-                log::info!("LIBGL_ALWAYS_SOFTWARE={:?}", std::env::var_os("LIBGL_ALWAYS_SOFTWARE"));
+                log::info!(
+                    "WEBKIT_DISABLE_DMABUF_RENDERER={:?}, LIBGL_ALWAYS_SOFTWARE={:?}",
+                    std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER"),
+                    std::env::var_os("LIBGL_ALWAYS_SOFTWARE")
+                );
             }
             app.manage(resources::Resources::start());
             Ok(())

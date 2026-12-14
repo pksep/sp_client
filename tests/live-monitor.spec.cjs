@@ -150,7 +150,12 @@ async function setup(page) {
       '/api/auth/check': { ok: true, user },
       '/api/health': { status: 'ok' },
       '/api/system-settings': { workMode: null },
-      '/api/system-messages/monitoring': { rows: [], next: null },
+      '/api/system-messages/history': {
+        activity: { events: [], sessions: [], variables: [] },
+        messages: { rows: [], more: false },
+        actions: { rows: [], more: false },
+        outputs: []
+      },
       '/api/system-messages/feed': { history: [], cursor: '1', messages: [] }
     };
     if (path === '/api/system-messages/feed')
@@ -205,6 +210,154 @@ test('график из входов и выходов обновляется т
   await expect(modal).toContainText('Стало');
   await modal.getByRole('button', { name: 'Закрыть', exact: true }).click();
   await expect.poll(() => state.ids.at(-1)).toBeNull();
+});
+
+test('мониторинг выбирает время и обновляет четыре таблицы без старой страницы', async ({
+  page
+}) => {
+  const state = await setup(page);
+  const periods = [];
+  const graphs = [];
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const hour = 3600000;
+  let fail = false;
+  await page.route('**/api/system-messages/history?**', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const from = Date.parse(query.get('from'));
+    const to = Date.parse(query.get('to'));
+    const at = new Date(+day + 9 * hour).toISOString();
+    if (query.get('part') === 'points') {
+      graphs.push([from, to, query.get('variableId')]);
+      return route.fulfill({
+        json: {
+          rows: [
+            { variableId: 8, at, previous: 0, value: 17, connected: true }
+          ],
+          more: false
+        }
+      });
+    }
+    periods.push([from, to]);
+    if (fail) return route.fulfill({ status: 503, body: '' });
+    const selected = to - from < 3 * hour;
+    const label = selected ? 'Утро' : 'Сутки';
+    const action = {
+      key: 'a',
+      at,
+      mode: 'manual',
+      employee: 'Петров',
+      name: label + ' движение',
+      note: '',
+      status: 'completed'
+    };
+    const track = {
+      id: 8,
+      name: label + ' частота',
+      unit: 'number',
+      marks: [],
+      lastAt: +day + 9 * hour,
+      firstValue: 0,
+      lastValue: 17
+    };
+
+    return route.fulfill({
+      json: {
+        activity: {
+          from: new Date(from).toISOString(),
+          events: [],
+          sessions: [],
+          runs: [],
+          alarms: [],
+          variables: [
+            track,
+            { ...track, id: 9, name: label + ' давление', lastValue: 22 }
+          ]
+        },
+        messages: {
+          rows: [
+            {
+              id: 'm',
+              createdAt: at,
+              severity: 'info',
+              source: 'system',
+              title: label + ' сообщение',
+              description: ''
+            }
+          ],
+          more: false
+        },
+        actions: { rows: [action], more: false },
+        outputs: [8]
+      }
+    });
+  });
+  await page.goto('/monitoring');
+  await page.getByRole('button', { name: 'История', exact: true }).click();
+  const messages = page.getByTestId('Monitor-Messages');
+  await expect(messages).toContainText('Сутки сообщение');
+  await expect(
+    page.getByRole('switch', { name: 'Аварии режимов' })
+  ).toHaveCount(0);
+  const canvas = page.getByTestId('TimelineDayChart').locator('canvas');
+  const box = await canvas.boundingBox();
+  const gutter = Math.min(146, Math.max(88, Math.round(box.width * 0.11)));
+  const x = t => box.x + gutter + ((box.width - gutter - 5) * t) / 24;
+  const y = box.y + 13;
+
+  await page.mouse.move(x(10), y);
+  await page.mouse.down();
+  await page.mouse.move(x(8), y, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByTestId('TimelineSelection')).toBeVisible();
+  await expect(messages).toContainText('Утро сообщение');
+  await expect(page.getByTestId('Monitor-Actions')).toContainText(
+    'Утро движение'
+  );
+  await expect(page.getByTestId('Monitor-outputs')).toContainText(
+    'Утро частота'
+  );
+  await expect(page.getByTestId('Monitor-inputs')).toContainText(
+    'Утро давление'
+  );
+  expect(Math.abs(periods.at(-1)[0] - (+day + 8 * hour))).toBeLessThan(120000);
+  expect(graphs).toEqual([]);
+
+  const times = page
+    .getByTestId('MonitoringHistory')
+    .locator('input[type=time]');
+  await times.first().fill('08:00:00');
+  await times.last().fill('10:00:00');
+  await expect
+    .poll(() => periods.at(-1))
+    .toEqual([+day + 8 * hour, +day + 10 * hour]);
+  await page.getByTestId('Monitor-outputs').locator('tbody tr').first().click();
+  const details = page.getByTestId('ReadingDetails');
+  await expect(details).toContainText('Утро частота');
+  await expect(details).toContainText('17');
+  expect(graphs).toEqual([[+day + 8 * hour, +day + 10 * hour, '8']]);
+  await details.getByRole('button', { name: 'Закрыть', exact: true }).click();
+
+  await page.mouse.click(x(9), y);
+  await expect(page.getByTestId('Monitor-Instant')).toBeVisible();
+  await expect.poll(() => periods.at(-1)[1] - periods.at(-1)[0]).toBe(1000);
+  await canvas.press('ArrowRight');
+  await canvas.press('Escape');
+  await expect(messages).toContainText('Сутки сообщение');
+  fail = true;
+  await times.first().fill('07:00:00');
+  await expect(
+    page.getByRole('button', { name: 'Повторить', exact: true })
+  ).toBeVisible();
+  await expect(messages.locator('tbody tr')).toHaveCount(0);
+  fail = false;
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click();
+  await expect(messages).toContainText('Сутки сообщение');
+  await page
+    .getByRole('button', { name: 'К мониторингу', exact: true })
+    .click();
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Иванов');
+  expect(state.ids.filter(Boolean)).toHaveLength(0);
 });
 
 test('параметр demo не подменяет реальные данные на странице', async ({
