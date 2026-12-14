@@ -1047,28 +1047,20 @@ const handleVariableValues = (values: VariableValueEvent[]): void => {
     if (!props.showLiveGaugeValuesOutsideRecording) return;
 
     const gaugeVariableIds = new Set(getActiveGaugeVariableIds());
-    const nextGaugeValues = pendingVariableValues ?? {
-      ...variableValues.value
-    };
-    let hasGaugeValues = false;
+    const nextGaugeValues: Record<number, number> = {};
 
     values.forEach(item => {
       if (!gaugeVariableIds.has(item.variableId)) return;
 
       nextGaugeValues[item.variableId] = item.value;
-      hasGaugeValues = true;
     });
 
-    if (hasGaugeValues) {
-      pendingVariableValues = nextGaugeValues;
-      scheduleChartRender();
-    }
+    pendingVariableValues = nextGaugeValues;
+    scheduleChartRender();
     return;
   }
 
-  const nextVariableValues = pendingVariableValues ?? {
-    ...variableValues.value
-  };
+  const nextVariableValues: Record<number, number> = {};
   const elapsedMs = getRecordingElapsedMs();
   const schedulesByVariableId = new Map<number, ISchedule[]>();
 
