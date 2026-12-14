@@ -42,7 +42,7 @@
         </YHeadTableRowNew>
       </template>
       <template #body>
-        <YTableRowNew v-for="(point, index) in points" :key="index">
+        <YTableRowNew v-for="(point, index) in changes" :key="index">
           <YTableTd>{{ sampleTime(point.at) }}</YTableTd>
           <YTableTd class="reading-details__value">{{
             format(point.previous)
@@ -77,16 +77,27 @@ import {
 } from '@pksep/yui';
 import ModalRight from '@/UI/ModalRight.vue';
 import { sensorLineOption } from '@/components/SensorDashboard/sensor-line-option';
-import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
+import {
+  readingChanges,
+  sampleTime,
+  type DisplayReadingPoint,
+  type ReadingPoint
+} from '@/utils/report-series';
 
 const props = defineProps<{
   name: string;
   period: string;
   unit: string;
   points: DisplayReadingPoint[];
+  source: ReadingPoint[];
+  initial: number | null;
   format: (value: number) => string;
 }>();
 const emit = defineEmits<{ close: [] }>();
+
+const changes = computed(() =>
+  readingChanges(props.source, props.initial, props.format)
+);
 
 const chart = computed(() => {
   const data: Array<[number, number | '-']> = [];

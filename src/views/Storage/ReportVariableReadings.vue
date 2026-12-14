@@ -68,12 +68,12 @@
           <YTableTd v-observe-trend="reading.id">
             <button
               v-if="!loading && reading.hasHistory.value"
-              :disabled="!reading.source.value.length"
+              :aria-busy="openingId === reading.id"
               type="button"
               class="reading-preview"
               :aria-label="'Открыть график · ' + reading.name"
               aria-haspopup="dialog"
-              @click="selectedId = reading.id"
+              @click="openDetails(reading.id)"
             >
               <svg
                 viewBox="0 0 100 24"
@@ -92,23 +92,31 @@
       :name="selected.name"
       :unit="selected.unit"
       :period="period || sampleTime(cursor)"
-      :points="selected.chart.value.points"
+      :points="detailPoints"
+      :source="selected.source.value"
+      :initial="selected.initial"
       :format="formatSelectedValue"
       @close="selectedId = null"
     />
   </section>
 </template>
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
+import { showMessage } from '@/utils';
 import {
   groupReadingPoints,
   periodTrendPath,
   resolveReadingPoints,
   sampleTime,
   seriesShape,
+  type DisplayReadingPoint,
   type ReadingPoint
 } from '@/utils/report-series';
-import { reportCellText, type ReportCell, type ReportSection } from '@/utils/report-export';
+import {
+  reportCellText,
+  type ReportCell,
+  type ReportSection
+} from '@/utils/report-export';
 import {
   Checkbox as YCheckbox,
   Skeleton as YSkeleton,
@@ -294,29 +302,122 @@ const filteredReadings = computed(() => {
         a.id - b.id
     )
     .map(reading => {
-      const rawPoints = series.value.get(reading.id) ?? [];
-      const initial = periodSummary.value ? reading.previousValue : minuteBaseline.value.get(reading.id);
+      const rawPoints =
+        series.value.get(reading.id) ??
+        snapshot.value.groups.get(reading.id) ??
+        [];
+      const initial = periodSummary.value
+        ? reading.previousValue
+        : minuteBaseline.value.get(reading.id);
       const start = reading.previousValue ?? initial ?? 0;
       const end = reading.value ?? reading.lastValue ?? start;
-      const source = computed(() => props.deferredPoints ? trendCache.get(reading.id)?.points ?? [] : rawPoints);
-      const hasHistory = computed(() => source.value.length > 0 || reading.previousValue != null || reading.lastValue != null);
+      const source = computed(() =>
+        props.deferredPoints
+          ? trendCache.get(reading.id)?.points ?? []
+          : rawPoints
+      );
+      const hasHistory = computed(
+        () =>
+          source.value.length > 0 ||
+          reading.previousValue != null ||
+          reading.lastValue != null
+      );
       const chart = computed(() => {
         const points = resolveReadingPoints(source.value, initial ?? 0);
-        const path = periodSummary.value && props.to !== undefined && hasHistory.value
-          ? periodTrendPath(points, props.from, props.to, start, end)
-          : seriesShape(points, 100, 24).path;
+        const path =
+          periodSummary.value && props.to !== undefined && hasHistory.value
+            ? periodTrendPath(points, props.from, props.to, start, end)
+            : seriesShape(points, 100, 24).path;
 
         return { points, path };
       });
-      const label = duplicateNames.value.has(reading.name) ? reading.name + ' №' + reading.id : reading.name;
+      const label = duplicateNames.value.has(reading.name)
+        ? reading.name + ' №' + reading.id
+        : reading.name;
 
-      return { ...reading, chart, source, hasHistory, label, before: readingCell(start, reading.unit), after: readingCell(end, reading.unit) };
+      return {
+        ...reading,
+        initial: initial ?? null,
+        start,
+        end,
+        chart,
+        source,
+        hasHistory,
+        label,
+        before: readingCell(start, reading.unit),
+        after: readingCell(end, reading.unit)
+      };
     });
 });
 const selectedId = ref<number | null>(null);
 const selected = computed(() =>
   filteredReadings.value.find(row => row.id === selectedId.value)
 );
+
+const openingId = ref<number | null>(null);
+
+watch(
+  () => props.periodKey,
+  (): void => {
+    openingId.value = null;
+    selectedId.value = null;
+  }
+);
+
+async function openDetails(id: number): Promise<void> {
+  if (openingId.value === id) return;
+
+  openingId.value = id;
+  try {
+    if (props.deferredPoints) {
+      await loadTrends([id], props.pointsUntil ?? props.from);
+    }
+    if (openingId.value === id) selectedId.value = id;
+  } catch (error: unknown) {
+    if (
+      openingId.value === id &&
+      !(error instanceof DOMException && error.name === 'AbortError')
+    ) {
+      showMessage(
+        '',
+        'Не удалось загрузить график. Нажмите на него ещё раз.',
+        'e'
+      );
+    }
+  } finally {
+    if (openingId.value === id) openingId.value = null;
+  }
+}
+
+const detailPoints = computed((): DisplayReadingPoint[] => {
+  const row = selected.value;
+  if (!row) return [];
+
+  const points = row.chart.value.points;
+  const from = props.from;
+  const to = props.to ?? props.cursor;
+  if (points.length > 1 || to <= from) return points;
+
+  const first = points[0];
+  const start = first?.previous ?? row.start;
+  const end = first?.value ?? row.end;
+  const result: DisplayReadingPoint[] = [];
+
+  if (!first || first.at > from) {
+    result.push({ at: from, previous: start, value: start, connected: false });
+  }
+  if (first) result.push({ ...first, connected: true });
+  if (!first || first.at < to) {
+    result.push({
+      at: to,
+      previous: end,
+      value: end,
+      connected: !!first || start === end
+    });
+  }
+
+  return result;
+});
 
 function formatSelectedValue(value: number): string {
   return formatValue(value, selected.value?.unit ?? 'number');

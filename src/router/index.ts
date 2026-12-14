@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import { ConflictError } from '@pksep/reqi';
 import {
   createRouter,
   createWebHistory,
@@ -34,56 +35,75 @@ let modeSessionTransition: Promise<void> = Promise.resolve();
 let refreshPending = false;
 let pageUnloading = false;
 
-const syncModeSession = (refresh: boolean): Promise<void> => {
+const syncModeSession = (
+  nextMode: ProductionJournalMode | null,
+  refresh = false
+): Promise<void> => {
   const transition = modeSessionTransition.then(async (): Promise<void> => {
-    if (pageUnloading) return;
+    if (pageUnloading || (refresh && requestedMode !== nextMode)) return;
 
-    const nextMode = requestedMode;
-    const previous = activeWorkModeSession;
-    if (previous && previous.mode !== nextMode) {
+    if (!nextMode) {
+      const previous = activeWorkModeSession;
+      activeWorkModeSession = null;
+      requestedMode = null;
+      if (!previous) return;
+
       try {
         await journalsApi.recordModeExit(previous.mode, previous.id);
-        activeWorkModeSession = null;
       } catch (error) {
         console.error('Не удалось зафиксировать выход из режима', error);
       }
+      return;
     }
 
-    if (!nextMode || pageUnloading || (!refresh && previous?.mode === nextMode))
-      return;
-
+    // Сервер закрывает прежний режим этой вкладки только после подтверждения нового.
     const session = await journalsApi.recordModeEntry(nextMode);
-    if (!session) return;
+    if (!session?.id) throw new Error('Вход в режим не подтверждён');
 
     if (pageUnloading) {
       journalsApi.recordModeExitOnUnload(nextMode, session.id);
       return;
     }
 
+    requestedMode = nextMode;
     activeWorkModeSession = { id: session.id, mode: nextMode };
   });
 
-  modeSessionTransition = transition.catch(error => {
-    console.error('Не удалось подтвердить сеанс рабочего режима', error);
-  });
+  modeSessionTransition = transition.catch((): void => undefined);
 
   return transition;
 };
 
-const transitionWorkMode = async (
-  nextMode: ProductionJournalMode | null
-): Promise<void> => {
-  requestedMode = nextMode;
-
-  try {
-    await syncModeSession(false);
-  } catch {
-    showMessage('', 'Не удалось начать запись работы в режиме', 'e');
-  }
-};
-
 export const closeActiveWorkModeSession = (): Promise<void> =>
-  transitionWorkMode(null);
+  syncModeSession(null);
+
+function notifyModeUnavailable(error?: unknown): void {
+  if (error instanceof ConflictError) {
+    showMessage('', error.message, 'w');
+    return;
+  }
+
+  showMessage(
+    '',
+    'Не удалось проверить доступ к режиму. Повторите попытку.',
+    'e'
+  );
+}
+
+function denyModeEntry(
+  from: RouteLocationNormalized,
+  error?: unknown
+): false | '/' {
+  if (from.matched.length) {
+    notifyModeUnavailable(error);
+    return false;
+  }
+
+  // При прямой ссылке показываем сообщение после очистки уведомлений на главной.
+  void router.isReady().then(() => notifyModeUnavailable(error));
+
+  return '/';
+}
 
 window.addEventListener(SESSION_EXPIRED_EVENT, async (): Promise<void> => {
   activeWorkModeSession = null;
@@ -108,10 +128,21 @@ const refreshWorkMode = async (): Promise<void> => {
 
   refreshPending = true;
 
+  const mode = requestedMode;
+
   try {
-    await syncModeSession(true);
-  } catch {
-    // Соединение с сервером проверяется отдельно, регистрация повторится.
+    await syncModeSession(mode, true);
+  } catch (error) {
+    if (
+      error instanceof ConflictError &&
+      mode === requestedMode &&
+      !pageUnloading
+    ) {
+      activeWorkModeSession = null;
+      requestedMode = null;
+      await router.replace('/');
+      notifyModeUnavailable(error);
+    }
   } finally {
     refreshPending = false;
   }
@@ -164,16 +195,10 @@ router.beforeEach(async (to, from) => {
 
     const authorization = await isAuth(to, from);
 
-    const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
     if (authorization === 'unavailable') {
-      requestedMode = nextMode;
-      return true;
-    }
+      if (!isWorkMode(to.meta.workMode)) return true;
 
-    if (authorization === true) {
-      await transitionWorkMode(nextMode);
-    } else {
-      await transitionWorkMode(null);
+      return denyModeEntry(from);
     }
 
     return authorization;
@@ -185,6 +210,18 @@ router.beforeEach(async (to, from) => {
       'e'
     );
     return false;
+  }
+});
+
+router.beforeResolve(async (to, from) => {
+  const mode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
+
+  try {
+    await syncModeSession(mode);
+
+    return true;
+  } catch (error) {
+    return denyModeEntry(from, error);
   }
 });
 

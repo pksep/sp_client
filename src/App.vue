@@ -26,7 +26,10 @@
             >
               <router-view />
             </FactorySettingsGate>
-            <router-view v-else />
+            <router-view
+              v-else
+              :key="route.name === 'auto-mode' ? route.fullPath : undefined"
+            />
           </template>
           <template #fallback>
             <Loader />

@@ -23,6 +23,15 @@
         </router-link>
 
         <router-link
+          data-testid="SettingsPage-Link-TestCycles"
+          :to="{ name: 'test-cycles' }"
+        >
+          <Card class="setting-card" data-testid="SettingsPage-Card-TestCycles">
+            <template #default>Тестовые циклы</template>
+          </Card>
+        </router-link>
+
+        <router-link
           data-testid="SettingsPage-Link-Operations"
           :to="{ name: 'operations' }"
         >

@@ -81,6 +81,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { observerRoutes } from '@/components/Users/constants/roles';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemSettingsStore } from '@/stores/system-settings';
 import { useDesktopUpdateStore } from '@/stores/desktop-update';
@@ -100,7 +101,7 @@ const sections = [
     label: 'Аналитика',
     routes: ['monitoring', 'storage', 'observer-mode', 'action-history']
   },
-  { id: 'other', label: 'Остальное', routes: ['equipment-testing'] }
+  { id: 'other', label: 'Остальное', routes: [] }
 ];
 
 const groups = computed(() =>
@@ -112,7 +113,12 @@ const groups = computed(() =>
         .filter(name => router.hasRoute(name))
         .flatMap(name => {
           const { meta } = router.resolve({ name });
-          if (meta.requiresAdmin && !auth.isAdmin) return [];
+          if (
+            auth.isObserver
+              ? !observerRoutes.has(name)
+              : meta.requiresAdmin && !auth.isAdmin
+          )
+            return [];
 
           return [
             {

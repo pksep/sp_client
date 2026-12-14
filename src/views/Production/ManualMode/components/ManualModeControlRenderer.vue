@@ -208,6 +208,7 @@
           :style="getCellStyles(control, 'single')"
         >
           <OnOffSwitch
+            :disable-on="isPending(control.id)"
             :model-value="getToggleControlValue(control)"
             @update:model-value="value => switchControl(control, value)"
           />

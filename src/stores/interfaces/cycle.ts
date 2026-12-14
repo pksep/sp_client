@@ -19,11 +19,19 @@ export interface ICycleAction {
   isOperationOutdated?: boolean;
 }
 
+export interface CycleTest {
+  id: number;
+  name: string;
+  description: string | null;
+  passed: boolean;
+}
+
 export interface ICycle {
   id: number;
   name: string;
   description: string;
   isArchived?: boolean;
+  isTest?: boolean;
   actions: ICycleAction[];
   stopActions: ICycleAction[];
   pauseActions: ICycleAction[];

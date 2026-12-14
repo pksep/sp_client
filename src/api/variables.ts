@@ -39,6 +39,19 @@ export interface VariableUsage {
   names: string[];
 }
 
+export interface RegisterConflict {
+  id: number;
+  name: string;
+  registerAddress: number;
+  registerCount: number;
+}
+
+export interface RegisterCheck {
+  plcId: number | null;
+  registerCount: number;
+  conflicts: RegisterConflict[];
+}
+
 type ServerVariablePayload = {
   name: string;
   description?: string;
@@ -131,12 +144,29 @@ const useVariablesApi = () => {
     return (res as IServerVariable[]).map(mapServerVariable);
   };
 
-  const createVariable = async (
+  const checkRegisters = async (
     variable: Omit<IVariable, 'id'>
+  ): Promise<RegisterCheck> => {
+    const result = await serverApi.post<RegisterCheck>(
+      '/variables/register-conflicts',
+      mapVariablePayload(variable),
+      { parsed: true }
+    );
+    if (!result || typeof result !== 'object' || !('conflicts' in result) ||
+      !Array.isArray(result.conflicts)) {
+      throw new Error('Не удалось проверить занятость регистров');
+    }
+
+    return result;
+  };
+
+  const createVariable = async (
+    variable: Omit<IVariable, 'id'>,
+    confirmedConflicts?: RegisterConflict[]
   ): Promise<IVariable> => {
     const res = await serverApi.post(
       '/variables',
-      mapVariablePayload(variable),
+      { ...mapVariablePayload(variable), confirmedConflicts },
       {
         parsed: true
       }
@@ -182,6 +212,7 @@ const useVariablesApi = () => {
 
   return {
     fetchVariables,
+    checkRegisters,
     createVariable,
     updateVariable,
     deleteVariable,

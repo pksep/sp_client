@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { useAuthStore } from '@/stores/auth';
 import { workModeTabId } from '@/utils/work-mode-tab';
 import PATH_TO_SERVER from '@/utils/path';
 
@@ -104,7 +105,11 @@ export const createCycleSocket = (): Socket => {
     path: '/socket.io/',
     autoConnect: false,
     withCredentials: true,
-    auth: { workModeTab: workModeTabId },
+    auth: callback =>
+      callback({
+        workModeTab: workModeTabId,
+        token: useAuthStore().getAuth?.token
+      }),
     transports: ['websocket'],
     forceNew: true
   });

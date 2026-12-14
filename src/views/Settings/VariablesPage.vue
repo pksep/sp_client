@@ -157,10 +157,10 @@
               @click="handleDelete"
             >
               <template #left-icon>
-                <YIcon name="archive" :height="16" :width="16" />
+                <YIcon :name="IconNameEnum.trash" :height="16" :width="16" />
               </template>
 
-              <template #default>В архив</template>
+              <template #default>Удалить</template>
             </YButton>
           </div>
           <p
@@ -186,27 +186,48 @@
       />
 
       <ModalConfirm
+        v-if="duplicate"
+        :open="true"
+        data-testid="VariablesPage-Duplicate"
+        confirm-label="Всё равно создать"
+        cancel-label="Отмена"
+        @unmount-close="duplicate = null"
+        @unmount-confirm="confirmDuplicate"
+      >
+        <template #title>Адрес регистра уже используется</template>
+        <div class="variables-page__usage">
+          <p>ПЛК «{{ getPlcName(duplicate.plcId) }}»</p>
+          <ul>
+            <li v-for="item in duplicate.conflicts" :key="item.id">
+              «{{ item.name }}» · {{ registerRange(item.registerAddress, item.registerCount) }}
+            </li>
+          </ul>
+          Создать переменную «{{ duplicate.payload.name }}»
+          ({{ registerRange(duplicate.payload.registerAddress, duplicate.registerCount) }}) на этом ПЛК?
+        </div>
+      </ModalConfirm>
+
+      <ModalConfirm
         v-if="archiveCandidate"
+        width="min(620px, calc(100vw - 32px))"
         :open="true"
         :hide-confirm="usage.length > 0"
         :cancel-label="usage.length ? 'Закрыть' : 'Отмена'"
-        confirm-label="В архив"
+        confirm-label="Удалить"
         @unmount-close="hideConfirm"
         @unmount-confirm="confirmDelete"
       >
-        <template #title>{{ usage.length ? 'Переменная используется' : 'Перенести переменную в архив?' }}</template>
+        <template #title>{{ usage.length ? 'Переменная используется' : 'Удалить переменную?' }}</template>
         <template v-if="usage.length">
           <div class="variables-page__usage">
-            <p>«{{ archiveCandidate.name }}»</p>
-            <p v-if="hasCycleUsage">Сначала перенесите указанные циклы в архив или замените в них переменную.</p>
-            <p v-if="hasOtherUsage">Уберите или замените привязку в перечисленных настройках.</p>
+            <p>Чтобы удалить «{{ archiveCandidate.name }}», сначала уберите или замените её в указанных местах.</p>
             <div v-for="group in usage" :key="group.category">
               <strong>{{ group.category }}</strong>
               <ul><li v-for="name in group.names" :key="name">{{ name }}</li></ul>
             </div>
           </div>
         </template>
-        <template v-else>Перенести «{{ archiveCandidate.name }}» в архив? Ранее записанные показания сохранятся.</template>
+        <template v-else>Удалить «{{ archiveCandidate.name }}»? Ранее записанные показания сохранятся.</template>
       </ModalConfirm>
     </template>
   </BasePage>
@@ -222,6 +243,7 @@ import {
   TableTd as YTableTd,
   Button as YButton,
   Icon as YIcon,
+  IconNameEnum,
   Search as YSearch,
   BaseFilter as YBaseFilter,
   Checkbox as YCheckbox,
@@ -234,7 +256,11 @@ import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { usePlcStore } from '@/stores/plc';
 import usePlcApi from '@/api/plc';
-import useVariablesApi, { type VariableUsage } from '@/api/variables';
+import useVariablesApi, {
+  type RegisterCheck,
+  type RegisterConflict,
+  type VariableUsage
+} from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
@@ -286,7 +312,7 @@ const plcOptions = computed(() => [
   { key: 'none', value: 'Без привязки к ПЛК' },
   ...plcStore.allPlcs.map(plc => ({ key: String(plc.id), value: plc.name }))
 ]);
-const getPlcName = (plcId: number | null) => {
+const getPlcName = (plcId: number | null): string => {
   if (plcId === null) return 'Без привязки к ПЛК';
   return (
     plcStore.allPlcs.find(plc => plc.id === plcId)?.name ??
@@ -374,7 +400,9 @@ const resetForm = () => {
   modalState.form.targetMechanism = 'none';
 };
 
-const handleCreate = () => {
+const handleCreate = (): void => {
+  if (isSaving.value) return;
+
   modalState.mode = 'create';
   modalState.editId = null;
   resetForm();
@@ -400,18 +428,45 @@ const openEditModalById = (id: number) => {
   modalState.open = true;
 };
 
-const handleEdit = () => {
-  if (!selectedVariableId.value) return;
+const handleEdit = (): void => {
+  if (!selectedVariableId.value || isSaving.value) return;
   openEditModalById(selectedVariableId.value);
 };
 
-const closeModal = () => {
+type VariableDraft = Omit<IVariable, 'id'>;
+
+const duplicate = ref<(RegisterCheck & { payload: VariableDraft }) | null>(null);
+
+function registerRange(address: number, count: number): string {
+  return count === 1 ? `регистр ${address}` : `регистры ${address}–${address + count - 1}`;
+}
+
+const closeModal = (): void => {
+  duplicate.value = null;
   modalState.open = false;
 };
 
-const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
-  if (!payload.name.trim()) return;
-  if (isSaving.value) return;
+function confirmDuplicate(): void {
+  const pending = duplicate.value;
+  if (!pending || isSaving.value || !modalState.open) return;
+
+  duplicate.value = null;
+  void saveVariable(pending.payload, pending.conflicts);
+}
+
+const saveVariable = async (
+  draft: VariableDraft,
+  confirmedConflicts?: RegisterConflict[]
+): Promise<void> => {
+  if (!draft.name.trim() || isSaving.value || duplicate.value) return;
+
+  const address = String(draft.registerAddress ?? '').trim();
+  if (!/^\d+$/.test(address) || Number(address) > 65535) {
+    showMessage('', 'Проверьте адрес регистра', 'w');
+    return;
+  }
+
+  const payload = { ...draft, registerAddress: Number(address) };
 
   if (payload.unit === 'tons' && payload.targetMechanism === 'none') {
     showMessage('', 'Выберите целевой механизм для тонн', 'w');
@@ -422,7 +477,17 @@ const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
 
   try {
     if (modalState.mode === 'create') {
-      const variable = await variablesApi.createVariable(payload);
+      if (!confirmedConflicts) {
+        const check = await variablesApi.checkRegisters(payload);
+        if (!modalState.open || modalState.mode !== 'create') return;
+
+        if (check.conflicts.length) {
+          duplicate.value = { ...check, payload: { ...payload, plcId: check.plcId } };
+          return;
+        }
+      }
+
+      const variable = await variablesApi.createVariable(payload, confirmedConflicts);
       store.upsertVariable(variable);
       selectedVariableId.value = variable.id;
       showMessage('', 'Переменная создана', 's');
@@ -450,8 +515,6 @@ const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
 
 const archiveCandidate = ref<IVariable | null>(null);
 const usage = ref<VariableUsage[]>([]);
-const hasCycleUsage = computed(() => usage.value.some(group => group.category.endsWith('циклы')));
-const hasOtherUsage = computed(() => usage.value.some(group => !group.category.endsWith('циклы')));
 
 const handleDelete = async (): Promise<void> => {
   const candidate = selectedVariable.value;
@@ -486,7 +549,7 @@ const confirmDelete = async (): Promise<void> => {
     await variablesApi.deleteVariable(id);
     store.deleteVariable(id);
     if (selectedVariableId.value === id) selectedVariableId.value = null;
-    showMessage('', 'Переменная перенесена в архив', 's');
+    showMessage('', 'Переменная удалена', 's');
   } catch (error) {
     showMessage(
       '',
@@ -536,12 +599,19 @@ onMounted(loadVariables);
 .variables-page__usage {
   max-height: 55vh;
   overflow: auto;
+  overflow-wrap: anywhere;
   text-align: left;
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 .variables-page__usage ul {
   margin: 4px 0 12px;
   padding-left: 22px;
+}
+
+.variables-page__usage li + li {
+  margin-top: 6px;
 }
 
 .variables-page__usage strong {

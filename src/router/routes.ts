@@ -18,15 +18,7 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/views/Main/MainPage.vue'),
         meta: { title: 'Главная' }
       },
-      {
-        path: 'testing',
-        name: 'equipment-testing',
-        component: () => import('@/views/Main/EquipmentTestingPage.vue'),
-        meta: {
-          title: 'Тестирование',
-          requiresAdmin: true
-        }
-      }
+      { path: 'testing', redirect: { name: 'main', query: { testing: '1' } } }
     ]
   },
 
