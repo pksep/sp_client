@@ -1,0 +1,90 @@
+import serverApi from '@/utils/api/server-api';
+import type { DisplayReadingPoint } from '@/utils/report-series';
+import type { MonitoringEvent, Severity } from './system-messages';
+
+export type LiveMessage = Omit<MonitoringEvent, 'severity'> & {
+  severity: Severity;
+};
+
+export interface LiveReading {
+  id: number;
+  name: string;
+  note: string;
+  unit: string;
+  previous: number | null;
+  current: number | null;
+}
+
+export const liveStatus = {
+  idle: 'Ожидание',
+  running: 'В работе',
+  paused: 'Пауза',
+  completed: 'Выполнено',
+  stopped: 'Остановлено',
+  emergency: 'Авария',
+  error: 'Ошибка'
+};
+
+interface Progress {
+  status: keyof typeof liveStatus;
+  done?: number;
+  total?: number;
+  name: string;
+}
+
+interface LiveAction extends Progress {
+  at?: string;
+  employee?: string;
+  mode?: 'auto' | 'manual';
+  key: string;
+  note: string;
+  conditions: string[];
+}
+
+interface LiveCycle extends Progress {
+  id: number;
+  iteration?: number;
+  iterations?: number | null;
+  infinite?: boolean;
+}
+
+export interface LivePanel {
+  id: number;
+  mode: 'auto' | 'manual' | null;
+  employee: string;
+  cycle: LiveCycle | null;
+  actions: LiveAction[];
+  outputs: LiveReading[];
+  inputs: LiveReading[];
+}
+
+export interface LiveSeries {
+  id: number;
+  points: DisplayReadingPoint[];
+}
+
+interface LivePage {
+  series?: LiveSeries;
+  cursor: string;
+  now: number;
+  more: boolean;
+  panels: LivePanel[];
+  messages: LiveMessage[];
+}
+
+export async function readLiveMonitor(
+  signal: AbortSignal,
+  cursor?: string,
+  variableId?: number
+): Promise<LivePage> {
+  const query = new URLSearchParams();
+  if (cursor) query.set('cursor', cursor);
+  if (variableId !== undefined) query.set('variableId', String(variableId));
+
+  const path =
+    '/system-messages/live' + (query.size ? '?' + query.toString() : '');
+  const response = await serverApi.get(path, { request: { signal } });
+  if (!response.ok) throw new Error('Не удалось загрузить мониторинг');
+
+  return response.json();
+}

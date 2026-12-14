@@ -13,9 +13,9 @@ test('прогресс учитывает фактически завершён�
   const yes = { passed: true };
   const no = { passed: false };
   expect(testProgress([])).toBe('Нет активных тестов');
-  expect(testProgress([no])).toBe('Тесты не пройдены · 0 из 1');
+  expect(testProgress([no])).toBe('Тесты не пройдены 0 из 1');
   expect(testProgress([yes, no])).toBe('Пройдено 1 из 2');
-  expect(testProgress([yes, yes])).toBe('Тесты пройдены · 2 из 2');
+  expect(testProgress([yes, yes])).toBe('Тесты пройдены 2 из 2');
 });
 
 test('в окне графика видны обе границы импульса, повторные замеры исключены', () => {

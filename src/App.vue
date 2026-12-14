@@ -147,16 +147,19 @@ watch(() => connectionStore.status, (status, previous): void => {
 
 const updateCheckIntervalMs = 6 * 60 * 60 * 1000;
 let updateTimer: number | undefined;
+let initialUpdateTimer: number | undefined;
 
 onMounted((): void => {
   connectionStore.start();
   if (isDesktopApp()) {
-    void updates.checkForUpdate();
+    // Let the first view and the backend connection settle before checking releases.
+    initialUpdateTimer = window.setTimeout(updates.checkForUpdate, 15000);
     updateTimer = window.setInterval(updates.checkForUpdate, updateCheckIntervalMs);
   }
 });
 
 onBeforeUnmount((): void => {
+  window.clearTimeout(initialUpdateTimer);
   window.clearInterval(updateTimer);
   connectionStore.stop();
 });

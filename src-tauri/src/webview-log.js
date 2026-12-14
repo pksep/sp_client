@@ -138,6 +138,13 @@
     }
   };
 
+  window.addEventListener('DOMContentLoaded', () => {
+    const readyMs = Math.round(performance.now());
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      write('info', ['Загрузка интерфейса', { readyMs, frameMs: Math.round(performance.now()) }]);
+    }));
+  }, { once: true });
+
   const levels = { log: 'info', info: 'info', debug: 'debug', warn: 'warn', error: 'error', trace: 'trace', dir: 'debug', table: 'info' };
   for (const [method, level] of Object.entries(levels)) {
     const original = console[method].bind(console);
