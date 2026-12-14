@@ -1,3 +1,10 @@
+## [1.22.1](https://github.com/pksep/sp_client/compare/v1.22.0...v1.22.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* clear stale sensor readings when a PLC range fails ([b34b0a8](https://github.com/pksep/sp_client/commit/b34b0a8f4d6a8a521cdc59ab8ef2c3d8a2ea23fd))
+
 # [1.22.0](https://github.com/pksep/sp_client/compare/v1.21.0...v1.22.0) (2026-12-14)
 
 
