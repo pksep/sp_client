@@ -1,3 +1,10 @@
+# [1.23.0](https://github.com/pksep/sp_client/compare/v1.22.1...v1.23.0) (2026-12-14)
+
+
+### Features
+
+* обновить отчёты, тестовые циклы, ручной режим и проверки переменных ([5f5b2af](https://github.com/pksep/sp_client/commit/5f5b2af9a75392dee5ff1a1a979297d46826710f))
+
 ## [1.22.1](https://github.com/pksep/sp_client/compare/v1.22.0...v1.22.1) (2026-12-14)
 
 
