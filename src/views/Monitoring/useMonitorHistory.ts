@@ -12,7 +12,6 @@ import type {
   TimelinePoint,
   TimelineTrack
 } from '@/api/reports-timeline';
-import { activityLanes } from '@/utils/report-timeline-chart';
 import {
   groupReadingPoints,
   resolveReadingPoints,
@@ -91,7 +90,8 @@ type HistoryState = {
   day: Readonly<Ref<MonitorRange>>;
   selection: Ref<MonitorRange | null>;
   range: Readonly<Ref<MonitorRange>>;
-  lanes: Readonly<Ref<ReturnType<typeof activityLanes>>>;
+  modes: Readonly<Ref<Array<'manual' | 'auto'>>>;
+  cycles: Readonly<Ref<string>>;
   panel: Readonly<Ref<LivePanel | undefined>>;
   messages: Readonly<Ref<LiveMessage[]>>;
   messagePage: Ref<number>;
@@ -127,11 +127,19 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
   let request: AbortController | undefined;
   let pointsRequest: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const lanes = computed(() =>
-    activityLanes(
-      overview.value?.activity ?? null,
-      day.value.from,
-      Math.min(Date.now(), day.value.to)
+  const modes = computed(() => [
+    ...new Set(
+      (data.value?.activity.sessions ?? [])
+        .map(session => session.mode)
+        .filter(
+          (mode): mode is 'manual' | 'auto' =>
+            mode === 'manual' || mode === 'auto'
+        )
+    )
+  ]);
+  const cycles = computed(() =>
+    [...new Set(data.value?.activity.runs?.map(run => run.cycleName))].join(
+      ', '
     )
   );
 
@@ -142,16 +150,11 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     const { sessions, variables } = period.activity;
     const outputs = new Set(period.outputs);
     const employees = [...new Set(sessions.map(session => session.name))];
-    const modes = new Set(sessions.map(session => session.mode));
-    const mode = sessions[0]?.mode;
 
     return {
       id: 0,
       employee: employees.join(', '),
-      mode:
-        modes.size === 1 && (mode === 'auto' || mode === 'manual')
-          ? mode
-          : null,
+      mode: modes.value.length === 1 ? modes.value[0] : null,
       cycle: null,
       actions: period.actions.rows.map(row => ({ ...row, conditions: [] })),
       inputs: variables.filter(track => !outputs.has(track.id)).map(reading),
@@ -225,12 +228,6 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     const bounds = range.value;
     busy.value = true;
     try {
-      if (selection.value && !overview.value) {
-        const dayData = await read<HistoryData>(day.value, current.signal);
-        if (current.signal.aborted) return;
-        overview.value = dayData;
-      }
-
       const response = await read<HistoryData>(bounds, current.signal);
       if (current.signal.aborted) return;
       if (!selection.value) overview.value = response;
@@ -312,7 +309,8 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     day,
     range,
     selection,
-    lanes,
+    modes,
+    cycles,
     panel,
     messagePage,
     actionPage,

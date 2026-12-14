@@ -1,203 +1,324 @@
 <template>
-  <section class="history" data-testid="MonitoringHistory">
-    <div class="history__controls">
-      <label
-        >Дата
-        <input type="date" :value="date" @change="setDate" />
-      </label>
-      <label
-        >С
-        <input
-          type="time"
-          step="1"
-          :value="clock(range.from)"
-          @change="changeTime($event, 'from')"
-        />
-      </label>
-      <label
-        >До
-        <input
-          type="time"
-          step="1"
-          :value="clock(range.to)"
-          @change="changeTime($event, 'to')"
-        />
-      </label>
-      <button type="button" :disabled="!selection" @click="reset">
-        За сутки
-      </button>
-      <span v-if="instant" data-testid="Monitor-Instant"
-        >На момент {{ clock(instant) }}</span
+  <div
+    ref="strip"
+    class="time-strip"
+    data-testid="MonitoringHistory"
+    role="slider"
+    tabindex="0"
+    aria-label="Время мониторинга"
+    :aria-valuemin="0"
+    :aria-valuemax="duration / 1000 - 1"
+    :aria-valuenow="((shown?.from ?? day.from) - day.from) / 1000"
+    :aria-valuetext="description"
+    @pointerdown="begin"
+    @pointermove="move"
+    @pointerup="finish"
+    @pointercancel="cancel"
+    @lostpointercapture="cancel"
+    @pointerleave="hover = undefined"
+    @dblclick="reset"
+    @keydown="step"
+  >
+    <div class="time-strip__track" data-testid="Monitor-TimeStrip">
+      <div
+        v-for="tick in ticks"
+        :key="tick"
+        class="time-strip__tick"
+        :class="{ 'time-strip__tick--last': tick === day.to }"
+        :style="{ left: position(tick) }"
       >
-      <span v-else-if="busy" role="status">Загрузка…</span>
-      <button v-if="failed" type="button" @click="emit('retry')">
-        Повторить
-      </button>
+        <span>{{ clock(tick).slice(0, 5) }}</span>
+      </div>
+      <div
+        v-if="shown"
+        :data-testid="instant ? 'Monitor-Instant' : 'Monitor-Range'"
+        class="time-strip__selection"
+        :style="{
+          left: position(shown.from),
+          right: `calc(100% - ${position(shown.to)})`
+        }"
+      >
+        <i
+          class="time-strip__handle"
+          :class="{ 'time-strip__handle--point': instant }"
+        />
+        <i v-if="!instant" class="time-strip__handle time-strip__handle--end" />
+      </div>
     </div>
-    <TimelineWaterfall
-      class="history__timeline"
-      :lanes="lanes"
-      :from="day.from"
-      :to="day.to"
-      :cursor="instant ?? hover ?? range.from"
-      :pinned="!!selection"
-      :show-cursor="instant != null || hover != null"
-      :selected-range="instant == null ? selection : null"
-      @seek="seek"
-      @select-range="select"
-      @reset-range="reset"
-      @escape="reset"
-    />
-  </section>
+    <span
+      v-if="hover != null"
+      class="time-strip__hint"
+      :style="{ left: `clamp(35px, ${position(hover)}, 100% - 35px)` }"
+    >
+      {{ clock(hover) }}
+    </span>
+  </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import type { TimelineLane } from '@/utils/report-timeline-chart';
-import { showMessage } from '@/utils';
-import TimelineWaterfall from '../Storage/TimelineWaterfall.vue';
 import type { MonitorRange } from './useMonitorHistory';
 
 const props = defineProps<{
-  date: string;
   day: MonitorRange;
   selection: MonitorRange | null;
-  lanes: TimelineLane[];
-  busy: boolean;
-  failed: boolean;
 }>();
 
 const emit = defineEmits<{
-  date: [value: string];
   select: [value: MonitorRange | null];
-  retry: [];
 }>();
 
-const range = computed(() => props.selection ?? props.day);
-const instant = computed(() =>
-  props.selection && props.selection.to - props.selection.from === 1000
-    ? props.selection.from
-    : null
-);
+const strip = ref<HTMLElement>();
+const preview = ref<MonitorRange>();
 const hover = ref<number>();
-const previousRange = ref<MonitorRange | null>(null);
-
-watch(
-  () => props.date,
-  () => {
-    hover.value = undefined;
-    previousRange.value = null;
-  }
+const duration = computed(() => props.day.to - props.day.from);
+const shown = computed(() => preview.value ?? props.selection);
+const instant = computed(
+  () => shown.value && shown.value.to - shown.value.from === 1000
 );
+const description = computed(() => {
+  const range = shown.value;
+  if (!range) return 'За сутки';
 
-function clock(time: number): string {
-  return new Date(time).toTimeString().slice(0, 8);
+  return instant.value
+    ? clock(range.from)
+    : clock(range.from) + ' – ' + clock(range.to);
+});
+
+const hour = 3600000;
+const ticks = computed(() => {
+  const values = [];
+  for (let at = props.day.from; at < props.day.to; at += 2 * hour) {
+    values.push(at);
+  }
+  values.push(props.day.to);
+
+  return values;
+});
+
+type Gesture = {
+  id: number;
+  x: number;
+  anchor: number;
+  mode: 'draw' | 'move' | 'from' | 'to';
+  box: DOMRect;
+};
+
+let drag: Gesture | undefined;
+
+watch(() => props.day, cancel);
+
+function clock(at: number): string {
+  return at === props.day.to
+    ? '24:00:00'
+    : new Date(at).toTimeString().slice(0, 8);
 }
 
-function setDate(event: Event): void {
-  if (!(event.target instanceof HTMLInputElement)) return;
-  if (event.target.value && event.target.validity.valid)
-    emit('date', event.target.value);
-  else event.target.value = props.date;
+function position(at: number): string {
+  return (100 * (at - props.day.from)) / duration.value + '%';
 }
 
-function changeTime(event: Event, field: keyof MonitorRange): void {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
+function timeAt(x: number, box: DOMRect): number {
+  const offset = ((x - box.left) * duration.value) / box.width;
+  const nearest = Math.round(offset / hour) * hour;
+  const snap = Math.abs(offset - nearest) < (3 * duration.value) / box.width;
+  const value = snap ? nearest : Math.round(offset / 1000) * 1000;
 
-  const next = {
-    ...range.value,
-    [field]: Date.parse(props.date + 'T' + input.value)
-  };
-  if (field === 'to' && next.to === props.day.from) next.to = props.day.to;
-  if (!(next.from < next.to)) {
-    input.value = clock(range.value[field]);
-    showMessage('', 'Конец периода должен быть позже начала', 'w');
-    return;
+  return props.day.from + Math.max(0, Math.min(duration.value, value));
+}
+
+function interval(from: number, to: number): MonitorRange {
+  const start = Math.min(from, to, props.day.to - 1000);
+
+  return { from: start, to: Math.max(from, to, start + 1000) };
+}
+
+function shift(range: MonitorRange, delta: number): MonitorRange {
+  const offset = Math.max(
+    props.day.from - range.from,
+    Math.min(props.day.to - range.to, delta)
+  );
+
+  return { from: range.from + offset, to: range.to + offset };
+}
+
+function begin(event: PointerEvent): void {
+  const element = strip.value;
+  if (!element || !event.isPrimary || event.button !== 0 || drag) return;
+
+  const box = element.getBoundingClientRect();
+  const x = event.clientX;
+  const anchor = timeAt(x, box);
+  const range = props.selection;
+  let mode: Gesture['mode'] = 'draw';
+  if (range) {
+    const tolerance = (9 * duration.value) / box.width;
+    const start = Math.abs(range.from - anchor);
+    const end = Math.abs(range.to - anchor);
+    if (Math.min(start, end) <= tolerance) {
+      mode =
+        range.to - range.from === 1000 ? 'move' : start <= end ? 'from' : 'to';
+    } else if (range.from < anchor && anchor < range.to) {
+      mode = 'move';
+    }
   }
 
-  select(next.from, next.to);
+  element.focus({ preventScroll: true });
+  element.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x, anchor, mode, box };
+  hover.value = anchor;
+}
+
+function move(event: PointerEvent): void {
+  if (!event.isPrimary || !strip.value) return;
+
+  const at = timeAt(
+    event.clientX,
+    drag?.box ?? strip.value.getBoundingClientRect()
+  );
+  hover.value = at;
+  if (!drag || drag.id !== event.pointerId) return;
+  if (!preview.value && Math.abs(event.clientX - drag.x) < 3) return;
+
+  const range = props.selection;
+  if (range && drag.mode === 'move') {
+    preview.value = shift(range, at - drag.anchor);
+  } else if (range && drag.mode !== 'draw') {
+    preview.value = interval(drag.mode === 'from' ? range.to : range.from, at);
+  } else {
+    preview.value = interval(drag.anchor, at);
+  }
+}
+
+function finish(event: PointerEvent): void {
+  if (drag?.id !== event.pointerId) return;
+
+  move(event);
+  const range = preview.value ?? interval(drag.anchor, drag.anchor);
+  cancel();
+  emit(
+    'select',
+    range.from === props.day.from && range.to === props.day.to ? null : range
+  );
+}
+
+function cancel(): void {
+  drag = undefined;
+  preview.value = undefined;
+  hover.value = undefined;
 }
 
 function reset(): void {
-  hover.value = undefined;
-  previousRange.value = null;
+  cancel();
   emit('select', null);
 }
 
-function select(from: number, to: number): void {
-  hover.value = undefined;
-  previousRange.value = null;
-  const start = Math.floor(from / 1000) * 1000;
+function step(event: KeyboardEvent): void {
+  const { key } = event;
+  if (key === 'Escape') return reset();
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key)) return;
 
-  emit('select', {
-    from: start,
-    to: Math.min(
-      props.day.to,
-      Math.max(start + 1000, Math.round(to / 1000) * 1000)
-    )
-  });
-}
+  event.preventDefault();
+  cancel();
+  const range = props.selection ?? interval(props.day.from, props.day.from);
+  const direction = key === 'ArrowLeft' ? -1 : 1;
+  const delta =
+    key === 'Home'
+      ? -duration.value
+      : key === 'End'
+        ? duration.value
+        : direction * (event.ctrlKey ? 60000 : 1000);
 
-function seek(
-  time: number,
-  mode: 'pinned' | 'hover',
-  onMarker?: boolean
-): void {
-  if (mode === 'hover') {
-    hover.value = time;
-    return;
-  }
-  hover.value = undefined;
-  if (instant.value != null && onMarker) {
-    emit('select', previousRange.value);
-    return;
-  }
-  if (instant.value == null) previousRange.value = props.selection;
-  const from = Math.max(
-    props.day.from,
-    Math.min(props.day.to - 1000, Math.floor(time / 1000) * 1000)
+  emit(
+    'select',
+    event.shiftKey
+      ? interval(
+          range.from,
+          Math.max(props.day.from, Math.min(props.day.to, range.to + delta))
+        )
+      : shift(range, delta)
   );
-
-  emit('select', { from, to: from + 1000 });
 }
 </script>
 
 <style scoped>
-.history {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-.history__controls,
-.history__controls label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 15px;
-}
-.history__controls {
-  gap: 8px 18px;
-}
-.history__controls input,
-.history__controls button {
-  color: #174379;
-  border: 1px solid #bed3e9;
-  background: var(--blue10, #eaf4ff);
-  border-radius: 6px;
-  min-height: 36px;
-  font: inherit;
+.time-strip {
+  position: relative;
+  flex: none;
+  height: 40px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+  color: #435b76;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
-  padding: 4px 10px;
 }
-.history__controls button:enabled {
-  cursor: pointer;
+.time-strip:focus-visible {
+  outline: 2px solid #679be1;
+  outline-offset: 3px;
 }
-.history__controls button:disabled {
-  opacity: 0.6;
+.time-strip__track {
+  position: absolute;
+  inset: 5px 0 auto;
+  height: 9px;
+  background: #d7e5f6;
+  border-radius: 6px;
 }
-.history__timeline {
-  height: clamp(144px, 23vh, 260px);
+.time-strip__tick {
+  position: absolute;
+  top: 0;
+  bottom: -3px;
+  border-left: 1px solid #7998bf;
+}
+.time-strip__tick span,
+.time-strip__hint {
+  position: absolute;
+  transform: translateX(-50%);
+  top: 16px;
+  font-size: 12px;
+}
+.time-strip__tick:first-child span {
+  transform: none;
+}
+.time-strip__tick--last span {
+  transform: translateX(-100%);
+}
+.time-strip__selection {
+  position: absolute;
+  inset-block: 0;
+  background: #448df1;
+  cursor: grab;
+}
+.time-strip__handle {
+  position: absolute;
+  top: -5px;
+  left: -4px;
+  width: 8px;
+  height: 19px;
+  border-radius: 4px;
+  background: #185ec6;
+  cursor: ew-resize;
+}
+.time-strip__handle--end {
+  left: auto;
+  right: -4px;
+}
+.time-strip__handle--point {
+  width: 12px;
+  left: -6px;
+  cursor: grab;
+}
+.time-strip__hint {
+  top: 19px;
+  pointer-events: none;
+  padding: 1px 5px;
+  background: #155ebd;
+  color: white;
+  border-radius: 4px;
+}
+@media (max-width: 720px) {
+  .time-strip__tick:nth-child(even):not(.time-strip__tick--last) span {
+    display: none;
+  }
 }
 </style>

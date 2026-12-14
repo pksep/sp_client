@@ -266,12 +266,18 @@ test('мониторинг выбирает время и обновляет ч�
         activity: {
           from: new Date(from).toISOString(),
           events: [],
-          sessions: [],
+          sessions: [{ name: 'Петров', mode: 'manual' }],
           runs: [],
           alarms: [],
           variables: [
             track,
-            { ...track, id: 9, name: label + ' давление', lastValue: 22 }
+            {
+              ...track,
+              id: 9,
+              name: label + ' давление',
+              firstValue: 315.769928,
+              lastValue: 314.769928
+            }
           ]
         },
         messages: {
@@ -292,24 +298,65 @@ test('мониторинг выбирает время и обновляет ч�
       }
     });
   });
-  await page.goto('/monitoring');
+  state.mode = 'manual';
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  const tables = page.getByTestId('Monitor-Tables');
+  const headers = await tables.locator('thead th').allTextContents();
+  const instance = await tables.elementHandle();
+  const summary = page.locator('.monitor__summary');
+  const fields = await summary.locator('div > span').allTextContents();
   await page.getByRole('button', { name: 'История', exact: true }).click();
   const messages = page.getByTestId('Monitor-Messages');
   await expect(messages).toContainText('Сутки сообщение');
   await expect(
     page.getByRole('switch', { name: 'Аварии режимов' })
   ).toHaveCount(0);
-  const canvas = page.getByTestId('TimelineDayChart').locator('canvas');
-  const box = await canvas.boundingBox();
-  const gutter = Math.min(146, Math.max(88, Math.round(box.width * 0.11)));
-  const x = t => box.x + gutter + ((box.width - gutter - 5) * t) / 24;
-  const y = box.y + 13;
+  const strip = page.getByRole('slider', { name: 'Время мониторинга' });
+  await expect(strip).toBeVisible();
+  expect(await instance.evaluate(node => node.isConnected)).toBe(true);
+  expect(await tables.locator('thead th').allTextContents()).toEqual(headers);
+  expect(await summary.locator('div > span').allTextContents()).toEqual(fields);
+  await expect(summary).toContainText('Петров');
+  await expect(page.getByTestId('TimelineDayChart')).toHaveCount(0);
+  await expect(
+    page.getByTestId('Monitor-Archive').locator('canvas, input[type=time]')
+  ).toHaveCount(0);
+  await expect(strip.locator('button, input')).toHaveCount(0);
+  const box = await strip.boundingBox();
+  expect(box.height).toBeLessThanOrEqual(44);
+  const inputs = page.getByTestId('Monitor-inputs');
+  await expect(inputs).toContainText('315,769928');
+  await expect(inputs).toContainText('314,769928');
+  expect(
+    await inputs.locator('table').evaluate(table => {
+      const header = table.querySelector('thead th:nth-child(2)');
+      const label = document.createRange();
+      label.selectNodeContents(header);
 
+      return (
+        table.scrollWidth <= table.parentElement.clientWidth + 1 &&
+        label.getClientRects().length === 1
+      );
+    })
+  ).toBe(true);
+
+  /** @param {number} t @returns {number} */
+  const x = t => box.x + (box.width * t) / 24;
+  const y = box.y + 10;
+  /** @param {number} start @param {number} end @returns {Promise<void>} */
+  const drag = async (start, end) => {
+    await page.mouse.move(x(start), y);
+    await page.mouse.down();
+    await page.mouse.move(x(end), y, { steps: 10 });
+    await page.mouse.up();
+  };
   await page.mouse.move(x(10), y);
   await page.mouse.down();
   await page.mouse.move(x(8), y, { steps: 10 });
+  await expect(page.getByTestId('Monitor-Range')).toBeVisible();
+  expect(periods).toHaveLength(1);
   await page.mouse.up();
-  await expect(page.getByTestId('TimelineSelection')).toBeVisible();
+  await expect(summary).toContainText('08:00:00 – 10:00:00');
   await expect(messages).toContainText('Утро сообщение');
   await expect(page.getByTestId('Monitor-Actions')).toContainText(
     'Утро движение'
@@ -320,14 +367,8 @@ test('мониторинг выбирает время и обновляет ч�
   await expect(page.getByTestId('Monitor-inputs')).toContainText(
     'Утро давление'
   );
-  expect(Math.abs(periods.at(-1)[0] - (+day + 8 * hour))).toBeLessThan(120000);
   expect(graphs).toEqual([]);
-
-  const times = page
-    .getByTestId('MonitoringHistory')
-    .locator('input[type=time]');
-  await times.first().fill('08:00:00');
-  await times.last().fill('10:00:00');
+  expect(periods).toHaveLength(2);
   await expect
     .poll(() => periods.at(-1))
     .toEqual([+day + 8 * hour, +day + 10 * hour]);
@@ -338,14 +379,29 @@ test('мониторинг выбирает время и обновляет ч�
   expect(graphs).toEqual([[+day + 8 * hour, +day + 10 * hour, '8']]);
   await details.getByRole('button', { name: 'Закрыть', exact: true }).click();
 
-  await page.mouse.click(x(9), y);
+  await drag(10, 11);
+  await expect
+    .poll(() => periods.at(-1))
+    .toEqual([+day + 8 * hour, +day + 11 * hour]);
+  await drag(9, 10);
+  await expect
+    .poll(() => periods.at(-1))
+    .toEqual([+day + 9 * hour, +day + 12 * hour]);
+  await page.mouse.click(x(10), y);
   await expect(page.getByTestId('Monitor-Instant')).toBeVisible();
-  await expect.poll(() => periods.at(-1)[1] - periods.at(-1)[0]).toBe(1000);
-  await canvas.press('ArrowRight');
-  await canvas.press('Escape');
+  const at = +day + 10 * hour;
+  await expect.poll(() => periods.at(-1)).toEqual([at, at + 1000]);
+  await strip.press('ArrowRight');
+  await expect.poll(() => periods.at(-1)).toEqual([at + 1000, at + 2000]);
+  await strip.press('Escape');
   await expect(messages).toContainText('Сутки сообщение');
+  await drag(8, 10);
+  await expect(messages).toContainText('Утро сообщение');
+  await page.mouse.dblclick(x(11), y);
+  await expect(messages).toContainText('Сутки сообщение');
+  await expect(page.getByTestId('Monitor-Range')).toHaveCount(0);
   fail = true;
-  await times.first().fill('07:00:00');
+  await drag(7, 12);
   await expect(
     page.getByRole('button', { name: 'Повторить', exact: true })
   ).toBeVisible();
@@ -356,7 +412,9 @@ test('мониторинг выбирает время и обновляет ч�
   await page
     .getByRole('button', { name: 'К мониторингу', exact: true })
     .click();
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Иванов');
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  await expect(strip).toHaveCount(0);
+  expect(await instance.evaluate(node => node.isConnected)).toBe(true);
   expect(state.ids.filter(Boolean)).toHaveLength(0);
 });
 
