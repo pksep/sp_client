@@ -56,9 +56,381 @@ test('оператор выбирает тест из правого окна б
   await expect(page.locator('.auto-mode__status-row')).toHaveCount(0);
   cycles[1].passed = true;
   await page.goto('/');
-  await expect(button).toContainText('Тесты пройдены · 2 из 2');
+  await expect(button).toContainText('Тесты пройдены 2 из 2');
   await button.click();
   await expect(panel.getByText('Пройден', { exact: true })).toHaveCount(2);
+});
+
+test('повторы, показания и таймеры при быстрой смене направления', async ({
+  page
+}) => {
+  const tests = await fixture(page, 'admin');
+  const snapshot = (id, name, extra = {}) => ({
+    operationId: id,
+    cycleActionId: 'act-' + id,
+    operationSnapshot: {
+      id,
+      name,
+      description: '',
+      resultVariables: [],
+      characteristicVariables: [],
+      ...extra
+    }
+  });
+  tests[1].actionIds = [11, 12, 0];
+  tests[1].actionData = [
+    snapshot(11, 'Вниз', {
+      resultVariables: [
+        {
+          variableId: 7,
+          name: 'Давление',
+          description: '',
+          registerAddress: 20,
+          compareValueSource: 'compare-variable',
+          compareOperator: 'gte',
+          compareRightVariableId: 8,
+          compareRightVariableName: 'Уставка давления',
+          sortOrder: 0
+        }
+      ],
+      waitAssignments: [{ waitMs: 2000, sortOrder: 1 }]
+    }),
+    snapshot(12, 'Вверх'),
+    snapshot(0, 'Зацикливание', { loop: { type: 'repeat', count: 100 } })
+  ];
+
+  let socket;
+  await page.routeWebSocket('**/socket.io/**', connection => {
+    connection.onMessage(message => {
+      if (typeof message !== 'string') return;
+
+      const name = message.match(/^40(\/[^,]+),/)?.[1];
+      if (!name) return;
+
+      if (name === '/automatic-mode') socket = connection;
+      connection.send('40' + name + ',{"sid":"client"}');
+    });
+    connection.send(
+      '0{"sid":"mock","upgrades":[],"pingInterval":60000,"pingTimeout":60000,"maxPayload":1000000}'
+    );
+  });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/production/auto?testCycle=7');
+  const filter = page.getByTestId('AutoMode-CycleFilter');
+  await expect(filter).toContainText('Проверка датчика');
+  await expect.poll(() => !!socket).toBeTruthy();
+
+  const assertControls = async () => {
+    const field = await filter.locator('.filter__header').boundingBox();
+    const button = await page
+      .getByTestId('AutoMode-EmergencyStop')
+      .boundingBox();
+    expect(Math.abs(button.y - field.y)).toBeLessThan(1);
+    expect(Math.abs(button.height - field.height)).toBeLessThan(1);
+  };
+
+  await assertControls();
+  const send = (kind, ms, data) =>
+    socket.send(
+      '42/automatic-mode,' +
+        JSON.stringify([
+          kind + ':progress',
+          { cycleId: 7, timestamp: new Date(ms), status: 'running', ...data }
+        ])
+    );
+  const cycle = (ms, id, loopIteration) =>
+    send('cycle', ms, {
+      currentActionId: id,
+      currentCycleActionId: 'act-' + id,
+      loopIteration,
+      loopTotal: 100
+    });
+  const step = (ms, type, status, extra) =>
+    send('action', ms, {
+      actionId: 11,
+      cycleActionId: 'act-11',
+      currentStepType: type,
+      currentStepStatus: status,
+      currentStepOrder: type === 'wait' ? 1 : 0,
+      completedResults: type === 'wait' ? 1 : 0,
+      ...extra
+    });
+  const down = page.getByTestId('AutoModeActionList-Item-1');
+  const up = page.getByTestId('AutoModeActionList-Item-2');
+  const rows = down.locator('.auto-action-item__variable');
+  cycle(1000, 11, 1);
+  step(1000, 'compare', 'running', { actualValue: 0, compareRightValue: 50 });
+  await expect(page.getByTestId('AutoMode-Loop')).toHaveText('Повтор 1 из 100');
+  await assertControls();
+  await expect(rows.first()).toContainText('Уставка давления');
+  await expect(rows.first()).toContainText('Текущее 0');
+  await expect(rows.first()).toContainText('Задано 50');
+  await expect(rows.last()).toContainText('Прошло 00:00,0');
+  step(1400, 'compare', 'running', { actualValue: 12, compareRightValue: 25 });
+  await expect(rows.first()).toContainText('Текущее 12');
+  await expect(rows.first()).toContainText('Задано 25');
+  step(1500, 'compare', 'completed', {
+    actualValue: 25,
+    compareRightValue: 25
+  });
+  step(1500, 'wait', 'running');
+  await expect(rows.first()).toContainText('Прошло 00:00,5');
+  await expect(rows.last()).toContainText(/Осталось 00:01,/);
+  if (process.env.SP_WIDGET_SCREEN)
+    await page.screenshot({
+      path: process.env.SP_WIDGET_SCREEN.replace('.png', '-action.png')
+    });
+  step(3500, 'wait', 'completed');
+  send('action', 3500, {
+    actionId: 11,
+    cycleActionId: 'act-11',
+    status: 'completed'
+  });
+  send('cycle', 3500, {
+    currentActionId: 11,
+    currentCycleActionId: 'act-11',
+    actionCompleted: true,
+    loopIteration: 1,
+    loopTotal: 100
+  });
+  const started = Date.now();
+  cycle(3500, 12, 1);
+  await expect(up).toHaveClass(/auto-action-item--active/, { timeout: 950 });
+  console.log('Direction update (ms)', Date.now() - started);
+  await expect(down).not.toHaveClass(/auto-action-item--active/);
+  cycle(4200, 0, 1);
+  cycle(4201, 11, 2);
+  await expect(page.getByTestId('AutoMode-Loop')).toHaveText('Повтор 2 из 100');
+  await expect(down).toContainText('Ранее 00:02,5');
+  await expect(down).not.toContainText('Текущее 25');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await assertControls();
+  expect(errors).toEqual([]);
+});
+
+test('повторная попытка с аварией, таблица переменной и независимый график', async ({
+  page
+}) => {
+  const tests = await fixture(page, 'admin');
+  const variable = {
+    id: 8,
+    name: 'Частота двигателя',
+    registerAddress: 20,
+    measurementUnit: 'number'
+  };
+  const schedule = {
+    id: 8,
+    name: 'График частоты',
+    type: 'linear',
+    variableId: 8,
+    variable
+  };
+  await page.route('**/api/variables', route =>
+    route.fulfill({ json: [variable] })
+  );
+  await page.route('**/api/schedules?**', route =>
+    route.fulfill({ json: { rows: [schedule], count: 1 } })
+  );
+  const sockets = new Map();
+  const handshake =
+    '0' +
+    JSON.stringify({
+      sid: 'mock',
+      upgrades: [],
+      pingInterval: 60000,
+      pingTimeout: 60000,
+      maxPayload: 1e6
+    });
+  const subscribed = [];
+  const packets = [];
+
+  await page.routeWebSocket('**/socket.io/**', socket => {
+    socket.onMessage(message => {
+      if (typeof message !== 'string') return;
+
+      const name = message.match(/^40(\/[^,]+),/)?.[1];
+      if (name) {
+        sockets.set(name, socket);
+        socket.send('40' + name + ',{"sid":"mock"}');
+      }
+      const ack = message.match(/^42(\/[^,]+),(\d+)\[/);
+      if (ack) socket.send('43' + ack[1] + ',' + ack[2] + '[{"success":true}]');
+    });
+    socket.send(handshake);
+  });
+  await page.route('**/socket.io/**', async route => {
+    const request = route.request();
+    if (!new URL(request.url()).searchParams.has('sid'))
+      return route.fulfill({ body: handshake });
+
+    if (request.method() === 'POST') {
+      for (const packet of (request.postData() ?? '').split('\x1e')) {
+        const name = packet.match(/^40(\/[^,]+),/)?.[1];
+        if (name) packets.push('40' + name + ',{"sid":"mock"}');
+        if (packet.startsWith('42/variables,')) {
+          const [event, data] = JSON.parse(packet.slice(packet.indexOf('[')));
+          if (event === 'variables:subscribe') subscribed.push(data);
+        }
+      }
+
+      return route.fulfill({ body: 'ok' });
+    }
+    await new Promise(resolve => setTimeout(resolve, 70));
+    return route.fulfill({ body: packets.shift() ?? '6' });
+  });
+
+  await page.goto('/');
+  const button = page.getByTestId('MainPage-Testing');
+  await expect(button).toContainText('Пройдено 1 из 2');
+  await button.click();
+  const panel = page.getByTestId('CycleTesting');
+  const close = panel.getByRole('button', { name: 'Закрыть', exact: true });
+  await expect(close).toBeVisible();
+  await expect
+    .poll(async () => {
+      const mod = await panel.boundingBox();
+      const box = await close.boundingBox();
+
+      return Math.abs(box.x + box.width / 2 - mod.x - mod.width / 2);
+    })
+    .toBeLessThan(3);
+  if (process.env.SP_WIDGET_SCREEN)
+    await page.screenshot({
+      path: process.env.SP_WIDGET_SCREEN.replace('.png', '-modal.png')
+    });
+  await panel
+    .getByTestId('CycleTesting-9')
+    .getByRole('button', { name: 'Запустить' })
+    .click();
+  const filter = page.getByTestId('AutoMode-CycleFilter');
+  await expect(filter).toContainText('Проверка давления');
+  await expect.poll(() => sockets.has('/automatic-mode')).toBeTruthy();
+  /** @returns {Promise<number>} */
+  const heightDiff = async () => {
+    const cycle = await filter.locator('.filter__header').boundingBox();
+    const stop = await page.getByTestId('AutoMode-EmergencyStop').boundingBox();
+
+    return Math.abs(cycle.height - stop.height);
+  };
+  if (process.env.SP_WIDGET_SCREEN)
+    await page.screenshot({
+      path: process.env.SP_WIDGET_SCREEN.replace('.png', '-idle.png')
+    });
+  await expect.poll(heightDiff).toBeLessThan(1);
+  const dashboard = page.getByTestId('SensorDashboard');
+  await dashboard
+    .getByText('Добавить переменную', { exact: true })
+    .first()
+    .click();
+  await page.getByText(variable.name, { exact: true }).first().click();
+  const widget = page.locator('[data-widget="variable:8"]');
+  await expect(widget).toBeVisible();
+  await expect(widget.getByRole('columnheader')).toHaveText([
+    'Время',
+    'Значение'
+  ]);
+  await expect(widget.locator('canvas')).toHaveCount(0);
+  await expect(widget.locator('select')).toHaveValue('100');
+  await expect(widget.getByRole('cell')).toHaveCount(0);
+  const initial = await widget.boundingBox();
+  const handle = await widget.locator('.sensor-dashboard__title').boundingBox();
+  await page.mouse.move(handle.x + 40, handle.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 115, handle.y + 6, { steps: 12 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await widget.boundingBox()).x)
+    .toBeGreaterThan(initial.x + 30);
+  const position = await widget.boundingBox();
+  await page.mouse.move(
+    position.x + position.width - 6,
+    position.y + position.height - 6
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    position.x + position.width - 6,
+    position.y + position.height + 72,
+    { steps: 10 }
+  );
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await widget.boundingBox()).height)
+    .toBeGreaterThan(initial.height + 50);
+  await widget.locator('select').selectOption('1000');
+  await dashboard.getByText('Добавить график', { exact: true }).first().click();
+  await page.getByText(schedule.name, { exact: true }).first().click();
+  const graph = page.locator('[data-widget="schedule:8"]');
+  await expect(graph.locator('select')).toHaveValue('100');
+  await expect(widget.locator('select')).toHaveValue('1000');
+
+  /** @returns {void} */
+  const progress = status =>
+    sockets
+      .get('/automatic-mode')
+      .send(
+        '42/automatic-mode,' +
+          JSON.stringify([
+            'cycle:progress',
+            { cycleId: 9, status, completedActions: 0, totalActions: 1 }
+          ])
+      );
+  progress('running');
+  await expect
+    .poll(() => subscribed.at(-1))
+    .toEqual({ variableIds: [8], intervalMs: 100 });
+  /** @returns {number} */
+  const pushValue = value =>
+    packets.push(
+      '42/variables,' +
+        JSON.stringify(['variables:values', [{ variableId: 8, value }]])
+    );
+  pushValue(0);
+  await expect(widget.getByRole('cell').last()).toHaveText('0');
+  await widget.locator('select').selectOption('100');
+  pushValue(25);
+  await expect(widget.getByRole('cell').last()).toHaveText('25');
+  await expect(graph.getByRole('cell').last()).toHaveText('25');
+  if (process.env.SP_WIDGET_SCREEN)
+    await page.screenshot({ path: process.env.SP_WIDGET_SCREEN });
+
+  progress('emergency');
+  await expect(page.locator('.auto-mode__status-label')).toContainText(
+    'ТЕСТ НЕ ПРОЙДЕН'
+  );
+  await expect.poll(heightDiff).toBeLessThan(1);
+  if (process.env.SP_WIDGET_SCREEN)
+    await page.screenshot({
+      path: process.env.SP_WIDGET_SCREEN.replace('.png', '-failed.png')
+    });
+  progress('running');
+  await expect(widget.getByRole('cell')).toHaveCount(0);
+  progress('emergency');
+  await expect(page.locator('.auto-mode__status-label')).toContainText(
+    'ТЕСТ НЕ ПРОЙДЕН'
+  );
+  await expect(widget.getByRole('cell')).toHaveCount(0);
+  await widget.locator('select').selectOption('1000');
+  const before = await widget.boundingBox();
+  await page.reload();
+  await expect(widget.locator('select')).toHaveValue('1000');
+  await expect(graph.locator('select')).toHaveValue('100');
+  await expect
+    .poll(async () => (await widget.boundingBox()).x)
+    .toBeCloseTo(before.x, 0);
+  await expect
+    .poll(async () => (await widget.boundingBox()).height)
+    .toBeCloseTo(before.height, 0);
+  await widget.getByRole('button', { name: /Удалить/ }).click();
+  await expect(widget).toHaveCount(0);
+  await expect(graph).toBeVisible();
+  tests[0].passed = false;
+  await page.goto('/');
+  await expect(button).toContainText('Тесты не пройдены');
+  await button.click();
+  await expect(panel.getByTestId('CycleTesting-9')).toContainText('Не пройден');
+  await close.click();
+  await expect(panel).not.toBeVisible();
 });
 
 test('наблюдатель видит отчёты и наблюдение, но не может перейти к управлению', async ({ page }) => {

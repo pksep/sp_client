@@ -68,6 +68,10 @@
             :can-continue-paused-cycle="canContinuePausedCycle"
             :current-action-index="cycleStore.currentActionIndex"
             :current-iteration="cycleStore.currentIteration"
+            :current-result-index="cycleStore.currentResultIndex"
+            :loop-iteration="cycleStore.loopIteration"
+            :loop-total="cycleStore.loopTotal"
+            :previous-action-timers="cycleStore.previousActionTimers"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
             :is-command-pending="isCycleCommandPending || isSendingStop"
@@ -97,6 +101,7 @@
         <!-- RIGHT 60%: sensor dashboard -->
         <SensorDashboard
           v-model:layout="dashboardLayout"
+          :variables="opVarStore.allVariables"
           show-live-gauge-values-outside-recording
           :recording-key="cycleStore.selectedCycle?.id ?? null"
           :recording-status="cycleStore.cycleStatus"
@@ -115,6 +120,7 @@ import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleBroadcast } from '@/views/Production/ObserverMode/useCycleBroadcast';
+import type { ActionProgressEvent } from '@/api/cycle-socket';
 import { useCycleSocket } from './useCycleSocket';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
@@ -175,14 +181,18 @@ async function checkStopButton(): Promise<void> {
 
     stopButtonReady.value = status.ready === true;
     if (!stopButtonReady.value) {
-      warning = status.message || 'Проверьте аварийные значения в настройках «Аварийный Стоп».';
+      warning =
+        status.message ||
+        'Проверьте аварийные значения в настройках «Аварийный Стоп».';
     }
   } catch {
     if (request !== readinessRequest) return;
-    warning = 'Не удалось проверить настройки кнопки «Аварийный Стоп». Запуск цикла заблокирован.';
+    warning =
+      'Не удалось проверить настройки кнопки «Аварийный Стоп». Запуск цикла заблокирован.';
   }
 
-  if (warning && warning !== lastReadinessWarning) showMessage('', warning, 'w');
+  if (warning && warning !== lastReadinessWarning)
+    showMessage('', warning, 'w');
   lastReadinessWarning = warning;
 }
 
@@ -190,8 +200,37 @@ const emergencyButtonPending = ref(false);
 const emergencyButtonMessage = ref('');
 let stopSequence = 0;
 const iterationCount = ref(1);
+// Apply every reading in server order, with at most one render per frame for a burst.
+const pendingSteps: ActionProgressEvent[] = [];
+let frame: number | null = null;
+
+const flushSteps = (): void => {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+  for (const step of pendingSteps) cycleStore.applyActionProgress(step);
+  pendingSteps.length = 0;
+};
+
+const receiveAction = (event: ActionProgressEvent): void => {
+  if (event.cycleId !== cycleStore.selectedCycle?.id) return;
+
+  if (
+    event.status !== 'running' ||
+    (!event.currentStepType && !event.completedResults) ||
+    document.hidden
+  ) {
+    flushSteps();
+    cycleStore.applyActionProgress(event);
+    return;
+  }
+
+  pendingSteps.push(event);
+  if (frame === null) frame = requestAnimationFrame(flushSteps);
+};
+
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
+    flushSteps();
     if (
       progress.cycleId === cycleStore.selectedCycle?.id &&
       isValidCycleIterationCount(progress.totalIterations)
@@ -228,7 +267,7 @@ const cycleSocket = useCycleSocket({
 
     cycleStore.applyCycleProgress(progress);
   },
-  onActionProgress: progress => cycleStore.applyActionProgress(progress),
+  onActionProgress: receiveAction,
   onError: message => showMessage('', message, 'e'),
   onPhysicalControlAvailable: () => syncPhysicalBinding(),
   onEmergencyButton: result => {
@@ -247,6 +286,10 @@ const STATUS_MAP: Record<string, { label: string; icon: string }> = {
 const cycleStatusLabel = computed(() => {
   if (stopRequestState.value === 'pending') return 'ОСТАНОВКА…';
   if (stopRequestState.value === 'unconfirmed') return 'НЕТ ПОДТВЕРЖДЕНИЯ';
+
+  if (cycleStore.selectedCycle?.isTest && cycleStore.cycleStatus === 'error') {
+    return 'АВАРИЯ · ТЕСТ НЕ ПРОЙДЕН';
+  }
 
   return STATUS_MAP[cycleStore.cycleStatus]?.label || '';
 });
@@ -452,6 +495,7 @@ const pauseCycle = async () => {
     if (sequence !== stopSequence) return;
     ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
     canContinuePausedCycle.value = false;
+    flushSteps();
     cycleStore.pauseCycle();
   } catch (error) {
     showMessage(
@@ -495,6 +539,7 @@ const stopCycle = async (): Promise<void> => {
     hasCommandResponse = true;
     ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
     canContinuePausedCycle.value = false;
+    flushSteps();
     if (cycleStore.selectedCycle?.id === cycle.id) cycleStore.stopCycle();
     stopRequestState.value = null;
   } catch (error) {
@@ -698,6 +743,7 @@ watch(cycleSocket.isConnected, connected => {
 });
 
 onBeforeUnmount(() => {
+  flushSteps();
   disposed = true;
   readinessRequest++;
   window.removeEventListener('focus', checkStopButton);
@@ -774,26 +820,29 @@ watch(
 }
 
 .auto-mode__selector {
+  --cycle-selector-height: 48px;
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
-  gap: 16px;
+  gap: 8px 16px;
   margin-bottom: 12px;
 }
 
 .auto-mode__cycle-controls {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: space-between;
-  gap: 8px 16px;
-  min-width: 0;
+  display: contents;
+}
+
+.auto-mode__emergency-stop,
+.auto-mode__filter,
+.auto-mode__filter :deep(.filter__header) {
+  align-self: flex-start;
+  box-sizing: border-box;
+  height: var(--cycle-selector-height);
+  min-height: var(--cycle-selector-height);
 }
 
 .auto-mode__emergency-stop {
-  align-self: stretch;
-  height: auto;
-  min-height: 48px;
+  white-space: nowrap;
   background: #2455a4;
   color: #fff;
   border: 0;
@@ -809,8 +858,9 @@ watch(
 }
 
 .auto-mode__filter {
-  width: 220px;
-  max-width: 100%;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: min(360px, 100%);
 }
 
 .auto-mode__status-row {
@@ -943,7 +993,7 @@ watch(
   }
 
   .auto-mode__filter {
-    width: min(100%, 320px);
+    max-width: min(100%, 320px);
   }
 }
 </style>

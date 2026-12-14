@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted } from 'vue';
+import { onBeforeUnmount, onMounted, watch } from 'vue';
 import { useCycleStore, type CycleSnapshot } from '@/stores/cycle';
 
 type Role = 'publisher' | 'subscriber';
@@ -33,9 +33,9 @@ export function useCycleBroadcast(role: Role): void {
     channel = new BroadcastChannel(CHANNEL_NAME);
 
     if (role === 'publisher') {
-      unsubscribe = cycleStore.$subscribe(
-        () => send({ type: 'snapshot', payload: cycleStore.getSnapshot() }),
-        { detached: true }
+      unsubscribe = watch(
+        () => cycleStore.getSnapshot(),
+        payload => send({ type: 'snapshot', payload })
       );
 
       channel.onmessage = (event: MessageEvent<BroadcastMessage>) => {

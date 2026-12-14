@@ -41,7 +41,9 @@
       </article>
     </div>
     <template #bottom>
-      <YButton @click="open = false">Закрыть</YButton>
+      <div class="tests__footer">
+        <YButton @click="open = false">Закрыть</YButton>
+      </div>
     </template>
   </ModalRight>
 </template>
@@ -157,6 +159,11 @@ onBeforeUnmount((): void => {
   align-items: center;
   font-weight: 600;
   color: var(--text-neutral-color);
+}
+.tests__footer {
+  display: flex;
+  justify-content: center;
+  width: 100%;
 }
 .tests__passed {
   color: #197442;

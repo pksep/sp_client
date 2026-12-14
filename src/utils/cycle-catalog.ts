@@ -23,9 +23,9 @@ export function testProgress(tests: CycleTest[]): string {
   const count = tests.filter(test => test.passed).length;
 
   if (!tests.length) return 'Нет активных тестов';
-  if (!count) return `Тесты не пройдены · 0 из ${tests.length}`;
+  if (!count) return `Тесты не пройдены 0 из ${tests.length}`;
   if (count === tests.length)
-    return `Тесты пройдены · ${count} из ${tests.length}`;
+    return `Тесты пройдены ${count} из ${tests.length}`;
 
   return `Пройдено ${count} из ${tests.length}`;
 }

@@ -67,7 +67,10 @@
           </div>
         </div>
         <div class="auto-action-item__time">
-          {{ formatTime(actionTimers[action.id] || 0) }}
+          <span>Время {{ formatStepTime(actionTimers[action.id] ?? 0) }}</span>
+          <span v-if="previousActionTimers[action.id] != null">
+            Ранее {{ formatStepTime(previousActionTimers[action.id]) }}
+          </span>
         </div>
       </div>
 
@@ -95,21 +98,16 @@
           </div>
           <div class="auto-action-item__variable-list">
             <div
-              v-for="(variable, variableIndex) in group.items"
-              :key="`${group.key}-${variable.registerAddress}-${variableIndex}`"
+              v-for="variable in group.items"
+              :key="variable.executionIndex"
               class="auto-action-item__variable"
-              :class="
-                group.key === 'result'
-                  ? getResultItemClass(action.id, variable, variableIndex)
-                  : null
-              "
+              :class="getResultItemClass(action.id, variable)"
             >
               <div class="auto-action-item__variable-left">
                 <CycleStatusBadge
-                  v-if="group.key === 'result'"
                   class="auto-action-item__variable-status"
                   :show-label="false"
-                  :status="getResultStatus(action.id, variable, variableIndex)"
+                  :status="getResultStatus(action.id, variable)"
                 />
                 <YTooltip
                   class="auto-action-item__variable-main"
@@ -119,7 +117,13 @@
                   :is-can-show="Boolean(variable.description)"
                 >
                   <span
-                    v-if="group.key === 'result'"
+                    v-if="variable.stepType === 'wait'"
+                    class="auto-action-item__variable-name"
+                  >
+                    Ожидание {{ formatStepTime(variable.value) }}
+                  </span>
+                  <span
+                    v-else-if="group.key === 'result'"
                     class="auto-action-item__variable-name auto-action-item__result-expression"
                   >
                     <span>{{ getResultLeftName(variable) }}</span>
@@ -138,40 +142,30 @@
               </div>
               <div class="auto-action-item__variable-meta">
                 <div class="auto-action-item__variable-row">
-                  <span class="auto-action-item__time">
+                  <span
+                    >Прошло
                     {{
-                      formatVariableTime(
-                        group,
-                        action.id,
-                        variable,
-                        variableIndex
+                      formatStepTime(
+                        resultTimers[resultKey(action.id, variable)] ?? 0
                       )
-                    }}
-                  </span>
+                    }}</span
+                  >
+                  <span>{{ remainingLabel(action.id, variable) }}</span>
                 </div>
-                <div class="auto-action-item__variable-row">
-                  <span class="auto-action-item__variable-text">
-                    Текущее:
+                <div
+                  v-if="variable.stepType !== 'wait'"
+                  class="auto-action-item__variable-row"
+                >
+                  <span
+                    >Текущее
                     {{
-                      formatCurrentVariableValueWithUnit(
-                        action.id,
+                      displayValue(
                         variable,
-                        variableIndex
+                        resultActualValues[resultKey(action.id, variable)]
                       )
-                    }}
-                  </span>
-                  <span class="auto-action-item__variable-text">
-                    Задано:
-                    {{
-                      group.key === 'result'
-                        ? formatResultTargetValue(
-                            action.id,
-                            variable,
-                            variableIndex
-                          )
-                        : formatVariableValueWithUnit(variable)
-                    }}
-                  </span>
+                    }}</span
+                  >
+                  <span>Задано {{ targetLabel(action.id, variable) }}</span>
                 </div>
               </div>
             </div>
@@ -203,7 +197,12 @@ import type {
 } from '@/stores/interfaces/operation';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import type { VariableUnit } from '@/stores/interfaces/variable';
-import { getResultExecutionKey } from '../utils/resultExecution';
+import {
+  getResultExecutionKey,
+  executionRows,
+  type ExecutionRow,
+  formatStepTime
+} from '../utils/resultExecution';
 import { getCycleActionOperation } from '@/api/cycles';
 import { getFlagStateLabel } from '@/utils/operation-flag';
 import CycleStatusBadge from './CycleStatusBadge.vue';
@@ -216,6 +215,8 @@ const props = defineProps<{
   showActionDetails?: boolean;
   actionStatuses: Record<number, CycleStatus>;
   actionTimers: Record<number, number>;
+  previousActionTimers: Record<number, number>;
+  currentResultIndex?: number;
   resultStatuses: Record<string, CycleStatus>;
   resultTimers: Record<string, number>;
   resultActualValues: Record<string, number>;
@@ -265,12 +266,19 @@ watchPostEffect(onCleanup => {
   const item = list.children[props.currentActionIndex];
   if (!item) return;
 
+  const stepIndex = props.currentResultIndex;
   const centerAction = (): void => {
-    const row = item.getBoundingClientRect();
+    const bounds = item.getBoundingClientRect();
+    const step =
+      stepIndex != null && bounds.height > list.clientHeight
+        ? item.querySelector('.auto-action-item__variable--current')
+        : null;
+    const row = step?.getBoundingClientRect() ?? bounds;
     const spaceAbove = Math.max(0, (list.clientHeight - row.height) / 2);
     list.scrollTop += row.top - list.getBoundingClientRect().top - spaceAbove;
   };
 
+  centerAction();
   const observer = new ResizeObserver(centerAction);
   observer.observe(list);
   observer.observe(item);
@@ -280,7 +288,7 @@ watchPostEffect(onCleanup => {
 type VariableGroup = {
   key: 'result' | 'characteristics';
   title: string;
-  items: IOperationVariable[];
+  items: ExecutionRow[];
 };
 
 const groupIcons: Record<VariableGroup['key'], string> = {
@@ -312,18 +320,18 @@ const viewedSnapshot = computed((): IOperation | null => {
 const actionVariableGroups = computed<Record<number, VariableGroup[]>>(() => {
   return props.actions.reduce<Record<number, VariableGroup[]>>(
     (acc, action) => {
-      const operation = resolveOperation(action);
+      const rows = executionRows(resolveOperation(action));
 
       acc[action.id] = [
         {
           key: 'result',
           title: 'Результаты',
-          items: operation?.resultVariables ?? []
+          items: rows.filter(row => row.group === 'result')
         },
         {
           key: 'characteristics',
           title: 'Характеристики',
-          items: operation?.characteristicVariables ?? []
+          items: rows.filter(row => row.group === 'characteristics')
         }
       ];
 
@@ -370,48 +378,51 @@ const compareOperatorLabels: Record<OperationCompareOperator, string> = {
   gte: '>='
 };
 
-const getVariableUnitLabel = (variable: IOperationVariable) => {
-  const sourceVariable = opVarStore.allVariables.find(
-    item => item.registerAddress === variable.registerAddress
-  );
+const variablesById = computed(
+  () => new Map(opVarStore.allVariables.map(item => [item.id, item]))
+);
+const variablesByAddress = computed(
+  () =>
+    new Map(opVarStore.allVariables.map(item => [item.registerAddress, item]))
+);
 
-  return sourceVariable ? variableUnitLabels[sourceVariable.unit] : '';
+const getVariableUnitLabel = (variable: IOperationVariable): string => {
+  const source =
+    variable.variableId != null
+      ? variablesById.value.get(variable.variableId)
+      : variablesByAddress.value.get(variable.registerAddress);
+
+  return source ? variableUnitLabels[source.unit] : '';
 };
 
-const getVariableNameWithUnit = (variable: IOperationVariable) => {
-  const unitLabel = getVariableUnitLabel(variable);
+const getVariableNameWithUnit = (variable: IOperationVariable): string => {
+  const unit = getVariableUnitLabel(variable);
+  const name =
+    variable.registerAddress === -1 && variable.variableId != null
+      ? variablesById.value.get(variable.variableId)?.name ?? variable.name
+      : variable.name;
 
-  return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
+  return unit ? name + ' (' + unit + ')' : name;
 };
 
-const getVariableByOperationVariable = (variable: IOperationVariable) => {
-  if (variable.variableId) {
-    const variableById = opVarStore.allVariables.find(
-      item => item.id === variable.variableId
-    );
-    if (variableById) return variableById;
-  }
-
-  return opVarStore.allVariables.find(
-    item => item.registerAddress === variable.registerAddress
-  );
-};
-
-const getVariableNameWithUnitById = (variableId?: number | null) => {
+const getVariableNameWithUnitById = (
+  variableId?: number | null,
+  savedName?: string
+): string => {
   if (!variableId) return 'Переменная не выбрана';
 
-  const variable = opVarStore.allVariables.find(item => item.id === variableId);
-  if (!variable) return 'Переменная не выбрана';
+  const variable = variablesById.value.get(variableId);
+  if (!variable) return savedName || 'Переменная №' + variableId;
 
   const unitLabel = variableUnitLabels[variable.unit];
   return unitLabel ? `${variable.name} (${unitLabel})` : variable.name;
 };
 
-const getResultLeftName = (variable: IOperationVariable) => {
+const getResultLeftName = (variable: IOperationVariable): string => {
   return getVariableNameWithUnit(variable);
 };
 
-const getResultOperator = (variable: IOperationVariable) => {
+const getResultOperator = (variable: IOperationVariable): string => {
   if ((variable.compareValueSource ?? 'write') === 'write') return '->';
 
   return compareOperatorLabels[variable.compareOperator ?? 'eq'] ?? '=';
@@ -423,7 +434,10 @@ const getResultRightValue = (variable: IOperationVariable): string => {
   }
 
   if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
-    return getVariableNameWithUnitById(variable.compareRightVariableId);
+    return getVariableNameWithUnitById(
+      variable.compareRightVariableId,
+      variable.compareRightVariableName
+    );
   }
 
   if ((variable.compareValueSource ?? 'write') === 'compare-number') {
@@ -433,169 +447,45 @@ const getResultRightValue = (variable: IOperationVariable): string => {
   return formatVariableValue(variable.value);
 };
 
-const formatTime = (seconds: number): string => {
-  const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
-  return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
+const formatActionNumber = (index: number): string =>
+  String(index + 1).padStart(2, '0');
+
+const resultKey = (actionId: number, row: ExecutionRow): string =>
+  getResultExecutionKey(actionId, row.registerAddress, row.executionIndex);
+
+const getResultStatus = (actionId: number, row: ExecutionRow): CycleStatus =>
+  props.resultStatuses[resultKey(actionId, row)] ?? 'idle';
+
+const remainingLabel = (actionId: number, row: ExecutionRow): string => {
+  const status = getResultStatus(actionId, row);
+  if (status === 'completed') return 'Осталось ' + formatStepTime(0);
+  if (status === 'error') return 'Прервано';
+  if (row.waitMs == null)
+    return row.stepType === 'compare' ? 'До срабатывания' : 'До подтверждения';
+
+  const elapsed = props.resultTimers[resultKey(actionId, row)] ?? 0;
+
+  return 'Осталось ' + formatStepTime(row.waitMs / 1000 - elapsed);
 };
 
-const formatActionNumber = (index: number): string => {
-  return String(index + 1).padStart(2, '0');
+const formatVariableValue = (value: number): string =>
+  Number.isFinite(value) ? String(value) : '-';
+
+const displayValue = (row: ExecutionRow, value?: number | null): string => {
+  if (value == null) return '-';
+  if (row.compareValueSource === 'wait-flag') return getFlagStateLabel(value);
+
+  const unit = getVariableUnitLabel(row);
+
+  return unit ? value + ' ' + unit : String(value);
 };
 
-const formatVariableTime = (
-  group: VariableGroup,
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-): string => {
-  if (group.key !== 'result') return '-';
+const targetLabel = (actionId: number, row: ExecutionRow): string => {
+  const target = props.resultTargetValues[resultKey(actionId, row)];
+  if (row.compareValueSource === 'compare-variable')
+    return displayValue(row, target);
 
-  const resultKey = getResultExecutionKey(
-    actionId,
-    variable.registerAddress,
-    variableIndex
-  );
-
-  return formatCompactTime(props.resultTimers[resultKey] || 0);
-};
-
-const formatCompactTime = (seconds: number): string => {
-  const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
-  return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
-};
-
-const formatVariableValue = (value: number): string => {
-  return Number.isFinite(value) ? String(value) : '-';
-};
-
-const formatVariableValueWithUnit = (variable: IOperationVariable): string => {
-  const valueLabel = formatVariableValue(variable.value);
-  const unitLabel = getVariableUnitLabel(variable);
-
-  return unitLabel && valueLabel !== '-'
-    ? `${valueLabel} ${unitLabel}`
-    : valueLabel;
-};
-
-const getResultKey = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-) => {
-  return getResultExecutionKey(
-    actionId,
-    variable.registerAddress,
-    variableIndex
-  );
-};
-
-const getCurrentVariableValue = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-) => {
-  const resultKey = getResultKey(actionId, variable, variableIndex);
-  const storedValue = props.resultActualValues[resultKey];
-  if (storedValue !== undefined && storedValue !== null) return storedValue;
-
-  const variableWithRuntimeValue = variable as IOperationVariable & {
-    currentValue?: number | null;
-    actualValue?: number | null;
-    readValue?: number | null;
-  };
-
-  return (
-    variableWithRuntimeValue.currentValue ??
-    variableWithRuntimeValue.actualValue ??
-    variableWithRuntimeValue.readValue ??
-    null
-  );
-};
-
-const formatCurrentVariableValueWithUnit = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-): string => {
-  const currentValue = getCurrentVariableValue(
-    actionId,
-    variable,
-    variableIndex
-  );
-  if (currentValue === null) return '-';
-
-  if (variable.compareValueSource === 'wait-flag') {
-    return getFlagStateLabel(currentValue);
-  }
-
-  const sourceVariable = getVariableByOperationVariable(variable);
-  const unitLabel = sourceVariable
-    ? variableUnitLabels[sourceVariable.unit]
-    : '';
-  const valueLabel = formatVariableValue(currentValue);
-
-  return unitLabel && valueLabel !== '-'
-    ? `${valueLabel} ${unitLabel}`
-    : valueLabel;
-};
-
-const getStoredTargetValue = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-) => {
-  const resultKey = getResultKey(actionId, variable, variableIndex);
-  return props.resultTargetValues[resultKey];
-};
-
-const formatResultTargetValue = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-): string => {
-  const storedTargetValue = getStoredTargetValue(
-    actionId,
-    variable,
-    variableIndex
-  );
-
-  if (variable.compareValueSource === 'wait-flag') {
-    return getFlagStateLabel(
-      storedTargetValue ?? variable.compareRightValue ?? variable.value
-    );
-  }
-
-  if (storedTargetValue !== undefined && storedTargetValue !== null) {
-    return `${getResultOperator(variable)} ${formatVariableValue(
-      storedTargetValue
-    )}`;
-  }
-
-  if ((variable.compareValueSource ?? 'write') === 'compare-variable') {
-    return `${getResultOperator(variable)} ${getVariableNameWithUnitById(
-      variable.compareRightVariableId
-    )}`;
-  }
-
-  if ((variable.compareValueSource ?? 'write') === 'compare-number') {
-    return `${getResultOperator(variable)} ${formatVariableValue(
-      variable.compareRightValue ?? variable.value
-    )}`;
-  }
-
-  return `-> ${formatVariableValue(variable.value)}`;
-};
-
-const getResultStatus = (
-  actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-): CycleStatus => {
-  const resultKey = getResultKey(actionId, variable, variableIndex);
-
-  return props.resultStatuses[resultKey] || 'idle';
+  return displayValue(row, target ?? row.compareRightValue ?? row.value);
 };
 
 const getActionItemClass = (
@@ -653,10 +543,9 @@ const isStopActionChecked = (action: ICycleAction): boolean => {
 
 const getResultItemClass = (
   actionId: number,
-  variable: IOperationVariable,
-  variableIndex: number
-) => {
-  const status = getResultStatus(actionId, variable, variableIndex);
+  variable: ExecutionRow
+): Record<string, boolean> => {
+  const status = getResultStatus(actionId, variable);
 
   return {
     'auto-action-item__variable--current':
@@ -704,9 +593,6 @@ const getResultItemClass = (
   border-bottom: 1px solid #f3f4f6;
   gap: 8px;
   transform-origin: center;
-  transition:
-    border-color 0.22s ease,
-    background-color 0.22s ease;
 }
 
 .auto-action-item:last-child {
@@ -752,6 +638,14 @@ button.auto-action-item__title {
   color: var(--error-color);
   font-size: 12px;
   line-height: 1.2;
+}
+
+.auto-action-item--active .auto-action-item__summary {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f5f9ff;
+  padding-block: 4px;
 }
 
 .auto-action-item__summary {
@@ -809,6 +703,9 @@ button.auto-action-item__title {
 }
 
 .auto-action-item__time {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
   font-size: 15px;
   font-weight: 400;
   color: var(--auto-mode-description-color);
@@ -857,13 +754,10 @@ button.auto-action-item__title {
 
 .auto-action-item__variable {
   display: grid;
-  grid-template-columns: minmax(130px, 1fr) max-content;
+  grid-template-columns: minmax(100px, 1fr) minmax(0, auto);
   align-items: flex-start;
   gap: 10px;
   padding: 6px 0;
-  transition:
-    transform 0.22s ease,
-    opacity 0.22s ease;
 }
 
 .auto-action-list:not(.auto-action-list--auto-mode)
@@ -939,27 +833,32 @@ button.auto-action-item__title {
   align-items: flex-end;
   justify-content: flex-end;
   gap: 2px;
-  min-width: max-content;
+  min-width: 0;
+  color: var(--auto-mode-description-color);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
 }
 
 .auto-action-item__variable-row {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 3px 12px;
+  flex-wrap: wrap;
+  line-height: 1.35;
 }
 
-.auto-action-item__variable-text {
-  max-width: 240px;
-  overflow: hidden;
-  color: var(--auto-mode-description-color);
-  font-size: 15px;
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  text-overflow: ellipsis;
+.auto-action-item__variable-row > span {
   white-space: nowrap;
-  transition: font-size 0.22s ease;
+}
+
+.auto-action-item__variable--current {
+  background: #e9f3ff;
+  border-radius: 6px;
+}
+
+.auto-action-item__variable--current .auto-action-item__variable-meta {
+  color: #164685;
 }
 
 .auto-action-list:not(.auto-action-list--auto-mode)
@@ -969,9 +868,24 @@ button.auto-action-item__title {
   transition: transform 0.22s ease;
 }
 
-@media (max-width: 1280px) {
+.auto-action-list {
+  container-type: inline-size;
+  scroll-behavior: auto;
+}
+
+@container (max-width: 510px) {
   .auto-action-item__variable {
-    grid-template-columns: minmax(160px, 1fr) max-content;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .auto-action-item__variable-meta {
+    align-items: flex-start;
+    padding-left: 26px;
+  }
+
+  .auto-action-item__variable-row {
+    justify-content: flex-start;
   }
 }
 </style>

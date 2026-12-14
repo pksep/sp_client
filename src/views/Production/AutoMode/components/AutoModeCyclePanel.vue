@@ -3,7 +3,17 @@
     <!-- Header: название + статус + кнопки -->
     <div class="auto-cycle-panel__header">
       <div class="auto-cycle-panel__info">
-        <span class="auto-cycle-panel__name">{{ cycle.name }}</span>
+        <div class="auto-cycle-panel__heading">
+          <span class="auto-cycle-panel__name">{{ cycle.name }}</span>
+          <span
+            v-if="loopIteration"
+            class="auto-cycle-panel__loop"
+            data-testid="AutoMode-Loop"
+          >
+            Повтор {{ loopIteration
+            }}<template v-if="loopTotal"> из {{ loopTotal }}</template>
+          </span>
+        </div>
         <span v-if="cycle.description" class="auto-cycle-panel__description">
           {{ cycle.description }}
         </span>
@@ -21,15 +31,18 @@
           >
             {{ iterationProgressLabel }}
           </span>
-          <span class="auto-cycle-panel__total-time">
+          <span
+            v-if="totalCycleDuration != null"
+            class="auto-cycle-panel__total-time"
+          >
             Общее время цикла {{ formatTime(totalCycleDuration) }}
           </span>
         </div>
         <div class="auto-cycle-panel__timers">
           <span class="auto-cycle-panel__time">
-            Прошло {{ formatTime(totalElapsed) }} ({{ totalElapsed }} сек)
+            Прошло {{ formatTime(totalElapsed) }}
           </span>
-          <span class="auto-cycle-panel__time">
+          <span v-if="remainingTime != null" class="auto-cycle-panel__time">
             Осталось {{ formatTime(remainingTime) }}
           </span>
         </div>
@@ -55,6 +68,8 @@
       follow-current-action
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
+      :previous-action-timers="previousActionTimers"
+      :current-result-index="currentResultIndex"
       :actions="cycle.actions"
       :current-action-index="currentActionIndex"
       :cycle-status="cycleStatus"
@@ -73,6 +88,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
+import { plannedSeconds } from '../utils/resultExecution';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 import AutoModeControlButtons from './AutoModeControlButtons.vue';
 import AutoModeActionList from './AutoModeActionList.vue';
@@ -82,6 +98,10 @@ const props = defineProps<{
   cycleStatus: CycleStatus;
   currentActionIndex: number;
   currentIteration: number;
+  loopIteration: number;
+  loopTotal: number | null;
+  previousActionTimers: Record<number, number>;
+  currentResultIndex: number;
   totalIterations: number | null;
   iterationCount: number;
   totalElapsed: number;
@@ -101,16 +121,15 @@ const props = defineProps<{
   selectedStopCycleActionId?: string;
 }>();
 
-const totalCycleDuration = computed((): number => {
-  const iterationDuration = props.cycle.actions.reduce(
-    (sum, action) => sum + action.duration,
-    0
-  );
+const totalCycleDuration = computed(() =>
+  plannedSeconds(
+    props.cycle.actions,
+    props.cycleStatus === 'idle' ? props.iterationCount : props.totalIterations
+  )
+);
 
-  return iterationDuration * props.iterationCount;
-});
-
-const remainingTime = computed((): number => {
+const remainingTime = computed((): number | null => {
+  if (totalCycleDuration.value == null) return null;
   if (props.cycleStatus === 'completed') return 0;
 
   return Math.max(totalCycleDuration.value - props.totalElapsed, 0);
@@ -123,14 +142,25 @@ const currentActionNumber = computed(() => {
 });
 
 const actionProgressLabel = computed(() => {
-  return `Действие ${currentActionNumber.value} из ${props.cycle.actions.length}`;
+  const number = `Действие ${currentActionNumber.value} из ${props.cycle.actions.length}`;
+  const current = props.cycle.actions[props.currentActionIndex];
+
+  return props.cycleStatus === 'running' &&
+    current &&
+    props.actionStatuses[current.id] === 'running'
+    ? number + ' · ' + current.title
+    : number;
 });
 
 const iterationProgressLabel = computed(() => {
-  const totalIterations = props.totalIterations ?? props.iterationCount;
+  if (props.totalIterations === null) return 'Цикл ' + props.currentIteration;
+
+  const totalIterations = props.totalIterations;
   if (totalIterations <= 1) return '';
 
-  return `Повтор ${Math.min(props.currentIteration, totalIterations)} из ${totalIterations}`;
+  const title = props.loopIteration ? 'Цикл' : 'Повтор';
+
+  return `${title} ${Math.min(props.currentIteration, totalIterations)} из ${totalIterations}`;
 });
 
 const emit = defineEmits<{
@@ -143,7 +173,7 @@ const emit = defineEmits<{
 
 const formatTime = (seconds: number): string => {
   const min = Math.floor(seconds / 60);
-  const sec = seconds % 60;
+  const sec = Math.floor(seconds) % 60;
   return `${String(min).padStart(2, '0')} мин ${String(sec).padStart(2, '0')} сек`;
 };
 </script>
@@ -179,6 +209,19 @@ const formatTime = (seconds: number): string => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.auto-cycle-panel__heading {
+  display: flex;
+  gap: 6px 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.auto-cycle-panel__loop {
+  color: #2455a4;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .auto-cycle-panel__name {

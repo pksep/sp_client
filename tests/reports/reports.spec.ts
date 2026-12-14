@@ -2349,6 +2349,7 @@ test('мониторинг отдельно фильтрует системны�
   await page.goto('/');
   await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
+  await page.getByRole('button', { name: 'История', exact: true }).click();
   const toggle = page.getByRole('switch', { name: 'Аварии режимов' });
   const rows = page.getByRole('table').locator('tbody tr');
   await expect(rows.filter({ hasText: '16466' })).toContainText(
