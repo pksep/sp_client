@@ -117,7 +117,8 @@ export function activityLanes(
   activity: TimelineActivity | null,
   from: number,
   until: number,
-  catalogue: TimelineVariable[] = []
+  catalogue: TimelineVariable[] = [],
+  visibleVariables?: ReadonlySet<number>
 ): TimelineLane[] {
   function interval(started: string, ended: string | null): TimelineMark[] {
     if (ended && Date.parse(started) < from && Date.parse(ended) <= from) return [];
@@ -171,6 +172,11 @@ export function activityLanes(
     names.add(track.name);
   }
 
+  // Сохраняем номер одноимённых входов даже если на графике остался один из них.
+  const shown = visibleVariables
+    ? tracks.filter(track => visibleVariables.has(track.id))
+    : tracks;
+
   return [
     ...modeLanes,
     {
@@ -193,7 +199,7 @@ export function activityLanes(
       color: '#c32738',
       marks: (activity?.alarms ?? []).map(at => [at, at])
     },
-    ...tracks.map(track => ({
+    ...shown.map(track => ({
       name: duplicates.has(track.name)
         ? track.name + ' №' + track.id
         : track.name,
