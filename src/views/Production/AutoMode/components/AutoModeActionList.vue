@@ -204,6 +204,7 @@ import {
   formatStepTime
 } from '../utils/resultExecution';
 import { getCycleActionOperation } from '@/api/cycles';
+import { formatProcessValue } from '@/utils/format-process-value';
 import { getFlagStateLabel } from '@/utils/operation-flag';
 import CycleStatusBadge from './CycleStatusBadge.vue';
 
@@ -441,10 +442,10 @@ const getResultRightValue = (variable: IOperationVariable): string => {
   }
 
   if ((variable.compareValueSource ?? 'write') === 'compare-number') {
-    return formatVariableValue(variable.compareRightValue ?? variable.value);
+    return formatProcessValue(variable.compareRightValue ?? variable.value);
   }
 
-  return formatVariableValue(variable.value);
+  return formatProcessValue(variable.value);
 };
 
 const formatActionNumber = (index: number): string =>
@@ -468,16 +469,15 @@ const remainingLabel = (actionId: number, row: ExecutionRow): string => {
   return 'Осталось ' + formatStepTime(row.waitMs / 1000 - elapsed);
 };
 
-const formatVariableValue = (value: number): string =>
-  Number.isFinite(value) ? String(value) : '-';
-
 const displayValue = (row: ExecutionRow, value?: number | null): string => {
-  if (value == null) return '-';
+  if (value == null || !Number.isFinite(value)) return '-';
   if (row.compareValueSource === 'wait-flag') return getFlagStateLabel(value);
 
   const unit = getVariableUnitLabel(row);
 
-  return unit ? value + ' ' + unit : String(value);
+  const text = formatProcessValue(value);
+
+  return unit ? text + ' ' + unit : text;
 };
 
 const targetLabel = (actionId: number, row: ExecutionRow): string => {

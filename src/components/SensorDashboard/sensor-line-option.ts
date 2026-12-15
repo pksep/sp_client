@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts';
+import { formatProcessValue } from '@/utils/format-process-value';
 import { use } from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -19,11 +20,7 @@ const formatAxisSeconds = (seconds: number): string => {
   return seconds.toFixed(1);
 };
 
-export const formatChartValue = (value: number): string => {
-  if (!Number.isFinite(value)) return '-';
-
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-};
+export const formatChartValue = formatProcessValue;
 
 interface SensorLineOptions {
   name: string;

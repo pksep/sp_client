@@ -49,7 +49,10 @@
           {{ section.title }}
         </h3>
         <div class="table-yui-kit__border">
-          <table class="table-yui-kit" :class="{ 'operations-modal__conditions': conditionOnly }">
+          <table
+            class="table-yui-kit"
+            :class="{ 'operations-modal__conditions': conditionOnly }"
+          >
             <thead>
               <tr class="table-yui-kit__tr">
                 <th
@@ -192,11 +195,7 @@
                             v.compareOperator === 'reached'
                         }"
                       >
-                        <component
-                          :is="
-                            singleResult ? YInputNumber : OperationValueInput
-                          "
-                          v-bind="singleResult ? loopValueInputProps : {}"
+                        <OperationValueInput
                           :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
                           :disabled="readOnly"
                           :model-value="v.value"
@@ -276,10 +275,8 @@
                           "
                         />
                       </div>
-                      <component
+                      <OperationValueInput
                         v-else
-                        :is="singleResult ? YInputNumber : OperationValueInput"
-                        v-bind="singleResult ? loopValueInputProps : {}"
                         :data-testid="`${dataTestidPrefix}-${section.testIdPrefix}Value-${inx}`"
                         :disabled="readOnly"
                         :model-value="v.value"
@@ -323,7 +320,10 @@
             </Draggable>
 
             <tbody
-              v-if="!readOnly && (!singleResult || !internalForm.resultVariables.length)"
+              v-if="
+                !readOnly &&
+                (!singleResult || !internalForm.resultVariables.length)
+              "
             >
               <tr class="table-yui-kit__tr table-yui-kit__tr_separator">
                 <td
@@ -511,7 +511,6 @@ import {
   Search as YSearch,
   Textarea as YTextarea,
   Input as YInput,
-  InputNumber as YInputNumber,
   Checkbox as YCheckbox,
   CheckboxSizeEnum,
   Dropdown as YDropdown,
@@ -573,13 +572,6 @@ const emit = defineEmits<{
 
 const store = useOperationVariableStore();
 const variablesApi = useVariablesApi();
-
-const loopValueInputProps = {
-  class: 'minor',
-  min: 0,
-  size: SizesEnum.small,
-  inputMessage: ''
-};
 
 const dataTestidPrefix = computed(
   () => props.dataTestidPrefix ?? 'OperationsModal'
@@ -1001,7 +993,8 @@ const getValueConditionLabels = (variable: IOperationVariable): string[] => {
     .filter(
       option =>
         (option.value !== 'write' ||
-          (!props.conditionOnly && !(definition?.readOnly ?? variable.readOnly))) &&
+          (!props.conditionOnly &&
+            !(definition?.readOnly ?? variable.readOnly))) &&
         (option.value !== 'wait-flag' || isFlag)
     )
     .map(option => option.label);
@@ -1241,7 +1234,10 @@ table.table-yui-kit thead tr.table-yui-kit__tr {
 }
 
 table.operations-modal__conditions thead th.table-yui-kit__th {
-  background-color: var(--surface-input-secondary, var(--background-light-color));
+  background-color: var(
+    --surface-input-secondary,
+    var(--background-light-color)
+  );
 }
 
 tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
@@ -1394,7 +1390,7 @@ tr.table-yui-kit__tr:hover:has(td.table-yui-kit__td_buttons) {
 }
 
 :deep(fieldset.input-yui-kit.operations-modal__value-input) {
-  width: 72px;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
   min-height: 30px !important;
