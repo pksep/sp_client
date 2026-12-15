@@ -334,7 +334,8 @@ const useManualModeBlocksApi = () => {
     const blocks = await serverApi.post(
       `/manual-mode/configurations/${configurationId}/apply-entry`,
       { key },
-      { parsed: true, request: { signal } }
+      // В текущей версии @pksep/reqi POST принимает параметры fetch через requset.
+      { parsed: true, requset: { signal } }
     );
     if (!Array.isArray(blocks))
       throw new Error('Сервер не подтвердил применение параметров');

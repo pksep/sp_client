@@ -11,7 +11,7 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
   const writes = [];
   const plc = { actual: 0 };
   const entryRequests = [];
-  let currentMode = null;
+  const entries = [];
   const block = {
     id: 133, configurationId: 3, name: 'Двигатель',
     layout: { i: 'custom-motor', x: 0, y: 0, w: 17, h: 34 },
@@ -24,7 +24,10 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       { id: 'mode', type: 'toggle', span: 2, label: 'Тумблер', mode: 'writeVariable', variableId: 52 }
     ]
   };
-  await page.addInitScript(actor => localStorage.setItem('auth', JSON.stringify(actor)), auth);
+  await page.addInitScript(actor => {
+    localStorage.setItem('auth', JSON.stringify(actor));
+    localStorage.setItem('manual-mode-selected-configuration-id-v1:' + actor.id, '3');
+  }, auth);
   await page.routeWebSocket('**/socket.io/**', () => {});
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request();
@@ -34,20 +37,20 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       '/api/health': { status: 'ok' },
       '/api/system-settings': { workMode: null },
       '/api/variables': [{ id: 8, name: 'Частота', registerAddress: 10 }],
-      '/api/manual-mode/configurations': [{ id: 3, name: 'Стенд' }],
+      '/api/manual-mode/configurations': [{ id: 1, name: 'Основная' }, { id: 3, name: 'test' }],
       '/api/manual-mode/blocks': [block]
     };
     if (path === '/api/journals/auto/entry') {
-      currentMode = 'auto';
       return route.fulfill({ json: { id: 41 } });
     }
     if (path === '/api/journals/manual/entry') {
       if (occupied) return route.fulfill({ status: 409, json: { message: 'Режим занят' } });
-      const manualEntryKey = currentMode === 'auto' ? 'key' : undefined;
-      currentMode = 'manual';
+      const { applyManualDefaults } = req.postDataJSON();
+      entries.push(applyManualDefaults);
+      const manualEntryKey = applyManualDefaults === true ? 'key' : undefined;
+
       return route.fulfill({ json: { id: 42, manualEntryKey } });
     }
-    if (path.endsWith('/exit')) currentMode = null;
     if (path.endsWith('/apply-entry')) {
       entryRequests.push([req.method(), path, req.postDataJSON()]);
       if (gate) await gate.promise;
@@ -78,7 +81,7 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
 
   const panel = page.locator('.grid-stack-item[gs-id="custom-motor"]');
   return {
-    plc, writes, panel, entryRequests,
+    plc, writes, panel, entries, entryRequests,
     on: panel.getByRole('button', { name: 'Вкл', exact: true }),
     off: panel.getByRole('button', { name: 'Выкл', exact: true }),
     accept: page.getByRole('button', { name: 'Применить и включить' })
@@ -128,13 +131,33 @@ test('выход сбрасывает экран, перезагрузка и в
   expect(entryRequests).toHaveLength(2);
 });
 
-test('прямая ссылка и переход с главной не запускают запись', async ({ page }) => {
-  const { writes, entryRequests, on } = await motorFixture(page, { fromAuto: false });
+test('прямая ссылка только открывает панель, вход с главной применяет выбранную конфигурацию один раз', async ({ page }) => {
+  const { writes, entries, entryRequests, on, plc } = await motorFixture(page, { fromAuto: false });
+
   await expect(on.first()).toBeVisible();
+  expect(entryRequests).toEqual([]);
+  expect(entries).not.toContain(true);
+  expect(plc.actual).toBe(0);
+
   await page.goto('/');
   await page.locator('.main-page__card').filter({ hasText: 'Ручной режим' }).click();
   await expect(on.first()).toBeVisible();
-  expect(entryRequests).toEqual([]);
+  expect(entries.filter(Boolean)).toHaveLength(1);
+  expect(entryRequests).toEqual([['POST', '/api/manual-mode/configurations/3/apply-entry', { key: 'key' }]]);
+  expect(plc.actual).toBe(25);
+  expect(writes).toEqual([]);
+
+  await page.goBack();
+  await expect(page.getByTestId('MainPage')).toBeVisible();
+  await page.goForward();
+  await expect(on.first()).toBeVisible();
+  expect(entryRequests).toHaveLength(1);
+
+  await page.goBack();
+  await expect(page.getByTestId('MainPage')).toBeVisible();
+  await switchMode(page, 'Ручной режим');
+  await expect(on.first()).toBeVisible();
+  expect(entryRequests).toHaveLength(2);
   expect(writes).toEqual([]);
 });
 
@@ -152,11 +175,15 @@ test('ошибка применения блокирует включение, �
 
 test('до ответа нет возможности включения, при выходе нет запоздалой команды', async ({ page }) => {
   const gate = Promise.withResolvers();
+  const cancelled = page.waitForEvent('requestfailed', request =>
+    request.url().endsWith('/apply-entry')
+  );
   const { writes, entryRequests, on } = await motorFixture(page, { gate });
   await expect.poll(() => entryRequests.length).toBe(1);
   await expect(on).toHaveCount(0);
   await switchMode(page, 'Автоматический режим');
   await expect(page).toHaveURL(/production\/auto/);
+  await cancelled;
   gate.resolve();
   await expect(on).toHaveCount(0);
   expect(writes).toEqual([]);

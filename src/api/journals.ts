@@ -129,11 +129,12 @@ const useJournalsApi = () => {
   };
 
   const recordModeEntry = async (
-    mode: ProductionJournalMode
+    mode: ProductionJournalMode,
+    applyManualDefaults = false
   ): Promise<{ id: number; manualEntryKey?: string } | null> => {
     return (await serverApi.post(
       `/journals/${mode}/entry`,
-      {},
+      mode === 'manual' ? { applyManualDefaults } : {},
       { parsed: true }
     )) as { id: number; manualEntryKey?: string } | null;
   };

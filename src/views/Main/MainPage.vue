@@ -63,6 +63,7 @@
 import CycleTesting from './CycleTesting.vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import { useRouter } from 'vue-router';
+import { openManualMode } from '@/router/modules/manual-entry';
 import { ref, computed, onMounted } from 'vue';
 import { useAuthStore } from '@/stores/auth';
 import {
@@ -191,7 +192,12 @@ const getFiltered = (position: string) => {
 const topFilteredCards = computed(() => getFiltered('top'));
 const bottomFilteredCards = computed(() => getFiltered('bottom'));
 
-const handleCardClick = (card: (typeof cardsData)[0]) => {
+const handleCardClick = (card: MainPageCard): void => {
+  if (card.workMode === 'manual') {
+    void openManualMode(router);
+    return;
+  }
+
   if (card.route) {
     router.push({ path: card.route });
   }

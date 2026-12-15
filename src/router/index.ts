@@ -8,6 +8,7 @@ import {
 } from 'vue-router';
 import { routes } from '@/router/routes';
 import { isAuth } from '@/router/modules/auth';
+import { isManualEntryRequested } from '@/router/modules/manual-entry';
 import { RouterSseEvents } from '@/router/modules/sse';
 import { useAuthStore } from '@/stores/auth';
 import { isWorkMode } from '@/stores/system-settings';
@@ -58,7 +59,7 @@ const syncModeSession = (
     }
 
     // Сервер закрывает прежний режим этой вкладки только после подтверждения нового.
-    const session = await journalsApi.recordModeEntry(nextMode);
+    const session = await journalsApi.recordModeEntry(nextMode, Boolean(onEntry));
     if (!session?.id) throw new Error('Вход в режим не подтверждён');
 
     if (pageUnloading) {
@@ -219,10 +220,13 @@ router.beforeResolve(async (to, from) => {
   const mode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
 
   try {
-    await syncModeSession(mode, false, key => {
-      if (mode === 'manual' && from.meta.workMode === 'auto')
+    if (mode === 'manual' && isManualEntryRequested(from)) {
+      await syncModeSession(mode, false, key => {
         to.meta.manualEntryKey = key ?? null;
-    });
+      });
+    } else {
+      await syncModeSession(mode);
+    }
 
     return true;
   } catch (error) {
