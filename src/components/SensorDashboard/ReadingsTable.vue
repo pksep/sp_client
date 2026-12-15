@@ -23,7 +23,7 @@
     >
       <div
         class="readings-spacer"
-        :style="{ height: samples.length * rowHeight + 'px' }"
+        :style="{ height: changes.length * rowHeight + 'px' }"
       >
         <div
           class="readings-window"
@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { formatChartValue } from './sensor-readings';
+import { distinctChartRows, formatChartValue } from './sensor-readings';
 
 export interface ChartSample {
   elapsedMs: number;
@@ -72,18 +72,19 @@ const height = ref(240);
 let followLatest = true;
 let observer: ResizeObserver | undefined;
 
+const changes = computed(() => distinctChartRows(props.samples));
 const visible = computed(() => Math.ceil(height.value / rowHeight));
 const offset = computed(() =>
   Math.max(
     0,
     Math.min(
       Math.floor(scrollTop.value / rowHeight),
-      props.samples.length - visible.value
+      changes.value.length - visible.value
     ) - overscan
   )
 );
 const rows = computed(() =>
-  props.samples.slice(offset.value, offset.value + visible.value + overscan * 2)
+  changes.value.slice(offset.value, offset.value + visible.value + overscan * 2)
 );
 
 function onScroll(): void {

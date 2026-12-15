@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia';
+import { useMonitorMessages } from './monitor-messages';
 import { isDesktopApp } from '@/utils/desktop';
 import type { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifications.dto';
 
@@ -19,6 +20,17 @@ export const useNotificationsStore = defineStore('notifications', {
       action: AddUserActionNotifiedDto,
       distinctOccurrence = false
     ): void {
+      if (!distinctOccurrence) {
+        const warning = ['w', 'Предупреждение'].includes(action.type);
+        if (warning || ['e', 'Ошибка', 'Авария'].includes(action.type)) {
+          useMonitorMessages().record(
+            action.title,
+            action.message,
+            warning ? 'warning' : 'error'
+          );
+        }
+      }
+
       if (isDesktopApp()) {
         const text = [action.title, action.message].filter(Boolean).join(': ');
         if (

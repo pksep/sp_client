@@ -76,6 +76,7 @@ import { BreadcrumbsType } from '@/UI/types/breadcrumbs';
 import { useNavigationStore } from './stores/navigation';
 import { useGlobalStore } from '@/stores/global';
 import { closeActiveWorkModeSession } from '@/router/index';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { useBackendConnectionStore } from '@/stores/backend-connection';
 import { showMessage } from '@/utils';
 
@@ -88,6 +89,7 @@ const globalStore = useGlobalStore();
 const connectionStore = useBackendConnectionStore();
 const updates = useDesktopUpdateStore();
 const notifications = useNotificationsStore();
+const monitorMessages = useMonitorMessages();
 const inbox = useSystemMessageInbox();
 const notificationTypes = {
   info: 'i',
@@ -100,6 +102,7 @@ watch(
   () => authStore.getAuth?.token,
   (token, _previous, onCleanup) => {
     inbox.$reset();
+    monitorMessages.reset();
     if (!token) return;
 
     const controller = new AbortController();
@@ -109,6 +112,11 @@ watch(
       controller.signal,
       popup => {
         inbox.merge([popup]);
+        monitorMessages.append([{
+          ...popup,
+          source: 'system',
+          createdAt: popup.createdAt ?? new Date().toISOString()
+        }]);
         notifications.addUserActionNotified(
           {
             id: popup.id,

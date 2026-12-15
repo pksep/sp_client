@@ -1,17 +1,11 @@
-import {
-  computed,
-  onMounted,
-  onUnmounted,
-  ref,
-  shallowRef,
-  triggerRef
-} from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import {
   readLiveMonitor,
   type LiveMessage,
   type LivePanel,
   type LiveSeries
 } from '@/api/live-monitor';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
 export function useLiveMonitor(): {
@@ -32,8 +26,7 @@ export function useLiveMonitor(): {
   let variableId: number | undefined;
   const series = shallowRef<LiveSeries>();
   const panels = shallowRef<LivePanel[]>([]);
-  const messages = shallowRef<LiveMessage[]>([]);
-  const ids = new Set<string>();
+  const log = useMonitorMessages();
   const failed = ref(false);
   const now = ref(Date.now());
   let clockOrigin = now.value - performance.now();
@@ -41,7 +34,7 @@ export function useLiveMonitor(): {
   let clockTimer: ReturnType<typeof setTimeout>;
   const offset = ref(0);
   const size = 50;
-  let cursor: string | undefined;
+  let cursor = log.readCursor();
   let timer: ReturnType<typeof setTimeout>;
   const abort = new AbortController();
   let pending = false;
@@ -76,20 +69,15 @@ export function useLiveMonitor(): {
     tick();
   }
 
-  function append(batch: LiveMessage[]): void {
-    const incoming = batch.filter(message => {
-      const key = message.source + ':' + message.id;
-      if (ids.has(key)) return false;
-      ids.add(key);
+  watch(
+    () => log.rows,
+    (rows, previous) => {
+      if (!offset.value) return;
 
-      return true;
-    });
-
-    if (!incoming.length) return;
-    if (offset.value) offset.value += incoming.length;
-    messages.value.unshift(...incoming);
-    triggerRef(messages);
-  }
+      const first = previous[offset.value];
+      offset.value = first ? Math.max(0, rows.indexOf(first)) : 0;
+    }
+  );
 
   async function load(): Promise<void> {
     if (pending || abort.signal.aborted) return;
@@ -105,7 +93,7 @@ export function useLiveMonitor(): {
       if (abort.signal.aborted) return;
 
       if (variableId === requested) series.value = page.series;
-      append(page.messages);
+      log.accept(page.messages, page.cursor);
       synchronizeClock(page.now, requestedAt);
       panels.value = page.panels;
       cursor = page.cursor;
@@ -151,7 +139,7 @@ export function useLiveMonitor(): {
   });
 
   const visible = computed(() =>
-    messages.value.slice(offset.value, offset.value + size)
+    log.rows.slice(offset.value, offset.value + size)
   );
 
   return {
@@ -172,7 +160,7 @@ export function useLiveMonitor(): {
       return visible.value;
     },
     get count() {
-      return messages.value.length;
+      return log.rows.length;
     },
     get offset() {
       return offset.value;
@@ -184,7 +172,7 @@ export function useLiveMonitor(): {
       return now.value;
     },
     get canGoBack() {
-      return offset.value + size < messages.value.length;
+      return offset.value + size < log.rows.length;
     },
     showLatest(): void {
       offset.value = 0;

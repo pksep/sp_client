@@ -2387,10 +2387,10 @@ test('мониторинг отдельно листает сообщения в
   await expect(page.getByRole('button', { name: 'Сейчас', exact: true })).toBeVisible();
   const panel = page.getByTestId('Monitor-Messages');
   await expect(panel).toContainText('Проверить датчик');
-  await panel.getByRole('button', { name: 'Позже' }).click();
+  await panel.getByRole('button', { name: 'Ранее' }).click();
   await expect(panel).toContainText('Проверить связь');
   expect(calls.filter(item => item.startsWith('period'))).toHaveLength(1);
-  await panel.getByRole('button', { name: 'Ранее' }).click();
+  await panel.getByRole('button', { name: 'Новее' }).click();
   await expect(panel).toContainText('Проверить датчик');
   await page.getByLabel('Дата истории').fill('2026-11-20');
   await expect

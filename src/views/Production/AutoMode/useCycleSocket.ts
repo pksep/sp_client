@@ -84,6 +84,15 @@ export const useCycleSocket = (
 ): UseCycleSocketResult => {
   const isConnected = ref(false);
   let socket: Socket | null = null;
+  let connectionFailed = false;
+
+  function reportDisconnect(message: string): void {
+    isConnected.value = false;
+    if (connectionFailed || !socket) return;
+
+    connectionFailed = true;
+    options.onError?.(message);
+  }
 
   const lastAction = new Map<number, ActionProgressEvent>();
 
@@ -241,17 +250,18 @@ export const useCycleSocket = (
     socket = createCycleSocket();
 
     socket.on('connect', () => {
+      connectionFailed = false;
       isConnected.value = true;
     });
 
-    socket.on('disconnect', () => {
-      isConnected.value = false;
-    });
-
-    socket.on('connect_error', error => {
-      isConnected.value = false;
-      options.onError?.(error.message || 'Не удалось подключиться к сокету');
-    });
+    socket.on('disconnect', () =>
+      reportDisconnect('Потеряно соединение с сервером циклов')
+    );
+    socket.on('connect_error', error =>
+      reportDisconnect(
+        'Не удалось подключиться к серверу циклов. ' + error.message
+      )
+    );
 
     socket.on('equipment:emergency-stop-result', reportEmergencyButton);
     socket.on('cycle:progress', reportCycle);
@@ -266,6 +276,9 @@ export const useCycleSocket = (
   });
 
   onBeforeUnmount(() => {
+    socket?.off('connect');
+    socket?.off('disconnect');
+    socket?.off('connect_error');
     socket?.off('equipment:emergency-stop-result', reportEmergencyButton);
     socket?.off('cycle:progress', reportCycle);
     socket?.off('action:progress', reportAction);

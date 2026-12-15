@@ -750,7 +750,8 @@ test('смена режима и восстановление связи не т
   state.offline = false;
   await retry.click();
   await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
+  await expect(rows.filter({ hasText: 'Не удалось обновить мониторинг' })).toHaveCount(1);
   await expect(page.getByTestId('Monitor-Actions')).toContainText('Насос');
   await expect(page.getByTestId('LiveMonitor')).not.toContainText(
     'Прессование'

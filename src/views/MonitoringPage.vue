@@ -113,14 +113,14 @@
                 :disabled="archive.busy || archive.messagePage <= 1"
                 @click="archive.changePage('messages', archive.messagePage - 1)"
               >
-                Ранее
+                Новее
               </button>
               <button
                 type="button"
                 :disabled="archive.busy || !archive.moreMessages"
                 @click="archive.changePage('messages', archive.messagePage + 1)"
               >
-                Позже
+                Ранее
               </button>
             </div>
             <div
@@ -166,14 +166,16 @@
                   </YTableTd>
                   <YTableTd>
                     <span :data-status="row.severity">{{
-                      severityLabels[row.severity]
+                      row.severity === 'error' ? 'Ошибка' : severityLabels[row.severity]
                     }}</span>
                   </YTableTd>
                   <YTableTd>
                     {{
                       row.source === 'system'
                         ? 'Системное сообщение'
-                        : modes[row.source] + ' режим'
+                        : row.source === 'client'
+                          ? 'Приложение'
+                          : modes[row.source] + ' режим'
                     }}
                   </YTableTd>
                   <YTableTd aria-label="Заголовок" class="monitor__subject">
@@ -181,7 +183,7 @@
                   </YTableTd>
                   <YTableTd aria-label="Описание" class="monitor__description">
                     {{
-                      row.source === 'system'
+                      row.source === 'system' || row.source === 'client'
                         ? row.description
                         : describeJournalError(row.description, row.title)
                     }}
@@ -204,14 +206,14 @@
                 :disabled="archive.busy || archive.actionPage <= 1"
                 @click="archive.changePage('actions', archive.actionPage - 1)"
               >
-                Ранее
+                Новее
               </button>
               <button
                 type="button"
                 :disabled="archive.busy || !archive.moreActions"
                 @click="archive.changePage('actions', archive.actionPage + 1)"
               >
-                Позже
+                Ранее
               </button>
             </div>
             <span
@@ -221,7 +223,7 @@
               {{ panel.cycle.done ?? 0 }} из {{ panel.cycle.total || '∞' }}
             </span>
           </div>
-          <div :key="archive.actionPage" ref="actions" class="monitor__scroll">
+          <div :key="archive.actionPage" class="monitor__scroll">
             <table aria-label="Действия">
               <colgroup>
                 <col class="monitor__index" />
@@ -420,7 +422,6 @@ const currentPoint = computed(() => {
 
   return { from, to: from + 1000 };
 });
-const actions = ref<HTMLElement>();
 const sessionId = ref<number>();
 const selected = ref<LiveReading>();
 const panel = computed(() =>
@@ -513,23 +514,6 @@ watch(panel, (current, previous) => {
     closeDetails();
   }
 });
-
-watch(
-  () => panel.value?.actions.find(row => row.status === 'running')?.key,
-  () => {
-    const box = actions.value;
-    const row = box?.querySelector<HTMLElement>('.monitor__current');
-    if (!box || !row) return;
-
-    const top =
-      row.getBoundingClientRect().top - box.getBoundingClientRect().top;
-    if (top < 44 || top + row.offsetHeight > box.clientHeight) {
-      box.scrollTop +=
-        top - Math.max(44, (box.clientHeight - row.offsetHeight) / 2);
-    }
-  },
-  { flush: 'post' }
-);
 </script>
 
 <style scoped>

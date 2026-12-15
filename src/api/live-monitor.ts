@@ -2,11 +2,13 @@ import serverApi from '@/utils/api/server-api';
 import type { DisplayReadingPoint } from '@/utils/report-series';
 import type { MonitoringEvent, Severity } from './system-messages';
 
-export type LiveMessage = Omit<MonitoringEvent, 'severity'> & {
-  severity: Severity;
+export type LiveMessage = Omit<MonitoringEvent, 'severity' | 'source'> & {
+  source: MonitoringEvent['source'] | 'client';
+  severity: Severity | 'error';
 };
 
 export interface LiveReading {
+  changedAt?: number;
   id: number;
   name: string;
   note: string;

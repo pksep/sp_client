@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
+  distinctChartRows,
   formatChartValue,
   updateGaugeReadings
 } from '../src/components/SensorDashboard/sensor-readings.ts';
@@ -32,6 +33,15 @@ test('при пропуске сохраняется только предыду
   expect(resumed[16]).toEqual({ value: 0, stale: false });
   expect(resumed[17]).toEqual({ value: 4.382, stale: false });
   expect(resumed[109]).toBeUndefined();
+});
+
+test('таблица объединяет только соседние повторы, сохраняя исходные точки графика', () => {
+  const values = [5.992, 5.992, 5.9921, 0, 0, -0.0005, 5.992];
+  const samples = values.map((value, i) => ({ value, elapsedMs: 13082 + 495 * i }));
+  const rows = distinctChartRows(samples);
+
+  expect(rows).toEqual([samples[0], samples[3], samples[5], samples[6]]);
+  expect(samples.map(row => row.value)).toEqual(values);
 });
 
 test.each([

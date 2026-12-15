@@ -65,28 +65,6 @@
             <div class="sensor-dashboard__title" :title="getGaugeLabel(g.i)">
               {{ getGaugeLabel(g.i) }}
             </div>
-            <div
-              v-if="getGaugeHasReadings(g.i)"
-              class="sensor-dashboard__interval sensor-dashboard__interactive"
-              @mousedown.stop
-              @touchstart.stop
-            >
-              <select
-                :id="`chart-interval-${g.i}`"
-                aria-label="Интервал измерений"
-                class="sensor-dashboard__interval-select sensor-dashboard__interactive"
-                :value="getChartSamplingInterval(g.i)"
-                @change="onSamplingIntervalChange(g.i, $event)"
-              >
-                <option
-                  v-for="intervalMs in CHART_SAMPLING_INTERVALS"
-                  :key="intervalMs"
-                  :value="intervalMs"
-                >
-                  {{ getSamplingIntervalLabel(intervalMs) }}
-                </option>
-              </select>
-            </div>
             <div class="sensor-dashboard__drag-icon">
               <YIcon height="18" name="move" width="18" />
             </div>
@@ -117,20 +95,15 @@
                   :option="
                     getGaugeIsChart(g.i)
                       ? makeLineOption(g.i)
-                      : makeGaugeOption(
-                          getGaugeVal(g.i),
-                          getGaugeRange(g.i)
-                        )
+                      : makeGaugeOption(getGaugeVal(g.i), getGaugeRange(g.i))
                   "
                 />
                 <output
                   v-if="!getGaugeIsChart(g.i)"
                   class="sensor-dashboard__reading"
-                  :class="{ 'sensor-dashboard__reading--stale': getGauge(g.i)?.stale }"
                   aria-live="off"
                 >
                   {{ getGaugeText(g.i) }}
-                  <small v-if="getGauge(g.i)?.stale">Последний замер</small>
                 </output>
               </div>
               <ReadingsTable
@@ -148,7 +121,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import {
+  ref,
+  shallowRef,
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  watch
+} from 'vue';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
 import { GaugeChart } from 'echarts/charts';
@@ -176,6 +156,7 @@ import {
   getVariableUnitLabel,
   type IVariable
 } from '@/stores/interfaces/variable';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
 export interface LayoutItem {
@@ -210,7 +191,6 @@ interface GaugeItem {
   id: string;
   label: string;
   value: number | null;
-  stale?: boolean;
   range: number;
   unit: string;
   isChart?: boolean;
@@ -223,21 +203,12 @@ interface ChartSampleBuffer {
   start: number;
 }
 
-type ChartSamplingInterval = 500 | 1000 | 10000;
-
-const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [500, 1000, 10000];
-
-const CHART_SAMPLING_INTERVAL_LABELS: Record<ChartSamplingInterval, string> = {
-  500: '500 мс',
-  1000: '1 сек',
-  10000: '10 сек'
-};
-
+const monitorMessages = useMonitorMessages();
 const schedulesApi = useSchedulesApi();
 const schedulesStore = useSchedulesStore();
 // Грид-лейаут держим в локальном ref. НЕЛЬЗЯ биндить v-model:layout на computed,
 // который пересоздаёт массив при каждом ре-рендере: значения датчиков стримятся
-// по сокету раз в секунду, и свежий массив, прилетающий в GridLayout, сбрасывал
+// по сокету каждые 500 мс, и свежий массив, прилетающий в GridLayout, сбрасывал
 // бы текущий ресайз обратно к размеру из props.layout. Синхронизируем с
 // родителем только при реальном изменении состава/координат/размеров (watch ниже).
 const localLayout = ref<LayoutItem[]>([]);
@@ -251,19 +222,15 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
-const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 500;
+const CHART_SAMPLING_INTERVAL_MS = 500;
 const CHART_VISIBLE_WINDOW_MS = 60000;
 const CHART_RENDER_INTERVAL_MS = 200;
-const CHART_INTERVALS_STORAGE_KEY = 'sensor-dashboard-chart-intervals-v1';
 const supportedScheduleTypes: ScheduleType[] = ['linear', 'step'];
 const gaugeReadings = shallowRef<Record<number, GaugeReading>>({});
 const chartSamples = ref<Record<string, ChartSample[]>>({});
-const chartSamplingIntervals = ref<Record<string, ChartSamplingInterval>>({});
 const chartSampleBuffers = new Map<string, ChartSampleBuffer>();
-const nextChartSampleAtMs = new Map<string, number>();
 let chartRenderTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingGaugeReadings: Record<number, GaugeReading> | null = null;
-let lastRecordingPacket: Record<number, number> = {};
 let completedRecordingElapsedMs = 0;
 let recordingSegmentStartedAtMs: number | null = null;
 let variablesSocket: Socket | null = null;
@@ -275,9 +242,6 @@ const scheduleGauges = computed<GaugeItem[]>(() =>
       id: `schedule:${schedule.id}`,
       label: schedule.name,
       value: getScheduleGaugeValue(schedule),
-      stale:
-        schedule.variableId != null &&
-        gaugeReadings.value[schedule.variableId]?.stale,
       range: getScheduleGaugeRange(schedule),
       unit: getScheduleUnit(schedule),
       isChart: schedule.type === 'linear',
@@ -389,7 +353,6 @@ const addGauge = (items: GaugeItem[], label: string): void => {
 
 const removeGauge = (id: string): void => {
   chartSampleBuffers.delete(id);
-  nextChartSampleAtMs.delete(id);
   delete chartSamples.value[id];
 
   const modified = localLayout.value.filter(l => l.i !== id);
@@ -660,75 +623,6 @@ const loadSchedules = async (): Promise<void> => {
   }
 };
 
-const isChartSamplingInterval = (
-  value: unknown
-): value is ChartSamplingInterval =>
-  typeof value === 'number' &&
-  CHART_SAMPLING_INTERVALS.includes(value as ChartSamplingInterval);
-
-const loadChartSamplingIntervals = (): void => {
-  const savedIntervals = localStorage.getItem(CHART_INTERVALS_STORAGE_KEY);
-  if (!savedIntervals) return;
-
-  try {
-    const parsedIntervals: unknown = JSON.parse(savedIntervals);
-    if (
-      !parsedIntervals ||
-      typeof parsedIntervals !== 'object' ||
-      Array.isArray(parsedIntervals)
-    ) {
-      return;
-    }
-
-    const validIntervals: Record<string, ChartSamplingInterval> = {};
-    for (const [key, interval] of Object.entries(parsedIntervals)) {
-      if (
-        !isChartSamplingInterval(interval) ||
-        !/^(?:variable:)?\d+$/.test(key)
-      )
-        continue;
-
-      validIntervals[key] = interval;
-    }
-
-    chartSamplingIntervals.value = validIntervals;
-  } catch {
-    chartSamplingIntervals.value = {};
-  }
-};
-
-const persistChartSamplingIntervals = (): void => {
-  localStorage.setItem(
-    CHART_INTERVALS_STORAGE_KEY,
-    JSON.stringify(chartSamplingIntervals.value)
-  );
-};
-
-// Сохраняем числовые ключи существующих графиков в настройках интервалов.
-const intervalKey = (id: string): string => id.replace(/^schedule:/, '');
-
-const getChartSamplingInterval = (id: string): ChartSamplingInterval =>
-  chartSamplingIntervals.value[intervalKey(id)] ??
-  DEFAULT_CHART_SAMPLING_INTERVAL_MS;
-
-const getSamplingIntervalLabel = (intervalMs: ChartSamplingInterval): string =>
-  CHART_SAMPLING_INTERVAL_LABELS[intervalMs];
-
-const onSamplingIntervalChange = (id: string, event: Event): void => {
-  const target = event.target;
-  if (!getGauge(id) || !(target instanceof HTMLSelectElement)) return;
-
-  const intervalMs = Number(target.value);
-  if (!isChartSamplingInterval(intervalMs)) return;
-
-  chartSamplingIntervals.value = {
-    ...chartSamplingIntervals.value,
-    [intervalKey(id)]: intervalMs
-  };
-  nextChartSampleAtMs.delete(id);
-  persistChartSamplingIntervals();
-};
-
 const getChartSamples = (id: string): ChartSample[] =>
   chartSamples.value[id] ?? [];
 
@@ -767,16 +661,6 @@ const activeGaugeVariableIds = computed(() => [
   )
 ]);
 
-const getActiveStreamIntervalMs = (): number => {
-  const intervals = activeSources.value.map(source =>
-    getChartSamplingInterval(source.id)
-  );
-
-  return intervals.length
-    ? Math.min(...intervals)
-    : DEFAULT_CHART_SAMPLING_INTERVAL_MS;
-};
-
 const getRecordingElapsedMs = (): number => {
   if (recordingSegmentStartedAtMs === null) {
     return completedRecordingElapsedMs;
@@ -792,7 +676,6 @@ const startNewRecording = (): void => {
   clearChartRenderTimer();
   chartSampleBuffers.clear();
   chartSamples.value = {};
-  nextChartSampleAtMs.clear();
   completedRecordingElapsedMs = 0;
   recordingSegmentStartedAtMs = performance.now();
 };
@@ -803,18 +686,15 @@ const resumeRecording = (): void => {
   recordingSegmentStartedAtMs = performance.now();
 };
 
-const stopRecording = (): number => {
+const stopRecording = (): void => {
   completedRecordingElapsedMs = getRecordingElapsedMs();
   recordingSegmentStartedAtMs = null;
-
-  return completedRecordingElapsedMs;
 };
 
 const resetRecording = (): void => {
   clearChartRenderTimer();
   chartSampleBuffers.clear();
   chartSamples.value = {};
-  nextChartSampleAtMs.clear();
   completedRecordingElapsedMs = 0;
   recordingSegmentStartedAtMs = null;
 };
@@ -825,10 +705,9 @@ const appendChartSample = (id: string, sample: ChartSample): void => {
     start: 0
   };
   const previousSample = buffer.samples.at(-1);
-  const intervalMs = getChartSamplingInterval(id);
   const maxPoints = Math.max(
     2,
-    Math.ceil(CHART_VISIBLE_WINDOW_MS / intervalMs) + 1
+    Math.ceil(CHART_VISIBLE_WINDOW_MS / CHART_SAMPLING_INTERVAL_MS) + 1
   );
 
   if (previousSample && sample.elapsedMs <= previousSample.elapsedMs) {
@@ -851,7 +730,6 @@ const clearChartRenderTimer = (): void => {
   if (chartRenderTimer !== null) clearTimeout(chartRenderTimer);
   chartRenderTimer = null;
   pendingGaugeReadings = null;
-  lastRecordingPacket = {};
 };
 
 const flushChartRender = (): void => {
@@ -902,28 +780,16 @@ const getChartSampleValue = (
 
 const collectReadings = (
   values: Record<number, number>,
-  elapsedMs: number,
-  final = false
+  elapsedMs: number
 ): void => {
-  const streamInterval = getActiveStreamIntervalMs();
-
   for (const source of activeSources.value) {
-    // При мгновенной аварии в новом цикле ещё может не быть ни одного замера.
-    if (final && !chartSampleBuffers.has(source.id)) continue;
-
     const value = values[source.variableId];
     if (!Number.isFinite(value)) continue;
-
-    const interval = getChartSamplingInterval(source.id);
-    const next = nextChartSampleAtMs.get(source.id) ?? 0;
-    // Самый быстрый график получает каждый новый замер даже при неравномерной доставке.
-    if (!final && interval > streamInterval && elapsedMs + 0.5 < next) continue;
 
     appendChartSample(source.id, {
       elapsedMs,
       value: getChartSampleValue(source, value, elapsedMs)
     });
-    nextChartSampleAtMs.set(source.id, elapsedMs + interval);
   }
 };
 
@@ -936,10 +802,7 @@ const handleVariableValues = (values: VariableValueEvent[]): void => {
     if (Number.isFinite(item.value)) packet[item.variableId] = item.value;
   }
 
-  if (recording) {
-    lastRecordingPacket = packet;
-    collectReadings(packet, getRecordingElapsedMs());
-  }
+  if (recording) collectReadings(packet, getRecordingElapsedMs());
 
   if (activeGaugeVariableIds.value.length) {
     pendingGaugeReadings = updateGaugeReadings(
@@ -951,18 +814,52 @@ const handleVariableValues = (values: VariableValueEvent[]): void => {
   }
 };
 
-const markDisconnected = (): void => handleVariableValues([]);
+let missingConnection = false;
+
+const markDisconnected = (): void => {
+  handleVariableValues([]);
+  if (missingConnection || !getSubscribedVariableIds().length) return;
+
+  missingConnection = true;
+  showMessage(
+    'Показания переменных',
+    'Потеряна связь. На приборах сохранены последние полученные значения.',
+    'w'
+  );
+};
+
+const handleVariableError = (error: unknown): void => {
+  const variableId =
+    error && typeof error === 'object' && 'variableId' in error
+      ? error.variableId
+      : undefined;
+  const source = activeSources.value.find(
+    item => item.variableId === variableId
+  );
+  const title = source ? getGaugeLabel(source.id) : 'Показания переменных';
+  const detail =
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string'
+      ? error.message
+      : 'Нет показания от контроллера';
+
+  monitorMessages.record(title, detail);
+};
 
 const connectVariablesSocket = (): void => {
   if (variablesSocket) return;
 
   variablesSocket = createVariablesSocket();
-  variablesSocket.on('connect', subscribeToActiveVariables);
+  variablesSocket.on('connect', () => {
+    missingConnection = false;
+    subscribeToActiveVariables();
+  });
+  variablesSocket.on('connect_error', markDisconnected);
   variablesSocket.on('disconnect', markDisconnected);
   variablesSocket.on('variables:values', handleVariableValues);
-  variablesSocket.on('variables:error', (error: unknown) => {
-    console.error('[SensorDashboard] variables socket error', error);
-  });
+  variablesSocket.on('variables:error', handleVariableError);
   variablesSocket.connect();
 };
 
@@ -972,12 +869,6 @@ const getSubscribedVariableIds = (): number[] => {
     return activeGaugeVariableIds.value;
 
   return [];
-};
-
-const getSubscriptionIntervalMs = (): number => {
-  if (props.recordingStatus === 'running') return getActiveStreamIntervalMs();
-
-  return DEFAULT_CHART_SAMPLING_INTERVAL_MS;
 };
 
 const subscribeToActiveVariables = (): void => {
@@ -992,7 +883,7 @@ const subscribeToActiveVariables = (): void => {
 
   variablesSocket.emit('variables:subscribe', {
     variableIds,
-    intervalMs: getSubscriptionIntervalMs()
+    intervalMs: CHART_SAMPLING_INTERVAL_MS
   });
 };
 
@@ -1000,7 +891,9 @@ const disconnectVariablesSocket = (): void => {
   if (!variablesSocket) return;
 
   variablesSocket.emit('variables:unsubscribe');
-  variablesSocket.off('connect', subscribeToActiveVariables);
+  variablesSocket.off('connect');
+  variablesSocket.off('connect_error', markDisconnected);
+  variablesSocket.off('variables:error', handleVariableError);
   variablesSocket.off('disconnect', markDisconnected);
   variablesSocket.off('variables:values', handleVariableValues);
   variablesSocket.disconnect();
@@ -1058,7 +951,7 @@ watch(
       previousState !== undefined && recordingKey !== previousKey;
 
     if (previousStatus === 'running' && recordingStatus !== 'running') {
-      collectReadings(lastRecordingPacket, stopRecording(), true);
+      stopRecording();
       flushChartRender();
     }
 
@@ -1082,7 +975,6 @@ watch(
 );
 
 onMounted((): void => {
-  loadChartSamplingIntervals();
   void loadSchedules();
 });
 
@@ -1091,8 +983,7 @@ watch(
     [
       props.recordingStatus,
       props.showLiveGaugeValuesOutsideRecording,
-      getSubscribedVariableIds().join(','),
-      getSubscriptionIntervalMs()
+      getSubscribedVariableIds().join(',')
     ].join('|'),
   () => subscribeToActiveVariables(),
   { immediate: true }
@@ -1243,40 +1134,6 @@ onBeforeUnmount((): void => {
   word-break: break-word;
 }
 
-.sensor-dashboard__interval {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  cursor: default;
-}
-
-.sensor-dashboard__interval-select {
-  width: 92px;
-  min-width: 92px;
-  height: 28px;
-  padding: 3px 6px;
-  color-scheme: light;
-  color: #334155;
-  font-size: 12px;
-  line-height: 1.2;
-  background: var(--blue10, #eaf4ff);
-  border: 1px solid #cbd5e1;
-  border-radius: 5px;
-  outline: none;
-  cursor: pointer;
-}
-
-.sensor-dashboard__interval-select option {
-  color: #334155;
-  background: #fff;
-}
-
-.sensor-dashboard__interval-select:focus {
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 2px rgb(148 163 184 / 18%);
-}
-
 .sensor-dashboard__drag-icon,
 .sensor-dashboard__remove {
   width: 28px;
@@ -1365,9 +1222,6 @@ onBeforeUnmount((): void => {
   .sensor-dashboard__wrapper--variable .sensor-dashboard__title {
     flex-basis: 100%;
   }
-  .sensor-dashboard__wrapper--variable .sensor-dashboard__interval {
-    margin-right: auto;
-  }
 }
 
 .sensor-dashboard__chart-body {
@@ -1392,16 +1246,6 @@ onBeforeUnmount((): void => {
   line-height: 1.15;
   color: #374151;
   pointer-events: none;
-}
-
-.sensor-dashboard__reading--stale {
-  color: #92400e;
-}
-
-.sensor-dashboard__reading small {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
 }
 
 /* ECharts canvas fills its grid cell */

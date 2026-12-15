@@ -18,6 +18,7 @@ import {
   type DisplayReadingPoint
 } from '@/utils/report-series';
 import serverApi from '@/utils/api/server-api';
+import { newestFirst, useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
 export interface MonitorRange {
@@ -74,6 +75,10 @@ async function read<T>(
   return response.json();
 }
 
+function latestChange(track: TimelineTrack): number {
+  return track.marks?.at(-1)?.[1] ?? track.lastValueAt ?? track.lastAt ?? 0;
+}
+
 function reading(track: TimelineTrack): LiveReading {
   return {
     id: track.id,
@@ -111,6 +116,8 @@ type HistoryState = {
 };
 
 export function useMonitorHistory(now: () => number): HistoryState {
+  const log = useMonitorMessages();
+  const messageCeilings = new Map<number, number>();
   const pinnedDate = ref<string>();
   const pinned = computed(() => pinnedDate.value !== undefined);
   const date = computed(() => pinnedDate.value ?? localDate(now()));
@@ -169,7 +176,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const period = data.value;
     if (!period) return undefined;
 
-    const { sessions, variables } = period.activity;
+    const { sessions } = period.activity;
+    const variables = [...period.activity.variables].sort(
+      (a, b) => latestChange(b) - latestChange(a)
+    );
     const outputs = new Set(period.outputs);
     const employees = [...new Set(sessions.map(session => session.name))];
 
@@ -178,7 +188,9 @@ export function useMonitorHistory(now: () => number): HistoryState {
       employee: employees.join(', '),
       mode: modes.value.length === 1 ? modes.value[0] : null,
       cycle: null,
-      actions: period.actions.rows.map(row => ({ ...row, conditions: [] })),
+      actions: [...period.actions.rows]
+        .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+        .map(row => ({ ...row, conditions: [] })),
       inputs: variables.filter(track => !outputs.has(track.id)).map(reading),
       outputs: variables.filter(track => outputs.has(track.id)).map(reading)
     };
@@ -282,6 +294,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
       );
       if (current.signal.aborted) return;
 
+      if (part === 'messages' && page > messagePage.value) {
+        const last = data.value.messages.rows.at(-1);
+        if (last) messageCeilings.set(page, Date.parse(last.createdAt));
+      }
       data.value = { ...data.value, [part]: result };
       if (part === 'actions') actionPage.value = page;
       else messagePage.value = page;
@@ -302,6 +318,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
   function refresh(): void {
     cancel();
+    messageCeilings.clear();
     messagePage.value = 1;
     actionPage.value = 1;
     data.value = undefined;
@@ -339,7 +356,26 @@ export function useMonitorHistory(now: () => number): HistoryState {
     busy,
     failed,
     series,
-    messages: computed(() => data.value?.messages.rows ?? []),
+    messages: computed(() => {
+      const current = data.value?.messages;
+      if (!current) return [];
+
+      const rows = [...current.rows].sort(newestFirst);
+      const last = rows.at(-1);
+      const lower =
+        current.more && last ? Date.parse(last.createdAt) : range.value.from;
+      const upper = messageCeilings.get(messagePage.value) ?? range.value.to;
+
+      // Локальные ошибки относятся только к этому окну и не смещают страницы сервера.
+      const local = log.rows.filter(row => {
+        if (row.source !== 'client') return false;
+        const at = Date.parse(row.createdAt);
+
+        return at >= lower && at < upper;
+      });
+
+      return [...local, ...rows].sort(newestFirst);
+    }),
     moreMessages: computed(() => data.value?.messages.more ?? false),
     moreActions: computed(() => data.value?.actions.more ?? false),
     retry: refresh,
