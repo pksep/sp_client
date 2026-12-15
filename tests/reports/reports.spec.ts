@@ -2336,7 +2336,8 @@ test('мониторинг отдельно листает сообщения в
   await page.goto('/');
   await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
-  await page.getByRole('button', { name: 'История', exact: true }).click();
+  await page.getByLabel('Дата истории').fill('2026-11-19');
+  await expect(page.getByRole('button', { name: 'Сегодня', exact: true })).toBeVisible();
   const panel = page.getByTestId('Monitor-Messages');
   await expect(panel).toContainText('Проверить датчик');
   await panel.getByRole('button', { name: 'Позже' }).click();
@@ -2344,12 +2345,12 @@ test('мониторинг отдельно листает сообщения в
   expect(calls.filter(item => item.startsWith('period'))).toHaveLength(1);
   await panel.getByRole('button', { name: 'Ранее' }).click();
   await expect(panel).toContainText('Проверить датчик');
-  await page
-    .getByTestId('MonitoringHistory')
-    .locator('input[type=date]')
-    .fill('2026-11-20');
+  await page.getByLabel('Дата истории').fill('2026-11-20');
   await expect
     .poll(() => calls.at(-1))
     .toBe('period/1/' + new Date(2026, 10, 20).toISOString());
-  await expect(page.getByTestId('TimelineDayChart')).toBeVisible();
+  await expect(
+    page.getByRole('slider', { name: 'Время мониторинга' })
+  ).toBeVisible();
+  await expect(page.getByTestId('TimelineDayChart')).toHaveCount(0);
 });

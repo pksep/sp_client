@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod journal;
+mod local_icon;
 mod power;
 mod report_file;
 mod report_window;
@@ -55,6 +56,14 @@ fn configure_renderer() {
 fn main() {
     #[cfg(target_os = "linux")]
     configure_renderer();
+    let mut context = tauri::generate_context!();
+    let local_build = cfg!(debug_assertions) || context.config().identifier.ends_with(".pi4local");
+    if local_build {
+        if let Some(icon) = context.default_window_icon().map(local_icon::with_beta) {
+            context.set_default_window_icon(Some(icon));
+        }
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -63,7 +72,16 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            if local_build {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title("Smart Press · БЕТА");
+                    #[cfg(windows)]
+                    if let Err(error) = local_icon::install_windows_icons(app, &window) {
+                        eprintln!("Не удалось установить значок УП в трее: {error}");
+                    }
+                }
+            }
             if let Ok(dir) = app.path().app_log_dir() {
                 journal::install(dir);
                 log::info!("Запуск Smart Press {}", app.package_info().version);
@@ -91,7 +109,7 @@ fn main() {
             journal::write_application_log,
             journal::open_log_folder
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Tauri application")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {

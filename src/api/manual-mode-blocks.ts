@@ -326,6 +326,22 @@ const useManualModeBlocksApi = () => {
     return blocks.map(normalizeBlock);
   };
 
+  const applyEntry = async (
+    configurationId: number,
+    key: string,
+    signal: AbortSignal
+  ): Promise<ManualModeBlock[]> => {
+    const blocks = await serverApi.post(
+      `/manual-mode/configurations/${configurationId}/apply-entry`,
+      { key },
+      { parsed: true, request: { signal } }
+    );
+    if (!Array.isArray(blocks))
+      throw new Error('Сервер не подтвердил применение параметров');
+
+    return blocks.map(normalizeBlock);
+  };
+
   const fetchConfigurations = async (): Promise<ManualModeConfiguration[]> => {
     return (await serverApi.get('/manual-mode/configurations', {
       parsed: true
@@ -438,6 +454,7 @@ const useManualModeBlocksApi = () => {
 
   return {
     fetchConfigurations,
+    applyEntry,
     createConfiguration,
     deleteConfiguration,
     fetchBlocks,

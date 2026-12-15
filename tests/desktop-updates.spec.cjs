@@ -154,6 +154,7 @@ test('downloads automatically, honors deferral and retries installation on confi
     panel.y + panel.height + 1
   );
   expect(button.y + button.height).toBeLessThanOrEqual(480);
+  await page.clock.fastForward(15_000);
   await expect
     .poll(() => page.evaluate(() => window.updateCalls))
     .toEqual(['plugin:updater|check', 'plugin:updater|download']);
@@ -203,6 +204,7 @@ test('omits the power controls in a browser', async ({ page }) => {
 test('desktop menu opens logs and reports manual update results to an operator', async ({
   page
 }) => {
+  await page.clock.install();
   const user = {
     id: 18,
     serviceNumber: '018',
@@ -246,6 +248,8 @@ test('desktop menu opens logs and reports manual update results to an operator',
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
+  await expect(page.getByTestId('Header')).toBeVisible();
+  await page.clock.fastForward(15_000);
   await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
   const menu = page.getByRole('button', { name: 'Остальное' });
   const check = page.getByRole('button', { name: 'Проверить обновления' });
@@ -339,6 +343,8 @@ test('silently retries an unavailable update feed during the next check', async 
     window.__TAURI__ = { core: window.__TAURI_INTERNALS__ };
   });
   await page.goto('/');
+  await expect(page.getByTestId('Header')).toBeVisible();
+  await page.clock.fastForward(15_000);
   await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
   await expect(page.getByText(/fixture feed offline/)).toHaveCount(0);
   await page.clock.fastForward('06:00:00');

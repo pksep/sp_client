@@ -6,10 +6,12 @@ test.use({
   viewport: { width: 1366, height: 768 }
 });
 
-async function motorFixture(page, actual = 0) {
+async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate } = {}) {
   const auth = { id: 1, role: 'operator', login: 'Fixture', token: 'fixture' };
   const writes = [];
-  const plc = { actual, reject: false };
+  const plc = { actual: 0 };
+  const entryRequests = [];
+  let currentMode = null;
   const block = {
     id: 133, configurationId: 3, name: 'Двигатель',
     layout: { i: 'custom-motor', x: 0, y: 0, w: 17, h: 34 },
@@ -30,16 +32,33 @@ async function motorFixture(page, actual = 0) {
     const responses = {
       '/api/auth/check': { ok: true, user: auth },
       '/api/health': { status: 'ok' },
-      '/api/system-settings': { workMode: 'manual' },
-      '/api/journals/manual/entry': { id: 42 },
+      '/api/system-settings': { workMode: null },
+      '/api/variables': [{ id: 8, name: 'Частота', registerAddress: 10 }],
       '/api/manual-mode/configurations': [{ id: 3, name: 'Стенд' }],
       '/api/manual-mode/blocks': [block]
     };
+    if (path === '/api/journals/auto/entry') {
+      currentMode = 'auto';
+      return route.fulfill({ json: { id: 41 } });
+    }
+    if (path === '/api/journals/manual/entry') {
+      if (occupied) return route.fulfill({ status: 409, json: { message: 'Режим занят' } });
+      const manualEntryKey = currentMode === 'auto' ? 'key' : undefined;
+      currentMode = 'manual';
+      return route.fulfill({ json: { id: 42, manualEntryKey } });
+    }
+    if (path.endsWith('/exit')) currentMode = null;
+    if (path.endsWith('/apply-entry')) {
+      entryRequests.push([req.method(), path, req.postDataJSON()]);
+      if (gate) await gate.promise;
+      if (reject) return route.fulfill({ status: 400, json: { message: 'Блок «Двигатель», поле «Частота». Запись отклонена' } });
+      plc.actual = 25;
+      return route.fulfill({ json: [block] });
+    }
     if (path === '/api/variables/8/value') {
       if (req.method() === 'POST') {
         const { value } = req.postDataJSON();
         writes.push(['Hz', value]);
-        if (plc.reject) return route.fulfill({ status: 400, json: { message: 'Запись отклонена' } });
         plc.actual = value;
       }
       return route.fulfill({ json: { variableId: 8, value: plc.actual } });
@@ -51,76 +70,102 @@ async function motorFixture(page, actual = 0) {
     return route.fulfill({ json: responses[path] ?? [] });
   });
 
-  await page.goto('/production/manual');
-  const panel = page.locator('.grid-stack-item[gs-id="custom-motor"]');
-  await expect(panel.getByRole('button', { name: '25', exact: true })).toBeVisible({ timeout: 18000 });
-  expect(writes).toEqual([]);
+  await page.goto(fromAuto ? '/production/auto' : '/production/manual');
+  if (fromAuto) {
+    await expect(page.getByTestId('AutoMode-EmergencyStop')).toBeVisible({ timeout: 18000 });
+    await switchMode(page, 'Ручной режим');
+  }
 
+  const panel = page.locator('.grid-stack-item[gs-id="custom-motor"]');
   return {
-    plc, writes, panel,
+    plc, writes, panel, entryRequests,
     on: panel.getByRole('button', { name: 'Вкл', exact: true }),
     off: panel.getByRole('button', { name: 'Выкл', exact: true }),
     accept: page.getByRole('button', { name: 'Применить и включить' })
   };
 }
 
-test('после сброса частоты подтверждённое значение уходит до включения, без повторного ввода', async ({ page }) => {
-  const { plc, writes, on, off, accept } = await motorFixture(page);
-  await on.first().click();
-  await expect(page.getByText('0 → 25')).toBeVisible();
+async function switchMode(page, name) {
+  const sections = page.getByRole('button', { name: 'Разделы', exact: true });
+  if (await sections.isVisible()) await sections.click();
+  await page.locator('#header-button-modes').click();
+  await page.getByRole('link', { name, exact: true }).click();
+}
+
+test('прямой переход применяет выбранную конфигурацию один раз, тумблеры не записывают соседние поля', async ({ page }) => {
+  const { plc, writes, panel, entryRequests, on, off, accept } = await motorFixture(page);
+  await expect(panel.getByRole('button', { name: '25', exact: true })).toBeVisible();
+  expect(entryRequests).toEqual([['POST', '/api/manual-mode/configurations/3/apply-entry', { key: 'key' }]]);
+  expect(plc.actual).toBe(25);
   expect(writes).toEqual([]);
-  await accept.click();
-  await expect(on.first()).toHaveAttribute('aria-pressed', 'true');
-  expect(writes).toEqual([['Hz', 25], ['allow', true]]);
-  await on.last().click();
-  await expect(on.last()).toHaveAttribute('aria-pressed', 'true');
-  expect(writes.slice(2)).toEqual([['mode', true]]);
 
   plc.actual = 0;
+  await on.first().click();
+  await expect(on.first()).toHaveAttribute('aria-pressed', 'true');
+  await on.last().click();
+  await expect(on.last()).toHaveAttribute('aria-pressed', 'true');
   await off.first().click();
   await expect(on.first()).toHaveAttribute('aria-pressed', 'false');
-  expect(writes.at(-1)).toEqual(['allow', false]);
-  await on.first().click();
-  await expect(accept).toBeVisible();
-  await page.getByRole('button', { name: 'Отмена' }).click();
   await expect(accept).toHaveCount(0);
-  expect(writes).toHaveLength(4);
+  expect(writes).toEqual([['allow', true], ['mode', true], ['allow', false]]);
+  expect(entryRequests).toHaveLength(1);
 });
 
-test('отклонённая запись уставки не включает тумблер', async ({ page }) => {
-  const { plc, writes, on, accept } = await motorFixture(page);
-  plc.reject = true;
-  await on.last().click();
-  await accept.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Запись отклонена' })).toBeVisible();
-  await expect(on.last()).toHaveAttribute('aria-pressed', 'false');
-  expect(writes).toEqual([['Hz', 25]]);
-});
-
-test('изменение значения во время подтверждения требует новой проверки', async ({ page }) => {
-  const { plc, writes, on, accept } = await motorFixture(page);
+test('выход сбрасывает экран, перезагрузка и восстановление связи не записывают параметры', async ({ page }) => {
+  const { writes, entryRequests, on } = await motorFixture(page);
   await on.first().click();
-  await expect(accept).toBeVisible();
-  plc.actual = 12;
-  await accept.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Проверьте уставку' })).toBeVisible();
+  await expect(on.first()).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.reload();
+  await expect(on.first()).toHaveAttribute('aria-pressed', 'false');
+  expect(entryRequests).toHaveLength(1);
+  await switchMode(page, 'Автоматический режим');
+  await expect(page).toHaveURL(/production\/auto/);
+  expect(writes).toEqual([['allow', true]]);
+  expect(entryRequests).toHaveLength(1);
+  await switchMode(page, 'Ручной режим');
+  await expect(on.first()).toHaveAttribute('aria-pressed', 'false');
+  expect(entryRequests).toHaveLength(2);
+});
+
+test('прямая ссылка и переход с главной не запускают запись', async ({ page }) => {
+  const { writes, entryRequests, on } = await motorFixture(page, { fromAuto: false });
+  await expect(on.first()).toBeVisible();
+  await page.goto('/');
+  await page.locator('.main-page__card').filter({ hasText: 'Ручной режим' }).click();
+  await expect(on.first()).toBeVisible();
+  expect(entryRequests).toEqual([]);
   expect(writes).toEqual([]);
 });
 
-test('выключение отменяет отложенное включение при задержке чтения', async ({ page }) => {
-  const { writes, on, off, accept } = await motorFixture(page);
-  const gate = Promise.withResolvers();
-  await page.route('**/api/variables/8/value', async route => {
-    await gate.promise;
-    await route.fulfill({ json: { variableId: 8, value: 0 } });
-  });
-  const read = page.waitForRequest('**/api/variables/8/value');
+test('ошибка применения блокирует включение, оставляет выключение и показывает поле', async ({ page }) => {
+  const { writes, on, off, accept } = await motorFixture(page, { reject: true });
+  await expect(on.first()).toBeVisible();
   await on.first().click();
-  await read;
+  await expect(page.getByRole('status').filter({ hasText: 'Запись отклонена' }).first()).toBeVisible();
+  await expect(accept).toHaveCount(0);
+  expect(writes).toEqual([]);
   await off.first().click();
   await expect.poll(() => writes.length).toBe(1);
-  gate.resolve();
-  await expect(on.first()).toBeEnabled();
-  await expect(accept).toHaveCount(0);
   expect(writes).toEqual([['allow', false]]);
+});
+
+test('до ответа нет возможности включения, при выходе нет запоздалой команды', async ({ page }) => {
+  const gate = Promise.withResolvers();
+  const { writes, entryRequests, on } = await motorFixture(page, { gate });
+  await expect.poll(() => entryRequests.length).toBe(1);
+  await expect(on).toHaveCount(0);
+  await switchMode(page, 'Автоматический режим');
+  await expect(page).toHaveURL(/production\/auto/);
+  gate.resolve();
+  await expect(on).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test('занятый ручной режим не приводит к записи', async ({ page }) => {
+  const { writes, entryRequests } = await motorFixture(page, { occupied: true });
+  await expect(page.getByText('Режим занят').first()).toBeVisible();
+  await expect(page).toHaveURL(/production\/auto/);
+  expect(entryRequests).toEqual([]);
+  expect(writes).toEqual([]);
 });

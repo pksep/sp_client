@@ -274,10 +274,7 @@
                 >
                   <MmControlBlock
                     :state="controlBlockState"
-                    @stop="
-                      cancelActivation();
-                      emit('stop');
-                    "
+                    @stop="emit('stop')"
                   />
                 </template>
 
@@ -479,26 +476,6 @@
   </div>
 
   <ModalConfirm
-    v-if="setpointPrompt"
-    :open="true"
-    data-testid="ManualMode-Setpoints"
-    confirm-label="Применить и включить"
-    cancel-label="Отмена"
-    @unmount-close="resolveSetpoints(false)"
-    @unmount-confirm="resolveSetpoints(true)"
-  >
-    <template #title>{{ setpointPrompt.title }}</template>
-    <div
-      v-for="field in setpointPrompt.fields"
-      :key="field.variableId"
-      class="mm-dashboard__setpoint"
-    >
-      <span>{{ field.label }}</span>
-      <strong>{{ field.actual }} → {{ field.value }}</strong>
-    </div>
-  </ModalConfirm>
-
-  <ModalConfirm
     v-if="pendingDeleteWidgetId"
     cancel-label="Отмена"
     confirm-label="Удалить"
@@ -686,12 +663,6 @@ import ManualModeClockTimePicker from './ManualModeClockTimePicker.vue';
 import ManualModeControlRenderer from './ManualModeControlRenderer.vue';
 import useManualModeBlocksApi from '@/api/manual-mode-blocks';
 import useVariablesApi from '@/api/variables';
-import { useBackendConnectionStore } from '@/stores/backend-connection';
-import {
-  confirmManualSetpoints,
-  manualSetpoints,
-  type SetpointDifference
-} from '../manual-setpoints';
 import type {
   ManualModeButtonControl,
   ManualModeControl,
@@ -755,6 +726,7 @@ const props = withDefaults(
     };
     layout: LayoutItem[];
     editable?: boolean;
+    entryError?: string;
     showCanvasBackground?: boolean;
     workspaceColumns?: number;
     saveVisible?: boolean;
@@ -1332,7 +1304,10 @@ const handleRuntimeButton = async (
 ) => {
   if (props.editable) return;
 
-  cancelActivation();
+  if (props.entryError && control.systemBinding !== 'control.stop') {
+    showMessage('', props.entryError, 'e');
+    return;
+  }
   if (handleRuntimeSystemButton(control)) return;
 
   const blockId = getRuntimeBlockId(widgetId);
@@ -1370,50 +1345,7 @@ const setRuntimeToggleValue = (
   toggleValues[controlId] = enabled;
 };
 
-const setpointPrompt = ref<{
-  title: string;
-  fields: SetpointDifference[];
-  resolve: (accepted: boolean) => void;
-} | null>(null);
-const connection = useBackendConnectionStore();
-let activation: symbol | null = null;
-
-function resolveSetpoints(accepted: boolean): void {
-  const prompt = setpointPrompt.value;
-  setpointPrompt.value = null;
-  prompt?.resolve(accepted);
-}
-
-function cancelActivation(): void {
-  activation = null;
-  resolveSetpoints(false);
-}
-
-watch(
-  () => connection.isBlocking,
-  blocked => {
-    if (blocked) cancelActivation();
-  }
-);
-
-function askForSetpoints(
-  widgetId: string,
-  toggle: ManualModeToggleControl,
-  fields: SetpointDifference[]
-): Promise<boolean> {
-  const controls = getBlockControls(widgetId);
-  const previous =
-    controls[controls.findIndex(control => control.id === toggle.id) - 1];
-  const label = previous?.type === 'heading' ? previous.label : toggle.label;
-
-  return new Promise(resolve => {
-    setpointPrompt.value = {
-      title: `${getWidgetTitle(widgetId)} · ${label}`,
-      fields,
-      resolve
-    };
-  });
-}
+const latestToggle = new Map<string, symbol>();
 
 const handleRuntimeToggle = async (
   widgetId: string,
@@ -1421,7 +1353,10 @@ const handleRuntimeToggle = async (
 ): Promise<void> => {
   if (props.editable) return;
 
-  if (!payload.enabled) cancelActivation();
+  if (payload.enabled && props.entryError) {
+    showMessage('', props.entryError, 'e');
+    return;
+  }
 
   if (payload.control.systemBinding === 'support.enabled') {
     emit('update:isSupportEnabled', payload.enabled);
@@ -1460,47 +1395,22 @@ const handleRuntimeToggle = async (
   }
 
   const control = payload.control;
-  const checkBeforeEnabling =
-    payload.enabled &&
-    control.mode === 'writeVariable' &&
-    getBlockControls(widgetId).some(
-      item =>
-        item.type === 'numberInput' &&
-        !item.systemBinding &&
-        item.defaultValue != null
-    );
   if (
-    checkBeforeEnabling &&
-    (activation || getPendingRuntimeControlIds(widgetId).length)
+    payload.enabled &&
+    getPendingRuntimeControlIds(widgetId).includes(control.id)
   )
     return;
 
-  const attempt = checkBeforeEnabling ? Symbol() : null;
+  const key = getRuntimeControlKey(widgetId, control.id);
+  const request = Symbol();
+  latestToggle.set(key, request);
+
   const generation = runtimeStateGeneration;
   const current = (): boolean =>
-    generation === runtimeStateGeneration &&
-    (!attempt || (attempt === activation && !connection.isBlocking));
-
-  if (attempt) activation = attempt;
+    generation === runtimeStateGeneration && latestToggle.get(key) === request;
   setRuntimeControlPending(widgetId, control.id, true);
 
   try {
-    if (attempt) {
-      const fields = manualSetpoints(
-        getBlockControls(widgetId),
-        control,
-        getRuntimeNumberValues(widgetId)
-      );
-      const ready = await confirmManualSetpoints(
-        fields,
-        variablesApi,
-        differences => askForSetpoints(widgetId, control, differences),
-        current
-      );
-
-      if (!ready || !current()) return;
-    }
-
     await manualModeBlocksApi.switchToggle(
       blockId,
       control.id,
@@ -1523,7 +1433,7 @@ const handleRuntimeToggle = async (
       'e'
     );
   } finally {
-    if (activation === attempt) activation = null;
+    if (latestToggle.get(key) === request) latestToggle.delete(key);
     setRuntimeControlPending(widgetId, control.id, false);
   }
 };
@@ -1577,12 +1487,12 @@ const refreshRuntimeState = async (): Promise<void> => {
       )
     );
   } finally {
-    if (generation === runtimeStateGeneration) runtimeStateRefreshInProgress = false;
+    if (generation === runtimeStateGeneration)
+      runtimeStateRefreshInProgress = false;
   }
 };
 
 const stopRuntimeStateRefresh = (): void => {
-  cancelActivation();
   runtimeStateGeneration++;
   runtimeStateRefreshInProgress = false;
   for (const widgetId of Object.keys(runtimeWatchValues))
@@ -2053,10 +1963,6 @@ const confirmDeleteWidget = () => {
 };
 
 onMounted(initGrid);
-onMounted((): void => {
-  window.addEventListener('pagehide', cancelActivation);
-  document.addEventListener('visibilitychange', cancelActivation);
-});
 
 watch(
   [() => props.layout, () => props.editable, () => workspaceColumns.value],
@@ -2239,7 +2145,6 @@ const updateControlDefaultValue = (
 
 const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
   if (!props.editable && control.type !== 'numberInput') return;
-  cancelActivation();
 
   controlValueEditModal.widgetId = widgetId;
   controlValueEditModal.controlId = control.id;
@@ -2571,8 +2476,6 @@ watch(
 );
 
 onBeforeUnmount(() => {
-  window.removeEventListener('pagehide', cancelActivation);
-  document.removeEventListener('visibilitychange', cancelActivation);
   stopRuntimeStateRefresh();
   widgetResizeObserver.disconnect();
   window.clearInterval(currentTimeInterval);
@@ -2582,19 +2485,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.mm-dashboard__setpoint {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  padding: 6px 0;
-  text-align: left;
-}
-
-.mm-dashboard__setpoint strong {
-  white-space: nowrap;
-}
-
 .mm-dashboard {
   --mm-toolbar-control-height: 40px;
   --mm-grid-offset-x: 8px;

@@ -167,6 +167,13 @@ test('повторы, показания и таймеры при быстрой
   await expect(rows.first()).toContainText('Текущее 0');
   await expect(rows.first()).toContainText('Задано 50');
   await expect(rows.last()).toContainText('Прошло 00:00,0');
+  step(1300, 'compare', 'running', {
+    actualValue: 4.39898765,
+    compareRightValue: Math.fround(4.4)
+  });
+  const result = rows.first().locator('.auto-action-item__variable-row').last();
+  await expect(result.locator('span').first()).toHaveText('Текущее 4.398');
+  await expect(result.locator('span').last()).toHaveText('Задано 4.4');
   step(1400, 'compare', 'running', { actualValue: 12, compareRightValue: 25 });
   await expect(rows.first()).toContainText('Текущее 12');
   await expect(rows.first()).toContainText('Задано 25');

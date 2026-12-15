@@ -113,7 +113,7 @@
 
 <script setup lang="ts">
 import { ref, onBeforeUnmount, onMounted, watch, computed } from 'vue';
-import { useRoute } from 'vue-router';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
@@ -305,6 +305,26 @@ const STORAGE_KEY = 'am-dashboard-layout-v1';
 const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
 const isLoadingCycles = ref(false);
 const isCycleCommandPending = ref(false);
+onBeforeRouteLeave(to => {
+  if (to.meta.workMode !== 'manual') return true;
+  if (
+    isCycleCommandPending.value ||
+    isSendingStop.value ||
+    stopRequestState.value ||
+    cycleStore.cycleStatus === 'running' ||
+    cycleStore.cycleStatus === 'paused'
+  ) {
+    showMessage(
+      '',
+      'Перед переходом в ручной режим дождитесь завершения цикла',
+      'w'
+    );
+    return false;
+  }
+
+  return true;
+});
+
 const isStopSelectionMode = ref(false);
 const selectedStopAtCycleActionId = ref<string | undefined>();
 const dashboardLayout = ref<DashboardLayoutItem[]>([]);

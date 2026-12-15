@@ -2,8 +2,13 @@
   <BasePage class="monitor viewport-table-page" data-testid="MonitoringPage">
     <template #title>
       <span>Мониторинг</span>
-      <YButton :size="SizesEnum.small" @click="history = !history">
-        {{ history ? 'К мониторингу' : 'История' }}
+      <YButton
+        v-if="history"
+        data-testid="Monitor-Today"
+        :size="SizesEnum.small"
+        @click="archive.followNow"
+      >
+        Сегодня
       </YButton>
     </template>
 
@@ -11,37 +16,38 @@
       class="monitor__live"
       :data-testid="history ? 'Monitor-Archive' : 'LiveMonitor'"
     >
-      <MonitorTimeRange
-        v-if="history"
-        :date="archive.date"
-        :selection="archive.selection"
-        :day="archive.day"
-        :lanes="archive.lanes"
-        :busy="archive.busy"
-        :failed="archive.failed"
-        @date="archive.date = $event"
-        @select="archive.selection = $event"
-        @retry="archive.retry"
-      />
-      <header
-        v-if="!history || panel?.employee || panel?.mode"
-        class="monitor__summary"
-      >
-        <div v-if="!history" class="monitor__time">
+      <header class="monitor__summary">
+        <div class="monitor__time">
           <span>Дата и время</span>
-          <strong>{{ live.failed ? '–' : dateTime.format(live.now) }}</strong>
+          <strong>
+            <label class="monitor__date">
+              {{ messageDate.format(archive.day.from) }}
+              <input
+                type="date"
+                aria-label="Дата истории"
+                :value="archive.date"
+                @change="changeDate"
+              />
+            </label>
+            {{ history ? archiveTime : messageTime.format(live.now) }}
+          </strong>
         </div>
-        <div v-if="!history || panel?.employee">
-          <span>ФИО</span>
-          <strong>{{ panel?.employee || '–' }}</strong>
+        <div>
+          <span>Инициалы</span>
+          <strong>{{ employeeLabel(panel?.employee) || '–' }}</strong>
         </div>
-        <div v-if="!history || panel?.mode">
+        <div>
           <span>Режим</span>
-          <strong>{{ panel?.mode ? modes[panel.mode] : '–' }}</strong>
+          <strong>{{ modeLabel || '–' }}</strong>
         </div>
-        <div v-if="panel?.mode === 'auto'" class="monitor__cycle">
+        <div
+          v-if="panel?.mode === 'auto' || (history && archive.cycles)"
+          class="monitor__cycle"
+        >
           <span>Цикл</span>
-          <strong>{{ panel.cycle?.name || '–' }}</strong>
+          <strong>{{
+            (history ? archive.cycles : panel?.cycle?.name) || '–'
+          }}</strong>
         </div>
         <div v-if="panel?.cycle">
           <span>Статус</span>
@@ -54,9 +60,9 @@
           </strong>
         </div>
         <YButton
-          v-if="!history && live.failed"
+          v-if="history ? archive.failed : live.failed"
           :size="SizesEnum.small"
-          @click="live.retry"
+          @click="history ? archive.retry() : live.retry()"
           >Повторить</YButton
         >
         <div
@@ -70,14 +76,21 @@
             :aria-pressed="session.id === panel?.id"
             @click="sessionId = session.id"
           >
-            {{ session.mode && modes[session.mode] }} · {{ session.employee }}
+            {{ session.mode && modes[session.mode] }} ·
+            {{ employeeLabel(session.employee) }}
           </button>
         </div>
       </header>
 
+      <MonitorTimeRange
+        :selection="history ? archive.selection : currentPoint"
+        :current="!history"
+        :day="archive.day"
+        @select="archive.selectRange"
+      />
       <div
-        :key="history ? archive.range.from + '-' + archive.range.to : 'live'"
         class="monitor__columns"
+        :aria-busy="history && archive.busy"
         data-testid="Monitor-Tables"
       >
         <section
@@ -134,9 +147,9 @@
             <table aria-label="Сообщения">
               <thead>
                 <tr>
-                  <th>Дата и время</th>
-                  <th>Тип</th>
-                  <th>Источник</th>
+                  <YTableTh scope="col">Дата и время</YTableTh>
+                  <YTableTh scope="col">Тип</YTableTh>
+                  <YTableTh scope="col">Источник</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -213,15 +226,15 @@
               <colgroup>
                 <col class="monitor__index" />
                 <col />
-                <col style="width: 28.5%" />
-                <col style="width: 29%" />
+                <col />
+                <col />
               </colgroup>
               <thead>
                 <tr>
-                  <th>№</th>
-                  <th>Наименование</th>
-                  <th>Статус</th>
-                  <th>Примечание</th>
+                  <YTableTh scope="col">№</YTableTh>
+                  <YTableTh scope="col">Наименование</YTableTh>
+                  <YTableTh scope="col">Статус</YTableTh>
+                  <YTableTh scope="col">Примечание</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -251,7 +264,7 @@
                       "
                       class="monitor__condition"
                     >
-                      {{ modes[row.mode] }} · {{ row.employee }}
+                      {{ modes[row.mode] }} · {{ employeeLabel(row.employee) }}
                     </div>
                     <div
                       v-for="(condition, n) in row.conditions"
@@ -286,24 +299,21 @@
             <h2>{{ column.title }}</h2>
           </div>
           <div class="monitor__scroll">
-            <table
-              :class="{ 'monitor__archive-values': history }"
-              :aria-label="column.title"
-            >
+            <table class="monitor__values" :aria-label="column.title">
               <colgroup>
                 <col class="monitor__index" />
                 <col />
-                <col style="width: 15%" />
-                <col style="width: 15%" />
-                <col v-if="!history" style="width: 29%" />
+                <col />
+                <col />
+                <col />
               </colgroup>
               <thead>
                 <tr>
-                  <th>№</th>
-                  <th>Наименование</th>
-                  <th>Было</th>
-                  <th>Стало</th>
-                  <th v-if="!history">Примечание</th>
+                  <YTableTh scope="col">№</YTableTh>
+                  <YTableTh scope="col">Наименование</YTableTh>
+                  <YTableTh scope="col">Было</YTableTh>
+                  <YTableTh scope="col">Стало</YTableTh>
+                  <YTableTh scope="col">Примечание</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -329,9 +339,9 @@
                     {{ value(row.previous, row.unit) }}
                   </td>
                   <td class="monitor__number">
-                    <strong>{{ value(row.current, row.unit) }}</strong>
+                    {{ value(row.current, row.unit) }}
                   </td>
-                  <td v-if="!history">{{ row.note }}</td>
+                  <td>{{ row.note }}</td>
                 </tr>
               </tbody>
             </table>
@@ -356,11 +366,15 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
-import { Button as YButton, SizesEnum } from '@pksep/yui';
+import { Button as YButton, SizesEnum, TableTh as YTableTh } from '@pksep/yui';
 import { liveStatus, type LiveReading } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
-import { describeJournalError } from '@/utils/journal-presentation';
+import {
+  describeJournalError,
+  surnameWithInitials
+} from '@/utils/journal-presentation';
+import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
 import { useMonitorHistory } from './Monitoring/useMonitorHistory';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
@@ -373,11 +387,15 @@ const columns = [
 
 const messageDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 const messageTime = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
-const dateTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short',
-  timeStyle: 'medium'
-});
 const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
+
+function employeeLabel(name?: string): string {
+  return (name ?? '')
+    .split(',')
+    .map(surnameWithInitials)
+    .filter(Boolean)
+    .join(', ');
+}
 
 function value(reading: number | null, unit: string): string {
   if (reading === null) return '–';
@@ -388,13 +406,16 @@ function value(reading: number | null, unit: string): string {
 const ReadingDetails = defineAsyncComponent(
   () => import('./Storage/ReadingDetails.vue')
 );
-const MonitorTimeRange = defineAsyncComponent(
-  () => import('./Monitoring/MonitorTimeRange.vue')
-);
-const history = ref(false);
-const archive = reactive(useMonitorHistory(history));
-const actions = ref<HTMLElement>();
 const live = useLiveMonitor();
+const timeline = useMonitorHistory(() => live.now);
+const history = timeline.pinned;
+const archive = reactive(timeline);
+const currentPoint = computed(() => {
+  const from = Math.floor(live.now / 1000) * 1000;
+
+  return { from, to: from + 1000 };
+});
+const actions = ref<HTMLElement>();
 const sessionId = ref<number>();
 const selected = ref<LiveReading>();
 const panel = computed(() =>
@@ -403,6 +424,32 @@ const panel = computed(() =>
     : live.panels.find(session => session.id === sessionId.value) ??
       live.panels[0]
 );
+
+const modeLabel = computed(() => {
+  if (history.value) return archive.modes.map(mode => modes[mode]).join(', ');
+
+  return panel.value?.mode ? modes[panel.value.mode] : '';
+});
+
+const archiveTime = computed(() => {
+  const { from, to } = archive.range;
+  const start = messageTime.format(from);
+  if (to - from === 1000) return start;
+
+  return (
+    start +
+    ' – ' +
+    (to === archive.day.to ? '24:00:00' : messageTime.format(to))
+  );
+});
+
+function changeDate(event: Event): void {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+
+  if (input.value && input.validity.valid) archive.selectDate(input.value);
+  else input.value = archive.date;
+}
 
 const points = computed<DisplayReadingPoint[]>(() => {
   if (history.value) return archive.series ?? [];
@@ -414,10 +461,7 @@ const points = computed<DisplayReadingPoint[]>(() => {
 });
 
 const period = computed(() => {
-  if (history.value)
-    return (
-      sampleTime(archive.range.from) + ' – ' + sampleTime(archive.range.to)
-    );
+  if (history.value) return archiveTime.value;
 
   const first = points.value[0];
   const last = points.value.at(-1);
@@ -515,6 +559,7 @@ watch(
 }
 .monitor :deep(.base-page__title) {
   justify-content: space-between;
+  min-height: 56px;
   padding: 8px 0;
   flex: none;
 }
@@ -533,7 +578,7 @@ watch(
 .monitor__summary {
   flex-wrap: wrap;
   gap: 8px 32px;
-  font-size: 15px;
+  font-size: 14px;
 }
 .monitor__summary > div:not(.monitor__sessions) {
   display: grid;
@@ -573,13 +618,23 @@ watch(
 }
 .monitor__columns {
   display: grid;
-  grid-template-columns: minmax(324px, 1.09fr) repeat(3, minmax(290px, 1fr));
+  --messages-width: 320px;
+  grid-template-columns: minmax(var(--messages-width), 1fr) repeat(
+      3,
+      minmax(min-content, 1fr)
+    );
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow-x: auto;
   flex: 1;
   gap: 12px;
+}
+.monitor__columns:has(.monitor__messages tbody:empty) {
+  --messages-width: 225px;
+}
+.monitor__panel:not(.monitor__messages) .monitor__scroll {
+  min-width: min-content;
 }
 .monitor__heading {
   min-height: 32px;
@@ -598,6 +653,7 @@ watch(
 .monitor__scroll {
   flex: 1;
   overflow: auto;
+  scrollbar-width: thin;
   border: 1px solid #d6e2ee;
   border-radius: 8px;
   background: #fff;
@@ -607,8 +663,8 @@ watch(
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  table-layout: fixed;
-  font-size: 14px;
+  color: var(--text-primary);
+  font-family: 'Inter Variable', sans-serif;
 }
 .monitor__index {
   width: 34px;
@@ -618,8 +674,7 @@ watch(
   border: none;
   padding: 9px 7px;
   overflow-wrap: anywhere;
-  line-height: 1.35;
-  text-align: left;
+  line-height: 1.2;
   border-bottom: 1px solid #e1e9f1;
 }
 .monitor th + th,
@@ -627,15 +682,20 @@ watch(
   border-left: 1px solid #e1e9f1;
 }
 .monitor th {
-  font-size: inherit;
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--blue10, #eaf4ff);
-  font-weight: 600;
+  white-space: nowrap;
 }
 .monitor td {
+  font-size: var(--td-font-size, 14px);
   vertical-align: top;
+}
+.monitor__panel:not(.monitor__messages) th:last-child {
+  width: 1%;
+}
+.monitor__panel:not(.monitor__messages) [data-status] {
+  white-space: nowrap;
 }
 .monitor__messages table,
 .monitor__messages thead,
@@ -649,7 +709,7 @@ watch(
 }
 .monitor__messages tr {
   display: grid;
-  grid-template-columns: 28% 40% 32%;
+  grid-template-columns: minmax(100px, 31.5%) 1fr minmax(84px, 26.5%);
 }
 .monitor__messages tbody tr {
   border-bottom: 1px solid #d6e2ee;
@@ -678,26 +738,42 @@ watch(
   white-space: nowrap;
 }
 .monitor__number {
+  text-align: center;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.monitor table.monitor__archive-values {
-  table-layout: auto;
+.monitor__date {
+  position: relative;
+  color: #14579d;
+  margin-right: 4px;
+  cursor: pointer;
 }
-.monitor .monitor__archive-values .monitor__number {
-  width: 1%;
-  white-space: nowrap;
+.monitor__date:hover,
+.monitor__date:focus-within {
+  text-decoration: underline;
+}
+.monitor__date input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.monitor__date input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
 }
 .monitor__timestamp {
   display: block;
   font-variant-numeric: tabular-nums;
 }
 .monitor__condition {
-  font-size: 13px;
   margin-top: 4px;
   color: #1d568d;
-}
-.monitor [data-status] {
-  font-weight: 600;
 }
 .monitor [data-status='idle'],
 .monitor [data-status='stopped'] {
@@ -733,9 +809,6 @@ watch(
   .monitor__index {
     width: 22px;
   }
-  .monitor__columns table {
-    font-size: 13px;
-  }
   .monitor h2 {
     font-size: 15px;
   }
@@ -747,18 +820,24 @@ watch(
     padding-inline: 7px;
   }
 }
-@media (max-width: 1510px) {
-  .monitor th,
-  .monitor__columns [data-status],
-  .monitor__panel:not(.monitor__messages) td:last-child {
-    font-size: 12px;
-  }
+@media (max-width: 1550px) {
   .monitor th {
     padding-inline: 2px;
-    letter-spacing: -0.02em;
   }
   .monitor td {
     padding-inline: 3px;
+  }
+}
+@media (max-width: 1460px) {
+  .monitor__columns {
+    margin-inline: -16px;
+    gap: 5px;
+  }
+  .monitor th {
+    padding-inline: 1px;
+  }
+  .monitor td {
+    padding-inline: 2px;
   }
 }
 @media (max-height: 570px) {

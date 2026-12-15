@@ -12,7 +12,6 @@ import type {
   TimelinePoint,
   TimelineTrack
 } from '@/api/reports-timeline';
-import { activityLanes } from '@/utils/report-timeline-chart';
 import {
   groupReadingPoints,
   resolveReadingPoints,
@@ -44,8 +43,8 @@ interface HistoryData {
   actions: Page<HistoryAction>;
 }
 
-function localDate(): string {
-  const today = new Date();
+function localDate(now: number): string {
+  const today = new Date(now);
 
   return new Date(+today - today.getTimezoneOffset() * 60000)
     .toISOString()
@@ -87,11 +86,16 @@ function reading(track: TimelineTrack): LiveReading {
 }
 
 type HistoryState = {
-  date: Ref<string>;
+  date: Readonly<Ref<string>>;
   day: Readonly<Ref<MonitorRange>>;
-  selection: Ref<MonitorRange | null>;
+  pinned: Readonly<Ref<boolean>>;
+  selection: Readonly<Ref<MonitorRange | null>>;
+  selectDate: (date: string) => void;
+  selectRange: (value: MonitorRange | null) => void;
+  followNow: () => void;
   range: Readonly<Ref<MonitorRange>>;
-  lanes: Readonly<Ref<ReturnType<typeof activityLanes>>>;
+  modes: Readonly<Ref<Array<'manual' | 'auto'>>>;
+  cycles: Readonly<Ref<string>>;
   panel: Readonly<Ref<LivePanel | undefined>>;
   messages: Readonly<Ref<LiveMessage[]>>;
   messagePage: Ref<number>;
@@ -106,9 +110,27 @@ type HistoryState = {
   changePage: (part: 'messages' | 'actions', page: number) => void;
 };
 
-export function useMonitorHistory(open: Ref<boolean>): HistoryState {
-  const date = ref(localDate());
+export function useMonitorHistory(now: () => number): HistoryState {
+  const pinnedDate = ref<string>();
+  const pinned = computed(() => pinnedDate.value !== undefined);
+  const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
+
+  function selectDate(value: string): void {
+    pinnedDate.value = value;
+    selection.value = null;
+  }
+
+  function selectRange(value: MonitorRange | null): void {
+    pinnedDate.value = date.value;
+    selection.value = value;
+  }
+
+  function followNow(): void {
+    pinnedDate.value = undefined;
+    selection.value = null;
+  }
+
   const day = computed(() => {
     const start = new Date(date.value + 'T00:00:00');
     const from = +start;
@@ -127,11 +149,19 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
   let request: AbortController | undefined;
   let pointsRequest: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const lanes = computed(() =>
-    activityLanes(
-      overview.value?.activity ?? null,
-      day.value.from,
-      Math.min(Date.now(), day.value.to)
+  const modes = computed(() => [
+    ...new Set(
+      (data.value?.activity.sessions ?? [])
+        .map(session => session.mode)
+        .filter(
+          (mode): mode is 'manual' | 'auto' =>
+            mode === 'manual' || mode === 'auto'
+        )
+    )
+  ]);
+  const cycles = computed(() =>
+    [...new Set(data.value?.activity.runs?.map(run => run.cycleName))].join(
+      ', '
     )
   );
 
@@ -142,16 +172,11 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     const { sessions, variables } = period.activity;
     const outputs = new Set(period.outputs);
     const employees = [...new Set(sessions.map(session => session.name))];
-    const modes = new Set(sessions.map(session => session.mode));
-    const mode = sessions[0]?.mode;
 
     return {
       id: 0,
       employee: employees.join(', '),
-      mode:
-        modes.size === 1 && (mode === 'auto' || mode === 'manual')
-          ? mode
-          : null,
+      mode: modes.value.length === 1 ? modes.value[0] : null,
       cycle: null,
       actions: period.actions.rows.map(row => ({ ...row, conditions: [] })),
       inputs: variables.filter(track => !outputs.has(track.id)).map(reading),
@@ -225,12 +250,6 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     const bounds = range.value;
     busy.value = true;
     try {
-      if (selection.value && !overview.value) {
-        const dayData = await read<HistoryData>(day.value, current.signal);
-        if (current.signal.aborted) return;
-        overview.value = dayData;
-      }
-
       const response = await read<HistoryData>(bounds, current.signal);
       if (current.signal.aborted) return;
       if (!selection.value) overview.value = response;
@@ -287,10 +306,7 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     actionPage.value = 1;
     data.value = undefined;
     failed.value = false;
-    if (!open.value) {
-      overview.value = undefined;
-      return;
-    }
+    if (!pinned.value) return;
     if (!selection.value && overview.value) {
       data.value = overview.value;
       return;
@@ -300,19 +316,23 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     timer = setTimeout(() => void load(), selection.value ? 120 : 0);
   }
 
-  watch([open, date], () => {
-    selection.value = null;
+  watch(pinnedDate, () => {
     overview.value = undefined;
   });
-  watch([open, date, selection], refresh);
+  watch([pinnedDate, selection], refresh);
   onBeforeUnmount(cancel);
 
   return {
     date,
     day,
+    pinned,
+    selectDate,
+    selectRange,
+    followNow,
     range,
     selection,
-    lanes,
+    modes,
+    cycles,
     panel,
     messagePage,
     actionPage,
