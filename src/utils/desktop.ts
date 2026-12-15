@@ -1,5 +1,4 @@
 interface DesktopWindow extends Window {
-  __SMART_PRESS_LOCAL__?: boolean;
   __TAURI__?: { core: { invoke: <T = void>(command: string) => Promise<T> } };
 }
 
@@ -19,10 +18,6 @@ export function isDesktopApp(): boolean {
   return (
     typeof (window as DesktopWindow).__TAURI__?.core?.invoke === 'function'
   );
-}
-
-export function isLocalDesktopApp(): boolean {
-  return isDesktopApp() && (window as DesktopWindow).__SMART_PRESS_LOCAL__ === true;
 }
 
 export async function canShutdownComputer(): Promise<boolean> {

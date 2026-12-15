@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod journal;
+mod local_icon;
 mod power;
 mod report_file;
 mod report_window;
@@ -55,8 +56,13 @@ fn configure_renderer() {
 fn main() {
     #[cfg(target_os = "linux")]
     configure_renderer();
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
     let local_build = cfg!(debug_assertions) || context.config().identifier.ends_with(".pi4local");
+    if local_build {
+        if let Some(icon) = context.default_window_icon().map(local_icon::with_beta) {
+            context.set_default_window_icon(Some(icon));
+        }
+    }
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -70,6 +76,10 @@ fn main() {
             if local_build {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.set_title("Smart Press · БЕТА");
+                    #[cfg(windows)]
+                    if let Err(error) = local_icon::install_windows_icons(app, &window) {
+                        eprintln!("Не удалось установить значок УП в трее: {error}");
+                    }
                 }
             }
             if let Ok(dir) = app.path().app_log_dir() {
@@ -84,11 +94,6 @@ fn main() {
             }
             app.manage(resources::Resources::start());
             Ok(())
-        })
-        .append_invoke_initialization_script(if local_build {
-            "window.__SMART_PRESS_LOCAL__ = true;"
-        } else {
-            ""
         })
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
         .append_invoke_initialization_script(include_str!("webview-log.js"))

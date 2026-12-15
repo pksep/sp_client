@@ -8,12 +8,6 @@
       width="20"
       height="20"
     />
-    <span
-      v-if="localDesktop"
-      class="header__beta"
-      data-testid="Header-Beta"
-      data-tauri-drag-region
-    >БЕТА</span>
     <HeaderQuickAccess v-if="!windowOnly" />
     <div
       class="header__space"
@@ -104,7 +98,7 @@ import DesktopWindowControls from './DesktopWindowControls.vue';
 import HeaderFullscreen from './HeaderFullscreen.vue';
 import HeaderQuickAccess from './HeaderQuickAccess.vue';
 import { useDesktopUpdateStore } from '@/stores/desktop-update';
-import { isDesktopApp, isLocalDesktopApp } from '@/utils/desktop';
+import { isDesktopApp } from '@/utils/desktop';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
 import i18n from '@/langs/config';
@@ -125,7 +119,6 @@ const QrAuth = defineAsyncComponent(() => import('./QrAuth/QrAuth.vue'));
 const SupportChatModal = defineAsyncComponent(() => import('@/components/SupportChat/SupportChatModal.vue'));
 
 const desktop = isDesktopApp();
-const localDesktop = isLocalDesktopApp();
 const router = useRouter();
 const authStore = useAuthStore();
 const inbox = useSystemMessageInbox();
@@ -279,22 +272,6 @@ watch(
 
 .header__app-icon {
   flex: none;
-  margin-inline-end: 8px;
-}
-
-.header__beta {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  box-sizing: border-box;
-  padding: 0 6px;
-  height: 18px;
-  border-radius: 5px;
-  background: #ffce59;
-  color: #492900;
-  font: 700 11px/1 system-ui, sans-serif;
-  letter-spacing: 0.04em;
-  user-select: none;
   margin-inline-end: 8px;
 }
 
