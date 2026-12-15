@@ -1,31 +1,25 @@
 <template>
   <div
     ref="strip"
+    aria-label="Время мониторинга"
     class="time-strip"
     data-testid="MonitoringHistory"
     role="slider"
     tabindex="0"
-    aria-label="Время мониторинга"
-    :aria-valuemin="0"
     :aria-valuemax="duration / 1000 - 1"
+    :aria-valuemin="0"
     :aria-valuenow="((shown?.from ?? day.from) - day.from) / 1000"
     :aria-valuetext="description"
-    @pointerdown="begin"
-    @pointermove="move"
-    @pointerup="finish"
-    @pointercancel="cancel"
-    @lostpointercapture="cancel"
-    @pointerleave="hover = undefined"
     @dblclick="reset"
     @keydown="step"
+    @lostpointercapture="cancel"
+    @pointercancel="cancel"
+    @pointerdown="begin"
+    @pointerleave="hover = undefined"
+    @pointermove="move"
+    @pointerup="finish"
   >
-    <div
-      class="time-strip__track"
-      data-testid="Monitor-TimeStrip"
-      :style="{
-        '--elapsed': current && shown && !preview ? position(shown.from) : '0%'
-      }"
-    >
+    <div class="time-strip__track" data-testid="Monitor-TimeStrip">
       <div
         v-for="tick in ticks"
         :key="tick"
@@ -37,18 +31,19 @@
       </div>
       <div
         v-if="shown"
-        :data-testid="instant ? 'Monitor-Instant' : 'Monitor-Range'"
         class="time-strip__selection"
+        :aria-current="current && !preview ? 'time' : undefined"
+        :class="{ 'time-strip__selection--point': instant }"
+        :data-testid="instant ? 'Monitor-Instant' : 'Monitor-Range'"
         :style="{
           left: position(shown.from),
-          right: `calc(100% - ${position(shown.to)})`
+          right: instant ? undefined : `calc(100% - ${position(shown.to)})`
         }"
       >
-        <i
-          class="time-strip__handle"
-          :class="{ 'time-strip__handle--point': instant }"
-        />
-        <i v-if="!instant" class="time-strip__handle time-strip__handle--end" />
+        <template v-if="!instant">
+          <i class="time-strip__handle" />
+          <i class="time-strip__handle time-strip__handle--end" />
+        </template>
       </div>
     </div>
     <span
@@ -257,30 +252,26 @@ function step(event: KeyboardEvent): void {
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
-  color: #435b76;
+  color: var(--text-secondary);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
 .time-strip:focus-visible {
-  outline: 2px solid #679be1;
+  outline: 2px solid var(--link-color);
   outline-offset: 3px;
 }
 .time-strip__track {
   position: absolute;
   inset: 5px 0 auto;
   height: 9px;
-  background: linear-gradient(
-    to right,
-    #8ab8f5 var(--elapsed),
-    #d7e5f6 var(--elapsed)
-  );
+  background: var(--surface-brand);
   border-radius: 6px;
 }
 .time-strip__tick {
   position: absolute;
   top: 0;
   bottom: -3px;
-  border-left: 1px solid #7998bf;
+  border-left: 1px solid var(--primary-color);
 }
 .time-strip__tick span,
 .time-strip__hint {
@@ -298,8 +289,16 @@ function step(event: KeyboardEvent): void {
 .time-strip__selection {
   position: absolute;
   inset-block: 0;
-  background: #448df1;
+  background: var(--primary-color);
   cursor: grab;
+}
+.time-strip__selection--point {
+  inset-block: 50% auto;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--link-color);
 }
 .time-strip__handle {
   position: absolute;
@@ -308,24 +307,19 @@ function step(event: KeyboardEvent): void {
   width: 8px;
   height: 19px;
   border-radius: 4px;
-  background: #185ec6;
+  background: var(--link-color);
   cursor: ew-resize;
 }
 .time-strip__handle--end {
   left: auto;
   right: -4px;
 }
-.time-strip__handle--point {
-  width: 12px;
-  left: -6px;
-  cursor: grab;
-}
 .time-strip__hint {
   top: 19px;
   pointer-events: none;
   padding: 1px 5px;
-  background: #155ebd;
-  color: white;
+  background: var(--link-color);
+  color: var(--text-white);
   border-radius: 4px;
 }
 @media (max-width: 720px) {

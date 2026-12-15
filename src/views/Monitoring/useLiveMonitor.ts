@@ -24,6 +24,7 @@ export function useLiveMonitor(): {
   readonly now: number;
   readonly failed: boolean;
   readonly canGoBack: boolean;
+  showLatest: () => void;
   earlier: () => void;
   newer: () => void;
   retry: () => void;
@@ -35,12 +36,45 @@ export function useLiveMonitor(): {
   const ids = new Set<string>();
   const failed = ref(false);
   const now = ref(Date.now());
+  let clockOrigin = now.value - performance.now();
+  let synchronized = false;
+  let clockTimer: ReturnType<typeof setTimeout>;
   const offset = ref(0);
   const size = 50;
   let cursor: string | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const abort = new AbortController();
   let pending = false;
+
+  function tick(): void {
+    clearTimeout(clockTimer);
+    if (document.hidden || abort.signal.aborted) return;
+
+    const time = clockOrigin + performance.now();
+    const second = Math.floor(time / 1000) * 1000;
+    now.value = second;
+    clockTimer = setTimeout(tick, Math.ceil(second + 1000 - time));
+  }
+
+  function synchronizeClock(serverTime: number, requestedAt: number): void {
+    if (!Number.isFinite(serverTime)) return;
+
+    // Время сервера могло быть зафиксировано в любой момент запроса.
+    // Запоздалый ответ не должен возвращать точку назад.
+    const receivedAt = performance.now();
+    const sample = serverTime - clockOrigin;
+    if (
+      synchronized &&
+      sample >= requestedAt - 500 &&
+      sample <= receivedAt + 500
+    ) {
+      return;
+    }
+
+    synchronized = true;
+    clockOrigin = serverTime - receivedAt;
+    tick();
+  }
 
   function append(batch: LiveMessage[]): void {
     const incoming = batch.filter(message => {
@@ -64,6 +98,7 @@ export function useLiveMonitor(): {
 
     pending = true;
     const requested = variableId;
+    const requestedAt = performance.now();
     let delay = 1000;
     try {
       const page = await readLiveMonitor(abort.signal, cursor, requested);
@@ -71,7 +106,7 @@ export function useLiveMonitor(): {
 
       if (variableId === requested) series.value = page.series;
       append(page.messages);
-      now.value = page.now;
+      synchronizeClock(page.now, requestedAt);
       panels.value = page.panels;
       cursor = page.cursor;
       if (page.more) delay = 30;
@@ -98,13 +133,19 @@ export function useLiveMonitor(): {
     void load();
   }
 
-  onMounted(() => {
-    document.addEventListener('visibilitychange', retry);
+  function refresh(): void {
+    tick();
     retry();
+  }
+
+  onMounted(() => {
+    document.addEventListener('visibilitychange', refresh);
+    refresh();
   });
 
   onUnmounted(() => {
-    document.removeEventListener('visibilitychange', retry);
+    document.removeEventListener('visibilitychange', refresh);
+    clearTimeout(clockTimer);
     clearTimeout(timer);
     abort.abort();
   });
@@ -144,6 +185,9 @@ export function useLiveMonitor(): {
     },
     get canGoBack() {
       return offset.value + size < messages.value.length;
+    },
+    showLatest(): void {
+      offset.value = 0;
     },
     earlier(): void {
       offset.value += size;
