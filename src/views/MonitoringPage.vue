@@ -4,11 +4,11 @@
       <span>Мониторинг</span>
       <YButton
         v-if="history"
-        data-testid="Monitor-Today"
+        data-testid="Monitor-Now"
         :size="SizesEnum.small"
-        @click="archive.followNow"
+        @click="followNow"
       >
-        Сегодня
+        Сейчас
       </YButton>
     </template>
 
@@ -20,11 +20,11 @@
         <div class="monitor__time">
           <span>Дата и время</span>
           <strong>
-            <label class="monitor__date">
+            <label class="monitor__date link">
               {{ messageDate.format(archive.day.from) }}
               <input
-                type="date"
                 aria-label="Дата истории"
+                type="date"
                 :value="archive.date"
                 @change="changeDate"
               />
@@ -83,15 +83,15 @@
       </header>
 
       <MonitorTimeRange
-        :selection="history ? archive.selection : currentPoint"
         :current="!history"
         :day="archive.day"
+        :selection="history ? archive.selection : currentPoint"
         @select="archive.selectRange"
       />
       <div
         class="monitor__columns"
-        :aria-busy="history && archive.busy"
         data-testid="Monitor-Tables"
+        :aria-busy="history && archive.busy"
       >
         <section
           class="monitor__panel monitor__messages"
@@ -157,35 +157,35 @@
                   v-for="row in history ? archive.messages : live.messages"
                   :key="row.source + row.id"
                 >
-                  <td class="monitor__time">
+                  <YTableTd class="monitor__time">
                     <time :datetime="row.createdAt">
                       {{ messageDate.format(new Date(row.createdAt)) }}
                       <br />
                       {{ messageTime.format(new Date(row.createdAt)) }}
                     </time>
-                  </td>
-                  <td>
+                  </YTableTd>
+                  <YTableTd>
                     <span :data-status="row.severity">{{
                       severityLabels[row.severity]
                     }}</span>
-                  </td>
-                  <td>
+                  </YTableTd>
+                  <YTableTd>
                     {{
                       row.source === 'system'
                         ? 'Системное сообщение'
                         : modes[row.source] + ' режим'
                     }}
-                  </td>
-                  <td class="monitor__subject" aria-label="Заголовок">
+                  </YTableTd>
+                  <YTableTd aria-label="Заголовок" class="monitor__subject">
                     {{ row.title }}
-                  </td>
-                  <td class="monitor__description" aria-label="Описание">
+                  </YTableTd>
+                  <YTableTd aria-label="Описание" class="monitor__description">
                     {{
                       row.source === 'system'
                         ? row.description
                         : describeJournalError(row.description, row.title)
                     }}
-                  </td>
+                  </YTableTd>
                 </tr>
               </tbody>
             </table>
@@ -221,7 +221,7 @@
               {{ panel.cycle.done ?? 0 }} из {{ panel.cycle.total || '∞' }}
             </span>
           </div>
-          <div ref="actions" :key="archive.actionPage" class="monitor__scroll">
+          <div :key="archive.actionPage" ref="actions" class="monitor__scroll">
             <table aria-label="Действия">
               <colgroup>
                 <col class="monitor__index" />
@@ -243,12 +243,12 @@
                   :key="row.key"
                   :class="{ monitor__current: row.status === 'running' }"
                 >
-                  <td>
+                  <YTableTd>
                     {{
                       index + 1 + (history ? 50 * (archive.actionPage - 1) : 0)
                     }}
-                  </td>
-                  <td>
+                  </YTableTd>
+                  <YTableTd>
                     <time
                       v-if="row.at"
                       class="monitor__condition monitor__timestamp"
@@ -273,16 +273,16 @@
                     >
                       {{ condition }}
                     </div>
-                  </td>
-                  <td>
+                  </YTableTd>
+                  <YTableTd>
                     <span :data-status="row.status">{{
                       liveStatus[row.status]
                     }}</span>
                     <div v-if="row.total && row.total > 1">
                       {{ row.done }} из {{ row.total }}
                     </div>
-                  </td>
-                  <td>{{ row.note }}</td>
+                  </YTableTd>
+                  <YTableTd>{{ row.note }}</YTableTd>
                 </tr>
               </tbody>
             </table>
@@ -323,25 +323,25 @@
                   class="monitor__variable"
                   @click="openDetails(row)"
                 >
-                  <td>{{ index + 1 }}</td>
-                  <td>
+                  <YTableTd>{{ index + 1 }}</YTableTd>
+                  <YTableTd>
                     <button
-                      class="monitor__variable-name"
-                      type="button"
                       aria-haspopup="dialog"
+                      class="monitor__variable-name link"
+                      type="button"
                       :aria-label="'Показания «' + row.name + '»'"
                       @click.stop="openDetails(row)"
                     >
                       {{ row.name }}
                     </button>
-                  </td>
-                  <td class="monitor__number">
+                  </YTableTd>
+                  <YTableTd class="monitor__number">
                     {{ value(row.previous, row.unit) }}
-                  </td>
-                  <td class="monitor__number">
+                  </YTableTd>
+                  <YTableTd class="monitor__number">
                     {{ value(row.current, row.unit) }}
-                  </td>
-                  <td>{{ row.note }}</td>
+                  </YTableTd>
+                  <YTableTd>{{ row.note }}</YTableTd>
                 </tr>
               </tbody>
             </table>
@@ -351,13 +351,13 @@
     </div>
     <ReadingDetails
       v-if="selected && (!history || archive.series)"
+      :format="formatSelected"
+      :initial="points[0]?.previous ?? null"
       :name="selected.name"
-      :unit="selected.unit"
       :period="period"
       :points="points"
       :source="points"
-      :initial="points[0]?.previous ?? null"
-      :format="formatSelected"
+      :unit="selected.unit"
       @close="closeDetails"
     />
   </BasePage>
@@ -366,7 +366,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
-import { Button as YButton, SizesEnum, TableTh as YTableTh } from '@pksep/yui';
+import {
+  Button as YButton,
+  SizesEnum,
+  TableTh as YTableTh,
+  TableTd as YTableTd
+} from '@pksep/yui';
 import { liveStatus, type LiveReading } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
@@ -442,6 +447,11 @@ const archiveTime = computed(() => {
     (to === archive.day.to ? '24:00:00' : messageTime.format(to))
   );
 });
+
+function followNow(): void {
+  live.showLatest();
+  archive.followNow();
+}
 
 function changeDate(event: Event): void {
   const input = event.target;
@@ -528,7 +538,7 @@ watch(
 }
 .monitor__variable:hover,
 .monitor__variable:focus-within {
-  background: var(--blue10, #eaf4ff);
+  background: var(--primary-hover-light-color);
 }
 .monitor .monitor__variable-name {
   display: block;
@@ -539,14 +549,9 @@ watch(
   border: none;
   padding: 0;
   background: transparent;
-  cursor: pointer;
   font: inherit;
-  color: #14579d;
   text-align: left;
   overflow-wrap: anywhere;
-}
-.monitor__variable-name:hover {
-  text-decoration: underline;
 }
 .monitor :deep(.base-page__title),
 .monitor__heading,
@@ -586,8 +591,10 @@ watch(
   overflow-wrap: anywhere;
 }
 .monitor__summary span {
-  color: #536477;
-  font-size: 13px;
+  color: var(--text-secondary);
+}
+.monitor__summary strong {
+  font-weight: 600;
 }
 .monitor__cycle {
   flex: 1;
@@ -602,15 +609,15 @@ watch(
 .monitor__sessions button,
 .monitor__pages button {
   font: inherit;
-  background: white;
-  color: #14579d;
-  border: 1px solid #bed3e9;
+  background: var(--surface-input-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-table);
   padding: 5px 10px;
   border-radius: 6px;
   cursor: pointer;
 }
 .monitor__sessions [aria-pressed='true'] {
-  background: var(--blue10, #eaf4ff);
+  background: var(--primary-hover-light-color);
 }
 .monitor__pages button:disabled {
   opacity: 0.5;
@@ -641,12 +648,14 @@ watch(
   margin-bottom: 5px;
 }
 .monitor h2 {
-  font-size: 16px;
   margin: 0;
-  line-height: 1.25;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 100%;
 }
 .monitor__count {
-  color: #14579d;
+  color: var(--text-primary);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -654,9 +663,9 @@ watch(
   flex: 1;
   overflow: auto;
   scrollbar-width: thin;
-  border: 1px solid #d6e2ee;
+  border: 1px solid var(--border-table);
   border-radius: 8px;
-  background: #fff;
+  background: var(--surface-main-modal);
 }
 .monitor table {
   border: none;
@@ -675,11 +684,11 @@ watch(
   padding: 9px 7px;
   overflow-wrap: anywhere;
   line-height: 1.2;
-  border-bottom: 1px solid #e1e9f1;
+  border-bottom: 1px solid var(--border-table);
 }
 .monitor th + th,
 .monitor td + td {
-  border-left: 1px solid #e1e9f1;
+  border-left: 1px solid var(--border-table);
 }
 .monitor th {
   position: sticky;
@@ -688,7 +697,6 @@ watch(
   white-space: nowrap;
 }
 .monitor td {
-  font-size: var(--td-font-size, 14px);
   vertical-align: top;
 }
 .monitor__panel:not(.monitor__messages) th:last-child {
@@ -712,7 +720,7 @@ watch(
   grid-template-columns: minmax(100px, 31.5%) 1fr minmax(84px, 26.5%);
 }
 .monitor__messages tbody tr {
-  border-bottom: 1px solid #d6e2ee;
+  border-bottom: 1px solid var(--border-table);
 }
 .monitor__messages tbody td {
   border: none;
@@ -728,10 +736,9 @@ watch(
 }
 .monitor__messages tbody .monitor__description {
   padding-bottom: 10px;
-  color: #435367;
 }
 .monitor__current {
-  background: #f0f7ff;
+  background: var(--primary-hover-light-color);
 }
 .monitor__time {
   font-variant-numeric: tabular-nums;
@@ -744,13 +751,11 @@ watch(
 }
 .monitor__date {
   position: relative;
-  color: #14579d;
   margin-right: 4px;
-  cursor: pointer;
 }
-.monitor__date:hover,
 .monitor__date:focus-within {
-  text-decoration: underline;
+  outline: 2px solid var(--link-color);
+  outline-offset: 2px;
 }
 .monitor__date input {
   position: absolute;
@@ -773,11 +778,10 @@ watch(
 }
 .monitor__condition {
   margin-top: 4px;
-  color: #1d568d;
 }
 .monitor [data-status='idle'],
 .monitor [data-status='stopped'] {
-  color: #576675;
+  color: var(--text-secondary);
 }
 .monitor [data-status='paused'],
 .monitor [data-status='warning'] {
@@ -789,7 +793,7 @@ watch(
 }
 .monitor [data-status='running'],
 .monitor [data-status='info'] {
-  color: #125aa7;
+  color: var(--text-primary);
 }
 .monitor [data-status='error'],
 .monitor [data-status='emergency'] {
@@ -809,15 +813,11 @@ watch(
   .monitor__index {
     width: 22px;
   }
-  .monitor h2 {
-    font-size: 15px;
-  }
   .monitor__pages {
     gap: 4px;
   }
   .monitor__pages button {
-    font-size: 13px;
-    padding-inline: 7px;
+    padding-inline: 6px;
   }
 }
 @media (max-width: 1550px) {

@@ -338,7 +338,7 @@ test('повторная попытка с аварией, таблица пер
     'Значение'
   ]);
   await expect(widget.locator('canvas')).toHaveCount(0);
-  await expect(widget.locator('select')).toHaveValue('100');
+  await expect(widget.locator('select')).toHaveValue('500');
   await expect(widget.getByRole('cell')).toHaveCount(0);
   const initial = await widget.boundingBox();
   const handle = await widget.locator('.sensor-dashboard__title').boundingBox();
@@ -368,7 +368,7 @@ test('повторная попытка с аварией, таблица пер
   await dashboard.getByText('Добавить график', { exact: true }).first().click();
   await page.getByText(schedule.name, { exact: true }).first().click();
   const graph = page.locator('[data-widget="schedule:8"]');
-  await expect(graph.locator('select')).toHaveValue('100');
+  await expect(graph.locator('select')).toHaveValue('500');
   await expect(widget.locator('select')).toHaveValue('1000');
 
   /** @returns {void} */
@@ -385,7 +385,7 @@ test('повторная попытка с аварией, таблица пер
   progress('running');
   await expect
     .poll(() => subscribed.at(-1))
-    .toEqual({ variableIds: [8], intervalMs: 100 });
+    .toEqual({ variableIds: [8], intervalMs: 500 });
   /** @returns {number} */
   const pushValue = value =>
     packets.push(
@@ -394,7 +394,7 @@ test('повторная попытка с аварией, таблица пер
     );
   pushValue(0);
   await expect(widget.getByRole('cell').last()).toHaveText('0');
-  await widget.locator('select').selectOption('100');
+  await widget.locator('select').selectOption('500');
   pushValue(25);
   await expect(widget.getByRole('cell').last()).toHaveText('25');
   await expect(graph.getByRole('cell').last()).toHaveText('25');
@@ -421,7 +421,7 @@ test('повторная попытка с аварией, таблица пер
   const before = await widget.boundingBox();
   await page.reload();
   await expect(widget.locator('select')).toHaveValue('1000');
-  await expect(graph.locator('select')).toHaveValue('100');
+  await expect(graph.locator('select')).toHaveValue('500');
   await expect
     .poll(async () => (await widget.boundingBox()).x)
     .toBeCloseTo(before.x, 0);

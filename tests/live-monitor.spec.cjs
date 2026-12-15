@@ -7,9 +7,16 @@ test.use({
 });
 
 /** @returns {Promise<{mode: string, last: number, offline: boolean, cursors: string[], ids: (string|null)[], now?: number, employee?: string}>} */
-async function setup(page) {
+async function setup(page, initialTime = undefined) {
   const user = { id: 8, role: 'admin', login: 'Tester', token: 'fixture' };
-  const state = { mode: 'auto', last: 1, offline: false, cursors: [], ids: [] };
+  const state = {
+    mode: 'auto',
+    last: 1,
+    offline: false,
+    cursors: [],
+    ids: [],
+    now: initialTime
+  };
   await page.addInitScript(
     actor => localStorage.setItem('auth', JSON.stringify(actor)),
     user
@@ -217,6 +224,20 @@ test('заголовки и значения мониторинга исполь
 }) => {
   await setup(page);
   const tables = page.getByTestId('Monitor-Tables');
+  const links = tables.locator('button.link[aria-haspopup="dialog"]');
+  await expect(links).toHaveCount(3);
+  await expect(page.locator('.monitor__date.link')).toBeVisible();
+  await expect(links.first()).toHaveCSS('text-decoration-line', 'underline');
+  const standardColor = await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.className = 'link';
+    document.body.append(link);
+    const color = getComputedStyle(link).color;
+    link.remove();
+
+    return color;
+  });
+  await expect(links.first()).toHaveCSS('color', standardColor);
   await tables.getByRole('button', { name: 'Показания «Давление»' }).click();
   const reference = page.getByTestId('ReadingDetails-Table');
   await expect(reference.locator('tbody tr')).toHaveCount(1);
@@ -252,14 +273,52 @@ test('заголовки и значения мониторинга исполь
   }
 });
 
-test('текущая точка следует за сервером до выбора времени, «Сегодня» возвращает её после полуночи', async ({
+test('текущая секунда движется без заливки и новых запросов при задержке ответа', async ({
+  page
+}) => {
+  const start = new Date(2026, 11, 15, 12, 0, 0);
+  await page.clock.install({ time: new Date(+start - 60000) });
+  await page.clock.pauseAt(start);
+  const state = await setup(page, +start);
+  const strip = page.getByRole('slider', { name: 'Время мониторинга' });
+  const point = page.getByTestId('Monitor-Instant');
+  await expect(page.getByTestId('Monitor-TimeStrip')).toHaveCSS(
+    'background-image',
+    'none'
+  );
+  await expect(point).toHaveCSS('border-radius', '50%');
+  await expect(point).toHaveAttribute('aria-current', 'time');
+  await expect(page.getByTestId('Monitor-Range')).toHaveCount(0);
+
+  const pending = [];
+  await page.route('**/api/system-messages/live**', route => {
+    pending.push(route);
+  });
+  const left = await point.evaluate(node => node.style.left);
+  state.now = +start + 1000;
+  state.employee = 'Смирнова Анна Олеговна';
+  for (const second of [1, 2, 3]) {
+    await page.clock.runFor(1000);
+    const time = '12:00:0' + second;
+    await expect(strip).toHaveAttribute('aria-valuetext', time);
+    await expect(page.locator('.monitor__time strong')).toContainText(time);
+  }
+  expect(await point.evaluate(node => node.style.left)).not.toBe(left);
+  await expect.poll(() => pending.length).toBe(1);
+  expect(state.cursors).toHaveLength(1);
+  await pending[0].fallback();
+  await expect(page.locator('.monitor__summary')).toContainText('Смирнова');
+  await expect(strip).toHaveAttribute('aria-valuetext', '12:00:03');
+});
+
+test('текущая точка следует за сервером до выбора времени, «Сейчас» возвращает её после полуночи', async ({
   page
 }) => {
   const state = await setup(page);
   const strip = page.getByRole('slider', { name: 'Время мониторинга' });
   const date = page.getByLabel('Дата истории');
   const summary = page.locator('.monitor__summary');
-  const today = page.getByRole('button', { name: 'Сегодня', exact: true });
+  const nowButton = page.getByRole('button', { name: 'Сейчас', exact: true });
   const periods = [];
   await page.route('**/api/system-messages/history?**', route => {
     const query = new URL(route.request().url()).searchParams;
@@ -281,7 +340,7 @@ test('текущая точка следует за сервером до выб
   await expect(date).toHaveValue('2026-12-14');
   await expect(summary).toContainText('Администратор А.А.');
   await expect(summary).not.toContainText('Администратор Администратор');
-  await expect(today).toHaveCount(0);
+  await expect(nowButton).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: /^(История|К мониторингу)$/ })
   ).toHaveCount(0);
@@ -290,24 +349,28 @@ test('текущая точка следует за сервером до выб
   await expect(summary).toContainText('23:59:58');
   expect(periods).toEqual([]);
   await strip.press('ArrowLeft');
-  await expect(today).toBeVisible();
+  await expect(nowButton).toBeVisible();
+  await expect(page.getByTestId('Monitor-Instant')).not.toHaveAttribute(
+    'aria-current',
+    'time'
+  );
   await expect.poll(() => periods).toEqual([[start, start + 1000]]);
   state.now += 3000;
   const before = state.cursors.length;
   await expect.poll(() => state.cursors.length).toBeGreaterThan(before + 1);
   await expect(strip).toHaveAttribute('aria-valuetext', '23:59:57');
   await expect(date).toHaveValue('2026-12-14');
-  await today.click();
+  await nowButton.click();
   await expect(date).toHaveValue('2026-12-15');
   await expect(strip).toHaveAttribute('aria-valuetext', '00:00:01');
-  await expect(today).toHaveCount(0);
+  await expect(nowButton).toHaveCount(0);
   expect(periods).toHaveLength(1);
   await date.fill('2026-12-12');
-  await expect(today).toBeVisible();
+  await expect(nowButton).toBeVisible();
   await expect
     .poll(() => periods.at(-1))
     .toEqual([+new Date(2026, 11, 12), +new Date(2026, 11, 13)]);
-  await today.click();
+  await nowButton.click();
   await expect(date).toHaveValue('2026-12-15');
   state.now = +new Date(2026, 11, 16, 0, 0, 2);
   await expect(date).toHaveValue('2026-12-16');
@@ -410,11 +473,11 @@ test('мониторинг выбирает время и обновляет ч�
   const fields = await summary.locator('div > span').allTextContents();
   await expect(summary).toContainText('Смирнова А.О.');
   await expect(page.getByTestId('Monitor-Instant')).toBeVisible();
-  const today = page.getByRole('button', { name: 'Сегодня', exact: true });
-  await expect(today).toHaveCount(0);
+  const nowButton = page.getByRole('button', { name: 'Сейчас', exact: true });
+  await expect(nowButton).toHaveCount(0);
   const slider = page.getByRole('slider', { name: 'Время мониторинга' });
   await slider.press('Escape');
-  await expect(today).toBeVisible();
+  await expect(nowButton).toBeVisible();
   const messages = page.getByTestId('Monitor-Messages');
   await expect(messages).toContainText('Сутки сообщение');
   await expect(
@@ -518,10 +581,15 @@ test('мониторинг выбирает время и обновляет ч�
   fail = false;
   await page.getByRole('button', { name: 'Повторить', exact: true }).click();
   await expect(messages).toContainText('Сутки сообщение');
-  await today.click();
+  await nowButton.click();
   await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  await expect(page.getByTestId('Monitor-Instant')).toHaveAttribute(
+    'aria-current',
+    'time'
+  );
+  await expect(page.getByTestId('Monitor-Range')).toHaveCount(0);
   await expect(strip).toBeVisible();
-  await expect(today).toHaveCount(0);
+  await expect(nowButton).toHaveCount(0);
   await expect(page.getByTestId('Monitor-Instant')).toBeVisible();
   expect(await instance.evaluate(node => node.isConnected)).toBe(true);
   expect(state.ids.filter(Boolean)).toHaveLength(0);
@@ -648,11 +716,11 @@ test('мониторинг получает новые сообщения, со�
   if (process.env.SP_MONITOR_SCREEN)
     await page.screenshot({ path: process.env.SP_MONITOR_SCREEN });
   await page.getByRole('slider', { name: 'Время мониторинга' }).click();
-  await expect(page.getByTestId('Monitor-Today')).toBeVisible();
+  await expect(page.getByTestId('Monitor-Now')).toBeVisible();
   await expect(page.getByTestId('MonitoringHistory')).toBeVisible();
   state.last = 4;
   await expect.poll(() => state.cursors.includes('4.0')).toBeTruthy();
-  await page.getByTestId('Monitor-Today').click();
+  await page.getByTestId('Monitor-Now').click();
   await expect(rows).toHaveCount(3);
   const readings = page.getByTestId('Monitor-inputs').locator('tbody tr');
   await expect(readings).toHaveCount(2);
