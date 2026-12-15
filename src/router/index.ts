@@ -37,7 +37,8 @@ let pageUnloading = false;
 
 const syncModeSession = (
   nextMode: ProductionJournalMode | null,
-  refresh = false
+  refresh = false,
+  onEntry?: (manualEntryKey?: string) => void
 ): Promise<void> => {
   const transition = modeSessionTransition.then(async (): Promise<void> => {
     if (pageUnloading || (refresh && requestedMode !== nextMode)) return;
@@ -67,6 +68,7 @@ const syncModeSession = (
 
     requestedMode = nextMode;
     activeWorkModeSession = { id: session.id, mode: nextMode };
+    onEntry?.(session.manualEntryKey);
   });
 
   modeSessionTransition = transition.catch((): void => undefined);
@@ -217,7 +219,10 @@ router.beforeResolve(async (to, from) => {
   const mode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
 
   try {
-    await syncModeSession(mode);
+    await syncModeSession(mode, false, key => {
+      if (mode === 'manual' && from.meta.workMode === 'auto')
+        to.meta.manualEntryKey = key ?? null;
+    });
 
     return true;
   } catch (error) {

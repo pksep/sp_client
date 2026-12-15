@@ -130,12 +130,12 @@ const useJournalsApi = () => {
 
   const recordModeEntry = async (
     mode: ProductionJournalMode
-  ): Promise<{ id: number } | null> => {
+  ): Promise<{ id: number; manualEntryKey?: string } | null> => {
     return (await serverApi.post(
       `/journals/${mode}/entry`,
       {},
       { parsed: true }
-    )) as { id: number } | null;
+    )) as { id: number; manualEntryKey?: string } | null;
   };
 
   const recordModeExit = async (

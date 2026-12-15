@@ -3,6 +3,7 @@
     <template #title>Ручной режим</template>
     <template #default>
       <ManualModeBlockDashboard
+        v-if="!applyingEntry"
         :key="`manual-mode-${selectedConfigurationFilterValue}`"
         v-model:alarm-enabled="state.alarmEnabled"
         v-model:alarm-sound-enabled="state.alarmSoundEnabled"
@@ -29,6 +30,7 @@
         :configuration-options="manualModeBlocksStore.configurationOptions"
         :control-style-map="controlStyleMap"
         :editable="false"
+        :entry-error="entryError"
         :selected-configuration-id="selectedConfigurationFilterValue"
         :state="state"
         :variable-units="variableUnits"
@@ -43,7 +45,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch
+} from 'vue';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
+import { useBackendConnectionStore } from '@/stores/backend-connection';
+import useManualModeBlocksApi from '@/api/manual-mode-blocks';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ManualModeBlockDashboard from './components/ManualModeBlockDashboard.vue';
 import useVariablesApi from '@/api/variables';
@@ -69,6 +81,38 @@ import { showMessage } from '@/utils';
 
 const manualModeBlocksStore = useManualModeBlocksStore();
 const variablesApi = useVariablesApi();
+const connection = useBackendConnectionStore();
+const route = useRoute();
+const entryKey = route.meta.manualEntryKey;
+delete route.meta.manualEntryKey;
+
+const applyingEntry = ref(entryKey !== undefined);
+const entryError = ref('');
+const entryController = new AbortController();
+let disposed = false;
+
+function cancelEntry(): void {
+  if (applyingEntry.value) entryController.abort();
+}
+
+function checkVisibility(): void {
+  if (document.hidden) cancelEntry();
+}
+
+watch(
+  () => connection.isUnavailable,
+  unavailable => {
+    if (unavailable) cancelEntry();
+  }
+);
+
+onBeforeRouteLeave(cancelEntry);
+onBeforeUnmount((): void => {
+  disposed = true;
+  cancelEntry();
+  window.removeEventListener('pagehide', cancelEntry);
+  document.removeEventListener('visibilitychange', checkVisibility);
+});
 
 const state = reactive({
   networkPressure: null as number | null,
@@ -229,9 +273,52 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
   }
 };
 
+async function initializeBlocks(configurationId: number): Promise<void> {
+  if (disposed) return;
+  if (entryKey === undefined)
+    return loadManualModeConfiguration(configurationId);
+
+  try {
+    if (typeof entryKey !== 'string' || !entryKey)
+      throw new Error('Сервер не подтвердил переход из автоматического режима');
+    if (
+      entryController.signal.aborted ||
+      document.hidden ||
+      connection.isUnavailable
+    )
+      throw new Error('Переход прерван');
+
+    const blocks = await useManualModeBlocksApi().applyEntry(
+      configurationId,
+      entryKey,
+      entryController.signal
+    );
+    if (disposed) return;
+    if (entryController.signal.aborted) throw new Error('Переход прерван');
+
+    manualModeBlocksStore.setBlocks(blocks);
+    applyBlocks(blocks);
+  } catch (error) {
+    if (disposed) return;
+
+    const reason = entryController.signal.aborted
+      ? 'Переход прерван'
+      : getErrorMessage(error, 'Нет подтверждения от сервера');
+
+    entryError.value =
+      'Не удалось применить параметры ручного режима. ' + reason;
+    showMessage('', entryError.value, 'e');
+    await loadManualModeConfiguration(configurationId);
+  }
+}
+
 onMounted(async (): Promise<void> => {
+  window.addEventListener('pagehide', cancelEntry);
+  document.addEventListener('visibilitychange', checkVisibility);
+
   try {
     await manualModeBlocksStore.fetchConfigurations();
+    if (disposed) return;
 
     const configurationId = manualModeBlocksStore.selectedConfigurationId;
 
@@ -241,9 +328,10 @@ onMounted(async (): Promise<void> => {
 
     const [variables] = await Promise.all([
       variablesApi.fetchVariables(),
-      manualModeBlocksStore.fetchControlStyles(),
-      loadManualModeConfiguration(configurationId)
+      manualModeBlocksStore.fetchControlStyles()
     ]);
+
+    await initializeBlocks(configurationId);
 
     variableUnits.value = variables.reduce<Record<number, string>>(
       (units, variable) => {
@@ -254,11 +342,16 @@ onMounted(async (): Promise<void> => {
       {}
     );
   } catch (error) {
-    showMessage(
-      '',
-      getErrorMessage(error, 'Не удалось загрузить панель ручного режима'),
-      'e'
+    if (disposed) return;
+
+    const message = getErrorMessage(
+      error,
+      'Не удалось загрузить панель ручного режима'
     );
+    if (applyingEntry.value) entryError.value = message;
+    showMessage('', message, 'e');
+  } finally {
+    applyingEntry.value = false;
   }
 });
 
