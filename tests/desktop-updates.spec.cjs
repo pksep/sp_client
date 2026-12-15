@@ -55,6 +55,33 @@ test('shows native window controls on desktop before login', async ({ page }) =>
   ]);
 });
 
+test('only a local Tauri window shows the beta badge before login', async ({ context }) => {
+  for (const [desktop, local] of [[false, true], [true, false], [true, true]]) {
+    const page = await context.newPage();
+    const badge = page.getByTestId('Header-Beta');
+    await page.addInitScript(({ desktop, local }) => {
+      window.__SMART_PRESS_LOCAL__ = local;
+      if (!desktop) return;
+
+      const core = {
+        metadata: { currentWindow: { label: 'main' } },
+        invoke: async () => null
+      };
+      window.__TAURI__ = { core };
+      window.__TAURI_INTERNALS__ = core;
+    }, { desktop, local });
+    await page.goto('/');
+    await expect(page.getByTestId('Authorization-Section')).toBeVisible();
+    if (desktop && local) {
+      await expect(badge).toBeVisible();
+      await expect(badge).toHaveText('БЕТА');
+    } else {
+      await expect(badge).toHaveCount(0);
+    }
+    await page.close();
+  }
+});
+
 test('resource warnings use strict thresholds and preserve the header layout', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 480 });
   await page.clock.install();
@@ -154,6 +181,7 @@ test('downloads automatically, honors deferral and retries installation on confi
     panel.y + panel.height + 1
   );
   expect(button.y + button.height).toBeLessThanOrEqual(480);
+  await page.clock.fastForward(15_000);
   await expect
     .poll(() => page.evaluate(() => window.updateCalls))
     .toEqual(['plugin:updater|check', 'plugin:updater|download']);
@@ -203,6 +231,7 @@ test('omits the power controls in a browser', async ({ page }) => {
 test('desktop menu opens logs and reports manual update results to an operator', async ({
   page
 }) => {
+  await page.clock.install();
   const user = {
     id: 18,
     serviceNumber: '018',
@@ -213,6 +242,7 @@ test('desktop menu opens logs and reports manual update results to an operator',
   await page.addInitScript(auth => {
     localStorage.setItem('auth', JSON.stringify(auth));
     window.openedFolders = 0;
+    window.__SMART_PRESS_LOCAL__ = true;
     window.updateChecks = 0;
     const core = {
       metadata: { currentWindow: { label: 'main' } },
@@ -246,8 +276,11 @@ test('desktop menu opens logs and reports manual update results to an operator',
   );
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/');
+  await expect(page.getByTestId('Header-Beta')).toBeVisible();
+  await page.clock.fastForward(15_000);
   await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
   const menu = page.getByRole('button', { name: 'Остальное' });
+  await expect(page.getByTestId('Header-Beta')).toHaveText('БЕТА');
   const check = page.getByRole('button', { name: 'Проверить обновления' });
   await menu.click();
   await expect(page.getByRole('link', { name: 'Тестирование' })).toHaveCount(0);
@@ -339,6 +372,8 @@ test('silently retries an unavailable update feed during the next check', async 
     window.__TAURI__ = { core: window.__TAURI_INTERNALS__ };
   });
   await page.goto('/');
+  await expect(page.getByTestId('Header')).toBeVisible();
+  await page.clock.fastForward(15_000);
   await expect.poll(() => page.evaluate(() => window.updateChecks)).toBe(1);
   await expect(page.getByText(/fixture feed offline/)).toHaveCount(0);
   await page.clock.fastForward('06:00:00');

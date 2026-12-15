@@ -55,6 +55,9 @@ fn configure_renderer() {
 fn main() {
     #[cfg(target_os = "linux")]
     configure_renderer();
+    let context = tauri::generate_context!();
+    let local_build = cfg!(debug_assertions) || context.config().identifier.ends_with(".pi4local");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
@@ -63,7 +66,12 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
+        .setup(move |app| {
+            if local_build {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.set_title("Smart Press · БЕТА");
+                }
+            }
             if let Ok(dir) = app.path().app_log_dir() {
                 journal::install(dir);
                 log::info!("Запуск Smart Press {}", app.package_info().version);
@@ -76,6 +84,11 @@ fn main() {
             }
             app.manage(resources::Resources::start());
             Ok(())
+        })
+        .append_invoke_initialization_script(if local_build {
+            "window.__SMART_PRESS_LOCAL__ = true;"
+        } else {
+            ""
         })
         .append_invoke_initialization_script(include_str!("kiosk-keys.js"))
         .append_invoke_initialization_script(include_str!("webview-log.js"))
@@ -91,7 +104,7 @@ fn main() {
             journal::write_application_log,
             journal::open_log_folder
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Tauri application")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
