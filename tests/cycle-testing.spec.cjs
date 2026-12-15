@@ -40,6 +40,98 @@ async function fixture(page, role) {
   return cycles;
 }
 
+test('повторный вход ждёт соединения, а ошибки попадают в мониторинг до перезагрузки', async ({page}) => {
+  await fixture(page, 'admin');
+  const handshakes = [];
+  const commands = [];
+  const sockets = [];
+  const layout = [{ i: 'schedule:21', x: 0, y: 0, w: 6, h: 5 }];
+
+  await page.route('**/api/system-settings', route => route.fulfill({
+    json: { workMode: null, automaticModeDashboardLayout: layout }
+  }));
+  await page.route('**/api/system-messages/live**', route => route.fulfill({
+    json: { messages: [], panels: [], now: Date.now(), more: false, cursor: '1.1' }
+  }));
+  await page.route('**/api/schedules?**', route => route.fulfill({
+    json: { count: 1, rows: [{ id: 21, name: 'Частота', type: 'linear', variableId: 88 }] }
+  }));
+  await page.route('**/socket.io/**', async route => {
+    const req = route.request();
+    if (!new URL(req.url()).searchParams.has('sid'))
+      return route.fulfill({ body: '0{"sid":"poll","upgrades":[],"pingInterval":60000,"pingTimeout":60000,"maxPayload":1000000}' });
+    if (req.method() === 'POST') return route.fulfill({ body: 'ok' });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return route.fulfill({ body: '6' });
+  });
+  await page.routeWebSocket('**/socket.io/**', socket => {
+    socket.onMessage(message => {
+      if (typeof message !== 'string') return;
+      if (message.startsWith('40/automatic-mode,')) {
+        sockets.push(socket);
+        handshakes.push(() => socket.send('40/automatic-mode,{"sid":"test"}'));
+      }
+      const ack = message.match(/^42\/automatic-mode,(\d+)\[/);
+      if (!ack) return;
+      const [name] = JSON.parse(message.slice(message.indexOf('[')));
+      commands.push(name);
+      socket.send('43/automatic-mode,' + ack[1] + '[{"success":true}]');
+    });
+    socket.send('0{"sid":"mock","upgrades":[],"pingInterval":60000,"pingTimeout":60000,"maxPayload":1000000}');
+  });
+  const errors = [];
+  page.on('console', line => {
+    if (line.text().includes('Команда не отправлена')) errors.push(line.text());
+  });
+  await page.goto('/');
+  const enter = page.locator('.main-page__card').filter({ hasText: 'Автоматический режим' });
+  await enter.click();
+  await expect(page.getByTestId('AutoMode-CycleFilter')).toContainText('Рабочий цикл');
+  await expect.poll(() => handshakes.length).toBe(1);
+  handshakes[0]();
+  await expect.poll(() => commands.includes('physical-control:bind')).toBeTruthy();
+  const progress = (socket, status) => socket.send('42/automatic-mode,' + JSON.stringify([
+    'cycle:progress', { cycleId: 6, status, completedActions: 0, totalActions: 1 }
+  ]));
+
+  progress(sockets[0], 'running');
+  await expect(page.locator('.auto-mode__status-label')).toContainText('В РАБОТЕ');
+  progress(sockets[0], 'emergency');
+  await expect(page.locator('.auto-mode__status-label')).toContainText('АВАРИЯ');
+  await page.goBack();
+  await enter.click();
+  await expect.poll(() => handshakes.length).toBe(2);
+  await expect(page.locator('[data-widget="schedule:21"]')).toBeVisible();
+  handshakes[1]();
+  await expect.poll(() => commands.filter(v => v === 'physical-control:bind').length).toBeGreaterThan(1);
+  progress(sockets[1], 'running');
+  await expect(page.locator('.auto-mode__status-label')).toContainText('В РАБОТЕ');
+  await page.goBack();
+  await enter.click();
+  await expect.poll(() => handshakes.length).toBe(3);
+  await expect(page.locator('[data-widget="schedule:21"]')).toBeVisible();
+  expect(errors).toEqual([]);
+  await expect(page.getByText('Нет соединения с сервером циклов')).toHaveCount(0);
+  handshakes[2]();
+  await expect.poll(() => commands.filter(v => v === 'chart-history:selection').length).toBe(1);
+  expect(commands).not.toContain('cycle:start');
+  sockets[2].send('42/automatic-mode,' + JSON.stringify([
+    'equipment:emergency-stop-result', {success:false, message:'Тестовый отказ контроллера'}
+  ]));
+  await expect(page.getByText('Тестовый отказ контроллера').first()).toBeVisible();
+  sockets[2].send('41/automatic-mode,');
+  await expect(page.getByText('Потеряно соединение с сервером циклов').first()).toBeVisible();
+  await page.goBack();
+  await page.locator('.main-page__card').filter({ hasText: 'Мониторинг' }).click();
+  const rows = page.getByTestId('Monitor-Messages').locator('tbody tr');
+  await expect(rows.first()).toContainText('Потеряно соединение с сервером циклов');
+  await expect(rows.filter({hasText:'Потеряно соединение с сервером циклов'})).toHaveCount(1);
+  await expect(rows.filter({hasText:'Тестовый отказ контроллера'})).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByTestId('LiveMonitor')).toBeVisible();
+  await expect(rows).toHaveCount(0);
+});
+
 test('оператор выбирает тест из правого окна без автоматического запуска', async ({ page }) => {
   const cycles = await fixture(page, 'operator');
   await page.goto('/');
@@ -334,6 +426,9 @@ test('повторная попытка с аварией, таблица пер
       path: process.env.SP_WIDGET_SCREEN.replace('.png', '-idle.png')
     });
   await expect.poll(heightDiff).toBeLessThan(1);
+  sockets.get('/automatic-mode').send('42/automatic-mode,' + JSON.stringify([
+    'equipment:emergency-stop-result', { success: true, message: 'Контроллер подтвердил значения обеих переменных' }
+  ]));
   const dashboard = page.getByTestId('SensorDashboard');
   await dashboard
     .getByText('Добавить переменную', { exact: true })
@@ -342,12 +437,13 @@ test('повторная попытка с аварией, таблица пер
   await page.getByText(variable.name, { exact: true }).first().click();
   const widget = page.locator('[data-widget="variable:8"]');
   await expect(widget).toBeVisible();
+  await expect(page.getByText('Контроллер подтвердил значения обеих переменных')).toHaveCount(0);
   await expect(widget.getByRole('columnheader')).toHaveText([
     'Время',
     'Значение'
   ]);
   await expect(widget.locator('canvas')).toHaveCount(0);
-  await expect(widget.locator('select')).toHaveValue('500');
+  await expect(widget.locator('select')).toHaveCount(0);
   await expect(widget.getByRole('cell')).toHaveCount(0);
   const initial = await widget.boundingBox();
   const handle = await widget.locator('.sensor-dashboard__title').boundingBox();
@@ -373,12 +469,11 @@ test('повторная попытка с аварией, таблица пер
   await expect
     .poll(async () => (await widget.boundingBox()).height)
     .toBeGreaterThan(initial.height + 50);
-  await widget.locator('select').selectOption('1000');
   await dashboard.getByText('Добавить график', { exact: true }).first().click();
   await page.getByText(schedule.name, { exact: true }).first().click();
   const graph = page.locator('[data-widget="schedule:8"]');
-  await expect(graph.locator('select')).toHaveValue('500');
-  await expect(widget.locator('select')).toHaveValue('1000');
+  await expect(graph.locator('select')).toHaveCount(0);
+  await expect(widget.locator('select')).toHaveCount(0);
 
   /** @returns {void} */
   const progress = status =>
@@ -403,10 +498,15 @@ test('повторная попытка с аварией, таблица пер
     );
   pushValue(0);
   await expect(widget.getByRole('cell').last()).toHaveText('0');
-  await widget.locator('select').selectOption('500');
   pushValue(25);
   await expect(widget.getByRole('cell').last()).toHaveText('25');
   await expect(graph.getByRole('cell').last()).toHaveText('25');
+  pushValue(5.992);
+  pushValue(5.992);
+  pushValue(25);
+  await expect(widget.getByRole('cell')).toHaveCount(8);
+  await expect(graph.getByRole('cell')).toHaveCount(8);
+  await expect(widget.getByText('5.992', { exact: true })).toHaveCount(1);
 
   for (const gauge of gauges) {
     await dashboard.getByText('Добавить график', { exact: true }).first().click();
@@ -426,18 +526,20 @@ test('повторная попытка с аварией, таблица пер
   pushPacket([{ variableId: 16, value: 4.136 }, { variableId: 17, value: 4.242 }]);
   await expect(rodReading).toHaveText('4.136');
   await expect(pistonReading).toHaveText('4.242');
+  const freshColor = await pistonReading.evaluate(element => getComputedStyle(element).color);
   pushPacket([]);
-  await expect(rodReading).toContainText('Последний замер');
-  await expect(pistonReading).toContainText('4.242');
-  await expect(pistonReading).toContainText('Последний замер');
+  await expect(rodReading).toHaveText('4.136');
+  await expect(pistonReading).toHaveText('4.242');
   await expect(rod.getByRole('cell')).toHaveCount(2);
+  await expect(pistonReading).toHaveCSS('color', freshColor);
+  await expect(dashboard.getByText('Последний замер')).toHaveCount(0);
   if (process.env.SP_WIDGET_SCREEN)
     await piston.screenshot({ path: process.env.SP_WIDGET_SCREEN.replace('.png', '-stale.png') });
 
   pushPacket([{ variableId: 16, value: -0.0005 }]);
   await expect(rodReading).toHaveText('-0.0005');
   await expect(rod.getByRole('cell').last()).toHaveText('-0.0005');
-  await expect(pistonReading).toContainText('Последний замер');
+  await expect(pistonReading).toHaveText('4.242');
   pushPacket([{ variableId: 16, value: 0.009 }, { variableId: 17, value: 0 }]);
   await expect(rodReading).toHaveText('0.009');
   await expect(pistonReading).toHaveText('0');
@@ -462,7 +564,8 @@ test('повторная попытка с аварией, таблица пер
     'ТЕСТ НЕ ПРОЙДЕН'
   );
   await expect(widget.getByRole('cell')).toHaveCount(0);
-  await widget.locator('select').selectOption('1000');
+  await page.evaluate(() => localStorage.setItem('sensor-dashboard-chart-intervals-v1',
+    JSON.stringify({ 8: 10000, 'variable:8': 1000 })));
   const before = await widget.boundingBox();
   // Список переменных приходит позже настроек графиков.
   await page.route('**/api/variables', async route => {
@@ -470,8 +573,8 @@ test('повторная попытка с аварией, таблица пер
     await route.fallback();
   });
   await page.reload();
-  await expect(widget.locator('select')).toHaveValue('1000');
-  await expect(graph.locator('select')).toHaveValue('500');
+  await expect(widget.locator('select')).toHaveCount(0);
+  await expect(graph.locator('select')).toHaveCount(0);
   await expect
     .poll(async () => (await widget.boundingBox()).x)
     .toBeCloseTo(before.x, 0);

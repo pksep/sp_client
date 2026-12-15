@@ -48,9 +48,6 @@
             </div>
           </div>
 
-          <div v-if="emergencyButtonMessage" role="status">
-            {{ emergencyButtonMessage }}
-          </div>
           <!-- Состояние: цикл не выбран -->
           <div v-if="!cycleStore.selectedCycle" class="auto-mode__placeholder">
             <template v-if="isLoadingCycles">Загрузка циклов...</template>
@@ -102,7 +99,9 @@
         <SensorDashboard
           v-model:layout="dashboardLayout"
           :variables="opVarStore.allVariables"
-          :variables-loading="isLoadingCycles && !opVarStore.allVariables.length"
+          :variables-loading="
+            isLoadingCycles && !opVarStore.allVariables.length
+          "
           show-live-gauge-values-outside-recording
           :recording-key="cycleStore.selectedCycle?.id ?? null"
           :recording-status="cycleStore.cycleStatus"
@@ -127,6 +126,7 @@ import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
 import serverApi from '@/utils/api/server-api';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 import {
   DashboardLayoutItem,
@@ -198,7 +198,7 @@ async function checkStopButton(): Promise<void> {
 }
 
 const emergencyButtonPending = ref(false);
-const emergencyButtonMessage = ref('');
+const monitorMessages = useMonitorMessages();
 let stopSequence = 0;
 const iterationCount = ref(1);
 // Apply every reading in server order, with at most one render per frame for a burst.
@@ -239,13 +239,17 @@ const cycleSocket = useCycleSocket({
       iterationCount.value = progress.totalIterations;
     }
 
-    if (progress.status === 'emergency') {
-      if (
-        progress.message &&
-        cycleStore.selectedCycle?.id === progress.cycleId
-      ) {
-        showMessage('', progress.message, 'e');
-      }
+    if (
+      (progress.status === 'emergency' || progress.status === 'error') &&
+      cycleStore.selectedCycle?.id === progress.cycleId
+    ) {
+      if (progress.message)
+        showMessage('Автоматический режим', progress.message, 'e');
+      else if (progress.status === 'error')
+        monitorMessages.record(
+          'Автоматический режим',
+          'Ошибка выполнения цикла «' + cycleStore.selectedCycle.name + '»'
+        );
     }
 
     if (
@@ -268,11 +272,19 @@ const cycleSocket = useCycleSocket({
 
     cycleStore.applyCycleProgress(progress);
   },
-  onActionProgress: receiveAction,
-  onError: message => showMessage('', message, 'e'),
+  onActionProgress: progress => {
+    if (
+      progress.status === 'error' &&
+      cycleStore.selectedCycle?.id === progress.cycleId
+    )
+      monitorMessages.record('Ошибка действия', progress.actionName);
+    receiveAction(progress);
+  },
+  onError: message => showMessage('Автоматический режим', message, 'e'),
   onPhysicalControlAvailable: () => syncPhysicalBinding(),
   onEmergencyButton: result => {
-    emergencyButtonMessage.value = result.message;
+    if (!result.success && !emergencyButtonPending.value)
+      showMessage('Аварийный Стоп', result.message, 'e');
   }
 });
 
@@ -369,11 +381,17 @@ const syncPhysicalBinding = (): void => {
           )
         : await cycleSocket.unbindPhysicalControl();
 
-      if (!response.success) {
+      if (!disposed && !response.success) {
+        monitorMessages.record('Физический пульт', response.message);
         console.warn('[PhysicalControl]', response.message);
       }
     })
     .catch((error: unknown): void => {
+      if (!disposed)
+        monitorMessages.record(
+          'Физический пульт',
+          getErrorMessage(error, 'Не удалось подключить пульт')
+        );
       console.warn('[PhysicalControl]', error);
     });
 };
@@ -534,13 +552,15 @@ async function pressEmergencyButton(): Promise<void> {
 
   stopSequence += 1;
   emergencyButtonPending.value = true;
-  emergencyButtonMessage.value = 'Аварийный Стоп. Ожидание ответа контроллера';
   try {
     const response = await cycleSocket.pressEmergencyButton();
-    emergencyButtonMessage.value = response.message;
+    if (!response.success) showMessage('Аварийный Стоп', response.message, 'e');
   } catch {
-    emergencyButtonMessage.value =
-      'Нет подтверждения аварийной остановки. Проверьте оборудование.';
+    showMessage(
+      'Аварийный Стоп',
+      'Нет подтверждения аварийной остановки. Проверьте оборудование.',
+      'e'
+    );
   } finally {
     emergencyButtonPending.value = false;
   }
@@ -695,6 +715,11 @@ const restoreDashboardLayout = async (): Promise<void> => {
     lastSavedDashboardLayout = JSON.stringify(serverLayout);
     dashboardLayout.value = serverLayout.length ? serverLayout : localLayout;
   } catch (error) {
+    if (!disposed)
+      monitorMessages.record(
+        'Автоматический режим',
+        'Не удалось загрузить расположение графиков'
+      );
     console.error('[AutoMode] Dashboard layout load failed', error);
     dashboardLayout.value = localLayout;
   } finally {
@@ -782,26 +807,51 @@ onBeforeUnmount(() => {
   }
 });
 
+// Раскладка может восстановиться раньше подключения. После подключения отправляем
+// только актуальный выбор графиков. Команды управления повторно не отправляем.
 watch(
-  () => selectedScheduleIds.value.join(','),
-  (): void => {
+  [
+    cycleSocket.isConnected,
+    isDashboardLayoutRestored,
+    selectionReady,
+    () => selectedScheduleIds.value.join(',')
+  ],
+  ([connected, restored, ready], _old, onCleanup): void => {
     const cycleId = cycleStore.selectedCycle?.id;
-    if (!cycleId || cycleStore.cycleStatus !== 'running') return;
+    if (
+      !connected ||
+      !restored ||
+      !ready ||
+      !cycleId ||
+      cycleStore.cycleStatus !== 'running'
+    )
+      return;
+
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+
+    const report = (message: string): void => {
+      if (
+        !cancelled &&
+        !disposed &&
+        cycleSocket.isConnected.value &&
+        cycleId === cycleStore.selectedCycle?.id &&
+        cycleStore.cycleStatus === 'running'
+      ) {
+        showMessage('Запись графиков', message, 'e');
+      }
+    };
 
     void cycleSocket
       .updateChartSelection(cycleId, selectedScheduleIds.value)
       .then(response => {
-        if (!response.success) {
-          showMessage('', response.message, 'e');
-        }
+        if (!response.success) report(response.message);
       })
-      .catch(error => {
-        showMessage(
-          '',
-          getErrorMessage(error, 'Не удалось обновить запись графиков'),
-          'e'
-        );
-      });
+      .catch(error =>
+        report(getErrorMessage(error, 'Не удалось обновить запись графиков'))
+      );
   }
 );
 

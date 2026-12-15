@@ -28,6 +28,21 @@ export function updateGaugeReadings(
   return next;
 }
 
+// Таблица показывает начало каждого изменения, график получает все замеры.
+export function distinctChartRows<T extends { value: number }>(
+  samples: readonly T[]
+): T[] {
+  let previous: string | undefined;
+
+  return samples.filter(sample => {
+    const display = formatChartValue(sample.value);
+    const changed = display !== previous;
+    previous = display;
+
+    return changed;
+  });
+}
+
 export function formatChartValue(value: number): string {
   if (value !== 0 && Math.abs(value) < 0.001) {
     return String(Number(value.toPrecision(3)));
