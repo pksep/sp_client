@@ -1001,7 +1001,7 @@ const pendingRuntimeControls = ref<string[]>([]);
 let runtimeStateRefreshInterval: number | null = null;
 let runtimeStateRefreshInProgress = false;
 let runtimeStateGeneration = 0;
-const RUNTIME_STATE_REFRESH_INTERVAL_MS = 100;
+const RUNTIME_STATE_REFRESH_INTERVAL_MS = 500;
 
 const getRuntimeControlKey = (widgetId: string, controlId: string) =>
   `${widgetId}:${controlId}`;

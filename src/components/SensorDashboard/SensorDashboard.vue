@@ -209,12 +209,12 @@ interface ChartSampleBuffer {
   start: number;
 }
 
-type ChartSamplingInterval = 100 | 1000 | 10000;
+type ChartSamplingInterval = 500 | 1000 | 10000;
 
-const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [100, 1000, 10000];
+const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [500, 1000, 10000];
 
 const CHART_SAMPLING_INTERVAL_LABELS: Record<ChartSamplingInterval, string> = {
-  100: '100 мс',
+  500: '500 мс',
   1000: '1 сек',
   10000: '10 сек'
 };
@@ -237,7 +237,7 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
-const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 100;
+const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 500;
 const CHART_VISIBLE_WINDOW_MS = 60000;
 const CHART_RENDER_INTERVAL_MS = 200;
 const CHART_INTERVALS_STORAGE_KEY = 'sensor-dashboard-chart-intervals-v1';
@@ -890,6 +890,8 @@ const collectReadings = (
   elapsedMs: number,
   final = false
 ): void => {
+  const streamInterval = getActiveStreamIntervalMs();
+
   for (const source of activeSources.value) {
     // При мгновенной аварии в новом цикле ещё может не быть ни одного замера.
     if (final && !chartSampleBuffers.has(source.id)) continue;
@@ -897,17 +899,16 @@ const collectReadings = (
     const value = values[source.variableId];
     if (!Number.isFinite(value)) continue;
 
+    const interval = getChartSamplingInterval(source.id);
     const next = nextChartSampleAtMs.get(source.id) ?? 0;
-    if (!final && elapsedMs + 0.5 < next) continue;
+    // Самый быстрый график получает каждый новый замер даже при неравномерной доставке.
+    if (!final && interval > streamInterval && elapsedMs + 0.5 < next) continue;
 
     appendChartSample(source.id, {
       elapsedMs,
       value: getChartSampleValue(source, value, elapsedMs)
     });
-    nextChartSampleAtMs.set(
-      source.id,
-      elapsedMs + getChartSamplingInterval(source.id)
-    );
+    nextChartSampleAtMs.set(source.id, elapsedMs + interval);
   }
 };
 
