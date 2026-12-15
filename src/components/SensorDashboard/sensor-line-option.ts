@@ -1,5 +1,5 @@
 import type { EChartsOption } from 'echarts';
-import { formatProcessValue } from '@/utils/format-process-value';
+import { formatChartValue } from './sensor-readings';
 import { use } from 'echarts/core';
 import { LineChart } from 'echarts/charts';
 import { CanvasRenderer } from 'echarts/renderers';
@@ -19,8 +19,6 @@ const formatAxisSeconds = (seconds: number): string => {
 
   return seconds.toFixed(1);
 };
-
-export const formatChartValue = formatProcessValue;
 
 interface SensorLineOptions {
   name: string;
@@ -48,7 +46,10 @@ export function sensorLineOption({
       trigger: 'axis' as const,
       valueFormatter: value => {
         const measuredValue = Array.isArray(value) ? value[1] : value;
-        const formattedValue = formatChartValue(Number(measuredValue));
+        if (typeof measuredValue !== 'number' || !Number.isFinite(measuredValue))
+          return '-';
+
+        const formattedValue = formatChartValue(measuredValue);
 
         return unit ? `${formattedValue} ${unit}` : formattedValue;
       }

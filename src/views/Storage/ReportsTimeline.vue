@@ -283,13 +283,14 @@ const sessionSearch = ref('');
 const overview = shallowRef<TimelineActivity | null>(null);
 const variablesApi = useVariablesApi();
 const catalogue = shallowRef<TimelineVariable[]>([]);
-const catalogueReady = ref(false);
-let catalogueWarning = false;
+const catalogueStatus = ref<'loading' | 'ready' | 'failed'>('loading');
 let catalogueRequest: AbortController | undefined;
 let catalogueLoad = Promise.resolve();
 
 function loadCatalogue(): Promise<void> {
-  if (!catalogueReady.value && !catalogueRequest) catalogueLoad = fetchCatalogue();
+  if (catalogueStatus.value !== 'ready' && !catalogueRequest) {
+    catalogueLoad = fetchCatalogue();
+  }
 
   return catalogueLoad;
 }
@@ -312,10 +313,10 @@ async function fetchCatalogue(): Promise<void> {
             : 'number',
       isSystem: variable.readOnly
     }));
-    catalogueReady.value = true;
+    catalogueStatus.value = 'ready';
   } catch {
-    if (!request.signal.aborted && !catalogueWarning) {
-      catalogueWarning = true;
+    if (!request.signal.aborted && catalogueStatus.value !== 'failed') {
+      catalogueStatus.value = 'failed';
       showMessage('', 'Не удалось загрузить список переменных', 'e');
     }
   } finally {
@@ -430,6 +431,7 @@ const selectionError = ref(false);
 const readingActivity = computed(() => selectedRange.value ? selectedActivity.value : overview.value);
 const pointReadings = computed(() => minuteOnly.value || cursorMode.value === 'pinned');
 const readingsLoading = computed((): boolean => {
+  if (catalogueStatus.value === 'loading') return true;
   if (pointReadings.value) return !detail.value && loadingWindow.value;
 
   const failed = selectedRange.value ? selectionError.value : overviewError.value;
@@ -973,7 +975,7 @@ const readingTable = ref<InstanceType<typeof ReportVariableReadings> | null>(
 );
 const exportRange = computed(() => cursorMode.value === 'range' ? selectedRange.value : null);
 const exportReady = computed((): boolean => {
-  if (!readingTable.value || !catalogueReady.value) return false;
+  if (!readingTable.value || catalogueStatus.value !== 'ready') return false;
   if (exportRange.value) {
     return Boolean(selectedActivity.value && !selectionError.value && historyReady.value && !minuteOnly.value);
   }

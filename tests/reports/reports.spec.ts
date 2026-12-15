@@ -267,6 +267,9 @@ for (const view of ['chart', 'tables'] as const) {
           }, {
             id: 11, name: 'Усилие', unit: 'tons', firstValue: 2, lastValue: 12.75,
             lastAt: +day + 2000, lastValueAt: +day + 2000, marks: [], changes: 1
+          }, {
+            id: 12, name: 'Температура масла', unit: 'number', firstValue: 0, lastValue: 0,
+            lastAt: +day + 2000, lastValueAt: +day + 2000, marks: [], changes: 0
           }] } });
         });
         await page.route('**/api/reports/timeline/history?**', async route => {
@@ -337,7 +340,7 @@ for (const view of ['chart', 'tables'] as const) {
           const illustrated = new ExcelJS.Workbook();
           await illustrated.xlsx.readFile(path);
           const sheet = illustrated.worksheets[0];
-          expect(sheet.getImages()).toHaveLength(2);
+          expect(sheet.getImages()).toHaveLength(3);
           const force = sheet.getColumn(1).values.findIndex(value => value === 'Усилие');
           expect(sheet.getCell(force, 3).value).toBe(12.75);
           expect(sheet.getCell(force, 3).numFmt).toContain('" т"');
@@ -1461,8 +1464,12 @@ test('график показывает все сеансы и переменн�
     unit: 'number',
     isSystem: true
   };
-  await page.route('**/api/variables', route =>
-    route.fulfill({
+  const catalogueResponse = Promise.withResolvers<void>();
+
+  await page.route('**/api/variables', async route => {
+    await catalogueResponse.promise;
+
+    await route.fulfill({
       json: [
         {
           id: 95,
@@ -1471,8 +1478,8 @@ test('график показывает все сеансы и переменн�
           registerAddress: 102
         }
       ]
-    })
-  );
+    });
+  });
   let zoomed = false;
   await page.route('**/api/reports/timeline/activity?**', route => {
     const q = new URL(route.request().url()).searchParams;
@@ -1566,6 +1573,17 @@ test('график показывает все сеансы и переменн�
   ).toHaveCount(0);
   const tables = page.getByTestId('ReportsTimeline').getByRole('table');
   const values = tables.nth(2);
+  const loader = values.getByTestId('TimelineReadingsLoader');
+
+  await expect(tables.nth(0)).toContainText('Смирнов И.А.');
+  await expect(loader).toBeVisible();
+  await expect(values).not.toContainText(variable.name);
+  catalogueResponse.resolve();
+  await expect(loader).toHaveCount(0);
+  await expect(values.locator('tbody tr td:first-child')).toHaveText([
+    variable.name, historical.name, flag.name, missing.name, 'Температура масла'
+  ]);
+
   const unmeasured = values
     .getByRole('row')
     .filter({ hasText: 'Температура масла' });
@@ -1607,7 +1625,6 @@ test('график показывает все сеансы и переменн�
     '0'
   );
   await values.getByPlaceholder('Поиск переменной').fill('');
-  await expect(tables.nth(0)).toContainText('Смирнов И.А.');
   await tables
     .nth(0)
     .getByRole('button', { name: /^Ручной · Смирнов/ })
@@ -1873,6 +1890,7 @@ test('клик в 09:10 показывает режимы и события эт
   });
   const noon = 12 * hour;
   const minute = 9 * hour + 10 * 60_000;
+  const overviewResponse = Promise.withResolvers<void>();
   const rangeResponse = Promise.withResolvers<void>();
   const pointResponse = Promise.withResolvers<void>();
   const pressure = { id: 21, name: 'Давление', unit: 'number' };
@@ -1902,15 +1920,26 @@ test('клик в 09:10 показывает режимы и события эт
   );
   await page.route('**/api/reports/timeline/activity?**', async route => {
     const from = new URL(route.request().url()).searchParams.get('from');
-    if (Date.parse(from!) > +day) await rangeResponse.promise;
+    const isRange = Date.parse(from!) > +day;
+
+    await (isRange ? rangeResponse : overviewResponse).promise;
 
     return route.fulfill({
       json: {
         from,
         sessions,
-        variables: [{
-          ...pressure, firstValue: 0, lastValue: 0, lastAt: +day, lastValueAt: +day, marks: []
-        }],
+        variables: [
+          { ...pressure, firstValue: 0, lastValue: 0, lastAt: +day, lastValueAt: +day, marks: [] },
+          {
+            ...temperature,
+            firstValue: 0,
+            lastValue: 0,
+            lastAt: +day + noon + 1000,
+            lastValueAt: +day + noon + 1000,
+            changes: 2,
+            marks: [[+day + noon, +day + noon + 1000]]
+          }
+        ],
         events: []
       }
     });
@@ -1941,6 +1970,21 @@ test('клик в 09:10 показывает режимы и события эт
     exact: true
   });
   const highlightedRows = table.locator('tbody tr.table-row_active');
+  const valuesTable = timeline.getByRole('table').nth(2);
+  const loader = valuesTable.getByTestId('TimelineReadingsLoader');
+  const names = valuesTable.locator('tbody tr td:first-child');
+  const pressureRow = valuesTable.getByRole('row').filter({ hasText: pressure.name });
+
+  await expect(loader).toBeVisible();
+  await expect(valuesTable.getByRole('columnheader', { name: 'Было' })).toBeVisible();
+  await expect(pressureRow).toHaveCount(0);
+  overviewResponse.resolve();
+  await expect(loader).toHaveCount(0);
+  await expect(names).toHaveText([temperature.name, pressure.name]);
+  await page.getByTestId('TimelineChangedOnly').click();
+  await expect(names).toHaveText([temperature.name]);
+  await page.getByTestId('TimelineChangedOnly').click();
+  await expect(names).toHaveText([temperature.name, pressure.name]);
   await expect(rows).toHaveCount(7);
   await expect(heading).toBeVisible();
   await expect(highlightedRows).toHaveCount(0);
@@ -1953,12 +1997,12 @@ test('клик в 09:10 показывает режимы и события эт
   await page.mouse.move(x(0.75), y, { steps: 4 });
   await page.mouse.up();
   await expect(rows).toHaveCount(6);
-  const valuesTable = timeline.getByRole('table').nth(2);
-  const pressureRow = valuesTable.getByRole('row').filter({ hasText: pressure.name });
-  const pendingCells = pressureRow.locator('td .timeline__pending-value');
-  await expect(pendingCells).toHaveCount(2);
+  await expect(loader).toBeVisible();
+  await expect(pressureRow).toHaveCount(0);
   await expect(valuesTable).not.toContainText('Нет замера');
   rangeResponse.resolve();
+  await expect(loader).toHaveCount(0);
+  await expect(names).toHaveText([temperature.name, pressure.name]);
   await expect(pressureRow.getByRole('cell')).toHaveText([pressure.name, '0', '0', '']);
   await expect(heading).toBeVisible();
   await expect(highlightedRows).toHaveCount(0);
@@ -1976,9 +2020,12 @@ test('клик в 09:10 показывает режимы и события эт
   });
   await page.mouse.click(pointX, y);
   await minuteRequest;
-  await expect(pendingCells).toHaveCount(2);
+  await expect(loader).toBeVisible();
+  await expect(pressureRow).toHaveCount(0);
   await expect(valuesTable).not.toContainText('Нет замера');
   pointResponse.resolve();
+  await expect(loader).toHaveCount(0);
+  await expect(names).toHaveText([pressure.name, temperature.name]);
   await expect(page.getByTestId('ReportsTimeline-Time')).toContainText('09:10:');
   await expect(rows).toHaveCount(1);
   await expect(heading).toBeVisible();
@@ -2337,7 +2384,7 @@ test('мониторинг отдельно листает сообщения в
   await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
   await page.getByLabel('Дата истории').fill('2026-11-19');
-  await expect(page.getByRole('button', { name: 'Сегодня', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Сейчас', exact: true })).toBeVisible();
   const panel = page.getByTestId('Monitor-Messages');
   await expect(panel).toContainText('Проверить датчик');
   await panel.getByRole('button', { name: 'Позже' }).click();

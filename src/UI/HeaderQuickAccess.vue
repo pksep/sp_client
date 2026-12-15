@@ -56,6 +56,7 @@
               v-else
               class="quick-access__link"
               :to="{ name: item.name }"
+              @click.capture="handleManualLink($event, item.name)"
               @click="close"
               >{{ item.label }}</RouterLink
             >
@@ -81,6 +82,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { openManualMode } from '@/router/modules/manual-entry';
 import { observerRoutes } from '@/components/Users/constants/roles';
 import { useAuthStore } from '@/stores/auth';
 import { useSystemSettingsStore } from '@/stores/system-settings';
@@ -140,6 +142,21 @@ const nav = ref<HTMLElement | null>(null);
 const compactToggle = ref<HTMLButtonElement | null>(null);
 const openGroup = ref<string | null>(null);
 const compactOpen = ref(false);
+
+function handleManualLink(event: MouseEvent, name: string): void {
+  if (
+    name !== 'manual-mode' ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey
+  ) return;
+
+  event.preventDefault();
+  void openManualMode(router);
+}
 
 function close(): void {
   openGroup.value = null;

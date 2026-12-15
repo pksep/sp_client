@@ -280,7 +280,7 @@ async function initializeBlocks(configurationId: number): Promise<void> {
 
   try {
     if (typeof entryKey !== 'string' || !entryKey)
-      throw new Error('Сервер не подтвердил переход из автоматического режима');
+      throw new Error('Сервер не подтвердил применение значений при входе');
     if (
       entryController.signal.aborted ||
       document.hidden ||

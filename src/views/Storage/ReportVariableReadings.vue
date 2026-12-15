@@ -35,8 +35,15 @@
         />
       </template>
       <template #body>
-        <YTableRowNew v-if="loading && !filteredReadings.length">
-          <YTableTd :colspan="4"><YSkeleton class="timeline__pending-value" /></YTableTd>
+        <YTableRowNew v-if="loading">
+          <YTableTd :colspan="4">
+            <YLoader
+              class="timeline__loading"
+              role="status"
+              aria-label="Загрузка значений переменных"
+              data-testid="TimelineReadingsLoader"
+            />
+          </YTableTd>
         </YTableRowNew>
         <YTableRowNew
           v-for="reading in filteredReadings"
@@ -48,11 +55,9 @@
               : 'default'
           "
         >
-          <YTableTd
-            >{{ reading.label }}</YTableTd>
+          <YTableTd>{{ reading.label }}</YTableTd>
           <YTableTd class="timeline__value">
-            <YSkeleton v-if="loading" class="timeline__pending-value" />
-            <template v-else>{{ reportCellText(reading.before) }}</template>
+            {{ reportCellText(reading.before) }}
           </YTableTd>
           <YTableTd
             class="timeline__value"
@@ -62,12 +67,11 @@
                 : undefined
             "
           >
-            <YSkeleton v-if="loading" class="timeline__pending-value" />
-            <template v-else>{{ reportCellText(reading.after) }}</template>
+            {{ reportCellText(reading.after) }}
           </YTableTd>
           <YTableTd v-observe-trend="reading.id">
             <button
-              v-if="!loading && reading.hasHistory.value"
+              v-if="reading.hasHistory.value"
               :aria-busy="openingId === reading.id"
               type="button"
               class="reading-preview"
@@ -119,7 +123,7 @@ import {
 } from '@/utils/report-export';
 import {
   Checkbox as YCheckbox,
-  Skeleton as YSkeleton,
+  Loader as YLoader,
   Search as YSearch,
   TableNew as YTableNew,
   TableRowNew as YTableRowNew,
@@ -284,7 +288,7 @@ const duplicateNames = computed(() => {
   return duplicates;
 });
 const filteredReadings = computed(() => {
-  if (!props.loading && !periodSummary.value && !props.detail) return [];
+  if (props.loading || (!periodSummary.value && !props.detail)) return [];
 
   const term = search.value.trim().toLocaleLowerCase('ru');
 
@@ -297,6 +301,7 @@ const filteredReadings = computed(() => {
     )
     .sort(
       (a, b) =>
+        Number(b.changes > 0) - Number(a.changes > 0) ||
         Number(b.lastValue != null) - Number(a.lastValue != null) ||
         a.name.localeCompare(b.name, 'ru', { numeric: true }) ||
         a.id - b.id
@@ -491,10 +496,16 @@ defineExpose({ exportSection, completeSection });
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.timeline__pending-value {
-  width: 3ch;
-  height: 0.8em;
-  margin: 0 auto;
+.timeline__loading {
+  flex-direction: row;
+  justify-content: center;
+  height: 36px;
+  padding: 0;
+  overflow: hidden;
+}
+.timeline__loading :deep(.loader__span) {
+  margin: 0;
+  font-size: 14px;
 }
 .timeline__system-filter {
   font-size: 14px;
