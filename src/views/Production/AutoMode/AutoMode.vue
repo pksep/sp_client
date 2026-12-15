@@ -102,6 +102,7 @@
         <SensorDashboard
           v-model:layout="dashboardLayout"
           :variables="opVarStore.allVariables"
+          :variables-loading="isLoadingCycles && !opVarStore.allVariables.length"
           show-live-gauge-values-outside-recording
           :recording-key="cycleStore.selectedCycle?.id ?? null"
           :recording-status="cycleStore.cycleStatus"

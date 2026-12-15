@@ -233,11 +233,20 @@ test('повторная попытка с аварией, таблица пер
     variableId: 8,
     variable
   };
+  const gauges = ['Шток', 'Поршень'].map((name, index) => ({
+    id: 16 + index,
+    name,
+    type: 'step',
+    variableId: 16 + index,
+    variable: { ...variable, id: 16 + index, name },
+    data: { points: [[0, 0]] }
+  }));
+
   await page.route('**/api/variables', route =>
-    route.fulfill({ json: [variable] })
+    route.fulfill({ json: [variable, ...gauges.map(gauge => gauge.variable)] })
   );
   await page.route('**/api/schedules?**', route =>
-    route.fulfill({ json: { rows: [schedule], count: 1 } })
+    route.fulfill({ json: { rows: [schedule, ...gauges], count: 3 } })
   );
   const sockets = new Map();
   const handshake =
@@ -398,6 +407,42 @@ test('повторная попытка с аварией, таблица пер
   pushValue(25);
   await expect(widget.getByRole('cell').last()).toHaveText('25');
   await expect(graph.getByRole('cell').last()).toHaveText('25');
+
+  for (const gauge of gauges) {
+    await dashboard.getByText('Добавить график', { exact: true }).first().click();
+    await page.getByText(gauge.name, { exact: true }).first().click();
+  }
+  const rod = page.locator('[data-widget="schedule:16"]');
+  const piston = page.locator('[data-widget="schedule:17"]');
+  const rodReading = rod.locator('output');
+  const pistonReading = piston.locator('output');
+  /** @returns {number} */
+  const pushPacket = values => packets.push(
+    '42/variables,' + JSON.stringify(['variables:values', values])
+  );
+
+  await expect(rodReading).toHaveText('-');
+  await expect(pistonReading).toHaveText('-');
+  pushPacket([{ variableId: 16, value: 4.136 }, { variableId: 17, value: 4.242 }]);
+  await expect(rodReading).toHaveText('4.136');
+  await expect(pistonReading).toHaveText('4.242');
+  pushPacket([]);
+  await expect(rodReading).toContainText('Последний замер');
+  await expect(pistonReading).toContainText('4.242');
+  await expect(pistonReading).toContainText('Последний замер');
+  await expect(rod.getByRole('cell')).toHaveCount(2);
+  if (process.env.SP_WIDGET_SCREEN)
+    await piston.screenshot({ path: process.env.SP_WIDGET_SCREEN.replace('.png', '-stale.png') });
+
+  pushPacket([{ variableId: 16, value: -0.0005 }]);
+  await expect(rodReading).toHaveText('-0.0005');
+  await expect(rod.getByRole('cell').last()).toHaveText('-0.0005');
+  await expect(pistonReading).toContainText('Последний замер');
+  pushPacket([{ variableId: 16, value: 0.009 }, { variableId: 17, value: 0 }]);
+  await expect(rodReading).toHaveText('0.009');
+  await expect(pistonReading).toHaveText('0');
+  await expect(piston.getByRole('cell').last()).toHaveText('0');
+  await expect(piston.getByRole('cell')).toHaveCount(4);
   if (process.env.SP_WIDGET_SCREEN)
     await page.screenshot({ path: process.env.SP_WIDGET_SCREEN });
 
@@ -419,6 +464,11 @@ test('повторная попытка с аварией, таблица пер
   await expect(widget.getByRole('cell')).toHaveCount(0);
   await widget.locator('select').selectOption('1000');
   const before = await widget.boundingBox();
+  // Список переменных приходит позже настроек графиков.
+  await page.route('**/api/variables', async route => {
+    await new Promise(resolve => setTimeout(resolve, 450));
+    await route.fallback();
+  });
   await page.reload();
   await expect(widget.locator('select')).toHaveValue('1000');
   await expect(graph.locator('select')).toHaveValue('500');

@@ -50,7 +50,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { formatChartValue } from './sensor-line-option';
+import { formatChartValue } from './sensor-readings';
 
 export interface ChartSample {
   elapsedMs: number;
