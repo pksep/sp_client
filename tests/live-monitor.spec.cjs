@@ -212,6 +212,44 @@ test('график из входов и выходов обновляется т
   await expect.poll(() => state.ids.at(-1)).toBeNull();
 });
 
+test('заголовки и значения мониторинга используют шрифт таблицы отчёта', async ({
+  page
+}) => {
+  await setup(page);
+  const tables = page.getByTestId('Monitor-Tables');
+  await tables.getByRole('button', { name: 'Показания «Давление»' }).click();
+  const reference = page.getByTestId('ReadingDetails-Table');
+  await expect(reference.locator('tbody tr')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+
+  for (const width of [760, 1280, 1366, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 720 });
+    const differences = await tables.evaluate(grid => {
+      /** @param {Element} cell @returns {string} */
+      const font = cell => {
+        const style = getComputedStyle(cell);
+
+        return [
+          style.fontFamily,
+          style.fontSize,
+          style.fontWeight,
+          style.letterSpacing
+        ].join('/');
+      };
+
+      const details = document.querySelector('[data-testid="ReadingDetails-Table"]');
+      const heading = font(details.querySelector('th'));
+      const value = font(details.querySelector('tbody td:last-child'));
+
+      return [...grid.querySelectorAll('th, td, td button, td strong')]
+        .filter(cell => font(cell) !== (cell.matches('th') ? heading : value))
+        .map(cell => [cell.textContent, font(cell)]);
+    });
+
+    expect(differences, `Ширина окна ${width} пикселей`).toEqual([]);
+  }
+});
+
 test('мониторинг выбирает время и обновляет четыре таблицы без старой страницы', async ({
   page
 }) => {

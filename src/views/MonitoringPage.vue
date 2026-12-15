@@ -144,9 +144,9 @@
             <table aria-label="Сообщения">
               <thead>
                 <tr>
-                  <th>Дата и время</th>
-                  <th>Тип</th>
-                  <th>Источник</th>
+                  <YTableTh scope="col">Дата и время</YTableTh>
+                  <YTableTh scope="col">Тип</YTableTh>
+                  <YTableTh scope="col">Источник</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -223,15 +223,15 @@
               <colgroup>
                 <col class="monitor__index" />
                 <col />
-                <col style="width: 28.5%" />
-                <col style="width: 29%" />
+                <col />
+                <col />
               </colgroup>
               <thead>
                 <tr>
-                  <th>№</th>
-                  <th>Наименование</th>
-                  <th>Статус</th>
-                  <th>Примечание</th>
+                  <YTableTh scope="col">№</YTableTh>
+                  <YTableTh scope="col">Наименование</YTableTh>
+                  <YTableTh scope="col">Статус</YTableTh>
+                  <YTableTh scope="col">Примечание</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -300,17 +300,17 @@
               <colgroup>
                 <col class="monitor__index" />
                 <col />
-                <col style="width: 15%" />
-                <col style="width: 15%" />
+                <col />
+                <col />
                 <col />
               </colgroup>
               <thead>
                 <tr>
-                  <th>№</th>
-                  <th>Наименование</th>
-                  <th>Было</th>
-                  <th>Стало</th>
-                  <th>Примечание</th>
+                  <YTableTh scope="col">№</YTableTh>
+                  <YTableTh scope="col">Наименование</YTableTh>
+                  <YTableTh scope="col">Было</YTableTh>
+                  <YTableTh scope="col">Стало</YTableTh>
+                  <YTableTh scope="col">Примечание</YTableTh>
                 </tr>
               </thead>
               <tbody>
@@ -336,7 +336,7 @@
                     {{ value(row.previous, row.unit) }}
                   </td>
                   <td class="monitor__number">
-                    <strong>{{ value(row.current, row.unit) }}</strong>
+                    {{ value(row.current, row.unit) }}
                   </td>
                   <td>{{ row.note }}</td>
                 </tr>
@@ -363,7 +363,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
-import { Button as YButton, SizesEnum } from '@pksep/yui';
+import { Button as YButton, SizesEnum, TableTh as YTableTh } from '@pksep/yui';
 import { liveStatus, type LiveReading } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
@@ -563,7 +563,7 @@ watch(
 .monitor__summary {
   flex-wrap: wrap;
   gap: 8px 32px;
-  font-size: 15px;
+  font-size: 14px;
 }
 .monitor__summary > div:not(.monitor__sessions) {
   display: grid;
@@ -603,13 +603,23 @@ watch(
 }
 .monitor__columns {
   display: grid;
-  grid-template-columns: minmax(324px, 1.09fr) repeat(3, minmax(290px, 1fr));
+  --messages-width: 320px;
+  grid-template-columns: minmax(var(--messages-width), 1fr) repeat(
+      3,
+      minmax(min-content, 1fr)
+    );
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow-x: auto;
   flex: 1;
   gap: 12px;
+}
+.monitor__columns:has(.monitor__messages tbody:empty) {
+  --messages-width: 225px;
+}
+.monitor__panel:not(.monitor__messages) .monitor__scroll {
+  min-width: min-content;
 }
 .monitor__heading {
   min-height: 32px;
@@ -628,6 +638,7 @@ watch(
 .monitor__scroll {
   flex: 1;
   overflow: auto;
+  scrollbar-width: thin;
   border: 1px solid #d6e2ee;
   border-radius: 8px;
   background: #fff;
@@ -637,8 +648,8 @@ watch(
   border-collapse: separate;
   border-spacing: 0;
   width: 100%;
-  table-layout: fixed;
-  font-size: 14px;
+  color: var(--text-primary);
+  font-family: 'Inter Variable', sans-serif;
 }
 .monitor__index {
   width: 34px;
@@ -648,8 +659,7 @@ watch(
   border: none;
   padding: 9px 7px;
   overflow-wrap: anywhere;
-  line-height: 1.35;
-  text-align: left;
+  line-height: 1.2;
   border-bottom: 1px solid #e1e9f1;
 }
 .monitor th + th,
@@ -657,15 +667,20 @@ watch(
   border-left: 1px solid #e1e9f1;
 }
 .monitor th {
-  font-size: inherit;
   position: sticky;
   top: 0;
   z-index: 1;
-  background: var(--blue10, #eaf4ff);
-  font-weight: 600;
+  white-space: nowrap;
 }
 .monitor td {
+  font-size: var(--td-font-size, 14px);
   vertical-align: top;
+}
+.monitor__panel:not(.monitor__messages) th:last-child {
+  width: 1%;
+}
+.monitor__panel:not(.monitor__messages) [data-status] {
+  white-space: nowrap;
 }
 .monitor__messages table,
 .monitor__messages thead,
@@ -679,7 +694,7 @@ watch(
 }
 .monitor__messages tr {
   display: grid;
-  grid-template-columns: 28% 40% 32%;
+  grid-template-columns: minmax(100px, 31.5%) 1fr minmax(84px, 26.5%);
 }
 .monitor__messages tbody tr {
   border-bottom: 1px solid #d6e2ee;
@@ -708,6 +723,8 @@ watch(
   white-space: nowrap;
 }
 .monitor__number {
+  text-align: center;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .monitor__date {
@@ -735,32 +752,13 @@ watch(
   height: 100%;
   cursor: pointer;
 }
-.monitor table.monitor__values {
-  table-layout: auto;
-}
-.monitor .monitor__values .monitor__number {
-  font-family: Arial, sans-serif;
-  letter-spacing: -0.03em;
-  padding-inline: 2px;
-  white-space: nowrap;
-}
-.monitor .monitor__values th {
-  white-space: nowrap;
-}
-.monitor__values th:last-child {
-  width: 1%;
-}
 .monitor__timestamp {
   display: block;
   font-variant-numeric: tabular-nums;
 }
 .monitor__condition {
-  font-size: 13px;
   margin-top: 4px;
   color: #1d568d;
-}
-.monitor [data-status] {
-  font-weight: 600;
 }
 .monitor [data-status='idle'],
 .monitor [data-status='stopped'] {
@@ -796,9 +794,6 @@ watch(
   .monitor__index {
     width: 22px;
   }
-  .monitor__columns table {
-    font-size: 13px;
-  }
   .monitor h2 {
     font-size: 15px;
   }
@@ -810,44 +805,24 @@ watch(
     padding-inline: 7px;
   }
 }
-@media (max-width: 1510px) {
-  .monitor th,
-  .monitor__columns [data-status],
-  .monitor__panel:not(.monitor__messages) td:last-child {
-    font-size: 12px;
-  }
+@media (max-width: 1550px) {
   .monitor th {
     padding-inline: 2px;
-    letter-spacing: -0.02em;
   }
   .monitor td {
     padding-inline: 3px;
   }
 }
-@media (max-width: 1900px) {
-  .monitor .monitor__values .monitor__number,
-  .monitor .monitor__values th {
-    font-size: 12px;
+@media (max-width: 1460px) {
+  .monitor__columns {
+    margin-inline: -16px;
+    gap: 5px;
+  }
+  .monitor th {
+    padding-inline: 1px;
+  }
+  .monitor td {
     padding-inline: 2px;
-    letter-spacing: -0.03em;
-  }
-}
-@media (max-width: 1400px) {
-  .monitor .monitor__values .monitor__number {
-    font-size: 11.5px;
-    letter-spacing: -0.04em;
-  }
-  .monitor .monitor__values th {
-    font-family: Arial, sans-serif;
-  }
-}
-@media (max-width: 1320px) {
-  .monitor__scroll {
-    scrollbar-width: thin;
-  }
-  .monitor .monitor__values .monitor__number,
-  .monitor .monitor__values th {
-    font-size: 11px;
   }
 }
 @media (max-height: 570px) {
