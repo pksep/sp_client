@@ -19,6 +19,11 @@ export function reportUserName(
     return user?.login?.trim() ?? '';
   }
 
+  return surnameWithInitials(fullName);
+}
+
+export function surnameWithInitials(fullName: string): string {
+  const [surname, ...givenNames] = fullName.trim().split(/\s+/);
   const initials = givenNames
     .flatMap(part => part.split('.'))
     .filter(Boolean)

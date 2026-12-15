@@ -138,7 +138,6 @@
               data-testid="VariablesPage-EditBtn"
               size="small"
               :disabled="!selectedVariableId || selectedVariable?.readOnly"
-              :title="readOnlyReason || undefined"
               @click="handleEdit"
             >
               <template #left-icon>
@@ -153,7 +152,6 @@
               data-testid="VariablesPage-DeleteBtn"
               size="small"
               :disabled="isSaving || !selectedVariableId || selectedVariable?.readOnly"
-              :title="readOnlyReason || undefined"
               @click="handleDelete"
             >
               <template #left-icon>
@@ -163,14 +161,6 @@
               <template #default>Удалить</template>
             </YButton>
           </div>
-          <p
-            v-if="readOnlyReason"
-            class="variables-page__read-only"
-            data-testid="VariablesPage-ReadOnlyReason"
-            role="status"
-          >
-            {{ readOnlyReason }}
-          </p>
         </div>
       </div>
 
@@ -319,15 +309,7 @@ const getPlcName = (plcId: number | null): string => {
     `ПЛК #${plcId} (не найден)`
   );
 };
-const readOnlyReason = computed(() => {
-  const variable = selectedVariable.value;
-  if (!variable?.readOnly) return '';
-  const reason =
-    variable.sourceInputId != null
-      ? 'Системная переменная входа'
-      : 'Системная переменная';
-  return `${reason}: ${getPlcName(variable.plcId)}. Редактирование и удаление запрещены.`;
-});
+
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -629,6 +611,7 @@ onMounted(loadVariables);
 }
 
 .variables-page__column {
+  container-type: inline-size;
   width: 100%;
   min-width: 0;
   display: flex;
@@ -660,12 +643,19 @@ onMounted(loadVariables);
 
 .variables-page__system-filter {
   display: inline-flex;
+  margin-inline: auto 3px;
   align-items: center;
   gap: 8px;
   min-height: 40px;
   font-size: 14px;
   line-height: 20px;
   cursor: pointer;
+}
+
+@container (min-width: 784px) {
+  .variables-page__system-filter {
+    margin-inline-end: 12px;
+  }
 }
 
 .variables-page__list-wrapper {
@@ -738,16 +728,12 @@ onMounted(loadVariables);
   overflow-wrap: anywhere;
 }
 
-.variables-page__read-only,
 .variables-page__empty {
   margin: 0;
   color: var(--text-secondary-color, #646a73);
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.variables-page__empty {
   padding: 12px;
 }
 

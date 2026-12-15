@@ -19,7 +19,13 @@
     @dblclick="reset"
     @keydown="step"
   >
-    <div class="time-strip__track" data-testid="Monitor-TimeStrip">
+    <div
+      class="time-strip__track"
+      data-testid="Monitor-TimeStrip"
+      :style="{
+        '--elapsed': current && shown && !preview ? position(shown.from) : '0%'
+      }"
+    >
       <div
         v-for="tick in ticks"
         :key="tick"
@@ -61,6 +67,7 @@ import type { MonitorRange } from './useMonitorHistory';
 
 const props = defineProps<{
   day: MonitorRange;
+  current: boolean;
   selection: MonitorRange | null;
 }>();
 
@@ -100,13 +107,14 @@ type Gesture = {
   id: number;
   x: number;
   anchor: number;
+  range: MonitorRange | null;
   mode: 'draw' | 'move' | 'from' | 'to';
   box: DOMRect;
 };
 
 let drag: Gesture | undefined;
 
-watch(() => props.day, cancel);
+watch(() => props.day.from, cancel);
 
 function clock(at: number): string {
   return at === props.day.to
@@ -165,7 +173,7 @@ function begin(event: PointerEvent): void {
 
   element.focus({ preventScroll: true });
   element.setPointerCapture(event.pointerId);
-  drag = { id: event.pointerId, x, anchor, mode, box };
+  drag = { id: event.pointerId, x, anchor, range, mode, box };
   hover.value = anchor;
 }
 
@@ -180,7 +188,7 @@ function move(event: PointerEvent): void {
   if (!drag || drag.id !== event.pointerId) return;
   if (!preview.value && Math.abs(event.clientX - drag.x) < 3) return;
 
-  const range = props.selection;
+  const { range } = drag;
   if (range && drag.mode === 'move') {
     preview.value = shift(range, at - drag.anchor);
   } else if (range && drag.mode !== 'draw') {
@@ -261,7 +269,11 @@ function step(event: KeyboardEvent): void {
   position: absolute;
   inset: 5px 0 auto;
   height: 9px;
-  background: #d7e5f6;
+  background: linear-gradient(
+    to right,
+    #8ab8f5 var(--elapsed),
+    #d7e5f6 var(--elapsed)
+  );
   border-radius: 6px;
 }
 .time-strip__tick {

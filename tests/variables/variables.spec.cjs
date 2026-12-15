@@ -29,19 +29,27 @@ test('shows PLC ownership and filters duplicate input names', async ({
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
 });
 
-test('explains protection for input and non-input system variables', async ({
+test('keeps system variables read-only without the extra warning', async ({
   page
 }) => {
   await page.getByTestId('VariablesPage-Row-101').click();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
   await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
-  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
-    'Системная переменная входа: Основной пресс'
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await expect(
+    page.getByText(/Редактирование и удаление запрещены/)
+  ).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-EditBtn')).not.toHaveAttribute(
+    'title',
+    /Системная переменная/
   );
   await page.getByTestId('VariablesPage-Row-61').click();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
-  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
-    'Системная переменная: Основной пресс'
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).not.toHaveAttribute(
+    'title',
+    /Системная переменная/
   );
   await expect
     .poll(() =>
@@ -257,9 +265,20 @@ for (const width of [1280, 720, 390]) {
   test(`layout fits ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.getByTestId('VariablesPage-Row-101').click();
-    await expect(
-      page.getByTestId('VariablesPage-ReadOnlyReason')
-    ).toBeVisible();
+    await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(
+      0
+    );
+    const filter = await page
+      .locator('.variables-page__system-filter')
+      .boundingBox();
+    const table = await page.locator('.variables-page__table').boundingBox();
+    const header = await page
+      .locator('.variables-page__head-row')
+      .boundingBox();
+    const rightEdge = Math.min(table.x + table.width, header.x + header.width);
+    expect(Math.abs(filter.x + filter.width - rightEdge)).toBeLessThanOrEqual(
+      1
+    );
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth + 1
     );

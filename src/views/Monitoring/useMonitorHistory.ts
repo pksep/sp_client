@@ -43,8 +43,8 @@ interface HistoryData {
   actions: Page<HistoryAction>;
 }
 
-function localDate(): string {
-  const today = new Date();
+function localDate(now: number): string {
+  const today = new Date(now);
 
   return new Date(+today - today.getTimezoneOffset() * 60000)
     .toISOString()
@@ -86,9 +86,13 @@ function reading(track: TimelineTrack): LiveReading {
 }
 
 type HistoryState = {
-  date: Ref<string>;
+  date: Readonly<Ref<string>>;
   day: Readonly<Ref<MonitorRange>>;
-  selection: Ref<MonitorRange | null>;
+  pinned: Readonly<Ref<boolean>>;
+  selection: Readonly<Ref<MonitorRange | null>>;
+  selectDate: (date: string) => void;
+  selectRange: (value: MonitorRange | null) => void;
+  followNow: () => void;
   range: Readonly<Ref<MonitorRange>>;
   modes: Readonly<Ref<Array<'manual' | 'auto'>>>;
   cycles: Readonly<Ref<string>>;
@@ -106,9 +110,27 @@ type HistoryState = {
   changePage: (part: 'messages' | 'actions', page: number) => void;
 };
 
-export function useMonitorHistory(open: Ref<boolean>): HistoryState {
-  const date = ref(localDate());
+export function useMonitorHistory(now: () => number): HistoryState {
+  const pinnedDate = ref<string>();
+  const pinned = computed(() => pinnedDate.value !== undefined);
+  const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
+
+  function selectDate(value: string): void {
+    pinnedDate.value = value;
+    selection.value = null;
+  }
+
+  function selectRange(value: MonitorRange | null): void {
+    pinnedDate.value = date.value;
+    selection.value = value;
+  }
+
+  function followNow(): void {
+    pinnedDate.value = undefined;
+    selection.value = null;
+  }
+
   const day = computed(() => {
     const start = new Date(date.value + 'T00:00:00');
     const from = +start;
@@ -284,10 +306,7 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     actionPage.value = 1;
     data.value = undefined;
     failed.value = false;
-    if (!open.value) {
-      overview.value = undefined;
-      return;
-    }
+    if (!pinned.value) return;
     if (!selection.value && overview.value) {
       data.value = overview.value;
       return;
@@ -297,16 +316,19 @@ export function useMonitorHistory(open: Ref<boolean>): HistoryState {
     timer = setTimeout(() => void load(), selection.value ? 120 : 0);
   }
 
-  watch([open, date], () => {
-    selection.value = null;
+  watch(pinnedDate, () => {
     overview.value = undefined;
   });
-  watch([open, date, selection], refresh);
+  watch([pinnedDate, selection], refresh);
   onBeforeUnmount(cancel);
 
   return {
     date,
     day,
+    pinned,
+    selectDate,
+    selectRange,
+    followNow,
     range,
     selection,
     modes,

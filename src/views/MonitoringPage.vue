@@ -2,8 +2,13 @@
   <BasePage class="monitor viewport-table-page" data-testid="MonitoringPage">
     <template #title>
       <span>Мониторинг</span>
-      <YButton :size="SizesEnum.small" @click="history = !history">
-        {{ history ? 'К мониторингу' : 'История' }}
+      <YButton
+        v-if="history"
+        data-testid="Monitor-Today"
+        :size="SizesEnum.small"
+        @click="archive.followNow"
+      >
+        Сегодня
       </YButton>
     </template>
 
@@ -14,7 +19,7 @@
       <header class="monitor__summary">
         <div class="monitor__time">
           <span>Дата и время</span>
-          <strong v-if="history">
+          <strong>
             <label class="monitor__date">
               {{ messageDate.format(archive.day.from) }}
               <input
@@ -24,15 +29,12 @@
                 @change="changeDate"
               />
             </label>
-            {{ archiveTime }}
+            {{ history ? archiveTime : messageTime.format(live.now) }}
           </strong>
-          <strong v-else>{{
-            live.failed ? '–' : dateTime.format(live.now)
-          }}</strong>
         </div>
         <div>
-          <span>ФИО</span>
-          <strong>{{ panel?.employee || '–' }}</strong>
+          <span>Инициалы</span>
+          <strong>{{ employeeLabel(panel?.employee) || '–' }}</strong>
         </div>
         <div>
           <span>Режим</span>
@@ -74,16 +76,17 @@
             :aria-pressed="session.id === panel?.id"
             @click="sessionId = session.id"
           >
-            {{ session.mode && modes[session.mode] }} · {{ session.employee }}
+            {{ session.mode && modes[session.mode] }} ·
+            {{ employeeLabel(session.employee) }}
           </button>
         </div>
       </header>
 
       <MonitorTimeRange
-        v-if="history"
-        :selection="archive.selection"
+        :selection="history ? archive.selection : currentPoint"
+        :current="!history"
         :day="archive.day"
-        @select="archive.selection = $event"
+        @select="archive.selectRange"
       />
       <div
         class="monitor__columns"
@@ -261,7 +264,7 @@
                       "
                       class="monitor__condition"
                     >
-                      {{ modes[row.mode] }} · {{ row.employee }}
+                      {{ modes[row.mode] }} · {{ employeeLabel(row.employee) }}
                     </div>
                     <div
                       v-for="(condition, n) in row.conditions"
@@ -367,7 +370,11 @@ import { Button as YButton, SizesEnum, TableTh as YTableTh } from '@pksep/yui';
 import { liveStatus, type LiveReading } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
-import { describeJournalError } from '@/utils/journal-presentation';
+import {
+  describeJournalError,
+  surnameWithInitials
+} from '@/utils/journal-presentation';
+import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
 import { useMonitorHistory } from './Monitoring/useMonitorHistory';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
@@ -380,11 +387,15 @@ const columns = [
 
 const messageDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 const messageTime = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
-const dateTime = new Intl.DateTimeFormat('ru-RU', {
-  dateStyle: 'short',
-  timeStyle: 'medium'
-});
 const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
+
+function employeeLabel(name?: string): string {
+  return (name ?? '')
+    .split(',')
+    .map(surnameWithInitials)
+    .filter(Boolean)
+    .join(', ');
+}
 
 function value(reading: number | null, unit: string): string {
   if (reading === null) return '–';
@@ -395,13 +406,16 @@ function value(reading: number | null, unit: string): string {
 const ReadingDetails = defineAsyncComponent(
   () => import('./Storage/ReadingDetails.vue')
 );
-const MonitorTimeRange = defineAsyncComponent(
-  () => import('./Monitoring/MonitorTimeRange.vue')
-);
-const history = ref(false);
-const archive = reactive(useMonitorHistory(history));
-const actions = ref<HTMLElement>();
 const live = useLiveMonitor();
+const timeline = useMonitorHistory(() => live.now);
+const history = timeline.pinned;
+const archive = reactive(timeline);
+const currentPoint = computed(() => {
+  const from = Math.floor(live.now / 1000) * 1000;
+
+  return { from, to: from + 1000 };
+});
+const actions = ref<HTMLElement>();
 const sessionId = ref<number>();
 const selected = ref<LiveReading>();
 const panel = computed(() =>
@@ -433,7 +447,7 @@ function changeDate(event: Event): void {
   const input = event.target;
   if (!(input instanceof HTMLInputElement)) return;
 
-  if (input.value && input.validity.valid) archive.date = input.value;
+  if (input.value && input.validity.valid) archive.selectDate(input.value);
   else input.value = archive.date;
 }
 
@@ -545,6 +559,7 @@ watch(
 }
 .monitor :deep(.base-page__title) {
   justify-content: space-between;
+  min-height: 56px;
   padding: 8px 0;
   flex: none;
 }

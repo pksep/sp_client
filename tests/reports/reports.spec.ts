@@ -2336,7 +2336,8 @@ test('мониторинг отдельно листает сообщения в
   await page.goto('/');
   await page.getByRole('button', { name: 'Аналитика', exact: true }).click();
   await page.getByRole('link', { name: 'Мониторинг', exact: true }).click();
-  await page.getByRole('button', { name: 'История', exact: true }).click();
+  await page.getByLabel('Дата истории').fill('2026-11-19');
+  await expect(page.getByRole('button', { name: 'Сегодня', exact: true })).toBeVisible();
   const panel = page.getByTestId('Monitor-Messages');
   await expect(panel).toContainText('Проверить датчик');
   await panel.getByRole('button', { name: 'Позже' }).click();
