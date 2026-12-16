@@ -2,6 +2,18 @@
   pointer-events: none;
 }
 
+/* YUI paints the whole field, including its buttons, on the fieldset. */
+fieldset.input-yui-kit:not(:disabled):not(.readonly) {
+  --surface-input-primary: var(--surface-input-secondary, #eef4ff);
+  background-color: var(--surface-input-primary);
+}
+
+input:read-write:not(.input-yui-kit__input),
+textarea:read-write,
+fieldset.input-yui-kit textarea.input-yui-kit__input:read-write {
+  background-color: var(--surface-input-secondary, #eef4ff);
+}
+
 /* Shared Dropdown defaults for the SEP YUI version bundled with Smart Press. */
 /* Keep the menu aligned with its own trigger, including inside a scrolled table. */
 .dropdown-yui-kit.select-list-yui-kit {

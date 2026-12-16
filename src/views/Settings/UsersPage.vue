@@ -403,13 +403,6 @@ onUnmounted(() => {
   flex: 0 1 600px;
 }
 
-.users-page__column:last-child :deep(fieldset.input-yui-kit:not(.readonly)),
-.users-page__column:last-child
-  :deep(.select-list-yui-kit__current:not(.disabled-yui-kit)),
-.users-page__column:last-child :deep(textarea:not(:disabled):not([readonly])) {
-  background-color: var(--surface-input-secondary, #eef4ff);
-}
-
 .users-page__column:last-child :deep(.user-row-info__main) {
   min-width: 0;
 }
