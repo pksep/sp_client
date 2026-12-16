@@ -1,6 +1,7 @@
 import serverApi from '@/utils/api/server-api';
 import { defineStore } from 'pinia';
 import Cookies from 'universal-cookie';
+import type { IUserData } from '@/stores/interfaces/users';
 import { clearFactorySession } from '@/utils/factory-session';
 import {
   isAdminRole,
@@ -208,6 +209,27 @@ export const useAuthStore = defineStore('auth', {
           maxAge: 86400
         });
       }
+    },
+    syncUserProfile(user: IUserData): void {
+      const { id, serviceNumber, login, image, initial, role } = user;
+      const session = { id, serviceNumber, login, image };
+      const sessionKey = `userSession-${id}`;
+
+      if (cookies.get(sessionKey)) {
+        cookies.set(sessionKey, session, { maxAge: 86400 });
+      }
+
+      if (this._sessionHistory?.id === id) {
+        this._sessionHistory = session;
+      }
+
+      const auth = getStoredAuth();
+
+      if (!auth?.token || auth.id !== id || auth.token !== this._auth?.token) {
+        return;
+      }
+
+      this.updateAuth({ auth: { ...auth, ...session, initial, role } });
     },
     unAuth(): void {
       this._auth = null;

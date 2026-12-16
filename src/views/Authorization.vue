@@ -583,12 +583,6 @@ figure.authorization__logo-figure {
 }
 
 :deep(.select-list-yui-kit__list.authorization__account-login)
-  input.input-yui-kit__input {
-  padding-top: 18.5px;
-  padding-bottom: 18.5px;
-}
-
-:deep(.select-list-yui-kit__list.authorization__account-login)
   button.button-yui-kit.authorization__login-button {
   padding: 16px;
   background: var(--blue1);

@@ -1,7 +1,5 @@
 import { defineStore } from 'pinia';
-import Cookies from 'universal-cookie';
 import { useAuthStore } from '@/stores/auth';
-const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 import {
   GetUsersDto,
   IGetArchiveEntities,
@@ -65,42 +63,9 @@ export const useUsersStore = defineStore('users', {
           parsed: true
         });
 
-        if (res && typeof res.id === 'number') {
-          const sessionKey = `userSession-${res.id}`;
-          const existing = cookies.get(sessionKey);
-          if (existing) {
-            const updatedSession = {
-              id: res.id,
-              serviceNumber: res.serviceNumber,
-              login: res.login
-            };
-            cookies.set(sessionKey, updatedSession, { maxAge: 86400 });
-            // also update in-memory sessionHistory if currently loaded
-            if (this._sessionHistory && this._sessionHistory.id === res.id) {
-              this._sessionHistory = updatedSession;
-            }
-          }
+        if (typeof res?.id !== 'number' || res.id !== data.id) return null;
 
-          const authStore = useAuthStore();
-          const currentAuth = authStore._auth;
-          if (currentAuth && currentAuth.id === res.id) {
-            const updatedAuth = { ...currentAuth, ...res };
-            authStore._auth = updatedAuth;
-            localStorage.setItem('auth', JSON.stringify(updatedAuth));
-            if (
-              authStore._sessionHistory &&
-              authStore._sessionHistory.id === res.id
-            ) {
-              const updatedSession = {
-                id: res.id,
-                serviceNumber: res.serviceNumber,
-                login: res.login
-              };
-              authStore._sessionHistory = updatedSession;
-              cookies.set(sessionKey, updatedSession, { maxAge: 86400 });
-            }
-          }
-        }
+        useAuthStore().syncUserProfile(res);
 
         return res;
       } catch (error) {
