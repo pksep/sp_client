@@ -59,6 +59,7 @@
           v-for="item in visibleItems"
           :key="item.id"
           :can-open="!auth.isObserver && !!item.createdAt"
+          :busy="inbox.reading.has(item.id)"
           :notification="item"
           @open="openMessage(item)"
           @read="inbox.markRead(item)"
@@ -90,16 +91,14 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
 import ModalRight from '@/UI/ModalRight.vue';
 import {
   loadSystemMessageHistory,
   severityLabels,
-  type PopupMessage,
   type Severity
 } from '@/api/system-messages';
 import { useAuthStore } from '@/stores/auth';
-import { useMonitorMessages } from '@/stores/monitor-messages';
+import { useOpenSystemMessage } from './use-open-system-message';
 import { showMessage } from '@/utils';
 import { useSystemMessageInbox } from '@/stores/system-message-inbox';
 import NotificationMessage from './NotificationMessage.vue';
@@ -108,8 +107,7 @@ const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 const inbox = useSystemMessageInbox();
 const auth = useAuthStore();
-const router = useRouter();
-const monitor = useMonitorMessages();
+const openMessage = useOpenSystemMessage(() => emit('close'));
 const loading = ref(false);
 const error = ref(false);
 const pageSize = 30;
@@ -129,25 +127,6 @@ const filteredItems = computed(() =>
 const visibleItems = computed(() => filteredItems.value.slice(0, limit.value));
 const sentinel = ref<HTMLElement | null>(null);
 let request: AbortController | undefined;
-
-async function openMessage(item: PopupMessage): Promise<void> {
-  if (auth.isObserver || !item.createdAt) return;
-
-  const at = Date.parse(item.createdAt);
-  if (!Number.isFinite(at)) {
-    showMessage('', 'Не удалось определить время сообщения', 'e');
-    return;
-  }
-
-  if (router.currentRoute.value.name !== 'monitoring') {
-    await router.push({ name: 'monitoring' });
-    if (router.currentRoute.value.name !== 'monitoring') return;
-  }
-
-  monitor.pendingMessage = { id: item.id, at };
-  emit('close');
-  void inbox.markRead(item);
-}
 
 async function refresh(): Promise<void> {
   request?.abort();

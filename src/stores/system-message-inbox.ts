@@ -4,13 +4,15 @@ import {
   type PopupMessage
 } from '@/api/system-messages';
 import { useAuthStore } from './auth';
+import { useNotificationsStore } from './notifications';
 import { showMessage } from '@/utils';
 
 let readUpdates: BroadcastChannel | undefined;
 
 export const useSystemMessageInbox = defineStore('system-message-inbox', {
   state: () => ({
-    items: [] as PopupMessage[]
+    items: [] as PopupMessage[],
+    reading: new Set<string>()
   }),
 
   getters: {
@@ -30,15 +32,20 @@ export const useSystemMessageInbox = defineStore('system-message-inbox', {
       channel.onmessage = (event: MessageEvent<string>): void => {
         this.applyRead(event.data);
       };
-      signal.addEventListener('abort', () => {
-        channel.close();
-        if (readUpdates === channel) readUpdates = undefined;
-      }, { once: true });
+      signal.addEventListener(
+        'abort',
+        () => {
+          channel.close();
+          if (readUpdates === channel) readUpdates = undefined;
+        },
+        { once: true }
+      );
     },
 
     applyRead(id: string): void {
       const current = this.items.find(message => message.id === id);
       if (current) current.isRead = true;
+      useNotificationsStore().removeUserActionNotified('system:' + id);
     },
 
     merge(messages: PopupMessage[]): void {
@@ -54,6 +61,13 @@ export const useSystemMessageInbox = defineStore('system-message-inbox', {
         });
       }
 
+      const notifications = useNotificationsStore();
+      for (const { occurrence } of notifications.getUserActionNotified) {
+        if (occurrence && byId.get(occurrence.id)?.isRead) {
+          notifications.removeUserActionNotified('system:' + occurrence.id);
+        }
+      }
+
       // BIGINT приходит строкой. Порядок сохраняется и за пределами точности Number.
       const newestFirst = [...byId.values()].sort(
         (a, b) => b.id.length - a.id.length || b.id.localeCompare(a.id)
@@ -63,9 +77,13 @@ export const useSystemMessageInbox = defineStore('system-message-inbox', {
     },
 
     async markRead(item: PopupMessage): Promise<void> {
-      if (item.isRead) return;
+      if (item.isRead || this.reading.has(item.id)) return;
+
       const auth = useAuthStore();
       const token = auth.getAuth?.token;
+      if (!token) return;
+      this.reading.add(item.id);
+
       try {
         await markSystemMessageRead(item.id);
         if (auth.getAuth?.token !== token) return;
@@ -80,6 +98,8 @@ export const useSystemMessageInbox = defineStore('system-message-inbox', {
             'e'
           );
         }
+      } finally {
+        if (auth.getAuth?.token === token) this.reading.delete(item.id);
       }
     }
   }
