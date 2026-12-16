@@ -2,6 +2,12 @@ import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 import type { LiveMessage } from '@/api/live-monitor';
 
+export interface MonitorMessageTarget {
+  id: string;
+  at: number;
+  onShown?: () => void;
+}
+
 export function newestFirst(a: LiveMessage, b: LiveMessage): number {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }
@@ -10,7 +16,7 @@ export function newestFirst(a: LiveMessage, b: LiveMessage): number {
 // Снятие уведомления и переход на другую страницу его не очищают.
 export const useMonitorMessages = defineStore('monitor-messages', () => {
   const rows = shallowRef<LiveMessage[]>([]);
-  const pendingMessage = shallowRef<{ id: string; at: number }>();
+  const pendingMessage = shallowRef<MonitorMessageTarget>();
   const seen = new Set<string>();
   let nextId = 0;
   let cursor: string | undefined;

@@ -1,6 +1,6 @@
 <template>
   <article
-    @click="!popup && emit('read')"
+    @click="!popup && !blocked && emit('read')"
     :data-severity="notification.severity"
     :class="{
       'modal-notification': true,
@@ -136,7 +136,7 @@
         v-if="!notification.isRead"
         class="modal-notification-action-button"
         :data-testid="`NotificationMessage-${notification.id}-ReadButton`"
-        :disabled="busy"
+        :disabled="blocked"
         type="button"
         @click.stop="emit('read')"
       >
@@ -146,7 +146,7 @@
         v-if="canOpen"
         class="modal-notification-action-button"
         :data-testid="`NotificationMessage-${notification.id}-Open`"
-        :disabled="busy"
+        :disabled="blocked"
         type="button"
         @click.stop="emit('open')"
       >
@@ -157,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { IconNameEnum } from '@pksep/yui';
 import Avatar from '@/UI/Avatar/Avatar.vue';
 import {
@@ -166,6 +166,7 @@ import {
   type Severity
 } from '@/api/system-messages';
 import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
+import { useBackendConnectionStore } from '@/stores/backend-connection';
 
 const props = defineProps<{
   notification: PopupMessage;
@@ -174,6 +175,9 @@ const props = defineProps<{
   busy?: boolean;
 }>();
 const emit = defineEmits<{ read: []; open: []; close: [] }>();
+
+const connection = useBackendConnectionStore();
+const blocked = computed(() => props.busy || connection.isBlocking);
 
 const icons: Record<Severity, IconNameEnum> = {
   info: IconNameEnum.info,

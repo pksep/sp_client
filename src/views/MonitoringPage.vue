@@ -510,9 +510,11 @@ watch(
   message => {
     if (!message) return;
 
-    messageList.value
-      ?.querySelector('tr[aria-current="true"]')
-      ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const row = messageList.value?.querySelector('tr[aria-current="true"]');
+    if (!row) return;
+
+    row.scrollIntoView({ block: 'center', inline: 'nearest' });
+    timeline.confirmMessageShown(message);
   },
   { flush: 'post' }
 );

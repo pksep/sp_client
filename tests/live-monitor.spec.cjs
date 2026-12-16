@@ -197,260 +197,347 @@ async function deliver(page, messages) {
   });
 }
 
-const fault = {
-  id: '9007199254740995',
-  createdAt: '2026-12-15T06:27:14.300Z',
-  title: 'Аварийная кнопка',
-  description: 'Остановка цикла',
-  severity: 'emergency',
-  isRead: false
-};
+test.describe('Карточки системных сообщений', () => {
+  test.use({ timezoneId: 'Europe/Moscow' });
 
-test('аварии и предупреждения показывают карточки с действиями без дублирования', async ({
-  page
-}) => {
-  await setup(page);
-
-  const alarm = fault;
-  const warning = {
-    ...alarm,
-    id: '9007199254740996',
-    severity: 'warning',
-    title: 'Ошибка обмена с ПЛК',
-    description: 'Физический пульт, Timeout. Нет ответа на запрос 16468.'
+  const fault = {
+    id: '9007199254740995',
+    createdAt: '2026-12-15T06:27:14.300Z',
+    title: 'Аварийная кнопка',
+    description: 'Остановка цикла',
+    severity: 'emergency',
+    isRead: false
   };
-  const reads = [];
-  await deliver(page, [alarm, warning]);
-  await page.route('**/api/system-messages/feed/*/read', route => {
-    reads.push(route.request().url().split('/').at(-2));
 
-    return route.fulfill({ status: 204 });
-  });
-  await page.route('**/api/system-messages/history?**', route =>
-    route.fulfill({
-      json: {
-        activity: { events: [], sessions: [], variables: [] },
-        outputs: [],
-        actions: { rows: [], more: false },
-        messages: { rows: [{ ...warning, source: 'system' }], more: false }
-      }
-    })
-  );
+  test('аварии и предупреждения показывают карточки с действиями без дублирования', async ({
+    page
+  }) => {
+    await setup(page);
 
-  const first = page.getByTestId('NotificationPushMessage-' + alarm.id);
-  const second = page.getByTestId('NotificationPushMessage-' + warning.id);
-  await expect(first).toContainText(alarm.title);
-  await expect(second).toContainText(warning.description);
-  await expect(
-    page.getByTestId('Notification').filter({ hasText: warning.title })
-  ).toHaveCount(0);
-  await first.getByText(alarm.title).click();
-  await expect(first).toBeVisible();
-  expect(reads).toEqual([]);
-  await first.getByRole('button', { name: 'Прочитать' }).click();
-  await expect(first).toBeHidden();
-  await expect(page.getByTestId('LiveMonitor')).toBeVisible();
-  await second.getByRole('button', { name: 'Перейти' }).click();
-  await expect(second).toBeHidden();
-  await expect(page.getByLabel('Дата истории')).toHaveValue('2026-12-15');
-  await expect(page.getByTestId('MonitoringHistory')).toHaveAttribute(
-    'aria-valuenow',
-    '34034'
-  );
-  await expect(
-    page.getByTestId('Monitor-Messages').locator('tr[aria-current="true"]')
-  ).toContainText(warning.title);
-  expect(reads).toEqual([alarm.id, warning.id]);
-});
+    const alarm = fault;
+    const warning = {
+      ...alarm,
+      id: '9007199254740996',
+      severity: 'warning',
+      title: 'Ошибка обмена с ПЛК',
+      description: 'Физический пульт, Timeout. Нет ответа на запрос 16468.'
+    };
+    const reads = [];
+    await deliver(page, [alarm, warning]);
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      reads.push(route.request().url().split('/').at(-2));
 
-test('отменённый переход сохраняет аварию, повторный открывает мониторинг с главной', async ({
-  page
-}) => {
-  await setup(page);
-  await page.goto('/');
-  await expect(page.getByTestId('MainPage')).toBeVisible();
-  let reads = 0;
-  await page.route('**/api/system-messages/feed/*/read', route => {
-    reads++;
-
-    return route.fulfill({ status: 204 });
-  });
-  await page.route('**/api/system-messages/history?**', route =>
-    route.fulfill({
-      json: {
-        activity: { events: [], sessions: [], variables: [] },
-        outputs: [],
-        actions: { rows: [], more: false },
-        messages: { rows: [{ ...fault, source: 'system' }], more: false }
-      }
-    })
-  );
-  await page.evaluate(async () => {
-    const { default: router } = await import('/src/router/index.ts');
-    const remove = router.beforeEach(() => {
-      remove();
-      document.body.dataset.blocked = 'yes';
-
-      return false;
+      return route.fulfill({ status: 204 });
     });
+    await page.route('**/api/system-messages/history?**', route =>
+      route.fulfill({
+        json: {
+          activity: { events: [], sessions: [], variables: [] },
+          outputs: [],
+          actions: { rows: [], more: false },
+          messages: { rows: [{ ...warning, source: 'system' }], more: false }
+        }
+      })
+    );
+
+    const first = page.getByTestId('NotificationPushMessage-' + alarm.id);
+    const second = page.getByTestId('NotificationPushMessage-' + warning.id);
+    await expect(first).toContainText(alarm.title);
+    await expect(second).toContainText(warning.description);
+    await expect(
+      page.getByTestId('Notification').filter({ hasText: warning.title })
+    ).toHaveCount(0);
+    await first.getByText(alarm.title).click();
+    await expect(first).toBeVisible();
+    expect(reads).toEqual([]);
+    await first.getByRole('button', { name: 'Прочитать' }).click();
+    await expect(first).toBeHidden();
+    await expect(page.getByTestId('LiveMonitor')).toBeVisible();
+    await second.getByRole('button', { name: 'Перейти' }).click();
+    await expect(second).toBeHidden();
+    await expect(page.getByLabel('Дата истории')).toHaveValue('2026-12-15');
+    await expect(page.getByTestId('MonitoringHistory')).toHaveAttribute(
+      'aria-valuenow',
+      '34034'
+    );
+    await expect(
+      page.getByTestId('Monitor-Messages').locator('tr[aria-current="true"]')
+    ).toContainText(warning.title);
+    expect(reads).toEqual([alarm.id, warning.id]);
   });
-  await deliver(page, [fault]);
-  const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
-  const open = popup.getByRole('button', { name: 'Перейти' });
-  await open.click();
-  await expect(page.locator('body')).toHaveAttribute('data-blocked', 'yes');
-  await expect(popup).toBeVisible();
-  await expect(page.getByTestId('MainPage')).toBeVisible();
-  expect(reads).toBe(0);
-  await open.click();
-  await expect(page).toHaveURL(/\/monitoring$/);
-  await expect(popup).toBeHidden();
-  await expect(
-    page.getByTestId('Monitor-Messages').locator('tr[aria-current="true"]')
-  ).toContainText(fault.title);
-  expect(reads).toBe(1);
-});
 
-test('кнопки длинных карточек доступны, крестик не отмечает аварию прочитанной', async ({
-  page
-}) => {
-  await setup(page);
-  let reads = 0;
-  await page.route('**/api/system-messages/feed/*/read', route => {
-    reads++;
+  test('замена цели и отсутствие строки сохраняют аварию непрочитанной', async ({
+    page
+  }) => {
+    await setup(page);
+    const second = { ...fault, id: '9007199254740996', title: 'Вторая авария' };
+    const reads = [];
+    let requests = 0;
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      reads.push(route.request().url().split('/').at(-2));
 
-    return route.fulfill({ status: 204 });
+      return route.fulfill({ status: 204 });
+    });
+    await page.route('**/api/system-messages/history?**', route => {
+      requests++;
+      // Первый запрос отменится при выборе второй карточки той же секунды.
+      if (requests === 1) return;
+      const row = requests === 2 ? second : fault;
+      const rows = requests === 3 ? [] : [{ ...row, source: 'system' }];
+
+      return route.fulfill({
+        json: {
+          activity: { events: [], sessions: [], variables: [] },
+          outputs: [],
+          actions: { rows: [], more: false },
+          messages: { rows, more: false }
+        }
+      });
+    });
+    await deliver(page, [fault, second]);
+    const first = page.getByTestId('NotificationPushMessage-' + fault.id);
+    const next = page.getByTestId('NotificationPushMessage-' + second.id);
+    const open = first.getByRole('button', { name: 'Перейти' });
+    const selected = page
+      .getByTestId('Monitor-Messages')
+      .locator('tr[aria-current="true"]');
+    await open.click();
+    await expect.poll(() => requests).toBe(1);
+    await next.getByRole('button', { name: 'Перейти' }).click();
+    await expect(selected).toContainText(second.title);
+    await expect(next).toBeHidden();
+    expect(reads).toEqual([second.id]);
+    await expect(first).toBeVisible();
+
+    await open.click();
+    await expect(
+      page.getByText('Сообщение не найдено в истории мониторинга', { exact: true })
+    ).toBeVisible();
+    await expect(first).toBeVisible();
+    expect(reads).toEqual([second.id]);
+
+    await open.click();
+    await expect(selected).toContainText(fault.title);
+    await expect(first).toBeHidden();
+    expect(reads).toEqual([second.id, fault.id]);
   });
-  const warnings = Array.from({ length: 4 }, (_, i) => ({
-    ...fault,
-    id: String(BigInt(fault.id) - BigInt(4 - i)),
-    title: 'Ошибка обмена с ПЛК «Основной пресс»',
-    severity: 'warning',
-    description: 'Ошибка ожидания ответа контроллера. '.repeat(10)
-  }));
-  await deliver(page, [...warnings, fault]);
-  const cards = page.locator('.notification-push-message');
-  await expect(cards).toHaveCount(4);
-  await expect(cards.first()).toContainText(fault.title);
-  await expect(cards.first().locator('time')).toContainText('09:27:14');
-  const bell = page.getByTestId('Header-UserMenu-Notification');
-  await expect(bell.locator('.notification__badge')).toHaveText('5');
 
-  for (const [width, height, count] of [
-    [1366, 768, 4],
-    [375, 640, 4],
-    [800, 480, 2]
-  ]) {
-    await page.setViewportSize({ width, height });
-    await expect(cards).toHaveCount(count);
-    await expect
-      .poll(() =>
-        cards.evaluateAll(elements =>
-          elements.every((card, index) => {
-            const box = card.getBoundingClientRect();
-            const before = index
-              ? elements[index - 1].getBoundingClientRect().bottom
-              : 0;
+  test('пока связь восстанавливается, карточка видна, а действия заблокированы', async ({
+    page
+  }) => {
+    await setup(page);
+    await deliver(page, [fault]);
+    const card = page.getByTestId('NotificationPushMessage-' + fault.id);
+    const read = card.getByRole('button', { name: 'Прочитать' });
+    const open = card.getByRole('button', { name: 'Перейти' });
+    await expect(read).toBeEnabled();
+    await expect(open).toBeEnabled();
+    await page.clock.install();
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await expect(card).toBeVisible();
+    await expect(read).toBeDisabled();
+    await expect(open).toBeDisabled();
 
-            return (
-              box.top >= before &&
-              box.bottom <= innerHeight &&
-              box.left >= 0 &&
-              box.right <= innerWidth &&
-              [...card.querySelectorAll('button')].every(button => {
-                const b = button.getBoundingClientRect();
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(
+      page.getByText('Связь с сервером восстановлена. Обновляем страницу.')
+    ).toBeVisible();
+    await expect(card).toBeVisible();
+    await expect(read).toBeDisabled();
+    await expect(open).toBeDisabled();
+    await expect(card.getByLabel('Закрыть уведомление')).toBeEnabled();
+  });
 
-                return (
-                  b.top >= box.top &&
-                  b.bottom <= box.bottom &&
-                  b.left >= box.left &&
-                  b.right <= box.right
-                );
-              })
-            );
-          })
+  test('отменённый переход сохраняет аварию, повторный открывает мониторинг с главной', async ({
+    page
+  }) => {
+    await setup(page);
+    await page.goto('/');
+    await expect(page.getByTestId('MainPage')).toBeVisible();
+    let reads = 0;
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      reads++;
+
+      return route.fulfill({ status: 204 });
+    });
+    await page.route('**/api/system-messages/history?**', route =>
+      route.fulfill({
+        json: {
+          activity: { events: [], sessions: [], variables: [] },
+          outputs: [],
+          actions: { rows: [], more: false },
+          messages: { rows: [{ ...fault, source: 'system' }], more: false }
+        }
+      })
+    );
+    await page.evaluate(async () => {
+      const { default: router } = await import('/src/router/index.ts');
+      const remove = router.beforeEach(() => {
+        remove();
+        document.body.dataset.blocked = 'yes';
+
+        return false;
+      });
+    });
+    await deliver(page, [fault]);
+    const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
+    const open = popup.getByRole('button', { name: 'Перейти' });
+    await open.click();
+    await expect(page.locator('body')).toHaveAttribute('data-blocked', 'yes');
+    await expect(popup).toBeVisible();
+    await expect(page.getByTestId('MainPage')).toBeVisible();
+    expect(reads).toBe(0);
+    await open.click();
+    await expect(page).toHaveURL(/\/monitoring$/);
+    await expect(popup).toBeHidden();
+    await expect(
+      page.getByTestId('Monitor-Messages').locator('tr[aria-current="true"]')
+    ).toContainText(fault.title);
+    expect(reads).toBe(1);
+  });
+
+  test('кнопки длинных карточек доступны, крестик не отмечает аварию прочитанной', async ({
+    page
+  }) => {
+    await setup(page);
+    let reads = 0;
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      reads++;
+
+      return route.fulfill({ status: 204 });
+    });
+    const warnings = Array.from({ length: 4 }, (_, i) => ({
+      ...fault,
+      id: String(BigInt(fault.id) - BigInt(4 - i)),
+      title: 'Ошибка обмена с ПЛК «Основной пресс»',
+      severity: 'warning',
+      description: 'Ошибка ожидания ответа контроллера. '.repeat(10)
+    }));
+    await deliver(page, [...warnings, fault]);
+    const cards = page.locator('.notification-push-message');
+    await expect(cards).toHaveCount(4);
+    await expect(cards.first()).toContainText(fault.title);
+    await expect(cards.first().locator('time')).toContainText('09:27:14');
+    const bell = page.getByTestId('Header-UserMenu-Notification');
+    await expect(bell.locator('.notification__badge')).toHaveText('5');
+
+    for (const [width, height, count] of [
+      [1366, 768, 4],
+      [375, 640, 4],
+      [800, 480, 2]
+    ]) {
+      await page.setViewportSize({ width, height });
+      await expect(cards).toHaveCount(count);
+      await expect
+        .poll(() =>
+          cards.evaluateAll(elements =>
+            elements.every((card, index) => {
+              const box = card.getBoundingClientRect();
+              const before = index
+                ? elements[index - 1].getBoundingClientRect().bottom
+                : 0;
+
+              return (
+                box.top >= before &&
+                box.bottom <= innerHeight &&
+                box.left >= 0 &&
+                box.right <= innerWidth &&
+                [...card.querySelectorAll('button')].every(button => {
+                  const b = button.getBoundingClientRect();
+
+                  return (
+                    b.top >= box.top &&
+                    b.bottom <= box.bottom &&
+                    b.left >= box.left &&
+                    b.right <= box.right
+                  );
+                })
+              );
+            })
+          )
         )
-      )
-      .toBe(true);
-  }
-  await cards
-    .first()
-    .getByRole('button', { name: 'Закрыть уведомление' })
-    .click();
-  await expect(
-    page.getByTestId('NotificationPushMessage-' + fault.id)
-  ).toBeHidden();
-  await expect(bell.locator('.notification__badge')).toHaveText('5');
-  expect(reads).toBe(0);
-});
-
-test('ошибка прочтения позволяет повторить действие и обновить другое окно', async ({
-  page,
-  context
-}) => {
-  const other = await context.newPage();
-  await setup(page);
-  await setup(other);
-  let attempts = 0;
-  await page.route('**/api/system-messages/feed/*/read', route => {
-    attempts++;
-
-    return attempts === 1
-      ? route.fulfill({ status: 500, json: { message: 'Ошибка чтения' } })
-      : route.fulfill({ status: 204 });
+        .toBe(true);
+    }
+    await cards
+      .first()
+      .getByRole('button', { name: 'Закрыть уведомление' })
+      .click();
+    await expect(
+      page.getByTestId('NotificationPushMessage-' + fault.id)
+    ).toBeHidden();
+    await expect(bell.locator('.notification__badge')).toHaveText('5');
+    expect(reads).toBe(0);
   });
-  await deliver(page, [fault]);
-  await deliver(other, [fault]);
-  const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
-  const duplicate = other.getByTestId('NotificationPushMessage-' + fault.id);
-  const read = popup.getByRole('button', { name: 'Прочитать' });
-  await expect(duplicate).toBeVisible();
-  await read.click();
-  await expect(
-    page.getByTestId('Notification').filter({
-      hasText: 'Не удалось отметить системное сообщение прочитанным'
-    })
-  ).toBeVisible();
-  await expect(read).toBeEnabled();
-  await expect(duplicate).toBeVisible();
-  await read.click();
-  await expect(popup).toBeHidden();
-  await expect(duplicate).toBeHidden();
-  expect(attempts).toBe(2);
-  await other.close();
-});
 
-test('наблюдатель читает аварию без перехода в недоступный мониторинг', async ({
-  page
-}) => {
-  await setup(page, undefined, 'observer');
-  await deliver(page, [fault]);
-  const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
-  await expect(popup).toBeVisible();
-  await expect(popup.getByRole('button', { name: 'Перейти' })).toHaveCount(0);
-  await popup.getByRole('button', { name: 'Прочитать' }).click();
-  await expect(popup).toBeHidden();
-  await expect(page.getByTestId('MainPage')).toBeVisible();
-});
+  test('ошибка прочтения позволяет повторить действие и обновить другое окно', async ({
+    page,
+    context
+  }) => {
+    const other = await context.newPage();
+    await setup(page);
+    await setup(other);
+    let attempts = 0;
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      attempts++;
 
-test('прочтение из колокольчика закрывает всплывающую карточку и сохраняет историю', async ({
-  page
-}) => {
-  await setup(page);
-  await deliver(page, [fault]);
-  const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
-  await expect(popup).toBeVisible();
-  const bell = page.getByTestId('Header-UserMenu-Notification');
-  await bell.click();
-  const modal = page.getByRole('dialog', { name: 'Системные сообщения' });
-  const message = modal.getByTestId('NotificationMessage-' + fault.id, {
-    exact: true
+      return attempts === 1
+        ? route.fulfill({ status: 500, json: { message: 'Ошибка чтения' } })
+        : route.fulfill({ status: 204 });
+    });
+    await deliver(page, [fault]);
+    await deliver(other, [fault]);
+    const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
+    const duplicate = other.getByTestId('NotificationPushMessage-' + fault.id);
+    const read = popup.getByRole('button', { name: 'Прочитать' });
+    await expect(duplicate).toBeVisible();
+    await read.click();
+    await expect(
+      page.getByTestId('Notification').filter({
+        hasText: 'Не удалось отметить системное сообщение прочитанным'
+      })
+    ).toBeVisible();
+    await expect(read).toBeEnabled();
+    await expect(duplicate).toBeVisible();
+    await read.click();
+    await expect(popup).toBeHidden();
+    await expect(duplicate).toBeHidden();
+    expect(attempts).toBe(2);
+    await other.close();
   });
-  await message.getByRole('button', { name: 'Отметить прочитанным' }).click();
-  await expect(popup).toBeHidden();
-  await expect(bell.locator('.notification__badge')).toBeHidden();
-  await expect(message).toBeVisible();
-  await expect(message.getByRole('button', { name: 'Перейти' })).toBeVisible();
+
+  test('наблюдатель читает аварию без перехода в недоступный мониторинг', async ({
+    page
+  }) => {
+    await setup(page, undefined, 'observer');
+    await deliver(page, [fault]);
+    const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
+    await expect(popup).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Перейти' })).toHaveCount(0);
+    await popup.getByRole('button', { name: 'Прочитать' }).click();
+    await expect(popup).toBeHidden();
+    await expect(page.getByTestId('MainPage')).toBeVisible();
+  });
+
+  test('прочтение из колокольчика закрывает всплывающую карточку и сохраняет историю', async ({
+    page
+  }) => {
+    await setup(page);
+    await deliver(page, [fault]);
+    const popup = page.getByTestId('NotificationPushMessage-' + fault.id);
+    await expect(popup).toBeVisible();
+    const bell = page.getByTestId('Header-UserMenu-Notification');
+    await bell.click();
+    const modal = page.getByRole('dialog', { name: 'Системные сообщения' });
+    const message = modal.getByTestId('NotificationMessage-' + fault.id, {
+      exact: true
+    });
+    await message.getByRole('button', { name: 'Отметить прочитанным' }).click();
+    await expect(popup).toBeHidden();
+    await expect(bell.locator('.notification__badge')).toBeHidden();
+    await expect(message).toBeVisible();
+    await expect(message.getByRole('button', { name: 'Перейти' })).toBeVisible();
+  });
 });
 
 test('переход из колокольчика выбирает секунду и точную системную запись на другой странице', async ({ page }) => {
