@@ -86,7 +86,7 @@ test('shows all four notification types and closes one card at a time', async ({
   await expect.poll(fitOnScreen).toBe(true);
 });
 
-test('restarts the three-second timeout when a message is replaced', async ({
+test('keeps system messages until dismissed, including replacement and queue overflow', async ({
   page
 }) => {
   const message = {
@@ -103,8 +103,19 @@ test('restarts the three-second timeout when a message is replaced', async ({
   await expect(card.getByRole('heading')).toHaveText('Новое сообщение');
   await page.clock.fastForward(1000);
   await expect(card).toBeVisible();
-  await page.clock.fastForward(2000);
-  await expect(card).toHaveCount(0);
+  await page.clock.fastForward(60000);
+  await expect(card).toBeVisible();
+  await show(page, [8, 9, 10, 11].map(id => ({ ...message, id, title: 'Событие ' + id })));
+  await page.evaluate(async () => {
+    const { RouterSseEvents } = await import('/src/router/modules/sse.ts');
+    new RouterSseEvents().removeListeners();
+  });
+  await expect(card).toHaveCount(4);
+  await expect(card.first().getByRole('heading')).toHaveText('Новое сообщение');
+  await card.first().getByRole('button', { name: 'Закрыть уведомление' }).click();
+  await expect(card.last().getByRole('heading')).toHaveText('Событие 11');
+  await page.clock.fastForward(60000);
+  await expect(card).toHaveCount(4);
 });
 
 test('shows a server event with its initiator in the standard notification', async ({ page }) => {

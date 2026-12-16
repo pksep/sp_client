@@ -21,7 +21,7 @@ test('shows the block and every missing variable when saving, and keeps edits', 
   const message = 'Блок «Управление клапанами ПР103». «Клапан 8 / Тумблер». Переменная №130 не найдена. «Клапан 9 / Тумблер». Переменная №129 не найдена.';
   await page.addInitScript(user => localStorage.setItem('auth', JSON.stringify(user)), auth);
   await page.routeWebSocket('**/socket.io/**', () => {});
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === '/api/manual-mode/blocks/126' && request.method() === 'PUT') {
@@ -65,7 +65,7 @@ test('reopens the manual editor at the saved block sizes and positions', async (
     }
   ];
   await page.addInitScript(user => localStorage.setItem('auth', JSON.stringify(user)), auth);
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     if (path === '/api/manual-mode/blocks') return route.fulfill({ json: blocks });
@@ -121,4 +121,71 @@ test('reopens the manual editor at the saved block sizes and positions', async (
   await heading.click();
   await heading.click();
   await expect.poll(async () => Number(await first.getAttribute('gs-h'))).toBeGreaterThan(19);
+});
+
+test('редактор изолирован от выбора оператора и проверяет границы до сохранения', async ({ page }) => {
+  const key = 'manual-mode-selected-configuration-id-v1:1';
+  const auth = { id: 1, role: 'admin', login: 'Fixture', token: 'fixture' };
+  const block = {
+    id: 122, configurationId: 1, name: 'Показания датчиков',
+    layout: { i: 'custom-position', x: 0, y: 0, w: 17, h: 30 },
+    controls: [
+      { id: 'h', type: 'heading', span: 2, label: 'Задание положения' },
+      { id: 'pos', type: 'numberInput', label: 'Числовое поле', span: 2, variableId: 62, defaultValue: 0, max: 150 }
+    ]
+  };
+  const saves = [];
+  await page.addInitScript(({ auth, key }) => {
+    localStorage.setItem('auth', JSON.stringify(auth));
+    localStorage.setItem(key, '3');
+  }, { auth, key });
+  await page.routeWebSocket('**/socket.io/**', () => {});
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === '/api/manual-mode/blocks/122' && request.method() === 'PUT') {
+      saves.push(request.postDataJSON());
+      return route.fulfill({ json: Object.assign(block, saves.at(-1)) });
+    }
+
+    const replies = {
+      '/api/auth/check': { ok: true, user: auth },
+      '/api/health': { status: 'ok' },
+      '/api/system-settings': { workMode: 'manual' },
+      '/api/variables': [{ id: 62, name: 'Положение штока', registerAddress: 16438, minValue: 30, maxValue: 440 }],
+      '/api/manual-mode/configurations': [{ id: 1, name: 'Основная' }, { id: 3, name: 'test' }],
+      '/api/manual-mode/blocks': url.searchParams.get('configurationId') === '1' ? [block] : []
+    };
+
+    return route.fulfill({ json: replies[url.pathname] ?? [] });
+  });
+
+  await page.goto('/settings/manual-mode-editor/1');
+  await expect(page.locator('[gs-id="custom-position"]')).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('3');
+  await page.locator('.manual-builder__palette').getByRole('button', { name: 'Заголовок' }).click();
+  const save = page.getByRole('button', { name: 'Сохранить изменения', exact: true });
+  await save.click();
+  const warning = page.getByRole('status').filter({ hasText: /Показания датчиков.*Задание положения.*62.*0.*30/ });
+  await expect(warning).toBeVisible();
+  await warning.getByRole('button').click();
+
+  const input = page.locator('.manual-builder__field').filter({ hasText: 'По умолчанию' }).locator('input').first();
+  await input.fill('151');
+  await input.blur();
+  await save.click();
+  const maxWarning = page.getByRole('status').filter({ hasText: /151.*150/ });
+  await expect(maxWarning).toBeVisible();
+  await maxWarning.getByRole('button').click();
+  expect(saves).toEqual([]);
+
+  await input.clear();
+  await input.blur();
+  await expect(input).toHaveValue('');
+  await input.fill('100');
+  await input.blur();
+  await save.click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].controls.find(item => item.id === 'pos').defaultValue).toBe(100);
+  expect(await page.evaluate(key => localStorage.getItem(key), key)).toBe('3');
 });

@@ -14,6 +14,7 @@
         class="station-notification"
         role="status"
         :push-key="message.pushKey"
+        :timeout="message.persistent ? 0 : 3"
         :type="types[message.type] ?? MessageTypeEnum.info"
         :title="message.title"
         :description="message.message"
@@ -40,7 +41,7 @@ const types: Record<string, MessageTypeEnum> = {
 };
 
 const notifications = useNotificationsStore();
-const messages = computed(() => notifications.getUserActionNotified);
+const messages = computed(() => notifications.getUserActionNotified.slice(0, 4));
 const layer = ref<HTMLElement | null>(null);
 
 function dismiss(pushKey: number): void {

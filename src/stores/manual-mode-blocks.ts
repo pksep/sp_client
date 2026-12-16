@@ -110,7 +110,6 @@ export const useManualModeBlocksStore = defineStore('manualModeBlocks', {
       const configurations = await api.fetchConfigurations();
 
       this.setConfigurations(configurations);
-      this.restoreSelectedConfiguration();
 
       return configurations;
     },
@@ -188,14 +187,12 @@ export const useManualModeBlocksStore = defineStore('manualModeBlocks', {
       );
     },
 
-    async fetchBlocks(
-      configurationId = this._selectedConfigurationId
-    ): Promise<ManualModeBlock[]> {
+    async fetchBlocks(configurationId: number): Promise<ManualModeBlock[]> {
       const api = useManualModeBlocksApi();
       this._isLoading = true;
 
       try {
-        const blocks = await api.fetchBlocks(configurationId ?? undefined);
+        const blocks = await api.fetchBlocks(configurationId);
         this.setBlocks(blocks);
         return blocks;
       } finally {
@@ -204,14 +201,10 @@ export const useManualModeBlocksStore = defineStore('manualModeBlocks', {
     },
 
     async createBlock(
-      payload: ManualModeBlockPayload
+      payload: ManualModeBlockPayload & { configurationId: number }
     ): Promise<ManualModeBlock> {
       const api = useManualModeBlocksApi();
-      const block = await api.createBlock({
-        ...payload,
-        configurationId:
-          payload.configurationId ?? this._selectedConfigurationId ?? undefined
-      });
+      const block = await api.createBlock(payload);
       this.upsertBlock(block);
       return block;
     },

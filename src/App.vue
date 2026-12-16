@@ -99,6 +99,12 @@ const notificationTypes = {
 } as const;
 
 watch(
+  () => authStore.getAuth?.id,
+  () => notifications.removeAllUserActionNotified(),
+  { flush: 'sync' }
+);
+
+watch(
   () => authStore.getAuth?.token,
   (token, _previous, onCleanup) => {
     inbox.$reset();

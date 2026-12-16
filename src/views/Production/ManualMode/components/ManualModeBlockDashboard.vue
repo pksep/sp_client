@@ -571,7 +571,18 @@
         <div class="operations-modal__label">
           {{ controlValueEditModal.label }}
         </div>
+        <OperationValueInput
+          v-if="controlValueEditModal.controlType === 'numberInput' && !controlValueEditModal.systemBinding"
+          v-model="controlValueEditModal.value"
+          class="mm-dashboard__value-field"
+          data-testid="ManualMode-EditNumber"
+          optional
+          :min="controlValueEditModal.min ?? -Infinity"
+          @clear="controlValueEditModal.value = undefined"
+          @keydown.enter="handleNumberInputEnter($event, confirmControlValueEdit)"
+        />
         <YInputNumber
+          v-else
           v-model="controlValueEditModal.value"
           class="minor table-input operations-modal__value-input"
           size="small"
@@ -655,6 +666,7 @@ import {
 import alarmClockSound from '@/assets/audio/alarm-clock.ogg';
 import timerSound from '@/assets/audio/timer.ogg';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
+import OperationValueInput from '@/views/Settings/components/OperationValueInput.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 import MmAirBlock from './blocks/MmAirBlock.vue';
 import MmControlBlock from './blocks/MmControlBlock.vue';
@@ -785,6 +797,7 @@ const emit = defineEmits<{
   (e: 'save'): void;
   (e: 'create-configuration'): void;
   (e: 'update:selectedConfigurationId', value: string): void;
+  (e: 'number-written', configurationId: number, value: ManualModeControlValuePayload): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -1200,9 +1213,10 @@ const ensureRuntimeControlValues = () => {
         control.type === 'numberInput' &&
         !control.systemBinding &&
         control.variableId !== undefined &&
+        control.defaultValue != null &&
         numberValues[control.variableId] === undefined
       ) {
-        numberValues[control.variableId] = control.defaultValue ?? 0;
+        numberValues[control.variableId] = control.defaultValue;
       }
 
       if (
@@ -2099,7 +2113,7 @@ const controlValueEditModal = reactive({
   controlType: null as ValueEditControl['type'] | null,
   systemBinding: null as string | null,
   label: '',
-  value: 0,
+  value: undefined as number | undefined,
   min: undefined as number | undefined,
   max: undefined as number | undefined
 });
@@ -2118,7 +2132,7 @@ const getRuntimeNumberControlValue = (
   return control.variableId !== undefined &&
     numberValues[control.variableId] !== undefined
     ? numberValues[control.variableId]
-    : control.defaultValue ?? 0;
+    : control.defaultValue;
 };
 
 const updateControlDefaultValue = (
@@ -2143,8 +2157,12 @@ const updateControlDefaultValue = (
   updateBlockControls(widgetId, controls);
 };
 
-const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
+let editTransition: number | undefined;
+
+const startControlValueEdit = (widgetId: string, control: ValueEditControl): void => {
   if (!props.editable && control.type !== 'numberInput') return;
+
+  window.clearTimeout(editTransition);
 
   controlValueEditModal.widgetId = widgetId;
   controlValueEditModal.controlId = control.id;
@@ -2153,21 +2171,22 @@ const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
   controlValueEditModal.label = control.label;
   controlValueEditModal.value =
     props.editable || control.type === 'watchValue'
-      ? control.defaultValue ?? 0
+      ? control.defaultValue
       : getRuntimeNumberControlValue(widgetId, control);
   controlValueEditModal.min =
     control.type === 'numberInput' ? control.min : undefined;
   controlValueEditModal.max =
     control.type === 'numberInput' ? control.max : undefined;
   controlValueEditModal.show = true;
-  setTimeout(() => {
+  editTransition = window.setTimeout(() => {
     controlValueEditModal.open = true;
   }, 10);
 };
 
-const cancelControlValueEdit = () => {
+const cancelControlValueEdit = (): void => {
+  window.clearTimeout(editTransition);
   controlValueEditModal.open = false;
-  setTimeout(() => {
+  editTransition = window.setTimeout(() => {
     controlValueEditModal.show = false;
     controlValueEditModal.widgetId = null;
     controlValueEditModal.controlId = null;
@@ -2177,14 +2196,25 @@ const cancelControlValueEdit = () => {
   }, 300);
 };
 
-const confirmControlValueEdit = async () => {
+const confirmControlValueEdit = async (): Promise<void> => {
   const widgetId = controlValueEditModal.widgetId;
   const controlId = controlValueEditModal.controlId;
-  const value = Number(controlValueEditModal.value);
+  const { value, min, max } = controlValueEditModal;
 
   if (!widgetId || !controlId) return;
-  if (!Number.isFinite(value)) {
+  if (value == null || !Number.isFinite(value)) {
     showMessage('', 'Введите числовое значение', 'w');
+    return;
+  }
+
+  if (min != null && value < min) {
+    showMessage('', `Значение ${value} меньше минимума ${min}.`, 'w');
+
+    return;
+  }
+  if (max != null && value > max) {
+    showMessage('', `Значение ${value} больше максимума ${max}.`, 'w');
+
     return;
   }
 
@@ -2212,11 +2242,13 @@ const confirmControlValueEdit = async () => {
       return;
     }
 
+    const configurationId = Number(props.selectedConfigurationId);
     setRuntimeControlPending(widgetId, control.id, true);
 
     try {
       await variablesApi.writeVariableValue(control.variableId, value);
       ensureRuntimeNumberValues(widgetId)[control.variableId] = value;
+      emit('number-written', configurationId, { variableId: control.variableId, value });
       showMessage('', `Значение "${control.label}" записано`, 's');
     } catch (error) {
       showMessage(
@@ -2476,6 +2508,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  window.clearTimeout(editTransition);
   stopRuntimeStateRefresh();
   widgetResizeObserver.disconnect();
   window.clearInterval(currentTimeInterval);
@@ -2485,6 +2518,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.mm-dashboard__value-field.operation-value-input {
+  width: 100%;
+}
+
 .mm-dashboard {
   --mm-toolbar-control-height: 40px;
   --mm-grid-offset-x: 8px;

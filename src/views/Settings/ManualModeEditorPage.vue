@@ -305,41 +305,35 @@
                         class="manual-builder__field"
                       >
                         <div class="manual-builder__label">По умолчанию</div>
-                        <YInputNumber
-                          class="minor manual-builder__number-input"
-                          size="small"
-                          :model-value="selectedControl.defaultValue ?? 0"
-                          @update:model-value="
-                            value =>
-                              setValueControlDefaultValue(
-                                selectedControl,
-                                value
-                              )
-                          "
+                        <OperationValueInput
+                          v-model="selectedControl.defaultValue"
+                          class="manual-builder__number-input"
+                          data-testid="ManualModeEditor-Default"
+                          optional
+                          :min="-Infinity"
+                          @clear="selectedControl.defaultValue = undefined"
                         />
                       </div>
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Мин</div>
-                        <YInputNumber
-                          class="minor manual-builder__number-input"
-                          size="small"
-                          :model-value="selectedControl.min"
-                          @update:model-value="
-                            value =>
-                              setNumberInputLimit(selectedControl, 'min', value)
-                          "
+                        <OperationValueInput
+                          v-model="selectedControl.min"
+                          class="manual-builder__number-input"
+                          data-testid="ManualModeEditor-Min"
+                          optional
+                          :min="-Infinity"
+                          @clear="selectedControl.min = undefined"
                         />
                       </div>
                       <div class="manual-builder__field">
                         <div class="manual-builder__label">Макс</div>
-                        <YInputNumber
-                          class="minor manual-builder__number-input"
-                          size="small"
-                          :model-value="selectedControl.max"
-                          @update:model-value="
-                            value =>
-                              setNumberInputLimit(selectedControl, 'max', value)
-                          "
+                        <OperationValueInput
+                          v-model="selectedControl.max"
+                          class="manual-builder__number-input"
+                          data-testid="ManualModeEditor-Max"
+                          optional
+                          :min="-Infinity"
+                          @clear="selectedControl.max = undefined"
                         />
                       </div>
                     </div>
@@ -1214,6 +1208,7 @@ import ManualModeBlockDashboard from '@/views/Production/ManualMode/components/M
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
+import OperationValueInput from './components/OperationValueInput.vue';
 import { isDelayOperation } from '@/utils/operation';
 import { useManualModeBlocksStore } from '@/stores/manual-mode-blocks';
 import {
@@ -1539,13 +1534,12 @@ const editorWorkspaceColumns = MANUAL_MODE_GRID.colNum * 2;
 const isSaving = ref(false);
 const savedEditorSnapshot = ref('');
 const dashboardLayout = ref<LayoutItem[]>([]);
-const selectedConfigurationFilterValue = computed(() =>
-  String(blocksStore.selectedConfigurationId ?? '')
-);
+const editorConfigurationId = Number(route.params.configurationId);
+const selectedConfigurationFilterValue = String(editorConfigurationId);
 const selectedConfigurationName = computed<string>(
   () =>
     blocksStore.configurations.find(
-      configuration => configuration.id === blocksStore.selectedConfigurationId
+      configuration => configuration.id === editorConfigurationId
     )?.name ?? ''
 );
 const selectedWidgetId = ref<string | null>(null);
@@ -1958,8 +1952,7 @@ const createControl = (
       type,
       label: 'Числовое поле',
       span: normalizeControlSpan(options.span) ?? 1,
-      variableId: getFirstVariableId(),
-      defaultValue: 0
+      variableId: getFirstVariableId()
     };
   }
 
@@ -3050,23 +3043,7 @@ const setValueControlDefaultValue = (
 ) => {
   if (control.type !== 'numberInput' && control.type !== 'watchValue') return;
 
-  control.defaultValue = normalizeFiniteNumber(value) ?? 0;
-};
-
-const setNumberInputLimit = (
-  control: ManualModeControl,
-  field: 'min' | 'max',
-  value: string | number
-) => {
-  if (control.type !== 'numberInput') return;
-
-  const numericValue = normalizeFiniteNumber(value);
-  if (numericValue === undefined) {
-    delete control[field];
-    return;
-  }
-
-  control[field] = numericValue;
+  control.defaultValue = normalizeFiniteNumber(value);
 };
 
 const setButtonMode = (control: ManualModeControl, value: string | number) => {
@@ -3295,7 +3272,7 @@ const normalizeControlsForPayload = (
     }
 
     if (control.type === 'numberInput') {
-      const defaultValue = normalizeFiniteNumber(control.defaultValue) ?? 0;
+      const defaultValue = normalizeFiniteNumber(control.defaultValue);
       const min = normalizeFiniteNumber(control.min);
       const max = normalizeFiniteNumber(control.max);
 
@@ -3544,7 +3521,8 @@ const getErrorMessage = (error: unknown, fallback: string) => {
 
 const validateControl = (
   control: ManualModeControl,
-  blockName: string
+  blockName: string,
+  heading: string
 ): boolean => {
   if (!control.label.trim()) {
     showMessage('', `В блоке "${blockName}" есть элемент без названия`, 'w');
@@ -3563,6 +3541,34 @@ const validateControl = (
   ) {
     showMessage('', `Выберите переменную для "${control.label}"`, 'w');
     return false;
+  }
+
+  if (control.type === 'numberInput') {
+    const variable = variables.value.find(item => item.id === control.variableId);
+    const min = Math.max(control.min ?? -Infinity, variable?.minValue ?? -Infinity);
+    const max = Math.min(control.max ?? Infinity, variable?.maxValue ?? Infinity);
+    const value = control.defaultValue;
+    const field = heading || control.label;
+    const label = `Блок «${blockName}», поле «${field}», переменная №${control.variableId}`;
+
+    if ([value, control.min, control.max].some(item => item != null && !Number.isFinite(item))) {
+      showMessage('', `${label}. Введите число или очистите поле.`, 'w');
+
+      return false;
+    }
+
+    if (min > max) {
+      showMessage('', `${label}. Минимум ${min} больше максимума ${max}.`, 'w');
+
+      return false;
+    }
+
+    if (value != null && (value < min || value > max)) {
+      const limit = value < min ? `меньше минимума ${min}` : `больше максимума ${max}`;
+      showMessage('', `${label}. Значение по умолчанию ${value} ${limit}.`, 'w');
+
+      return false;
+    }
   }
 
   if (control.type === 'button') {
@@ -3714,8 +3720,11 @@ const validateBlockBeforeSave = (widgetId: string, isHidden = false) => {
     return false;
   }
 
+  let heading = '';
   for (const control of draft.controls) {
-    if (!validateControl(control, blockName)) {
+    if (control.type === 'heading') heading = control.label.trim();
+
+    if (!validateControl(control, blockName, heading)) {
       if (isHidden) restoreHiddenWidget(widgetId);
       selectedWidgetId.value = widgetId;
       selectedControlId.value = control.id;
@@ -3743,15 +3752,9 @@ const loadLayout = async () => {
   isUndoTrackingPaused.value = true;
 
   try {
-    const configurationId = blocksStore.selectedConfigurationId;
-
-    if (configurationId === null) {
-      throw new Error('Нет доступных конфигураций ручного режима');
-    }
-
     const [blocks, variablesList, cyclesList, operationsList] =
       await Promise.all([
-        blocksStore.fetchBlocks(configurationId),
+        blocksStore.fetchBlocks(editorConfigurationId),
         variablesApi.fetchVariables(),
         cyclesApi.fetchCycles(),
         operationsApi.fetchOperations(),
@@ -3897,7 +3900,10 @@ const saveLayout = async (): Promise<void> => {
       if (existing) {
         await blocksStore.updateBlock(existing.id, payload);
       } else {
-        const createdBlock = await blocksStore.createBlock(payload);
+        const createdBlock = await blocksStore.createBlock({
+          ...payload,
+          configurationId: editorConfigurationId
+        });
         blockIdByLayoutId.set(item.i, createdBlock.id);
       }
     }
@@ -3920,7 +3926,10 @@ const saveLayout = async (): Promise<void> => {
       if (existing) {
         await blocksStore.updateBlock(existing.id, payload);
       } else {
-        const createdBlock = await blocksStore.createBlock(payload);
+        const createdBlock = await blocksStore.createBlock({
+          ...payload,
+          configurationId: editorConfigurationId
+        });
         blockIdByLayoutId.set(widgetId, createdBlock.id);
       }
     }
@@ -4022,7 +4031,7 @@ const handleDown = () => {};
 
 const initializeEditor = async (): Promise<void> => {
   try {
-    const configurationId = Number(route.params.configurationId);
+    const configurationId = editorConfigurationId;
     const configurations = await blocksStore.fetchConfigurations();
     const configurationExists = configurations.some(
       configuration => configuration.id === configurationId
@@ -4038,7 +4047,6 @@ const initializeEditor = async (): Promise<void> => {
       return;
     }
 
-    blocksStore.selectConfiguration(configurationId);
     await loadLayout();
   } catch (error) {
     showMessage(

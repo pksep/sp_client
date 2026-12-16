@@ -260,7 +260,6 @@ const selectConfiguration = (id: number): void => {
 const openSelectedConfiguration = async (): Promise<void> => {
   if (selectedConfigurationId.value === null) return;
 
-  blocksStore.selectConfiguration(selectedConfigurationId.value);
   await router.push({
     name: 'manual-mode-editor',
     params: { configurationId: selectedConfigurationId.value }
