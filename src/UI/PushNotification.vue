@@ -8,27 +8,35 @@
       :class="{ 'notification-stack_with-header': isNotApp }"
       :style="{ '--notification-count': messages.length || 1 }"
     >
-      <YNotification
-        v-for="message in messages"
-        :key="message.pushKey"
-        class="station-notification"
-        role="status"
-        :push-key="message.pushKey"
-        :timeout="message.persistent ? 0 : 3"
-        :type="types[message.type] ?? MessageTypeEnum.info"
-        :title="message.title"
-        :description="message.message"
-        @close="dismiss(message.pushKey)"
-        @toggle="onToggle($event, message.pushKey)"
-      />
+      <template v-for="message in messages" :key="message.pushKey">
+        <NotificationPushMessage
+          v-if="message.occurrence"
+          class="station-notification"
+          :notification="message.occurrence"
+          @close="dismiss(message.pushKey)"
+        />
+        <YNotification
+          v-else
+          class="station-notification"
+          role="status"
+          :push-key="message.pushKey"
+          :timeout="message.persistent ? 0 : 3"
+          :type="types[message.type] ?? MessageTypeEnum.info"
+          :title="message.title"
+          :description="message.message"
+          @close="dismiss(message.pushKey)"
+          @toggle="onToggle($event, message.pushKey)"
+        />
+      </template>
     </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { MessageTypeEnum, PushNotification as YNotification } from '@pksep/yui';
 import { useNotificationsStore } from '@/stores/notifications';
+import NotificationPushMessage from '@/components/Notification/NotificationPushMessage.vue';
 import type { IPushNotificationProps } from './interfaces/interfaces';
 
 defineProps<IPushNotificationProps>();
@@ -41,8 +49,24 @@ const types: Record<string, MessageTypeEnum> = {
 };
 
 const notifications = useNotificationsStore();
-const messages = computed(() => notifications.getUserActionNotified.slice(0, 4));
+const visibleLimit = ref(4);
+const messages = computed(() =>
+  notifications.getUserActionNotified.slice(0, visibleLimit.value)
+);
 const layer = ref<HTMLElement | null>(null);
+
+function fitCards(): void {
+  // Оставляем место для шапки, кнопок и прокручиваемой части каждой карточки.
+  const slots = Math.floor((window.innerHeight - 64) / 140);
+  visibleLimit.value = Math.max(1, Math.min(4, slots));
+}
+
+onMounted(() => {
+  fitCards();
+  window.addEventListener('resize', fitCards);
+});
+
+onBeforeUnmount(() => window.removeEventListener('resize', fitCards));
 
 function dismiss(pushKey: number): void {
   const message = messages.value.find(item => item.pushKey === pushKey);
@@ -59,7 +83,9 @@ watch(
   (_, __, onCleanup) => {
     if (!layer.value) return;
     const cards = Array.from(
-      layer.value.querySelectorAll<HTMLElement>(':scope > [popover]')
+      layer.value.querySelectorAll<HTMLElement>(
+        ':scope > .station-notification'
+      )
     );
     if (!cards.length) return;
 
@@ -73,9 +99,11 @@ watch(
 
     const observer = new ResizeObserver(positionCards);
     for (const card of cards) {
-      card
-        .querySelector('button')
-        ?.setAttribute('aria-label', 'Закрыть уведомление');
+      if (!card.classList.contains('notification-push-message')) {
+        card
+          .querySelector('button')
+          ?.setAttribute('aria-label', 'Закрыть уведомление');
+      }
       observer.observe(card);
     }
     positionCards();
@@ -99,7 +127,8 @@ watch(
   --text-brand: inherit;
 }
 
-.station-notification[popover] {
+.station-notification[popover],
+.station-notification.notification-push-message {
   position: fixed;
   inset: calc(var(--notification-top) + var(--notification-offset, 0px))
     var(--notification-inset) auto auto;
@@ -113,6 +142,10 @@ watch(
   );
   overflow: auto;
   overflow-wrap: anywhere;
+}
+
+.station-notification.notification-push-message {
+  width: min(527px, calc(100vw - 2 * var(--notification-inset)));
 }
 
 @media (max-width: 640px) {

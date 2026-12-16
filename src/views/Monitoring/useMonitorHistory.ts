@@ -18,7 +18,11 @@ import {
   type DisplayReadingPoint
 } from '@/utils/report-series';
 import serverApi from '@/utils/api/server-api';
-import { newestFirst, useMonitorMessages } from '@/stores/monitor-messages';
+import {
+  newestFirst,
+  useMonitorMessages,
+  type MonitorMessageTarget
+} from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
 export interface MonitorRange {
@@ -104,6 +108,7 @@ type HistoryState = {
   panel: Readonly<Ref<LivePanel | undefined>>;
   messages: Readonly<Ref<LiveMessage[]>>;
   highlightedMessage: Readonly<Ref<LiveMessage | undefined>>;
+  confirmMessageShown: (message: LiveMessage) => void;
   messagePage: Ref<number>;
   actionPage: Ref<number>;
   moreMessages: Readonly<Ref<boolean>>;
@@ -123,22 +128,22 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const pinned = computed(() => pinnedDate.value !== undefined);
   const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
-  const messageId = ref<string>();
+  const messageTarget = shallowRef<MonitorMessageTarget>();
 
   function selectDate(value: string): void {
-    messageId.value = undefined;
+    messageTarget.value = undefined;
     pinnedDate.value = value;
     selection.value = null;
   }
 
   function selectRange(value: MonitorRange | null): void {
-    messageId.value = undefined;
+    messageTarget.value = undefined;
     pinnedDate.value = date.value;
     selection.value = value;
   }
 
   function followNow(): void {
-    messageId.value = undefined;
+    messageTarget.value = undefined;
     pinnedDate.value = undefined;
     selection.value = null;
   }
@@ -262,7 +267,16 @@ export function useMonitorHistory(now: () => number): HistoryState {
   }
 
   function isTarget(row: LiveMessage): boolean {
-    return row.source === 'system' && row.id === messageId.value;
+    return row.source === 'system' && row.id === messageTarget.value?.id;
+  }
+
+  function confirmMessageShown(message: LiveMessage): void {
+    const target = messageTarget.value;
+    if (!target?.onShown || !isTarget(message)) return;
+
+    const confirm = target.onShown;
+    target.onShown = undefined;
+    confirm();
   }
 
   async function locateMessage(
@@ -308,7 +322,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     try {
       const response = await read<HistoryData>(bounds, current.signal);
       if (current.signal.aborted) return;
-      if (messageId.value) {
+      if (messageTarget.value) {
         response.messages = await locateMessage(
           response.messages,
           bounds,
@@ -398,7 +412,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
       log.pendingMessage = undefined;
       const from = Math.floor(target.at / 1000) * 1000;
 
-      messageId.value = target.id;
+      messageTarget.value = target;
       pinnedDate.value = localDate(from);
       selection.value = { from, to: from + 1000 };
     },
@@ -424,6 +438,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     failed,
     series,
     highlightedMessage: computed(() => data.value?.messages.rows.find(isTarget)),
+    confirmMessageShown,
     messages: computed(() => {
       const current = data.value?.messages;
       if (!current) return [];

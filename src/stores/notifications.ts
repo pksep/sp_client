@@ -2,10 +2,12 @@ import { defineStore } from 'pinia';
 import { useMonitorMessages } from './monitor-messages';
 import { isDesktopApp } from '@/utils/desktop';
 import type { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifications.dto';
+import type { PopupMessage } from '@/api/system-messages';
 
 interface ActiveNotification extends AddUserActionNotifiedDto {
   pushKey: number;
   persistent: boolean;
+  occurrence?: PopupMessage;
 }
 
 export const useNotificationsStore = defineStore('notifications', {
@@ -19,7 +21,8 @@ export const useNotificationsStore = defineStore('notifications', {
   actions: {
     addUserActionNotified(
       action: AddUserActionNotifiedDto,
-      distinctOccurrence = false
+      distinctOccurrence = false,
+      occurrence?: PopupMessage
     ): void {
       if (!distinctOccurrence) {
         const warning = ['w', 'Предупреждение'].includes(action.type);
@@ -47,23 +50,40 @@ export const useNotificationsStore = defineStore('notifications', {
 
       const queue = this._userActionNotified;
       const index = queue.findIndex(item => item.id === action.id);
-      const persistent = distinctOccurrence ||
+      const persistent =
+        distinctOccurrence ||
         ['w', 'e', 'Предупреждение', 'Ошибка', 'Авария'].includes(action.type);
       if (
         index < 0 &&
         !distinctOccurrence &&
-        queue.some(item => item.type === action.type &&
-          item.title === action.title && item.message === action.message)
-      ) return;
+        queue.some(
+          item =>
+            item.type === action.type &&
+            item.title === action.title &&
+            item.message === action.message
+        )
+      )
+        return;
 
       const pushKey = ++this.nextPushKey;
-      const notification = { ...action, pushKey, persistent };
+      const notification = { ...action, pushKey, persistent, occurrence };
       if (index >= 0) {
         queue.splice(index, 1, notification);
       } else {
         // Не вытесняем непрочитанные сообщения новыми или краткими подтверждениями.
         if (!persistent && queue.length >= 4) return;
-        queue.push(notification);
+        const priority = (item: ActiveNotification): number =>
+          item.occurrence?.severity === 'emergency'
+            ? 0
+            : item.occurrence
+              ? 1
+              : 2;
+        const position = occurrence
+          ? queue.findIndex(item => priority(item) > priority(notification))
+          : -1;
+
+        if (position < 0) queue.push(notification);
+        else queue.splice(position, 0, notification);
       }
     },
 

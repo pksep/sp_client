@@ -97,9 +97,10 @@ test('configures event and variable messages and delivers them outside settings'
       ).ok()
     ).toBe(true);
     cycleId = undefined;
-    const popup = viewer.getByTestId('Notification').filter({ hasText: title });
+    const popup = viewer.locator('.notification-push-message').filter({ hasText: title });
     await expect(popup).toContainText(description);
-    await expect(popup).toHaveClass(/push-notification-yui-kit_warning/);
+    await expect(popup.getByRole('button', { name: 'Прочитать' })).toBeVisible();
+    await expect(popup.getByRole('button', { name: 'Перейти' })).toBeVisible();
 
     const bell = viewer.getByTestId('Header-UserMenu-Notification');
     await expect(bell.locator('.notification__badge')).toBeVisible();
@@ -115,6 +116,7 @@ test('configures event and variable messages and delivers them outside settings'
     await expect(otherCard).toHaveClass(/modal-notification--unread/);
     await card.getByRole('button', { name: 'Отметить прочитанным' }).click();
     await expect(card).not.toHaveClass(/modal-notification--unread/);
+    await expect(popup).toBeHidden();
     await expect(otherCard).not.toHaveClass(/modal-notification--unread/);
     await otherPanel.getByTestId('NotificationModal-Buttons-Close').click();
     await panel.getByTestId('NotificationModal-Buttons-Close').click();

@@ -9,19 +9,22 @@ import HeaderNav from '../../src/UI/HeaderNav.vue';
 import PushNotification from '../../src/UI/PushNotification.vue';
 import '../../src/assets/style/style.css';
 import { useAuthStore } from '../../src/stores/auth';
+import { useBackendConnectionStore } from '../../src/stores/backend-connection';
 
 /** Изолированная страница собирает настоящий хедер без подключения оборудования. */
 const app = createApp({
   setup(): () => VNode {
     const auth = useAuthStore();
 
-    if (!new URLSearchParams(location.search).has('live'))
+    if (!new URLSearchParams(location.search).has('live')) {
+      useBackendConnectionStore().handleSuccess();
       auth._auth = {
         id: 17,
         login: 'Оператор',
         role: 'operator',
         token: 'fixture-token'
       };
+    }
 
     return (): VNode =>
       h('main', [

@@ -123,14 +123,18 @@ watch(
           source: 'system',
           createdAt: popup.createdAt ?? new Date().toISOString()
         }]);
+        const alert = popup.severity === 'emergency' || popup.severity === 'warning';
+        if (alert && inbox.items.some(item => item.id === popup.id && item.isRead)) return;
+
         notifications.addUserActionNotified(
           {
-            id: popup.id,
+            id: 'system:' + popup.id,
             title: popup.title,
             message: popup.description,
             type: notificationTypes[popup.severity]
           },
-          true
+          true,
+          alert ? popup : undefined
         );
       },
       items => inbox.merge(items)

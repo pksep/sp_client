@@ -1,9 +1,10 @@
 <template>
   <article
-    @click="emit('read')"
+    @click="!popup && !blocked && emit('read')"
     :data-severity="notification.severity"
     :class="{
       'modal-notification': true,
+      'modal-notification--popup': popup,
       'modal-notification--unread': !notification.isRead,
       'modal-notification--expanded': isExpanded
     }"
@@ -30,8 +31,9 @@
             <span
               class="modal-notification-author-name"
               :data-testid="`NotificationMessage-${notification.id}-AuthorName`"
-              >Системное</span
             >
+              {{ popup ? severityLabels[notification.severity] : 'Системное' }}
+            </span>
           </div>
         </div>
         <div
@@ -44,10 +46,19 @@
               :datetime="notification.createdAt"
               class="modal-notification-date-text"
               :data-testid="`NotificationMessage-${notification.id}-Date`"
-              >{{ getLocalDateAndTime(notification.createdAt, true) }}</time
+              >{{ getLocalDateAndTime(notification.createdAt) }}</time
             >
           </div>
         </div>
+        <button
+          v-if="popup"
+          class="modal-notification-close"
+          type="button"
+          aria-label="Закрыть уведомление"
+          @click.stop="emit('close')"
+        >
+          <YIcon name="cross-small" />
+        </button>
       </div>
 
       <div
@@ -77,7 +88,10 @@
             >{{ notification.title }}</span
           >
         </div>
-        <div class="modal-notification-description">
+        <div
+          v-if="notification.description"
+          class="modal-notification-description"
+        >
           <div
             ref="descriptionRef"
             class="modal-notification-description-text"
@@ -94,7 +108,7 @@
       </div>
       <div class="modal-notification-chevron-overlay">
         <YIcon
-          v-if="isOverflowing"
+          v-if="!popup && isOverflowing"
           class="modal-notification-chevron-btn"
           :class="{
             'modal-notification-chevron-btn--expanded': isExpanded
@@ -122,15 +136,17 @@
         v-if="!notification.isRead"
         class="modal-notification-action-button"
         :data-testid="`NotificationMessage-${notification.id}-ReadButton`"
+        :disabled="blocked"
         type="button"
         @click.stop="emit('read')"
       >
-        Отметить прочитанным
+        {{ popup ? 'Прочитать' : 'Отметить прочитанным' }}
       </button>
       <button
         v-if="canOpen"
         class="modal-notification-action-button"
         :data-testid="`NotificationMessage-${notification.id}-Open`"
+        :disabled="blocked"
         type="button"
         @click.stop="emit('open')"
       >
@@ -141,7 +157,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { IconNameEnum } from '@pksep/yui';
 import Avatar from '@/UI/Avatar/Avatar.vue';
 import {
@@ -150,9 +166,18 @@ import {
   type Severity
 } from '@/api/system-messages';
 import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
+import { useBackendConnectionStore } from '@/stores/backend-connection';
 
-const props = defineProps<{ notification: PopupMessage; canOpen: boolean }>();
-const emit = defineEmits<{ read: []; open: [] }>();
+const props = defineProps<{
+  notification: PopupMessage;
+  canOpen: boolean;
+  popup?: boolean;
+  busy?: boolean;
+}>();
+const emit = defineEmits<{ read: []; open: []; close: [] }>();
+
+const connection = useBackendConnectionStore();
+const blocked = computed(() => props.busy || connection.isBlocking);
 
 const icons: Record<Severity, IconNameEnum> = {
   info: IconNameEnum.info,
@@ -168,6 +193,7 @@ const isOverflowing = ref(false);
 let observer: ResizeObserver | undefined;
 
 function checkOverflow(): void {
+  if (props.popup) return;
   const element = descriptionRef.value;
   if (!element || !element.clientWidth) return;
 
@@ -183,6 +209,7 @@ function toggleExpand(): void {
 }
 
 onMounted(() => {
+  if (props.popup) return;
   observer = new ResizeObserver(checkOverflow);
   if (descriptionRef.value) observer.observe(descriptionRef.value);
   void document.fonts.ready.then(checkOverflow);
@@ -203,6 +230,7 @@ onBeforeUnmount(() => observer?.disconnect());
 <style scoped>
 .modal-notification {
   --notification-accent: var(--text-brand);
+  font-family: var(--app-font-family);
   min-height: 117px;
   height: auto;
   box-sizing: border-box;
@@ -449,5 +477,119 @@ onBeforeUnmount(() => observer?.disconnect());
 }
 .modal-notification-chevron-btn--expanded {
   transform: rotate(90deg);
+}
+
+.modal-notification--popup {
+  --alert-ink: color-mix(
+    in srgb,
+    var(--notification-accent) 36%,
+    var(--text-primary)
+  );
+  min-height: 0;
+  max-height: inherit;
+  cursor: default;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.modal-notification--popup .modal-notification-info,
+.modal-notification--popup .modal-notification-action-button-wrapper {
+  flex-shrink: 0;
+}
+
+.modal-notification--popup .modal-notification-container {
+  min-height: 0;
+  gap: 6px;
+}
+
+.modal-notification--popup .modal-notification-content {
+  cursor: default;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--text-secondary) transparent;
+}
+
+.modal-notification--popup .modal-notification-title,
+.modal-notification--popup .modal-notification-description {
+  flex-shrink: 0;
+}
+
+.modal-notification--popup .modal-notification-title-text,
+.modal-notification--popup .modal-notification-description-text {
+  white-space: normal;
+  max-height: none;
+  overflow-wrap: anywhere;
+}
+
+.modal-notification--popup .modal-notification-description {
+  padding-right: 0;
+  line-height: 1.4;
+}
+
+.modal-notification--popup .modal-notification-author-name,
+.modal-notification--popup .modal-notification-title-text {
+  color: var(--text-primary);
+}
+
+.modal-notification--popup .modal-notification-description-text {
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.modal-notification--popup .modal-notification-action-button {
+  color: var(--alert-ink);
+}
+
+.modal-notification--popup
+  .modal-notification-action-button:is(:hover, :focus-visible) {
+  color: var(--surface-overlay);
+  background: var(--alert-ink);
+  border-color: var(--alert-ink);
+}
+
+@media (max-width: 460px), (max-height: 720px) {
+  .modal-notification--popup {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .modal-notification--popup .modal-notification-avatar {
+    display: none;
+  }
+
+  .modal-notification--popup .modal-notification-date-text {
+    font-size: 12px;
+  }
+
+  .modal-notification--popup .modal-notification-title-text {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .modal-notification--popup .modal-notification-content {
+    gap: 2px;
+  }
+}
+
+.modal-notification-close {
+  display: grid;
+  place-items: center;
+  margin-left: 8px;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.modal-notification-close:hover {
+  background: var(--action-disabled-bg);
+}
+
+.modal-notification-action-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 </style>

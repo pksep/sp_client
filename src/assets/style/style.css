@@ -1,7 +1,7 @@
 @import url('./globals.css');
 
 #app {
-  font-family: 'Inter Variable', Avenir, Helvetica, Arial, sans-serif;
+  font-family: var(--app-font-family);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: subpixel-antialiased;
   position: relative;
@@ -10,6 +10,7 @@
 }
 
 :root {
+  --app-font-family: 'Inter Variable', Avenir, Helvetica, Arial, sans-serif;
   --accordion-button-background-color: var(--background-light-color);
   --accordion-button-color: var(--text-color);
   --accordion-button-hover-background-color: var(--primary-pressed-light-color);
