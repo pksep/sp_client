@@ -6,12 +6,13 @@ test.use({
   viewport: { width: 1366, height: 768 }
 });
 
-async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate } = {}) {
+async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate, startId = 3 } = {}) {
   const auth = { id: 1, role: 'operator', login: 'Fixture', token: 'fixture' };
   const writes = [];
   const plc = { actual: 0 };
   const entryRequests = [];
   const entries = [];
+  const verifications = [];
   const block = {
     id: 133, configurationId: 3, name: 'Двигатель',
     layout: { i: 'custom-motor', x: 0, y: 0, w: 17, h: 34 },
@@ -24,10 +25,10 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       { id: 'mode', type: 'toggle', span: 2, label: 'Тумблер', mode: 'writeVariable', variableId: 52 }
     ]
   };
-  await page.addInitScript(actor => {
+  await page.addInitScript(({ actor, startId }) => {
     localStorage.setItem('auth', JSON.stringify(actor));
-    localStorage.setItem('manual-mode-selected-configuration-id-v1:' + actor.id, '3');
-  }, auth);
+    localStorage.setItem('manual-mode-selected-configuration-id-v1:' + actor.id, String(startId));
+  }, { actor: auth, startId });
   await page.routeWebSocket('**/socket.io/**', () => {});
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request();
@@ -38,7 +39,9 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       '/api/system-settings': { workMode: null },
       '/api/variables': [{ id: 8, name: 'Частота', registerAddress: 10 }],
       '/api/manual-mode/configurations': [{ id: 1, name: 'Основная' }, { id: 3, name: 'test' }],
-      '/api/manual-mode/blocks': [block]
+      '/api/manual-mode/blocks': new URL(req.url()).searchParams.get('configurationId') === '1'
+        ? [{ ...block, id: 122, configurationId: 1, name: 'Другая панель' }]
+        : [block]
     };
     if (path === '/api/journals/auto/entry') {
       return route.fulfill({ json: { id: 41 } });
@@ -50,6 +53,12 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       const manualEntryKey = applyManualDefaults === true ? 'key' : undefined;
 
       return route.fulfill({ json: { id: 42, manualEntryKey } });
+    }
+    if (path.endsWith('/verify-entry')) {
+      verifications.push([path, req.postDataJSON()]);
+      if (plc.actual !== 31) return route.fulfill({ status: 409, json: { message: 'Нет актуального показания' } });
+
+      return route.fulfill({ json: { verified: true } });
     }
     if (path.endsWith('/apply-entry')) {
       entryRequests.push([req.method(), path, req.postDataJSON()]);
@@ -81,7 +90,7 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
 
   const panel = page.locator('.grid-stack-item[gs-id="custom-motor"]');
   return {
-    plc, writes, panel, entries, entryRequests,
+    plc, writes, panel, entries, entryRequests, verifications,
     on: panel.getByRole('button', { name: 'Вкл', exact: true }),
     off: panel.getByRole('button', { name: 'Выкл', exact: true }),
     accept: page.getByRole('button', { name: 'Применить и включить' })
@@ -195,4 +204,63 @@ test('занятый ручной режим не приводит к запис
   await expect(page).toHaveURL(/production\/auto/);
   expect(entryRequests).toEqual([]);
   expect(writes).toEqual([]);
+});
+
+test('ошибка Основной не блокирует test и сохраняется при возврате к Основной', async ({ page }) => {
+  const { writes, on, entryRequests, verifications } = await motorFixture(page, { reject: true, startId: 1 });
+  const selector = page.getByTestId('ManualMode-ConfigurationFilter');
+  const failure = page.getByRole('status').filter({ hasText: /Основная.*Запись отклонена/ });
+  await expect(failure).toBeVisible();
+  await failure.getByRole('button').click();
+  await selector.click();
+  await page.getByText('test', { exact: true }).last().click();
+  await expect(selector).toContainText('test');
+  await on.first().click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes).toEqual([['allow', true]]);
+  await selector.click();
+  await page.getByText('Основная', { exact: true }).last().click();
+  await expect(selector).toContainText('Основная');
+  await on.first().click();
+  await expect(failure).toBeVisible();
+  expect(writes).toEqual([['allow', true]]);
+  expect(entryRequests).toEqual([['POST', '/api/manual-mode/configurations/1/apply-entry', { key: 'key' }]]);
+  expect(verifications).toEqual([]);
+});
+
+test('после ручной записи включение доступно только после успешной сверки', async ({ page }) => {
+  const { writes, on, panel, entryRequests, verifications } = await motorFixture(page, { reject: true });
+  const failure = page.getByRole('status').filter({ hasText: 'Запись отклонена' });
+  await failure.getByRole('button').click();
+
+  for (const [before, value] of [[25, 30], [30, 31]]) {
+    await panel.getByRole('button', { name: String(before), exact: true }).click();
+    const input = page.locator('.operations-modal__value-input input:visible').first();
+    if (value === 30) {
+      await input.clear();
+      await input.blur();
+      await expect(input).toHaveValue('');
+      expect(writes).toEqual([]);
+    }
+    await input.fill(String(value));
+    await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+    await expect.poll(() => verifications.length).toBe(value - 29);
+    if (value === 30) {
+      const missing = page.getByRole('status').filter({ hasText: 'Нет актуального показания' });
+      await expect(missing).toBeVisible();
+      await missing.getByRole('button').click();
+      await on.first().click();
+      await expect(missing).toBeVisible();
+      expect(writes).toEqual([['Hz', 30]]);
+    }
+  }
+
+  await expect(page.getByRole('status').filter({ hasText: 'Параметры ручного режима подтверждены' })).toBeVisible();
+  await on.first().click();
+  await expect.poll(() => writes.length).toBe(3);
+  expect(writes).toEqual([['Hz', 30], ['Hz', 31], ['allow', true]]);
+  expect(entryRequests).toHaveLength(1);
+  expect(verifications.at(-1)).toEqual(['/api/manual-mode/configurations/3/verify-entry', {
+    corrections: [{ variableId: 8, value: 31 }]
+  }]);
 });

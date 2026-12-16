@@ -177,6 +177,92 @@ async function setup(page, initialTime = undefined) {
   return state;
 }
 
+test('переход из колокольчика выбирает секунду и точную системную запись на другой странице', async ({ page }) => {
+  await setup(page);
+
+  const at = new Date(2026, 11, 15, 0, 0, 1, 875);
+  const from = new Date(+at - 875);
+  const target = {
+    id: '9007199254740993',
+    createdAt: at.toISOString(),
+    title: 'Ошибка обмена',
+    description: 'Нет ответа',
+    severity: 'warning',
+    isRead: false
+  };
+  const other = { ...target, id: '9007199254740992', isRead: true };
+  const requests = [];
+  const reads = [];
+
+  await page.route('**/api/system-messages/feed', route => route.fulfill({
+    json: { cursor: target.id, messages: [], history: [target, other] }
+  }));
+  await page.route('**/api/system-messages/feed/*/read', route => {
+    reads.push(route.request().url().split('/').at(-2));
+
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/system-messages/history?**', route => {
+    const params = new URL(route.request().url()).searchParams;
+    const part = params.get('part');
+    requests.push(Object.fromEntries(params));
+
+    if (part === 'messages') {
+      const rows = Array.from({ length: 18 }, (_, i) => ({
+        ...target, id: String(i + 1), source: 'system'
+      }));
+      rows.push({ ...target, source: 'system' });
+
+      return route.fulfill({ json: { rows, more: false } });
+    }
+
+    return route.fulfill({ json: {
+      activity: { events: [], sessions: [], variables: [] },
+      outputs: [],
+      actions: { rows: [], more: false },
+      messages: {
+        rows: [{ ...target, source: 'auto' }, { ...other, source: 'system' }],
+        more: true
+      }
+    } });
+  });
+
+  await page.goto('/');
+  const bell = page.getByTestId('Header-UserMenu-Notification');
+  const modal = page.getByRole('dialog', { name: 'Системные сообщения' });
+  await bell.click();
+  await modal.getByTestId('NotificationMessage-' + target.id + '-Open').click();
+  await expect(modal).toBeHidden();
+  await expect(page).toHaveURL(/\/monitoring$/);
+  await expect(page.getByLabel('Дата истории')).toHaveValue('2026-12-15');
+  await expect(page.getByTestId('MonitoringHistory')).toHaveAttribute('aria-valuenow', '1');
+
+  const panel = page.getByTestId('Monitor-Messages');
+  const selected = panel.locator('tr[aria-current="true"]');
+  await expect(selected).toHaveCount(1);
+  await expect(selected).toBeInViewport();
+  await expect(panel.locator('tbody tr').last()).toHaveAttribute('aria-current', 'true');
+  await expect(selected).toHaveCSS('outline-style', 'solid');
+  expect(requests.map(query => query.part)).toEqual(['period', 'messages']);
+  expect(requests[1].page).toBe('2');
+  for (const query of requests) {
+    expect(query.from).toBe(from.toISOString());
+    expect(query.to).toBe(new Date(+from + 1000).toISOString());
+  }
+  await expect.poll(() => reads).toEqual([target.id]);
+
+  await bell.click();
+  await modal.getByTestId('NotificationMessage-' + other.id + '-Open').click();
+  await expect(panel.locator('tbody tr')).toHaveCount(2);
+  await expect(panel.locator('tbody tr').last()).toHaveAttribute('aria-current', 'true');
+  await expect(selected).toHaveCount(1);
+  expect(reads).toEqual([target.id]);
+
+  await page.getByTestId('Monitor-Now').click();
+  await expect(page.getByTestId('LiveMonitor')).toBeVisible();
+  await expect(selected).toHaveCount(0);
+});
+
 test('график из входов и выходов обновляется только для открытой переменной', async ({
   page
 }) => {

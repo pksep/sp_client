@@ -253,13 +253,6 @@ async function save({
   margin-bottom: 16px;
 }
 
-.message-fields :deep(fieldset.input-yui-kit) {
-  background-color: var(
-    --surface-input-secondary,
-    var(--background-light-color)
-  );
-}
-
 .message-action {
   display: grid;
   gap: 8px;

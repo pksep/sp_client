@@ -27,6 +27,7 @@ async function fixture(page, role) {
       '/api/journals/auto/entry': { id: 11 },
       '/api/journals/manual/entry': { id: 12 },
       '/api/system-settings': { workMode: null },
+      '/api/users/1': { ...user, initial: 'Иванов И.И.', requisites: [], note: '' },
       '/api/users/pagination/all': { rows: [], count: 0 },
       '/api/stop-button/settings/readiness': { ready: true },
       '/api/automatic-mode': cycles.filter(c => c.isTest === (url.searchParams.get('isTest') === 'true')),
@@ -707,6 +708,34 @@ test('копия теста остаётся в своём редакторе, �
   const request = page.waitForRequest('**/api/automatic-mode/order', { timeout: 8000 });
   await first.dragTo(second, { targetPosition: { x: 10, y: 29 } });
   expect((await request).postDataJSON()).toEqual({ isTest: false, ids: [5, 6] });
+});
+
+test('поля профиля сохраняют фон названия и описания цикла при вводе', async ({ page }) => {
+  await fixture(page, 'admin');
+  await page.goto('/settings/cycles/editor/0');
+  await page.getByTestId('CycleEditor-DescriptionToggle').click();
+
+  const blue = 'rgb(248, 249, 253)';
+
+  await expect(page.getByTestId('CycleEditor-Name')).toHaveCSS('background-color', blue);
+  await expect(page.getByTestId('CycleEditor-Description').locator('textarea')).toHaveCSS('background-color', blue);
+  await page.goto('/profile/1');
+
+  const profile = page.locator('.users-block');
+  const name = profile.getByPlaceholder('Введите ФИО');
+  const note = profile.getByPlaceholder('Введите примечание');
+
+  await expect(name).toHaveValue('Иванов И.И.');
+  await expect(note).toBeVisible();
+  await name.focus();
+
+  for (const field of await profile.locator('fieldset.input-yui-kit:has(:read-write)').all()) {
+    await expect(field).toHaveCSS('background-color', blue);
+  }
+
+  await note.fill('Текст примечания');
+  await expect(note).toHaveCSS('background-color', blue);
+  await expect(profile.locator('.select-list-yui-kit__current').first()).toHaveCSS('background-color', blue);
 });
 
 test('список должностей укладывается в поле на узком экране', async ({ page }) => {

@@ -579,7 +579,7 @@ const getNumberControlValue = (control: ManualModeNumberInputControl) =>
     : control.variableId !== undefined &&
         props.numberValues[control.variableId] !== undefined
       ? props.numberValues[control.variableId]
-      : control.defaultValue ?? 0;
+      : control.defaultValue;
 
 const getWatchControlValue = (control: ManualModeWatchValueControl): number | string | null | undefined =>
   control.systemBinding &&

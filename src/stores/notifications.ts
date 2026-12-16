@@ -5,6 +5,7 @@ import type { AddUserActionNotifiedDto } from '@/stores/dto/notifications/notifi
 
 interface ActiveNotification extends AddUserActionNotifiedDto {
   pushKey: number;
+  persistent: boolean;
 }
 
 export const useNotificationsStore = defineStore('notifications', {
@@ -46,19 +47,22 @@ export const useNotificationsStore = defineStore('notifications', {
 
       const queue = this._userActionNotified;
       const index = queue.findIndex(item => item.id === action.id);
+      const persistent = distinctOccurrence ||
+        ['w', 'e', 'Предупреждение', 'Ошибка', 'Авария'].includes(action.type);
       if (
         index < 0 &&
         !distinctOccurrence &&
-        queue.at(-1)?.message === action.message
-      )
-        return;
+        queue.some(item => item.type === action.type &&
+          item.title === action.title && item.message === action.message)
+      ) return;
 
       const pushKey = ++this.nextPushKey;
-      const notification = { ...action, pushKey };
+      const notification = { ...action, pushKey, persistent };
       if (index >= 0) {
         queue.splice(index, 1, notification);
       } else {
-        if (queue.length >= 4) queue.shift();
+        // Не вытесняем непрочитанные сообщения новыми или краткими подтверждениями.
+        if (!persistent && queue.length >= 4) return;
         queue.push(notification);
       }
     },

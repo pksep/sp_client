@@ -10,6 +10,7 @@ export function newestFirst(a: LiveMessage, b: LiveMessage): number {
 // Снятие уведомления и переход на другую страницу его не очищают.
 export const useMonitorMessages = defineStore('monitor-messages', () => {
   const rows = shallowRef<LiveMessage[]>([]);
+  const pendingMessage = shallowRef<{ id: string; at: number }>();
   const seen = new Set<string>();
   let nextId = 0;
   let cursor: string | undefined;
@@ -45,6 +46,7 @@ export const useMonitorMessages = defineStore('monitor-messages', () => {
   }
 
   function reset(): void {
+    pendingMessage.value = undefined;
     rows.value = [];
     seen.clear();
     cursor = undefined;
@@ -59,5 +61,5 @@ export const useMonitorMessages = defineStore('monitor-messages', () => {
     append(batch);
   }
 
-  return { rows, record, append, reset, readCursor, accept };
+  return { rows, pendingMessage, record, append, reset, readCursor, accept };
 });

@@ -35,6 +35,7 @@
         :state="state"
         :variable-units="variableUnits"
         :workspace-columns="readonlyWorkspaceColumns"
+        @number-written="handleNumberWritten"
         @down="handleDown"
         @stop="handleStop"
         @up="handleUp"
@@ -74,6 +75,7 @@ import {
 } from './manual-mode-layout';
 import type {
   ManualModeBlock,
+  ManualModeControlValuePayload,
   ManualModeControl
 } from '@/api/manual-mode-blocks';
 import { getVariableUnitLabel } from '@/stores/interfaces/variable';
@@ -87,7 +89,18 @@ const entryKey = route.meta.manualEntryKey;
 delete route.meta.manualEntryKey;
 
 const applyingEntry = ref(entryKey !== undefined);
-const entryError = ref('');
+// Только один явный вход за время жизни страницы. Его ошибка относится
+// к выбранной при входе конфигурации. Ошибка доступа относится ко всей вкладке.
+const accessError = ref('');
+const failedConfiguration = ref<number | null>(null);
+const parameterError = ref('');
+const entryError = computed(() => accessError.value || (
+  failedConfiguration.value === manualModeBlocksStore.selectedConfigurationId
+    ? parameterError.value
+    : ''
+));
+const corrections = new Map<number, number>();
+let verification: AbortController | undefined;
 const entryController = new AbortController();
 let disposed = false;
 
@@ -109,6 +122,7 @@ watch(
 onBeforeRouteLeave(cancelEntry);
 onBeforeUnmount((): void => {
   disposed = true;
+  verification?.abort();
   cancelEntry();
   window.removeEventListener('pagehide', cancelEntry);
   document.removeEventListener('visibilitychange', checkVisibility);
@@ -239,7 +253,7 @@ const loadManualModeConfiguration = async (
   configurationId: number
 ): Promise<void> => {
   applyBlocks([]);
-  const blocks = await manualModeBlocksStore.fetchBlocks(configurationId);
+  const blocks = await useManualModeBlocksApi().fetchBlocks(configurationId);
 
   if (manualModeBlocksStore.selectedConfigurationId === configurationId) {
     applyBlocks(blocks);
@@ -259,6 +273,7 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
 
   if (!manualModeBlocksStore.selectConfiguration(configurationId)) return;
 
+  verification?.abort();
   try {
     await loadManualModeConfiguration(configurationId);
   } catch (error) {
@@ -272,6 +287,47 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
     );
   }
 };
+
+function reportParameterError(configurationId: number, reason: string): void {
+  const configuration = manualModeBlocksStore.configurations.find(item => item.id === configurationId);
+  failedConfiguration.value = configurationId;
+  parameterError.value = `Не удалось применить параметры ручного режима «${configuration?.name ?? configurationId}». ${reason}`;
+  showMessage('', parameterError.value, 'e');
+}
+
+async function handleNumberWritten(
+  configurationId: number,
+  correction: ManualModeControlValuePayload
+): Promise<void> {
+  if (
+    disposed || accessError.value ||
+    configurationId !== failedConfiguration.value ||
+    configurationId !== manualModeBlocksStore.selectedConfigurationId
+  ) return;
+
+  corrections.set(correction.variableId, correction.value);
+  verification?.abort();
+  const controller = new AbortController();
+  verification = controller;
+
+  try {
+    await useManualModeBlocksApi().verifyEntry(
+      configurationId,
+      Array.from(corrections, ([variableId, value]) => ({ variableId, value })),
+      controller.signal
+    );
+    if (controller.signal.aborted || disposed) return;
+
+    parameterError.value = '';
+    failedConfiguration.value = null;
+    corrections.clear();
+    showMessage('', 'Параметры ручного режима подтверждены', 's');
+  } catch (error) {
+    if (controller.signal.aborted || disposed) return;
+
+    reportParameterError(configurationId, getErrorMessage(error, 'Нет подтверждения от сервера'));
+  }
+}
 
 async function initializeBlocks(configurationId: number): Promise<void> {
   if (disposed) return;
@@ -296,7 +352,6 @@ async function initializeBlocks(configurationId: number): Promise<void> {
     if (disposed) return;
     if (entryController.signal.aborted) throw new Error('Переход прерван');
 
-    manualModeBlocksStore.setBlocks(blocks);
     applyBlocks(blocks);
   } catch (error) {
     if (disposed) return;
@@ -305,9 +360,12 @@ async function initializeBlocks(configurationId: number): Promise<void> {
       ? 'Переход прерван'
       : getErrorMessage(error, 'Нет подтверждения от сервера');
 
-    entryError.value =
-      'Не удалось применить параметры ручного режима. ' + reason;
-    showMessage('', entryError.value, 'e');
+    if (!entryKey || entryController.signal.aborted) {
+      accessError.value = reason;
+      showMessage('', reason, 'e');
+    } else {
+      reportParameterError(configurationId, reason);
+    }
     await loadManualModeConfiguration(configurationId);
   }
 }
@@ -320,7 +378,7 @@ onMounted(async (): Promise<void> => {
     await manualModeBlocksStore.fetchConfigurations();
     if (disposed) return;
 
-    const configurationId = manualModeBlocksStore.selectedConfigurationId;
+    const configurationId = manualModeBlocksStore.restoreSelectedConfiguration();
 
     if (configurationId === null) {
       throw new Error('Нет доступных конфигураций ручного режима');
@@ -348,7 +406,7 @@ onMounted(async (): Promise<void> => {
       error,
       'Не удалось загрузить панель ручного режима'
     );
-    if (applyingEntry.value) entryError.value = message;
+    if (applyingEntry.value) accessError.value = message;
     showMessage('', message, 'e');
   } finally {
     applyingEntry.value = false;

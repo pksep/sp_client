@@ -40,6 +40,21 @@ test('находит и выбирает переменную аварийног
   await expect.poll(() => saved?.outputs[0].variableId).toBe(7);
 });
 
+test('поля входа и пароля сохраняют системный фон при фокусе', async ({ page }) => {
+  await page.route('**/api/**', route => route.fulfill({ json: [] }));
+  await page.goto('/');
+
+  const form = page.getByTestId('LoginForm-Block');
+
+  await expect(form.locator('input[type="password"]')).toBeVisible();
+  await expect(form.locator('input[type="text"]').first()).toBeVisible();
+
+  for (const field of await form.locator('fieldset.input-yui-kit:has(:read-write)').all()) {
+    await field.locator('input').first().focus();
+    await expect(field).toHaveCSS('background-color', 'rgb(248, 249, 253)');
+  }
+});
+
 test('factory password protects each settings page and its configuration requests', async ({
   context,
   page,
@@ -82,14 +97,10 @@ test('factory password protects each settings page and its configuration request
     ).toBe(403);
 
     await page.goto('/testing');
-    const testingTable = page
-      .getByTestId('EquipmentTesting')
-      .getByRole('table');
-    await expect(testingTable.getByRole('columnheader')).toHaveCount(7);
+    const testing = page.getByTestId('CycleTesting');
+    await expect(testing).toBeVisible();
     await expect(page.getByTestId('FactorySettings-Dialog')).toHaveCount(0);
-    await expect(
-      page.getByTestId('EquipmentTesting').getByRole('alert')
-    ).toHaveCount(0);
+    await expect(testing.getByRole('alert')).toHaveCount(0);
 
     const field = page.locator('input[type=password]');
     const protectedRequests = [];
@@ -107,6 +118,9 @@ test('factory password protects each settings page and its configuration request
     await page.goto('/settings');
     await page.getByTestId('SettingsPage-Link-ControlValve').click();
     await expect(field).toBeVisible();
+    await expect(page.getByTestId('FactorySettings-Password')).toHaveCSS(
+      'background-color', 'rgb(248, 249, 253)'
+    );
     await field.fill('incorrect-password-for-test');
     await field.press('Enter');
     await expect(

@@ -8,8 +8,6 @@ export class RouterSseEvents {
   #watchingPaths: string[] = [];
 
   removeListeners(): void {
-    useNotificationsStore().removeAllUserActionNotified();
-
     this.#eventSSEListeners.forEach(el => el.close());
 
     this.#eventSSEListeners.length = 0;

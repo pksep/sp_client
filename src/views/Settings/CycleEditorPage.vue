@@ -1233,11 +1233,6 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-.cycle-editor-page__details-panel :deep(fieldset.input-yui-kit),
-.cycle-editor-page__details-panel :deep(textarea) {
-  background-color: var(--surface-input-secondary, #eef4ff);
-}
-
 .cycle-editor-page__details-panel {
   display: flex;
   flex-direction: column;

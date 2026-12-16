@@ -27,7 +27,7 @@
         class="operation-value-input__button"
         type="button"
         :data-testid="`${dataTestid}-DownButton`"
-        :disabled="disabled || parseOperationNumber(draft) === 0"
+        :disabled="disabled || parseOperationNumber(draft) <= (min ?? 0)"
         @click="stepValue(-1)"
         @mousedown.prevent
       >
@@ -43,13 +43,16 @@ import { Input as YInput, Icon as YIcon, IconNameEnum } from '@pksep/yui';
 import { parseOperationNumber } from '@/utils/operation-validation';
 
 const props = defineProps<{
-  modelValue: number;
+  modelValue?: number;
+  optional?: boolean;
+  min?: number;
   dataTestid: string;
   disabled?: boolean;
 }>();
 
 const emit = defineEmits<{
   (event: 'update:modelValue', value: number): void;
+  (event: 'clear'): void;
 }>();
 
 const draft = ref(
@@ -68,13 +71,19 @@ watch(
 const updateDraft = (value: string): void => {
   draft.value = value;
 
+  if (props.optional && !value.trim()) {
+    emit('clear');
+
+    return;
+  }
+
   emit('update:modelValue', parseOperationNumber(value));
 };
 
 const stepValue = (step: number): void => {
   const currentValue = parseOperationNumber(draft.value);
   const value = Math.max(
-    0,
+    props.min ?? 0,
     (Number.isFinite(currentValue) ? currentValue : 0) + step
   );
 

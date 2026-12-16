@@ -48,6 +48,31 @@ async function setup(page) {
   return saved;
 }
 
+for (const [name, path, button, selector] of [
+  ['переменной', 'variables', 'VariablesPage-CreateBtn', '.variable-edit-modal'],
+  ['контроллера', 'plc', 'PlcPage-CreateBtn', '.plc-edit-modal']
+]) {
+  test(`поля в окне создания ${name} используют общий голубой фон`, async ({ page }) => {
+    await setup(page);
+    await page.goto('/settings/' + path);
+    await page.getByTestId(button).click();
+
+    const modal = page.locator(selector);
+    const blue = 'rgb(248, 249, 253)';
+
+    await expect(modal.getByPlaceholder('Введите название')).toBeEditable();
+    await expect(modal.locator('fieldset.input-yui-kit_number').first()).toHaveCSS('background-color', blue);
+
+    if (path === 'variables') {
+      await expect(modal.locator('textarea')).toHaveCSS('background-color', blue);
+    }
+
+    for (const field of await modal.locator('fieldset.input-yui-kit:has(:read-write)').all()) {
+      await expect(field).toHaveCSS('background-color', blue);
+    }
+  });
+}
+
 test('overlap shows the other name and range, cancel preserves input, consent applies once', async ({ page }) => {
   const saved = await setup(page);
   await page.goto('/settings/variables');

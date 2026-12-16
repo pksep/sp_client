@@ -115,16 +115,26 @@
     </div>
 
     <div
-      v-if="!notification.isRead"
+      v-if="canOpen || !notification.isRead"
       class="modal-notification-action-button-wrapper"
     >
       <button
+        v-if="!notification.isRead"
         class="modal-notification-action-button"
         :data-testid="`NotificationMessage-${notification.id}-ReadButton`"
         type="button"
         @click.stop="emit('read')"
       >
         Отметить прочитанным
+      </button>
+      <button
+        v-if="canOpen"
+        class="modal-notification-action-button"
+        :data-testid="`NotificationMessage-${notification.id}-Open`"
+        type="button"
+        @click.stop="emit('open')"
+      >
+        Перейти
       </button>
     </div>
   </article>
@@ -141,8 +151,8 @@ import {
 } from '@/api/system-messages';
 import { getLocalDateAndTime } from '@/utils/date/date-to-locale';
 
-const props = defineProps<{ notification: PopupMessage }>();
-const emit = defineEmits<{ read: [] }>();
+const props = defineProps<{ notification: PopupMessage; canOpen: boolean }>();
+const emit = defineEmits<{ read: []; open: [] }>();
 
 const icons: Record<Severity, IconNameEnum> = {
   info: IconNameEnum.info,
@@ -194,7 +204,6 @@ onBeforeUnmount(() => observer?.disconnect());
 .modal-notification {
   --notification-accent: var(--text-brand);
   min-height: 117px;
-  max-height: 147px;
   height: auto;
   box-sizing: border-box;
   display: flex;
@@ -231,19 +240,10 @@ onBeforeUnmount(() => observer?.disconnect());
   );
   border-width: 1px;
   min-height: 147px;
-  max-height: 190px;
 }
 
 .modal-notification--expanded {
-  height: auto;
-  min-height: 117px;
-  max-height: none;
   overflow: visible;
-}
-
-.modal-notification--expanded.modal-notification--unread {
-  min-height: 147px;
-  max-height: none;
 }
 
 .modal-notification-info {
@@ -392,7 +392,10 @@ onBeforeUnmount(() => observer?.disconnect());
 
 .modal-notification-action-button-wrapper {
   display: flex;
-  align-self: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
 }
 
 .modal-notification-action-button {
@@ -408,7 +411,8 @@ onBeforeUnmount(() => observer?.disconnect());
   user-select: none;
 }
 
-.modal-notification-action-button:hover {
+.modal-notification-action-button:hover,
+.modal-notification-action-button:focus-visible {
   background: var(--notification-accent);
   border-color: var(--notification-accent);
   color: var(--surface-overlay);

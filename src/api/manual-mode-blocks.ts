@@ -343,6 +343,23 @@ const useManualModeBlocksApi = () => {
     return blocks.map(normalizeBlock);
   };
 
+  const verifyEntry = async (
+    configurationId: number,
+    corrections: ManualModeControlValuePayload[],
+    signal: AbortSignal
+  ): Promise<void> => {
+    const result = await serverApi.post<{ verified?: boolean }>(
+      `/manual-mode/configurations/${configurationId}/verify-entry`,
+      { corrections },
+      { parsed: true, requset: { signal } }
+    );
+
+    if (!result || typeof result !== 'object' ||
+      !('verified' in result) || result.verified !== true) {
+      throw new Error('Сервер не подтвердил параметры ручного режима');
+    }
+  };
+
   const fetchConfigurations = async (): Promise<ManualModeConfiguration[]> => {
     return (await serverApi.get('/manual-mode/configurations', {
       parsed: true
@@ -456,6 +473,7 @@ const useManualModeBlocksApi = () => {
   return {
     fetchConfigurations,
     applyEntry,
+    verifyEntry,
     createConfiguration,
     deleteConfiguration,
     fetchBlocks,
