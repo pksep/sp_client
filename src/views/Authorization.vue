@@ -359,6 +359,12 @@ main.authorization:has(.authorization__toolbar) {
   padding-bottom: calc(var(--max-padding) + var(--toolbar-height));
 }
 
+@media (pointer: coarse) {
+  main.authorization :deep(input.input-yui-kit__input) {
+    font-size: 16px;
+  }
+}
+
 section.authorization__block {
   border-radius: 25px;
   padding: 45px 10px;

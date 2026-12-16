@@ -64,6 +64,31 @@ test('пароль совпадает по высоте с полями вход
   }
 });
 
+test.describe('Вход на сенсорном экране', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('при фокусе текст остаётся крупным без изменения высоты полей', async ({
+    page
+  }) => {
+    await page.goto('/');
+    const form = page.getByTestId('LoginForm-Block');
+    const password = form.getByPlaceholder('Введите пароль');
+    const fields = form.locator(
+      '.filter__header, fieldset.authorization__input'
+    );
+
+    await expect(password).toBeVisible();
+    const { height } = await fields.first().boundingBox();
+
+    await password.focus();
+    await expect(password).toBeFocused();
+    for (const field of await fields.all()) {
+      await expect(field.locator('input')).toHaveCSS('font-size', '16px');
+      expect((await field.boundingBox()).height).toBe(height);
+    }
+  });
+});
+
 test('смена телефона сохраняет сеанс до его реального завершения', async ({
   page
 }) => {
