@@ -103,6 +103,7 @@ type HistoryState = {
   cycles: Readonly<Ref<string>>;
   panel: Readonly<Ref<LivePanel | undefined>>;
   messages: Readonly<Ref<LiveMessage[]>>;
+  highlightedMessage: Readonly<Ref<LiveMessage | undefined>>;
   messagePage: Ref<number>;
   actionPage: Ref<number>;
   moreMessages: Readonly<Ref<boolean>>;
@@ -122,18 +123,22 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const pinned = computed(() => pinnedDate.value !== undefined);
   const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
+  const messageId = ref<string>();
 
   function selectDate(value: string): void {
+    messageId.value = undefined;
     pinnedDate.value = value;
     selection.value = null;
   }
 
   function selectRange(value: MonitorRange | null): void {
+    messageId.value = undefined;
     pinnedDate.value = date.value;
     selection.value = value;
   }
 
   function followNow(): void {
+    messageId.value = undefined;
     pinnedDate.value = undefined;
     selection.value = null;
   }
@@ -256,6 +261,45 @@ export function useMonitorHistory(now: () => number): HistoryState {
     }
   }
 
+  function isTarget(row: LiveMessage): boolean {
+    return row.source === 'system' && row.id === messageId.value;
+  }
+
+  async function locateMessage(
+    first: Page<LiveMessage>,
+    bounds: MonitorRange,
+    signal: AbortSignal
+  ): Promise<Page<LiveMessage>> {
+    let batch = first;
+    let page = 1;
+    let lastKey: string | undefined;
+
+    while (!signal.aborted) {
+      if (batch.rows.some(isTarget)) {
+        messagePage.value = page;
+        return batch;
+      }
+
+      const last = batch.rows.at(-1);
+      if (!last || !batch.more) break;
+
+      // При совпадении времени нескольких записей ищем по источнику и номеру.
+      const key = last.source + ':' + last.id;
+      if (key === lastKey) throw new Error('Страница сообщений повторилась');
+
+      lastKey = key;
+      page += 1;
+      messageCeilings.set(page, Date.parse(last.createdAt));
+      batch = await read<Page<LiveMessage>>(bounds, signal, 'messages', page);
+    }
+
+    if (!signal.aborted) {
+      showMessage('', 'Сообщение не найдено в истории мониторинга', 'w');
+    }
+
+    return first;
+  }
+
   async function load(): Promise<void> {
     const current = new AbortController();
     request = current;
@@ -264,6 +308,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
     try {
       const response = await read<HistoryData>(bounds, current.signal);
       if (current.signal.aborted) return;
+      if (messageId.value) {
+        response.messages = await locateMessage(
+          response.messages,
+          bounds,
+          current.signal
+        );
+        if (current.signal.aborted) return;
+      }
+
       if (!selection.value) overview.value = response;
       data.value = response;
     } catch {
@@ -337,6 +390,20 @@ export function useMonitorHistory(now: () => number): HistoryState {
     overview.value = undefined;
   });
   watch([pinnedDate, selection], refresh);
+  watch(
+    () => log.pendingMessage,
+    target => {
+      if (!target) return;
+
+      log.pendingMessage = undefined;
+      const from = Math.floor(target.at / 1000) * 1000;
+
+      messageId.value = target.id;
+      pinnedDate.value = localDate(from);
+      selection.value = { from, to: from + 1000 };
+    },
+    { immediate: true }
+  );
   onBeforeUnmount(cancel);
 
   return {
@@ -356,6 +423,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     busy,
     failed,
     series,
+    highlightedMessage: computed(() => data.value?.messages.rows.find(isTarget)),
     messages: computed(() => {
       const current = data.value?.messages;
       if (!current) return [];

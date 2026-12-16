@@ -143,7 +143,11 @@
               </button>
             </div>
           </div>
-          <div :key="archive.messagePage" class="monitor__scroll">
+          <div
+            :key="archive.messagePage"
+            ref="messageList"
+            class="monitor__scroll"
+          >
             <table aria-label="Сообщения">
               <thead>
                 <tr>
@@ -156,6 +160,7 @@
                 <tr
                   v-for="row in history ? archive.messages : live.messages"
                   :key="row.source + row.id"
+                  :aria-current="row === archive.highlightedMessage || undefined"
                 >
                   <YTableTd class="monitor__time">
                     <time :datetime="row.createdAt">
@@ -423,6 +428,7 @@ const currentPoint = computed(() => {
   return { from, to: from + 1000 };
 });
 const sessionId = ref<number>();
+const messageList = ref<HTMLElement>();
 const selected = ref<LiveReading>();
 const panel = computed(() =>
   history.value
@@ -498,6 +504,18 @@ function closeDetails(): void {
 }
 
 watch(history, closeDetails);
+
+watch(
+  timeline.highlightedMessage,
+  message => {
+    if (!message) return;
+
+    messageList.value
+      ?.querySelector('tr[aria-current="true"]')
+      ?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  },
+  { flush: 'post' }
+);
 
 watch(panel, (current, previous) => {
   const row = selected.value;
@@ -705,6 +723,14 @@ watch(panel, (current, previous) => {
 }
 .monitor__messages tbody tr {
   border-bottom: 1px solid var(--border-table);
+}
+.monitor__messages tr[aria-current='true'] {
+  background: var(--primary-pressed-light-color);
+  outline: 2px solid var(--primary-color);
+  outline-offset: -2px;
+}
+.monitor__messages tr[aria-current='true'] td {
+  background: transparent;
 }
 .monitor__messages tbody td {
   border: none;
