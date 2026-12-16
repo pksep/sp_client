@@ -129,8 +129,14 @@ test('смена телефона сохраняет сеанс до его ре
   const phone = page.getByPlaceholder('Введите номер', { exact: true }).first();
   const number = '79100001122';
 
+  await expect(
+    page.getByPlaceholder('Введите логин', { exact: true })
+  ).toHaveValue(employee.login);
   await expect(page.getByTestId('ProfilePage-Component-Loader')).toBeHidden();
+  await phone.click();
   await phone.fill(number);
+  await expect(phone).toHaveValue(number);
+
   const saved = page.waitForResponse('**/api/users/update');
   await page.getByTestId('UsersBlock-Bottom-Save').click();
   expect((await saved).ok()).toBe(true);
