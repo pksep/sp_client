@@ -266,6 +266,98 @@ test.describe('Карточки системных сообщений', () => {
     expect(reads).toEqual([alarm.id, warning.id]);
   });
 
+  test('карточки работают поверх создания действия и вложенного выбора переменной', async ({
+    page
+  }) => {
+    await setup(page);
+    await page.goto('/settings/operations');
+    await page.getByTestId('OperationsPage-CreateBtn').click();
+    const name = page.getByPlaceholder('Введите название', { exact: true });
+    await name.fill('Черновик оператора');
+
+    const reads = [];
+    const warning = {
+      ...fault,
+      id: '9007199254740996',
+      severity: 'warning',
+      title: 'Ошибка обмена с ПЛК',
+      description: 'Общий опрос показаний, Timeout, адрес 16409'
+    };
+    const another = { ...fault, id: '9007199254740997' };
+    await page.route('**/api/system-messages/feed/*/read', route => {
+      reads.push(route.request().url().split('/').at(-2));
+
+      return route.fulfill({ status: 204 });
+    });
+    await page.route('**/api/system-messages/history?**', route =>
+      route.fulfill({
+        json: {
+          activity: { events: [], sessions: [], variables: [] },
+          outputs: [],
+          actions: { rows: [], more: false },
+          messages: { rows: [{ ...fault, source: 'system' }], more: false }
+        }
+      })
+    );
+    await deliver(page, [fault, warning, another]);
+
+    const close = page.getByTestId('NotificationPushMessage-' + another.id);
+    const read = page.getByTestId('NotificationPushMessage-' + warning.id);
+    const open = page.getByTestId('NotificationPushMessage-' + fault.id);
+    await expect(close).toBeVisible();
+    await close.getByLabel('Закрыть уведомление').click({ timeout: 4500 });
+    await expect(close).toBeHidden();
+    expect(reads).toEqual([]);
+    await expect(name).toHaveValue('Черновик оператора');
+
+    await page.getByTestId('OperationsModal-AddVarResult').click();
+    const cancel = page.getByTestId('OperationsModal-AddVariableCancel');
+    await expect(cancel).toBeVisible();
+    await read
+      .getByRole('button', { name: 'Прочитать' })
+      .click({ timeout: 4500 });
+    await expect(read).toBeHidden();
+    expect(reads).toEqual([warning.id]);
+    await cancel.click();
+    await expect(name).toHaveValue('Черновик оператора');
+
+    await open
+      .getByRole('button', { name: 'Перейти' })
+      .click({ timeout: 4500 });
+    await expect(page).toHaveURL(/\/monitoring$/);
+    await expect(
+      page.getByTestId('Monitor-Messages').locator('tr[aria-current="true"]')
+    ).toContainText(fault.title);
+    await expect(open).toBeHidden();
+    expect(reads).toEqual([warning.id, fault.id]);
+  });
+
+  test('уже показанная карточка остаётся над новым окном и всплывающим списком', async ({
+    page
+  }) => {
+    await setup(page);
+    await page.goto('/settings/operations');
+    await deliver(page, [fault]);
+    const card = page.getByTestId('NotificationPushMessage-' + fault.id);
+    await expect(card).toBeVisible();
+    await page.getByTestId('OperationsPage-CreateBtn').click();
+    const editor = page.locator('dialog.operations-modal[open]');
+    await expect(editor).toBeVisible();
+    await expect(card).toBeVisible();
+
+    await editor.evaluate(dialog => {
+      const popup = document.createElement('div');
+      popup.popover = 'manual';
+      popup.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh';
+      dialog.append(popup);
+      popup.showPopover();
+    });
+    await card.getByLabel('Закрыть уведомление').click({ timeout: 4500 });
+    await expect(card).toBeHidden();
+    await expect(editor).toBeVisible();
+    await expect(editor.locator(':popover-open')).toHaveCount(1);
+  });
+
   test('замена цели и отсутствие строки сохраняют аварию непрочитанной', async ({
     page
   }) => {

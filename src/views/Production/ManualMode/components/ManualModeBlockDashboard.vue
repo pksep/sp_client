@@ -447,6 +447,7 @@
                   :system-watch-values="getRuntimeSystemWatchValues(item.i)"
                   :toggle-values="getRuntimeToggleValues(item.i)"
                   :variable-units="variableUnits"
+                  :last-watch-values="lastWatchValues[item.i]"
                   :watch-values="getRuntimeWatchValues(item.i)"
                   @delete-control="
                     controlId =>
@@ -1007,6 +1008,14 @@ const runtimeNumberValues = reactive<Record<string, Record<number, number>>>(
 const runtimeWatchValues = reactive<
   Record<string, Record<number, number | null>>
 >({});
+
+// Этот снимок нужен только для подписи на экране. Управление его не читает.
+const lastWatchValues = reactive<
+  Record<string, Record<number, { value: number; received: string }>>
+>({});
+
+const refreshedAt = new Map<string, number>();
+
 const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
   {}
 );
@@ -1047,7 +1056,7 @@ const getPendingRuntimeControlIds = (widgetId: string) =>
 const getRuntimeNumberValues = (widgetId: string) =>
   runtimeNumberValues[widgetId] ?? {};
 
-const getRuntimeWatchValues = (widgetId: string) =>
+const getRuntimeWatchValues = (widgetId: string): Record<number, number | null> =>
   runtimeWatchValues[widgetId] ?? {};
 
 const getRuntimeToggleValues = (widgetId: string) =>
@@ -1471,16 +1480,25 @@ const refreshRuntimeBlockState = async (
   const blockId = getRuntimeBlockId(widgetId);
   if (!blockId) return;
 
+  const started = performance.now();
   try {
     const state = await manualModeBlocksApi.fetchBlockState(blockId);
     if (generation !== runtimeStateGeneration) return;
 
-    runtimeWatchValues[widgetId] = state.values.reduce<
-      Record<number, number | null>
-    >((values, item) => {
-      values[item.variableId] = item.value;
-      return values;
-    }, {});
+    const current: Record<number, number> = {};
+    if (state.blockId === blockId && performance.now() - started < 2 * RUNTIME_STATE_REFRESH_INTERVAL_MS) {
+      const received = new Date().toLocaleTimeString('ru-RU');
+      const last = (lastWatchValues[widgetId] ??= {});
+
+      for (const item of state.values) {
+        if (!Number.isFinite(item.value)) continue;
+        current[item.variableId] = item.value;
+        last[item.variableId] = { value: item.value, received };
+      }
+    }
+
+    refreshedAt.set(widgetId, started);
+    runtimeWatchValues[widgetId] = current;
   } catch (error) {
     if (generation !== runtimeStateGeneration) return;
 
@@ -1490,6 +1508,14 @@ const refreshRuntimeBlockState = async (
 };
 
 const refreshRuntimeState = async (): Promise<void> => {
+  // Статус меняется и при зависшем запросе, без дополнительного опроса ПЛК.
+  for (const [id, at] of refreshedAt) {
+    if (performance.now() - at >= 2 * RUNTIME_STATE_REFRESH_INTERVAL_MS) {
+      delete runtimeWatchValues[id];
+      refreshedAt.delete(id);
+    }
+  }
+
   if (props.editable || runtimeStateRefreshInProgress) return;
 
   runtimeStateRefreshInProgress = true;
@@ -1511,6 +1537,9 @@ const stopRuntimeStateRefresh = (): void => {
   runtimeStateRefreshInProgress = false;
   for (const widgetId of Object.keys(runtimeWatchValues))
     delete runtimeWatchValues[widgetId];
+  for (const widgetId of Object.keys(lastWatchValues))
+    delete lastWatchValues[widgetId];
+  refreshedAt.clear();
 
   if (runtimeStateRefreshInterval === null) return;
 
@@ -1518,7 +1547,7 @@ const stopRuntimeStateRefresh = (): void => {
   runtimeStateRefreshInterval = null;
 };
 
-const restartRuntimeStateRefresh = () => {
+const restartRuntimeStateRefresh = (): void => {
   stopRuntimeStateRefresh();
   ensureRuntimeControlValues();
 
@@ -2017,7 +2046,7 @@ watch(
 );
 
 watch(
-  [() => props.blockControls, () => props.blockIds, () => props.editable],
+  [() => props.blockControls, () => props.blockIds, () => props.editable, () => props.selectedConfigurationId],
   restartRuntimeStateRefresh,
   { deep: true, immediate: true }
 );
