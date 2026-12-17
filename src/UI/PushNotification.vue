@@ -1,5 +1,5 @@
 <template>
-  <Teleport to="body">
+  <Teleport :to="host">
     <div
       ref="layer"
       class="notification-stack"
@@ -7,6 +7,9 @@
       aria-relevant="additions"
       :class="{ 'notification-stack_with-header': isNotApp }"
       :style="{ '--notification-count': messages.length || 1 }"
+      @mousedown.stop
+      @mouseup.stop
+      @click.stop
     >
       <template v-for="message in messages" :key="message.pushKey">
         <NotificationPushMessage
@@ -33,7 +36,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+  computed,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  watch
+} from 'vue';
 import { MessageTypeEnum, PushNotification as YNotification } from '@pksep/yui';
 import { useNotificationsStore } from '@/stores/notifications';
 import NotificationPushMessage from '@/components/Notification/NotificationPushMessage.vue';
@@ -54,6 +64,62 @@ const messages = computed(() =>
   notifications.getUserActionNotified.slice(0, visibleLimit.value)
 );
 const layer = ref<HTMLElement | null>(null);
+const host = shallowRef<HTMLElement>(document.body);
+const modalSelector = CSS.supports('selector(dialog:modal)')
+  ? 'dialog:modal'
+  : 'dialog[open]';
+
+// showModal() блокирует нажатия вне диалога даже у видимого popover.
+// Переносим существующие карточки, не закрывая форму и не меняя фокус.
+watch(
+  () => messages.value.length > 0,
+  (visible, _, onCleanup) => {
+    if (!visible) {
+      host.value = document.body;
+      return;
+    }
+
+    const removal = new MutationObserver(() => {
+      if (!host.value.isConnected) selectHost();
+    });
+
+    function selectHost(): void {
+      host.value =
+        document.activeElement?.closest<HTMLDialogElement>(modalSelector) ??
+        Array.from(
+          document.querySelectorAll<HTMLDialogElement>(modalSelector)
+        ).at(-1) ??
+        document.body;
+
+      // Vue может удалить диалог без close(). Наблюдаем только за его предками.
+      removal.disconnect();
+      if (host.value === document.body) return;
+      for (
+        let parent = host.value.parentElement;
+        parent;
+        parent = parent.parentElement
+      ) {
+        removal.observe(parent, { childList: true });
+      }
+    }
+
+    const dialogs = new MutationObserver(records => {
+      if (records.some(record => record.target instanceof HTMLDialogElement))
+        selectHost();
+    });
+
+    selectHost();
+    dialogs.observe(document.body, {
+      subtree: true,
+      attributeFilter: ['open']
+    });
+    onCleanup(() => {
+      dialogs.disconnect();
+      removal.disconnect();
+    });
+  },
+  { immediate: true }
+);
 
 function fitCards(): void {
   // Оставляем место для шапки, кнопок и прокручиваемой части каждой карточки.
@@ -74,12 +140,19 @@ function dismiss(pushKey: number): void {
 }
 
 function onToggle(event: ToggleEvent, pushKey: number): void {
-  if (event.newState === 'closed') dismiss(pushKey);
+  if (event.newState !== 'closed') return;
+  if (
+    event.target instanceof HTMLElement &&
+    event.target.matches(':popover-open')
+  )
+    return;
+
+  dismiss(pushKey);
 }
 
 // Открытые popover расположены в верхнем слое браузера, вне обычного потока.
 watch(
-  [layer, () => messages.value.map(item => item.pushKey)],
+  [layer, host, () => messages.value.map(item => item.pushKey)],
   (_, __, onCleanup) => {
     if (!layer.value) return;
     const cards = Array.from(
@@ -99,6 +172,14 @@ watch(
 
     const observer = new ResizeObserver(positionCards);
     for (const card of cards) {
+      // При переносе между диалогами браузер убирает карточку из верхнего слоя.
+      if (
+        card.hasAttribute('popover') &&
+        typeof card.showPopover === 'function' &&
+        !card.matches(':popover-open')
+      ) {
+        card.showPopover();
+      }
       if (!card.classList.contains('notification-push-message')) {
         card
           .querySelector('button')
@@ -107,7 +188,28 @@ watch(
       observer.observe(card);
     }
     positionCards();
-    onCleanup(() => observer.disconnect());
+    const keepOnTop = (event: Event): void => {
+      const other = event.target;
+      if (
+        !(other instanceof HTMLElement) ||
+        !other.hasAttribute('popover') ||
+        layer.value?.contains(other) ||
+        !other.matches(':popover-open')
+      )
+        return;
+
+      for (const card of cards) {
+        if (!card.matches(':popover-open')) continue;
+        card.hidePopover();
+        card.showPopover();
+      }
+    };
+
+    document.addEventListener('toggle', keepOnTop, true);
+    onCleanup(() => {
+      observer.disconnect();
+      document.removeEventListener('toggle', keepOnTop, true);
+    });
   },
   { flush: 'post', immediate: true }
 );
@@ -117,6 +219,7 @@ watch(
 .notification-stack {
   --notification-top: 15px;
   --notification-inset: 15px;
+  display: contents;
 }
 
 .notification-stack_with-header {
@@ -130,6 +233,8 @@ watch(
 .station-notification[popover],
 .station-notification.notification-push-message {
   position: fixed;
+  pointer-events: auto;
+  z-index: 2147483647;
   inset: calc(var(--notification-top) + var(--notification-offset, 0px))
     var(--notification-inset) auto auto;
   margin: 0;
