@@ -6,7 +6,7 @@ test.use({
   viewport: { width: 1366, height: 768 }
 });
 
-async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate, startId = 3 } = {}) {
+async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate, startId = 3, readings } = {}) {
   const auth = { id: 1, role: 'operator', login: 'Fixture', token: 'fixture' };
   const writes = [];
   const plc = { actual: 0 };
@@ -25,6 +25,14 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       { id: 'mode', type: 'toggle', span: 2, label: 'Тумблер', mode: 'writeVariable', variableId: 52 }
     ]
   };
+  if (readings) {
+    block.controls.push(
+      { id: 'sensor', type: 'watchValue', span: 2, label: 'Давление', variableId: 5 },
+      { id: 'stroke', type: 'watchValue', span: 2, label: 'Положение', variableId: 3 },
+      { id: 'flag', type: 'booleanIndicator', span: 2, label: 'Состояние', variableId: 15 }
+    );
+  }
+
   await page.addInitScript(({ actor, startId }) => {
     localStorage.setItem('auth', JSON.stringify(actor));
     localStorage.setItem('manual-mode-selected-configuration-id-v1:' + actor.id, String(startId));
@@ -33,6 +41,9 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
   await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
+    if (readings && path.endsWith('/state')) {
+      return route.fulfill({ json: { blockId: block.id, values: readings.values } });
+    }
     const responses = {
       '/api/auth/check': { ok: true, user: auth },
       '/api/health': { status: 'ok' },
@@ -103,6 +114,42 @@ async function switchMode(page, name) {
   await page.locator('#header-button-modes').click();
   await page.getByRole('link', { name, exact: true }).click();
 }
+
+test('при пропуске остаются только помеченные последние числа, восстановление и смена сеанса очищают состояние', async ({ page }) => {
+  const readings = { values: [] };
+  const { panel, writes, entryRequests } = await motorFixture(page, { fromAuto: false, readings });
+  const values = panel.locator('.mm-pressure-value--watch');
+  const stale = panel.locator('.mm-pressure-value--stale');
+  const active = panel.locator('.mm-boolean-indicator--on');
+
+  await expect(values).toHaveCount(2);
+  await expect(stale).toHaveCount(0);
+  readings.values = [{ variableId: 5, value: 0.399 }, { variableId: 3, value: 75.704 }, { variableId: 15, value: 1 }];
+  await expect(values).toHaveText(['0,399', '75,704']);
+  await expect(active).toHaveCount(1);
+
+  readings.values = [{ variableId: 3, value: 75.71 }];
+  await expect(stale).toHaveCount(1);
+  await expect(stale).toContainText('0,399');
+  await expect(stale).toContainText('Нет обновления');
+  await expect(values.last()).toHaveText('75,71');
+  await expect(active).toHaveCount(0);
+
+  readings.values = [];
+  await expect(stale).toHaveCount(2);
+  await expect(stale.last()).toContainText('75,71');
+  await expect(panel.getByRole('button', { name: '25', exact: true })).toBeVisible();
+  readings.values = [{ variableId: 5, value: 0 }, { variableId: 3, value: 0 }];
+  await expect(values).toHaveText(['0', '0']);
+  await expect(stale).toHaveCount(0);
+  readings.values = [];
+  await expect(stale.first()).toContainText('0');
+  await page.reload();
+  await expect(values).toHaveCount(2);
+  await expect(stale).toHaveCount(0);
+  expect(writes).toEqual([]);
+  expect(entryRequests).toEqual([]);
+});
 
 test('прямой переход применяет выбранную конфигурацию один раз, тумблеры не записывают соседние поля', async ({ page }) => {
   const { plc, writes, panel, entryRequests, on, off, accept } = await motorFixture(page);
