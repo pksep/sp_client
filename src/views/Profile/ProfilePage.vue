@@ -23,7 +23,6 @@ import {
   IUsersBlockFiles
 } from '@/components/Users/interfaces/interfaces';
 import UsersBlock from '@/components/Users/UsersBlock.vue';
-import { useAuthStore } from '@/stores/auth';
 import { useFilesStore } from '@/stores/documents';
 import { IUserData } from '@/stores/interfaces/users';
 import { useUsersStore } from '@/stores/users';
@@ -38,7 +37,6 @@ defineOptions({
 
 const route = useRoute();
 const userStore = useUsersStore();
-const authStore = useAuthStore();
 const filesStore = useFilesStore();
 
 const state = reactive<{
@@ -53,19 +51,14 @@ const state = reactive<{
 
 const unmountsSaveUser = async (
   form: IUserForm,
-  files?: IUsersBlockFiles
+  files: IUsersBlockFiles = {}
 ): Promise<void> => {
-  if (state.userData) {
-    state.loader = true;
-    const updatePayload: any = {
-      initial: form.initial,
-      login: form.login,
-      note: form.note,
-      serviceNumber: form.serviceNumber,
-      requisites: form.requisites,
-      role: form.role,
-      id: state.id
-    };
+  if (!state.userData || state.loader) return;
+
+  state.loader = true;
+
+  try {
+    let image: string | undefined;
 
     if (files.avatar) {
       const imageData = new FormData();
@@ -86,35 +79,32 @@ const unmountsSaveUser = async (
 
       const res = await saveAvatar(imageData);
 
-      if (res && res.id) {
-        updatePayload.image = String(res.id);
-      }
+      if (res?.id) image = String(res.id);
     }
 
-    if (files.filebase) {
-      updatePayload.documentIds = files.filebase;
-    }
+    const updated = await userStore.updateUser({
+      id: state.userData.id,
+      initial: form.initial,
+      login: form.login,
+      note: form.note,
+      serviceNumber: form.serviceNumber,
+      requisites: form.requisites,
+      role: form.role,
+      ...(image && { image }),
+      ...(files.filebase && { documentIds: files.filebase }),
+      ...(form.newPassword && { newPassword: form.newPassword })
+    });
 
-    if (form.newPassword) {
-      updatePayload.newPassword = form.newPassword;
-    }
+    if (!updated) return;
 
-    const res = await userStore.updateUser(updatePayload);
+    state.userData = updated;
 
-    if (res) {
-      const newUser = await userStore.getUserById(res.id);
-
-      state.userData = newUser;
-      if (newUser.id === authStore.getAuth?.id) {
-        authStore.updateAuth({ auth: newUser });
-      }
-
-      showMessage('', 'Пользователь успешно обновлен', 's');
-    }
-
+    showMessage('', 'Пользователь успешно обновлен', 's');
+  } finally {
     state.loader = false;
   }
 };
+
 const saveAvatar = async (
   formData: FormData
 ): Promise<{ id: string } | null> => {

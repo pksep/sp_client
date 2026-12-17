@@ -439,10 +439,6 @@ header.login-form__header :deep(.authorization-figure__logo--login) {
   .authorization__combobox :deep(input.combobox__input) {
     padding-block: 18px;
   }
-  :deep(fieldset.input-yui-kit.authorization__input)
-    input.input-yui-kit__input {
-    padding-block: 17.5px;
-  }
 }
 
 @media (width <= 384px) {

@@ -359,6 +359,12 @@ main.authorization:has(.authorization__toolbar) {
   padding-bottom: calc(var(--max-padding) + var(--toolbar-height));
 }
 
+@media (pointer: coarse) {
+  main.authorization :deep(input.input-yui-kit__input) {
+    font-size: 16px;
+  }
+}
+
 section.authorization__block {
   border-radius: 25px;
   padding: 45px 10px;
@@ -580,12 +586,6 @@ figure.authorization__logo-figure {
 :deep(.select-list-yui-kit__list.authorization__account-login)
   fieldset.input-yui-kit::before {
   border: 0;
-}
-
-:deep(.select-list-yui-kit__list.authorization__account-login)
-  input.input-yui-kit__input {
-  padding-top: 18.5px;
-  padding-bottom: 18.5px;
 }
 
 :deep(.select-list-yui-kit__list.authorization__account-login)
