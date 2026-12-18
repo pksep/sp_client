@@ -10,146 +10,148 @@
         title ??
         (mode === 'create'
           ? 'Создание переменной'
-          : 'Редактирование переменной')
+          : form.sourceInputId != null ? form.name : 'Редактирование переменной')
       }}
     </template>
 
     <template #default>
-      <div class="variable-edit-modal__field">
-        <div class="variable-edit-modal__label">Название</div>
-        <YInput
-          v-model="localForm.name"
-          class="minor"
-          placeholder="Введите название"
-          :data-testid="`${dataTestidPrefix}-Name`"
-        />
-      </div>
-
-      <div class="variable-edit-modal__field">
-        <div class="variable-edit-modal__label">Описание</div>
-        <YTextarea
-          v-model="localForm.description"
-          class="variable-edit-modal__textarea"
-          placeholder="Введите описание"
-          :data-testid="`${dataTestidPrefix}-Description`"
-          :type="TextareaTypeEnum.minor"
-        />
-      </div>
-
-      <div
-        class="variable-edit-modal__numbers-row"
-        :class="{
-          'variable-edit-modal__numbers-row_single':
-            localForm.fieldType === 'Boolean'
-        }"
-      >
+      <template v-if="form.sourceInputId == null">
         <div class="variable-edit-modal__field">
-          <div class="variable-edit-modal__label">Адрес регистра</div>
-          <YInputNumber
-            v-model="localForm.registerAddress"
-            class="variable-edit-modal__input minor"
-            input-message=""
-            :data-testid="`${dataTestidPrefix}-RegisterAddress`"
-            :min="0"
+          <div class="variable-edit-modal__label">Название</div>
+          <YInput
+            v-model="localForm.name"
+            class="minor"
+            placeholder="Введите название"
+            :data-testid="`${dataTestidPrefix}-Name`"
           />
         </div>
 
-        <template v-if="localForm.fieldType !== 'Boolean'">
-          <div class="variable-edit-modal__field">
-            <div class="variable-edit-modal__label">Мин</div>
-            <YInputNumber
-              class="variable-edit-modal__input minor"
-              input-message=""
-              :data-testid="`${dataTestidPrefix}-MinValue`"
-              :max="localForm.maxValue ?? undefined"
-              :model-value="localForm.minValue ?? undefined"
-              :step="rangeStep"
-              @update:model-value="handleMinValueChange"
-            />
-          </div>
-
-          <div class="variable-edit-modal__field">
-            <div class="variable-edit-modal__label">Макс</div>
-            <YInputNumber
-              class="variable-edit-modal__input minor"
-              input-message=""
-              :data-testid="`${dataTestidPrefix}-MaxValue`"
-              :min="localForm.minValue ?? undefined"
-              :model-value="localForm.maxValue ?? undefined"
-              :step="rangeStep"
-              @update:model-value="handleMaxValueChange"
-            />
-          </div>
-        </template>
-      </div>
-
-      <div
-        class="variable-edit-modal__filters-row"
-        :class="{
-          'variable-edit-modal__filters-row_with-target':
-            localForm.fieldType !== 'Boolean' && localForm.unit === 'tons',
-          'variable-edit-modal__filters-row_boolean':
-            localForm.fieldType === 'Boolean'
-        }"
-      >
-        <div class="variable-edit-modal__filter-field">
-          <div class="variable-edit-modal__label">Тип поля:</div>
-          <YBaseFilter
-            v-model="localForm.fieldType"
-            class="variable-edit-modal__filter"
-            default-option="Число"
-            title="Тип поля"
-            :data-testid="`${dataTestidPrefix}-FieldType`"
-            :options="fieldTypeOptions"
+        <div class="variable-edit-modal__field">
+          <div class="variable-edit-modal__label">Описание</div>
+          <YTextarea
+            v-model="localForm.description"
+            class="variable-edit-modal__textarea"
+            placeholder="Введите описание"
+            :data-testid="`${dataTestidPrefix}-Description`"
+            :type="TextareaTypeEnum.minor"
           />
         </div>
 
         <div
-          v-if="localForm.fieldType !== 'Boolean'"
-          class="variable-edit-modal__filter-field"
+          class="variable-edit-modal__numbers-row"
+          :class="{
+            'variable-edit-modal__numbers-row_single':
+              localForm.fieldType === 'Boolean'
+          }"
         >
-          <div class="variable-edit-modal__label">ЕИ:</div>
-          <YBaseFilter
-            v-model="localForm.unit"
-            class="variable-edit-modal__filter"
-            default-option="Не выбрано"
-            title="ЕИ"
-            is-search
-            :data-testid="`${dataTestidPrefix}-Unit`"
-            :options="unitOptions"
-          />
-        </div>
+          <div class="variable-edit-modal__field">
+            <div class="variable-edit-modal__label">Адрес регистра</div>
+            <YInputNumber
+              v-model="localForm.registerAddress"
+              class="variable-edit-modal__input minor"
+              input-message=""
+              :data-testid="`${dataTestidPrefix}-RegisterAddress`"
+              :min="0"
+            />
+          </div>
 
-        <div class="variable-edit-modal__filter-field">
-          <div class="variable-edit-modal__label">ПЛК:</div>
-          <YBaseFilter
-            v-model="selectedPlcKey"
-            class="variable-edit-modal__filter"
-            title="ПЛК"
-            is-search
-            :data-testid="`${dataTestidPrefix}-Plc`"
-            :default-option="selectedPlcLabel"
-            :disabled="!plcOptions.length"
-            :options="plcOptions"
-          />
+          <template v-if="localForm.fieldType !== 'Boolean'">
+            <div class="variable-edit-modal__field">
+              <div class="variable-edit-modal__label">Мин</div>
+              <YInputNumber
+                class="variable-edit-modal__input minor"
+                input-message=""
+                :data-testid="`${dataTestidPrefix}-MinValue`"
+                :max="localForm.maxValue ?? undefined"
+                :model-value="localForm.minValue ?? undefined"
+                :step="rangeStep"
+                @update:model-value="handleMinValueChange"
+              />
+            </div>
+
+            <div class="variable-edit-modal__field">
+              <div class="variable-edit-modal__label">Макс</div>
+              <YInputNumber
+                class="variable-edit-modal__input minor"
+                input-message=""
+                :data-testid="`${dataTestidPrefix}-MaxValue`"
+                :min="localForm.minValue ?? undefined"
+                :model-value="localForm.maxValue ?? undefined"
+                :step="rangeStep"
+                @update:model-value="handleMaxValueChange"
+              />
+            </div>
+          </template>
         </div>
 
         <div
-          v-if="localForm.fieldType !== 'Boolean' && localForm.unit === 'tons'"
-          class="variable-edit-modal__filter-field variable-edit-modal__target-field"
+          class="variable-edit-modal__filters-row"
+          :class="{
+            'variable-edit-modal__filters-row_with-target':
+              localForm.fieldType !== 'Boolean' && localForm.unit === 'tons',
+            'variable-edit-modal__filters-row_boolean':
+              localForm.fieldType === 'Boolean'
+          }"
         >
-          <div class="variable-edit-modal__label">Целевой механизм:</div>
-          <YBaseFilter
-            v-model="localForm.targetMechanism"
-            class="variable-edit-modal__filter"
-            default-option="Не выбрано"
-            title="Целевой механизм"
-            :data-testid="`${dataTestidPrefix}-TargetMechanism`"
-            :options="targetMechanismOptions"
-          />
+          <div class="variable-edit-modal__filter-field">
+            <div class="variable-edit-modal__label">Тип поля:</div>
+            <YBaseFilter
+              v-model="localForm.fieldType"
+              class="variable-edit-modal__filter"
+              default-option="Число"
+              title="Тип поля"
+              :data-testid="`${dataTestidPrefix}-FieldType`"
+              :options="fieldTypeOptions"
+            />
+          </div>
+
+          <div
+            v-if="localForm.fieldType !== 'Boolean'"
+            class="variable-edit-modal__filter-field"
+          >
+            <div class="variable-edit-modal__label">ЕИ:</div>
+            <YBaseFilter
+              v-model="localForm.unit"
+              class="variable-edit-modal__filter"
+              default-option="Не выбрано"
+              title="ЕИ"
+              is-search
+              :data-testid="`${dataTestidPrefix}-Unit`"
+              :options="unitOptions"
+            />
+          </div>
+
+          <div class="variable-edit-modal__filter-field">
+            <div class="variable-edit-modal__label">ПЛК:</div>
+            <YBaseFilter
+              v-model="selectedPlcKey"
+              class="variable-edit-modal__filter"
+              title="ПЛК"
+              is-search
+              :data-testid="`${dataTestidPrefix}-Plc`"
+              :default-option="selectedPlcLabel"
+              :disabled="!plcOptions.length"
+              :options="plcOptions"
+            />
+          </div>
+
+          <div
+            v-if="localForm.fieldType !== 'Boolean' && localForm.unit === 'tons'"
+            class="variable-edit-modal__filter-field variable-edit-modal__target-field"
+          >
+            <div class="variable-edit-modal__label">Целевой механизм:</div>
+            <YBaseFilter
+              v-model="localForm.targetMechanism"
+              class="variable-edit-modal__filter"
+              default-option="Не выбрано"
+              title="Целевой механизм"
+              :data-testid="`${dataTestidPrefix}-TargetMechanism`"
+              :options="targetMechanismOptions"
+            />
+          </div>
         </div>
-      </div>
-      <label class="variable-edit-modal__polling">
+      </template>
+      <label v-else class="variable-edit-modal__polling">
         <YCheckbox
           v-model="localForm.continuousPolling"
           :data-testid="`${dataTestidPrefix}-ContinuousPolling`"
@@ -347,6 +349,7 @@ const emitSave = (): void => {
 
   emit('save', {
     name: localForm.name.trim(),
+    sourceInputId: props.form.sourceInputId,
     continuousPolling: localForm.continuousPolling,
     description: localForm.description,
     plcId: localForm.plcId,

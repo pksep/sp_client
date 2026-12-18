@@ -122,7 +122,6 @@ export const mapVariablePayload = (
   const measurementUnit = measurementUnitByVariable(variable);
   const payload: ServerVariablePayload = {
     name: variable.name,
-    continuousPolling: variable.continuousPolling,
     description: variable.description,
     ...(variable.plcId !== null ? { plcId: variable.plcId } : {}),
     registerAddress: variable.registerAddress,
@@ -184,7 +183,9 @@ const useVariablesApi = () => {
   ): Promise<IVariable> => {
     const res = await serverApi.put(
       `/variables/${id}`,
-      mapVariablePayload(variable),
+      variable.sourceInputId != null
+        ? { continuousPolling: variable.continuousPolling === true }
+        : mapVariablePayload(variable),
       { parsed: true }
     );
     return mapServerVariable(res as IServerVariable);
