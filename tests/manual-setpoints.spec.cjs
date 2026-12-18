@@ -71,10 +71,13 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
 
       return route.fulfill({ json: { verified: true } });
     }
+    if (path.endsWith('/selection-key')) {
+      return route.fulfill({ json: { key: 'selection-' + path.split('/').at(-2) } });
+    }
     if (path.endsWith('/apply-entry')) {
       entryRequests.push([req.method(), path, req.postDataJSON()]);
       if (gate) await gate.promise;
-      if (reject) return route.fulfill({ status: 400, json: { message: 'Блок «Двигатель», поле «Частота». Запись отклонена' } });
+      if (reject && (startId !== 1 || path.includes('/1/'))) return route.fulfill({ status: 400, json: { message: 'Блок «Двигатель», поле «Частота». Запись отклонена' } });
       plc.actual = 25;
       return route.fulfill({ json: [block] });
     }
@@ -271,7 +274,11 @@ test('ошибка Основной не блокирует test и сохран
   await on.first().click();
   await expect(failure).toBeVisible();
   expect(writes).toEqual([['allow', true]]);
-  expect(entryRequests).toEqual([['POST', '/api/manual-mode/configurations/1/apply-entry', { key: 'key' }]]);
+  expect(entryRequests).toEqual([
+    ['POST', '/api/manual-mode/configurations/1/apply-entry', { key: 'key' }],
+    ['POST', '/api/manual-mode/configurations/3/apply-entry', { key: 'selection-3' }],
+    ['POST', '/api/manual-mode/configurations/1/apply-entry', { key: 'selection-1' }]
+  ]);
   expect(verifications).toEqual([]);
 });
 
