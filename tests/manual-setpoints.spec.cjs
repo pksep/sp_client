@@ -118,38 +118,44 @@ async function switchMode(page, name) {
   await page.getByRole('link', { name, exact: true }).click();
 }
 
-test('при пропуске остаются только помеченные последние числа, восстановление и смена сеанса очищают состояние', async ({ page }) => {
+test('при пропуске числа остаются без подсветки, индикация сбрасывается, ноль и новый сеанс обрабатываются сразу', async ({ page }) => {
   const readings = { values: [] };
   const { panel, writes, entryRequests } = await motorFixture(page, { fromAuto: false, readings });
   const values = panel.locator('.mm-pressure-value--watch');
-  const stale = panel.locator('.mm-pressure-value--stale');
   const active = panel.locator('.mm-boolean-indicator--on');
+  const empty = ['\u2014', '\u2014'];
 
-  await expect(values).toHaveCount(2);
-  await expect(stale).toHaveCount(0);
+  await expect(values).toHaveText(empty);
   readings.values = [{ variableId: 5, value: 0.399 }, { variableId: 3, value: 75.704 }, { variableId: 15, value: 1 }];
   await expect(values).toHaveText(['0,399', '75,704']);
   await expect(active).toHaveCount(1);
+  const original = await values.first().evaluate(element => {
+    const { color, backgroundColor } = getComputedStyle(element);
+
+    return { color, backgroundColor };
+  });
 
   readings.values = [{ variableId: 3, value: 75.71 }];
-  await expect(stale).toHaveCount(1);
-  await expect(stale).toContainText('0,399');
-  await expect(stale).toContainText('Нет обновления');
-  await expect(values.last()).toHaveText('75,71');
+  await expect(values).toHaveText(['0,399', '75,71']);
   await expect(active).toHaveCount(0);
+  await expect(values.first()).toHaveCSS('color', original.color);
+  await expect(values.first()).toHaveCSS('background-color', original.backgroundColor);
 
   readings.values = [];
-  await expect(stale).toHaveCount(2);
-  await expect(stale.last()).toContainText('75,71');
+  await page.waitForResponse(response => response.url().endsWith('/state'));
+  await expect(values).toHaveText(['0,399', '75,71']);
+  await expect(values.last()).toHaveCSS('color', original.color);
+  await expect(values.last()).toHaveCSS('background-color', original.backgroundColor);
+  await expect(panel.getByText('Нет обновления')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: '25', exact: true })).toBeVisible();
+
   readings.values = [{ variableId: 5, value: 0 }, { variableId: 3, value: 0 }];
   await expect(values).toHaveText(['0', '0']);
-  await expect(stale).toHaveCount(0);
   readings.values = [];
-  await expect(stale.first()).toContainText('0');
+  await page.waitForResponse(response => response.url().endsWith('/state'));
+  await expect(values).toHaveText(['0', '0']);
   await page.reload();
-  await expect(values).toHaveCount(2);
-  await expect(stale).toHaveCount(0);
+  await expect(values).toHaveText(empty);
   expect(writes).toEqual([]);
   expect(entryRequests).toEqual([]);
 });

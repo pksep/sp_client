@@ -170,14 +170,6 @@
             >
               {{ getValueControlText(control) }}
             </button>
-            <span
-              v-else-if="staleReading(control)"
-              class="mm-pressure-value mm-pressure-value--watch mm-pressure-value--stale"
-              :title="`Последнее показание получено в ${staleReading(control)?.received}`"
-            >
-              {{ getValueControlText(control) }}
-              <small>Нет обновления</small>
-            </span>
             <span v-else class="mm-pressure-value mm-pressure-value--watch">
               {{ getValueControlText(control) }}
             </span>
@@ -288,7 +280,7 @@ const props = withDefaults(
     variableUnits?: Record<number, string>;
     systemToggleValues?: Record<string, boolean>;
     watchValues?: Record<number, number | null>;
-    lastWatchValues?: Record<number, { value: number; received: string }>;
+    lastWatchValues?: Record<number, number>;
     toggleValues?: Record<string, boolean>;
     controlStyleMap?: Record<number, string>;
     pendingControlIds?: string[];
@@ -591,22 +583,22 @@ const getNumberControlValue = (control: ManualModeNumberInputControl) =>
       ? props.numberValues[control.variableId]
       : control.defaultValue;
 
-function staleReading(control: ManualModeWatchValueControl): { value: number; received: string } | undefined {
-  const id = control.variableId;
-  if (props.editable || control.systemBinding || id === undefined || props.watchValues[id] != null)
-    return undefined;
+function getWatchControlValue(
+  control: ManualModeWatchValueControl
+): number | string | null | undefined {
+  const { systemBinding, variableId } = control;
 
-  return props.lastWatchValues[id];
+  if (systemBinding && props.systemWatchValues[systemBinding] !== undefined)
+    return props.systemWatchValues[systemBinding];
+
+  const current = variableId === undefined ? undefined : props.watchValues[variableId];
+
+  if (current != null) return current;
+  if (props.editable) return control.defaultValue;
+  if (systemBinding || variableId === undefined) return null;
+
+  return props.lastWatchValues[variableId] ?? null;
 }
-
-const getWatchControlValue = (control: ManualModeWatchValueControl): number | string | null | undefined =>
-  control.systemBinding &&
-  props.systemWatchValues[control.systemBinding] !== undefined
-    ? props.systemWatchValues[control.systemBinding]
-    : control.variableId !== undefined &&
-        props.watchValues[control.variableId] !== undefined
-      ? props.watchValues[control.variableId]
-      : props.editable ? control.defaultValue : staleReading(control)?.value ?? null;
 
 const getBooleanIndicatorValue = (
   control: ManualModeBooleanIndicatorControl
@@ -867,19 +859,6 @@ const getCellClasses = (control: ManualModeControl, kind: CellKind) => {
   color: #2563eb;
   font-variant-numeric: tabular-nums;
   text-decoration: none;
-}
-
-.mm-pressure-value--stale {
-  flex-direction: column;
-  padding-block: 3px;
-  color: #92400e;
-  background: #fffbeb;
-}
-
-.mm-pressure-value--stale small {
-  font-size: 12px;
-  font-weight: 600;
-  text-align: center;
 }
 
 .mm-boolean-indicator {
