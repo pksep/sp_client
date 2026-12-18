@@ -736,8 +736,6 @@ const openVariableEditPopup = (operationVariable: IOperationVariable): void => {
   variableEditPopup.form.description = variable.description;
   variableEditPopup.form.plcId = variable.plcId;
   variableEditPopup.form.registerAddress = variable.registerAddress;
-  variableEditPopup.form.continuousPolling =
-    variable.continuousPolling === true;
   variableEditPopup.form.fieldType = variable.fieldType;
   variableEditPopup.form.unit = variable.unit;
   variableEditPopup.form.minValue = variable.minValue;
