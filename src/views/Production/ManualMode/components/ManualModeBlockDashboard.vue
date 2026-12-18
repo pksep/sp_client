@@ -1009,10 +1009,8 @@ const runtimeWatchValues = reactive<
   Record<string, Record<number, number | null>>
 >({});
 
-// Этот снимок нужен только для подписи на экране. Управление его не читает.
-const lastWatchValues = reactive<
-  Record<string, Record<number, { value: number; received: string }>>
->({});
+// Последнее число нужно только для отображения. Индикация и управление используют свежие данные.
+const lastWatchValues = reactive<Record<string, Record<number, number>>>({});
 
 const refreshedAt = new Map<string, number>();
 
@@ -1487,13 +1485,12 @@ const refreshRuntimeBlockState = async (
 
     const current: Record<number, number> = {};
     if (state.blockId === blockId && performance.now() - started < 2 * RUNTIME_STATE_REFRESH_INTERVAL_MS) {
-      const received = new Date().toLocaleTimeString('ru-RU');
       const last = (lastWatchValues[widgetId] ??= {});
 
       for (const item of state.values) {
         if (!Number.isFinite(item.value)) continue;
         current[item.variableId] = item.value;
-        last[item.variableId] = { value: item.value, received };
+        last[item.variableId] = item.value;
       }
     }
 

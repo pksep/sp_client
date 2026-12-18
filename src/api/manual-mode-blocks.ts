@@ -326,6 +326,19 @@ const useManualModeBlocksApi = () => {
     return blocks.map(normalizeBlock);
   };
 
+  const selectionKey = async (configurationId: number, signal: AbortSignal): Promise<string> => {
+    const result = await serverApi.post(
+      `/manual-mode/configurations/${configurationId}/selection-key`,
+      {},
+      { parsed: true, requset: { signal } }
+    );
+    if (!result || typeof result.key !== 'string' || !result.key) {
+      throw new Error('Сервер не подтвердил выбор конфигурации');
+    }
+
+    return result.key;
+  };
+
   const applyEntry = async (
     configurationId: number,
     key: string,
@@ -472,6 +485,7 @@ const useManualModeBlocksApi = () => {
 
   return {
     fetchConfigurations,
+    selectionKey,
     applyEntry,
     verifyEntry,
     createConfiguration,

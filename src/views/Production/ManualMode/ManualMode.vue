@@ -89,8 +89,7 @@ const entryKey = route.meta.manualEntryKey;
 delete route.meta.manualEntryKey;
 
 const applyingEntry = ref(entryKey !== undefined);
-// Только один явный вход за время жизни страницы. Его ошибка относится
-// к выбранной при входе конфигурации. Ошибка доступа относится ко всей вкладке.
+// Каждая явная смена конфигурации требует отдельного одноразового разрешения.
 const accessError = ref('');
 const failedConfiguration = ref<number | null>(null);
 const parameterError = ref('');
@@ -101,7 +100,7 @@ const entryError = computed(() => accessError.value || (
 ));
 const corrections = new Map<number, number>();
 let verification: AbortController | undefined;
-const entryController = new AbortController();
+let entryController = new AbortController();
 let disposed = false;
 
 function cancelEntry(): void {
@@ -264,6 +263,7 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
   const configurationId = Number(value);
 
   if (
+    disposed || applyingEntry.value || document.hidden || connection.isUnavailable ||
     !Number.isInteger(configurationId) ||
     configurationId < 1 ||
     configurationId === manualModeBlocksStore.selectedConfigurationId
@@ -274,17 +274,22 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
   if (!manualModeBlocksStore.selectConfiguration(configurationId)) return;
 
   verification?.abort();
+  corrections.clear();
+  parameterError.value = '';
+  failedConfiguration.value = null;
+  accessError.value = '';
+  applyingEntry.value = true;
+  entryController = new AbortController();
+  applyBlocks([]);
   try {
-    await loadManualModeConfiguration(configurationId);
+    await initializeBlocks(configurationId, true);
   } catch (error) {
-    showMessage(
-      '',
-      getErrorMessage(
-        error,
-        'Не удалось загрузить выбранную конфигурацию ручного режима'
-      ),
-      'e'
-    );
+    if (disposed) return;
+
+    accessError.value = getErrorMessage(error, 'Не удалось загрузить выбранную конфигурацию');
+    showMessage('', accessError.value, 'e');
+  } finally {
+    applyingEntry.value = false;
   }
 };
 
@@ -329,15 +334,21 @@ async function handleNumberWritten(
   }
 }
 
-async function initializeBlocks(configurationId: number): Promise<void> {
+async function initializeBlocks(configurationId: number, selection = false): Promise<void> {
   if (disposed) return;
-  if (entryKey === undefined)
+  if (!selection && entryKey === undefined)
     return loadManualModeConfiguration(configurationId);
 
+  let key = selection ? null : entryKey;
   try {
-    if (typeof entryKey !== 'string' || !entryKey)
+    if (selection) {
+      key = await useManualModeBlocksApi().selectionKey(configurationId, entryController.signal);
+    }
+    if (typeof key !== 'string' || !key)
       throw new Error('Сервер не подтвердил применение значений при входе');
     if (
+      disposed ||
+      manualModeBlocksStore.selectedConfigurationId !== configurationId ||
       entryController.signal.aborted ||
       document.hidden ||
       connection.isUnavailable
@@ -346,7 +357,7 @@ async function initializeBlocks(configurationId: number): Promise<void> {
 
     const blocks = await useManualModeBlocksApi().applyEntry(
       configurationId,
-      entryKey,
+      key,
       entryController.signal
     );
     if (disposed) return;
@@ -360,7 +371,7 @@ async function initializeBlocks(configurationId: number): Promise<void> {
       ? 'Переход прерван'
       : getErrorMessage(error, 'Нет подтверждения от сервера');
 
-    if (!entryKey || entryController.signal.aborted) {
+    if (!key || entryController.signal.aborted) {
       accessError.value = reason;
       showMessage('', reason, 'e');
     } else {

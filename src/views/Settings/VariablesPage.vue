@@ -137,7 +137,7 @@
               class="variables-page__button"
               data-testid="VariablesPage-EditBtn"
               size="small"
-              :disabled="!selectedVariableId || selectedVariable?.readOnly"
+              :disabled="!selectedVariableId || (selectedVariable?.readOnly && selectedVariable.sourceInputId == null)"
               @click="handleEdit"
             >
               <template #left-icon>
@@ -362,6 +362,7 @@ const modalState = reactive<{
     description: '',
     plcId: null,
     registerAddress: 0,
+    continuousPolling: true,
     fieldType: 'Number',
     unit: 'none',
     minValue: null,
@@ -375,6 +376,8 @@ const resetForm = () => {
   modalState.form.description = '';
   modalState.form.plcId = firstPlcId.value;
   modalState.form.registerAddress = 0;
+  modalState.form.sourceInputId = null;
+  modalState.form.continuousPolling = true;
   modalState.form.fieldType = 'Number';
   modalState.form.unit = 'none';
   modalState.form.minValue = null;
@@ -402,6 +405,8 @@ const openEditModalById = (id: number) => {
   modalState.form.description = v.description;
   modalState.form.plcId = v.plcId ?? firstPlcId.value;
   modalState.form.registerAddress = v.registerAddress;
+  modalState.form.sourceInputId = v.sourceInputId;
+  modalState.form.continuousPolling = v.continuousPolling !== false;
   modalState.form.fieldType = v.fieldType;
   modalState.form.unit = v.unit;
   modalState.form.minValue = v.minValue;
