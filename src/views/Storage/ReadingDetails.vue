@@ -10,15 +10,27 @@
   >
     <template #title>{{ name }}</template>
     <p class="reading-details__period">{{ period }}</p>
-    <dl v-if="chart" class="reading-details__range">
-      <div>
-        <dt>Минимум</dt>
-        <dd>{{ format(chart.min) }}</dd>
-      </div>
-      <div>
-        <dt>Максимум</dt>
-        <dd>{{ format(chart.max) }}</dd>
-      </div>
+    <dl v-if="summary || chart" class="reading-details__range">
+      <template v-if="summary">
+        <div>
+          <dt>Было</dt>
+          <dd>{{ summary.previous }}</dd>
+        </div>
+        <div>
+          <dt>Стало</dt>
+          <dd>{{ summary.current }}</dd>
+        </div>
+      </template>
+      <template v-if="chart">
+        <div>
+          <dt>Минимум</dt>
+          <dd>{{ format(chart.min) }}</dd>
+        </div>
+        <div>
+          <dt>Максимум</dt>
+          <dd>{{ format(chart.max) }}</dd>
+        </div>
+      </template>
     </dl>
     <VChart
       v-if="chart"
@@ -43,7 +55,9 @@
       </template>
       <template #body>
         <YTableRowNew v-for="(point, index) in changes" :key="index">
-          <YTableTd>{{ sampleTime(point.at) }}</YTableTd>
+          <YTableTd class="reading-details__value">{{
+            sampleTime(point.at)
+          }}</YTableTd>
           <YTableTd class="reading-details__value">{{
             format(point.previous)
           }}</YTableTd>
@@ -87,6 +101,7 @@ import {
 const props = defineProps<{
   name: string;
   period: string;
+  summary?: { previous: string; current: string };
   unit: string;
   points: DisplayReadingPoint[];
   source: ReadingPoint[];
@@ -105,13 +120,9 @@ const chart = computed(() => {
   let max = -Infinity;
   let last: number | null = null;
   for (const point of props.points) {
-    if (
-      last !== null &&
-      (!point.connected || point.previous !== last)
-    )
+    if (last !== null && (!point.connected || point.previous !== last))
       data.push([point.at, '-']);
-    if (point.previous !== point.value)
-      data.push([point.at, point.previous]);
+    if (point.previous !== point.value) data.push([point.at, point.previous]);
 
     data.push([point.at, point.value]);
     min = Math.min(min, point.previous, point.value);
@@ -150,7 +161,8 @@ const chart = computed(() => {
 }
 .reading-details__range {
   display: flex;
-  gap: 32px;
+  flex-wrap: wrap;
+  gap: 8px 32px;
 }
 .reading-details__period,
 .reading-details__range dt {

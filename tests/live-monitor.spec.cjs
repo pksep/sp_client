@@ -762,6 +762,7 @@ test('график из единой таблицы переменных обн�
   ).toBeVisible();
   await expect(rows).toHaveCount(0);
   await expect(modal).toContainText('Стало');
+  await expect(modal.locator('dl dd')).toHaveText(['0','0','0','0']);
   await modal.getByRole('button', { name: 'Закрыть', exact: true }).click();
   await expect.poll(() => state.ids.at(-1)).toBeNull();
 });
@@ -971,8 +972,8 @@ test('мониторинг выбирает время и обновляет ч�
       id: 8,
       name: label + ' частота',
       unit: 'number',
-      marks: [],
-      lastAt: +day + 9 * hour,
+      marks: [[Date.parse(at), Date.parse(at)]],
+      lastAt: Date.parse(at) + 15000,
       firstValue: 0,
       lastValue: 17
     };
@@ -991,6 +992,8 @@ test('мониторинг выбирает время и обновляет ч�
               ...track,
               id: 9,
               name: label + ' давление',
+              marks: [],
+              lastAt: Date.parse(at) + 60000,
               firstValue: 315.769928,
               lastValue: 314.769928
             }
@@ -1007,7 +1010,7 @@ test('мониторинг выбирает время и обновляет ч�
               description: ''
             }
           ],
-          more: false
+          total: 81, more: true
         },
         actions: { rows: [action], total: 1, more: false },
         events: { rows: [{...action,key:'session-1',name:'Начало сеанса '+label}],total:1,more:false },
@@ -1037,7 +1040,22 @@ test('мониторинг выбирает время и обновляет ч�
   const strip = page.getByRole('slider', { name: 'Время мониторинга' });
   await expect(strip).toBeVisible();
   expect(await instance.evaluate(node => node.isConnected)).toBe(true);
-  expect(await tables.locator('thead th').allTextContents()).toEqual(headers);
+  const historyHeaders = await tables.locator('thead th').allTextContents();
+  expect(historyHeaders).toEqual([...headers.slice(0,-3),'Дата и время',...headers.slice(-3)]);
+  await expect(messages.locator('.monitor__count')).toHaveText('81');
+  for (const name of ['Events', 'Actions']) {
+    const journal = page.getByTestId('Monitor-' + name);
+    await expect(journal.locator('th').nth(1)).toHaveText('Инициалы');
+    await expect(journal.locator('tbody td').nth(1)).toHaveText('Петров Н.П.');
+    await expect(journal.locator('tbody td').last()).not.toContainText('Петров');
+  }
+  const variables = page.getByTestId('Monitor-Variables');
+  await expect(variables.locator('tbody tr').first().locator('time')).toHaveAttribute('datetime',new Date(+day + 9 * hour).toISOString());
+  await expect(variables.locator('tbody tr').last()).toContainText('Без изменений');
+  await expect(variables.locator('tbody td').first()).toHaveCSS('text-align', 'center');
+  for (const cell of await tables.locator('tbody tr:first-child td:has(time)').all()) {
+    await expect(cell).toHaveCSS('text-align', 'center');
+  }
   expect(await summary.locator(':scope > div > span').allTextContents()).toEqual(fields);
   await expect(summary).toContainText('Петров Н.П.');
   await expect(page.getByTestId('TimelineDayChart')).toHaveCount(0);
@@ -1059,6 +1077,9 @@ test('мониторинг выбирает время и обновляет ч�
     });
   expect(geometry.width).toBeLessThanOrEqual(geometry.viewport + 1);
   expect(geometry.lines).toBe(1);
+  await page.setViewportSize({width:1280, height:720});
+  expect(await inputs.locator('table').evaluate(table => table.scrollWidth - table.parentElement.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({width:1366, height:768});
 
   /** @param {number} t @returns {number} */
   const x = t => box.x + (box.width * t) / 24;
@@ -1216,7 +1237,7 @@ test('четыре таблицы стоят рядом и помещаются 
       'Monitor-Variables'
     ]);
     expect(new Set(layout.items.map(item => item.top)).size).toBe(1);
-    expect(new Set(layout.items.map(item => item.height)).size).toBe(1);
+    expect(new Set(layout.items.map(item => item.height)).size, JSON.stringify({width,items:layout.items})).toBe(1);
     expect(
       layout.items.every((item, i, all) => !i || item.x > all[i - 1].x)
     ).toBeTruthy();
@@ -1270,6 +1291,9 @@ test('мониторинг получает новые сообщения, со�
   await expect(
     page.getByTestId('Monitor-Variables').locator('tbody tr').filter({hasText:'Задание частоты'}).locator('td')
   ).toHaveText(['3', 'Задание частоты', '0', '25', 'Двигатель']);
+  await expect(
+    page.getByTestId('Monitor-Variables').locator('tbody tr').filter({hasText:'Датчик положения'}).locator('td')
+  ).toHaveText(['2', 'Датчик положения', '0', '0', 'Положение штока']);
   state.last = 3;
   await expect(rows).toHaveCount(2);
   if (process.env.SP_MONITOR_SCREEN)
@@ -1344,6 +1368,42 @@ test('перемотка на секунду и минуту перемещае�
   await expect(date).toHaveAttribute('data-date','2026-12-15');
   await page.getByTestId('Monitor-Now').click();
   await expect(page.getByTestId('Monitor-Instant')).toHaveAttribute('aria-current','time');
+});
+
+test('длинный период сразу показывает журналы и сохраняет их при позднем ответе о переменных', async ({page}) => {
+  await setup(page,+new Date(2026,11,18,13,0,0));
+  let release;
+  const pending = new Promise(resolve => {release = resolve;});
+  const at = new Date(2026,11,13,16,10,40).toISOString();
+  const record = { at, key: '1', employee: 'Петров Николай Петрович', name: 'Движение' };
+  await page.route('**/api/system-messages/history?**', async route => {
+    const part = new URL(route.request().url()).searchParams.get('part');
+    if (part === 'variables') {
+      await pending;
+
+      return route.fulfill({json:{runs:[],variables:[{id:1,name:'Давление',unit:'number',marks:[[Date.parse(at)-1000,Date.parse(at)]],firstValue:0,lastValue:0}]}});
+    }
+    if (part === 'actions') return route.fulfill({json:{total:51,rows:[{...record,key:'2',name:'Пуск'}],more:false}});
+    return route.fulfill({json:{variablesPending: part === 'journals',activity:{sessions:[{name: record.employee,mode:'login'}],variables:[]},
+      actions:{rows:[record],total:51,more:true},events:{rows:[],more:false},messages:{rows:[],more:false}}});
+  });
+
+  await page.locator('.monitor__date button').first().click();
+  await page.locator('body > :not(#app)').getByText('11',{exact:true}).first().click();
+  await page.locator('body > :not(#app)').getByText('16',{exact:true}).last().click();
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+  const actions = page.getByTestId('Monitor-Actions');
+  await expect(actions).toContainText('Движение');
+  await expect(page.locator('.monitor__summary')).toContainText('Петров Н.П.');
+  await expect(page.locator('.monitor__summary')).toContainText('Без управления');
+  await expect(page.getByLabel('Загрузка значений переменных')).toBeVisible();
+  await actions.getByRole('button',{name:'Ранее'}).click();
+  await expect(actions).toContainText('Пуск');
+  release();
+  const row = page.getByTestId('Monitor-Variables').locator('tbody tr').first();
+  await expect(row.locator('time')).toHaveAttribute('datetime',at);
+  await expect(row.locator('.monitor__number')).toHaveText(['0','0']);
+  await expect(actions).toContainText('Пуск');
 });
 
 test('календарь выбирает несколько дней, перемотка сохраняет длину интервала', async ({page})=>{

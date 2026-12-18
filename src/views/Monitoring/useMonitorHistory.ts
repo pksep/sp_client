@@ -48,6 +48,7 @@ type HistoryAction = Omit<LivePanel['actions'][number], 'conditions'> & {
 };
 
 interface HistoryData {
+  variablesPending?: boolean;
   activity: TimelineActivity;
   events?: Page<UserEvent>;
   messages: Page<LiveMessage>;
@@ -80,13 +81,17 @@ async function read<T>(
   const response = await serverApi.get('/system-messages/history?' + params, {
     request: { signal }
   });
+  if (part === 'journals' && response.status === 400) {
+    // До обновления сервера доступен только общий ответ.
+    return read<T>(range, signal);
+  }
   if (!response.ok) throw new Error('Не удалось загрузить историю мониторинга');
 
   return response.json();
 }
 
 function latestChange(track: TimelineTrack): number {
-  return track.marks?.at(-1)?.[1] ?? track.lastValueAt ?? track.lastAt ?? 0;
+  return track.marks?.at(-1)?.[1] ?? 0;
 }
 
 function reading(track: TimelineTrack): LiveReading {
@@ -96,8 +101,8 @@ function reading(track: TimelineTrack): LiveReading {
     unit: track.unit,
     note: track.note ?? '',
     changedAt: latestChange(track),
-    previous: track.firstValue ?? null,
-    current: track.lastValue ?? null
+    previous: track.firstValue ?? track.lastValue ?? null,
+    current: track.lastValue ?? track.firstValue ?? null
   };
 }
 
@@ -121,6 +126,7 @@ type HistoryState = {
   actionPage: Ref<number>;
   eventPage: Ref<number>;
   events: Readonly<Ref<UserEvent[]>>;
+  messageCount: Readonly<Ref<number>>;
   eventCount: Readonly<Ref<number>>;
   actionCount: Readonly<Ref<number>>;
   moreEvents: Readonly<Ref<boolean>>;
@@ -128,6 +134,7 @@ type HistoryState = {
   moreActions: Readonly<Ref<boolean>>;
   failed: Ref<boolean>;
   busy: Ref<boolean>;
+  loadingVariables: Ref<boolean>;
   series: Ref<DisplayReadingPoint[] | undefined>;
   retry: () => void;
   selectVariable: (row?: LiveReading) => void;
@@ -195,6 +202,8 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const eventPage = ref(1);
   const failed = ref(false);
   const busy = ref(false);
+  const loadingVariables = ref(false);
+  let variablesRequest: AbortController | undefined;
   let request: AbortController | undefined;
   let pointsRequest: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -223,7 +232,14 @@ export function useMonitorHistory(now: () => number): HistoryState {
       (a, b) => latestChange(b) - latestChange(a)
     );
 
-    const employees = [...new Set(sessions.map(session => session.name))];
+    const working = sessions.filter(session => session.mode !== 'login');
+    const employees = [
+      ...new Set(
+        (working.length ? working : sessions)
+          .map(session => session.name)
+          .filter(Boolean)
+      )
+    ];
 
     return {
       id: 0,
@@ -356,13 +372,51 @@ export function useMonitorHistory(now: () => number): HistoryState {
     return first;
   }
 
+  async function loadVariables(
+    bounds: MonitorRange,
+    overviewPage: HistoryData
+  ): Promise<void> {
+    const current = new AbortController();
+    variablesRequest = current;
+    loadingVariables.value = true;
+    try {
+      const activity = await read<TimelineActivity>(
+        bounds,
+        current.signal,
+        'variables'
+      );
+      if (current.signal.aborted || !data.value) return;
+
+      const updated = {
+        ...data.value.activity,
+        variables: activity.variables,
+        runs: activity.runs
+      };
+      data.value = { ...data.value, activity: updated };
+      if (!selection.value && bounds.to <= now())
+        overview.value = { ...overviewPage, activity: updated };
+    } catch {
+      if (!current.signal.aborted) {
+        failed.value = true;
+        showMessage('', 'Не удалось загрузить историю переменных', 'e');
+      }
+    } finally {
+      if (!current.signal.aborted) loadingVariables.value = false;
+    }
+  }
+
   async function load(): Promise<void> {
     const current = new AbortController();
     request = current;
     const bounds = range.value;
     busy.value = true;
     try {
-      const response = await read<HistoryData>(bounds, current.signal);
+      const split = bounds.to - bounds.from > 25 * 3600000;
+      const response = await read<HistoryData>(
+        bounds,
+        current.signal,
+        split ? 'journals' : 'period'
+      );
       if (current.signal.aborted) return;
       if (messageTarget.value) {
         response.messages = await locateMessage(
@@ -373,8 +427,12 @@ export function useMonitorHistory(now: () => number): HistoryState {
         if (current.signal.aborted) return;
       }
 
-      if (!selection.value) overview.value = response;
       data.value = response;
+      if (response.variablesPending) {
+        void loadVariables(bounds, response);
+      } else if (!selection.value && bounds.to <= now()) {
+        overview.value = response;
+      }
     } catch {
       if (!current.signal.aborted) {
         failed.value = true;
@@ -422,6 +480,8 @@ export function useMonitorHistory(now: () => number): HistoryState {
   function cancel(): void {
     clearTimeout(timer);
     request?.abort();
+    variablesRequest?.abort();
+    loadingVariables.value = false;
     selectVariable();
     busy.value = false;
   }
@@ -465,6 +525,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
   );
   onBeforeUnmount(cancel);
 
+  const localMessages = computed(() =>
+    log.rows.filter(row => {
+      if (row.source !== 'client') return false;
+      const at = Date.parse(row.createdAt);
+
+      return at >= range.value.from && at < range.value.to;
+    })
+  );
+
   return {
     date,
     day,
@@ -482,6 +551,14 @@ export function useMonitorHistory(now: () => number): HistoryState {
     actionPage,
     eventPage,
     events: computed(() => data.value?.events?.rows ?? []),
+    messageCount: computed(() => {
+      const messages = data.value?.messages;
+
+      return (
+        (messages?.total ?? messages?.rows.length ?? 0) +
+        localMessages.value.length
+      );
+    }),
     actionCount: computed(
       () => data.value?.actions.total ?? data.value?.actions.rows.length ?? 0
     ),
@@ -490,6 +567,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     ),
     moreEvents: computed(() => data.value?.events?.more ?? false),
     busy,
+    loadingVariables,
     failed,
     series,
     highlightedMessage: computed(() =>
@@ -507,8 +585,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
       const upper = messageCeilings.get(messagePage.value) ?? range.value.to;
 
       // Локальные ошибки относятся только к этому окну и не смещают страницы сервера.
-      const local = log.rows.filter(row => {
-        if (row.source !== 'client') return false;
+      const local = localMessages.value.filter(row => {
         const at = Date.parse(row.createdAt);
 
         return at >= lower && at < upper;

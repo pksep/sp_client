@@ -34,11 +34,11 @@
         </div>
         <div>
           <span>Инициалы</span>
-          <strong>{{ employeeLabel(panel?.employee) || '–' }}</strong>
+          <strong>{{ employee }}</strong>
         </div>
         <div>
           <span>Режим</span>
-          <strong>{{ modeLabel || '–' }}</strong>
+          <strong>{{ modeLabel }}</strong>
         </div>
         <div
           v-if="panel?.mode === 'auto' || (history && archive.cycles)"
@@ -119,7 +119,7 @@
       <div
         class="monitor__columns"
         data-testid="Monitor-Tables"
-        :aria-busy="history && archive.busy"
+        :aria-busy="history && (archive.busy || archive.loadingVariables)"
       >
         <section
           class="monitor__panel monitor__messages"
@@ -127,8 +127,8 @@
         >
           <div class="monitor__heading">
             <h2>Сообщения</h2>
-            <span v-if="!history && live.count" class="monitor__count">{{
-              live.count
+            <span v-if="ready" class="monitor__count">{{
+              history ? archive.messageCount : live.count
             }}</span>
             <div
               v-if="
@@ -177,14 +177,14 @@
           </div>
           <div ref="messageList" class="monitor__wrapper">
             <YTableNew
-              :key="archive.messagePage"
+              :key="periodKey + (history ? archive.messagePage : live.offset)"
               class="monitor__scroll"
               aria-label="Сообщения"
               is-show-vertical-scroll
             >
               <template #head>
                 <YHeadTableRowNew>
-                  <YTableTh scope="col">Время</YTableTh>
+                  <YTableTh scope="col" class="monitor__when">Время</YTableTh>
                   <YTableTh scope="col">Тип</YTableTh>
                   <YTableTh scope="col">Источник</YTableTh>
                 </YHeadTableRowNew>
@@ -197,7 +197,7 @@
                     row === archive.highlightedMessage || undefined
                   "
                 >
-                  <YTableTd class="monitor__time">
+                  <YTableTd class="monitor__when">
                     <time :datetime="row.createdAt">
                       {{ messageDate.format(new Date(row.createdAt)) }}
                       <br />
@@ -240,13 +240,14 @@
           v-for="list in lists"
           :key="list.kind"
           class="monitor__panel monitor__journal"
+          lang="ru"
           :data-testid="
             list.kind === 'events' ? 'Monitor-Events' : 'Monitor-Actions'
           "
         >
           <div class="monitor__heading">
             <h2>{{ list.title }}</h2>
-            <span class="monitor__count">{{ list.count }}</span>
+            <span v-if="ready" class="monitor__count">{{ list.count }}</span>
             <div v-if="list.page > 1 || list.more" class="monitor__pages">
               <YButton
                 v-for="delta in [-1, 1]"
@@ -267,15 +268,16 @@
             </div>
           </div>
           <YTableNew
-            :key="list.page"
+            :key="periodKey + list.page"
             class="monitor__scroll"
             :aria-label="list.title"
             is-show-vertical-scroll
           >
             <template #head>
               <YHeadTableRowNew>
-                <YTableTh scope="col" class="monitor__when"
-                  >Дата и время</YTableTh
+                <YTableTh scope="col" class="monitor__when">Время</YTableTh>
+                <YTableTh scope="col" class="monitor__initials"
+                  >Инициалы</YTableTh
                 >
                 <YTableTh scope="col">{{
                   list.kind === 'events' ? 'Событие' : 'Действие'
@@ -290,18 +292,17 @@
                     {{ messageTime.format(new Date(row.at)) }}
                   </time>
                 </YTableTd>
+                <YTableTd class="monitor__initials">{{
+                  employeeLabel(row.employee)
+                }}</YTableTd>
                 <YTableTd>
-                  <div v-if="row.employee || row.mode" class="monitor__actor">
-                    {{
-                      [
-                        employeeLabel(row.employee),
-                        row.mode ? modes[row.mode] : ''
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')
-                    }}
+                  <div
+                    v-if="row.mode"
+                    class="monitor__actor"
+                    :title="modes[row.mode]"
+                  >
+                    {{ row.mode === 'auto' ? 'Авто' : modes[row.mode] }}
                   </div>
-
                   {{ row.name }}
                   <div v-if="row.status === 'error'" data-status="error">
                     {{ row.note || 'Ошибка выполнения' }}
@@ -321,20 +322,44 @@
         >
           <div class="monitor__heading">
             <h2>Переменные</h2>
-            <span class="monitor__count">{{ readings.length }}</span>
+            <YLoader
+              v-if="
+                history &&
+                (archive.loadingVariables || (archive.busy && !ready))
+              "
+              class="monitor__loader"
+              role="status"
+              aria-label="Загрузка значений переменных"
+            />
+            <span
+              v-else-if="ready && (!history || !archive.failed)"
+              class="monitor__count"
+              >{{ readings.length }}</span
+            >
           </div>
           <YTableNew
+            :key="periodKey"
             class="monitor__scroll"
+            :class="{ 'monitor__with-date': history }"
             aria-label="Переменные"
             is-show-vertical-scroll
           >
             <template #head>
               <YHeadTableRowNew>
-                <YTableTh scope="col">№</YTableTh>
-                <YTableTh scope="col">Наименование</YTableTh>
+                <YTableTh scope="col" class="monitor__index">№</YTableTh>
+                <YTableTh scope="col" class="monitor__name">Название</YTableTh>
+                <YTableTh
+                  v-if="history"
+                  scope="col"
+                  class="monitor__when"
+                  title="Последнее изменение"
+                  >Дата и время</YTableTh
+                >
                 <YTableTh scope="col">Было</YTableTh>
                 <YTableTh scope="col">Стало</YTableTh>
-                <YTableTh scope="col">Примечание</YTableTh>
+                <YTableTh scope="col" class="monitor__note"
+                  >Примечание</YTableTh
+                >
               </YHeadTableRowNew>
             </template>
             <template #body>
@@ -344,7 +369,7 @@
                 class="monitor__variable"
                 @click="openDetails(row)"
               >
-                <YTableTd>{{ index + 1 }}</YTableTd>
+                <YTableTd class="monitor__index">{{ index + 1 }}</YTableTd>
                 <YTableTd>
                   <button
                     aria-haspopup="dialog"
@@ -355,14 +380,27 @@
                   >
                     {{ row.name }}
                   </button>
+                  <div v-if="history && row.note" class="monitor__inline-note">
+                    {{ row.note }}
+                  </div>
+                </YTableTd>
+                <YTableTd v-if="history" class="monitor__when">
+                  <time
+                    v-if="row.changedAt"
+                    :datetime="new Date(row.changedAt).toISOString()"
+                  >
+                    {{ messageDate.format(row.changedAt) }}<br />
+                    {{ messageTime.format(row.changedAt) }}
+                  </time>
+                  <span v-else-if="row.current != null">Без изменений</span>
                 </YTableTd>
                 <YTableTd class="monitor__number">
-                  {{ value(row.previous, row.unit) }}
+                  {{ value(row.previous ?? row.current, row.unit) }}
                 </YTableTd>
                 <YTableTd class="monitor__number">
-                  {{ value(row.current, row.unit) }}
+                  {{ value(row.current ?? row.previous, row.unit) }}
                 </YTableTd>
-                <YTableTd>{{ row.note }}</YTableTd>
+                <YTableTd class="monitor__note">{{ row.note }}</YTableTd>
               </YTableRowNew>
             </template>
           </YTableNew>
@@ -373,6 +411,7 @@
       v-if="selected && (!history || archive.series)"
       :format="formatSelected"
       :initial="points[0]?.previous ?? null"
+      :summary="selectedValues"
       :name="selected.name"
       :period="period"
       :points="points"
@@ -388,6 +427,7 @@ import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
 import {
   Button as YButton,
+  Loader as YLoader,
   ButtonTypeEnum,
   Calendar as YCalendar,
   type IRangeForDatePicker,
@@ -407,6 +447,7 @@ import {
 } from '@/utils/journal-presentation';
 import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
 import { useMonitorHistory } from './Monitoring/useMonitorHistory';
+import { useAuthStore } from '@/stores/auth';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
 const modes = { auto: 'Автоматический', manual: 'Ручной' };
@@ -431,7 +472,7 @@ function employeeLabel(name?: string): string {
 }
 
 function value(reading: number | null, unit: string): string {
-  if (reading === null) return '–';
+  if (reading == null) return 'Нет данных';
 
   return numbers.format(reading) + (unit === 'tons' ? ' т' : '');
 }
@@ -439,6 +480,7 @@ function value(reading: number | null, unit: string): string {
 const ReadingDetails = defineAsyncComponent(
   () => import('./Storage/ReadingDetails.vue')
 );
+const auth = useAuthStore();
 const live = useLiveMonitor();
 const timeline = useMonitorHistory(() => live.now);
 const history = timeline.pinned;
@@ -457,6 +499,18 @@ const panel = computed(() =>
     : live.panels.find(session => session.id === sessionId.value) ??
       live.panels[0]
 );
+
+const ready = computed(() => !history.value || !!archive.panel);
+const periodKey = computed(() =>
+  history.value ? archive.range.from + '/' + archive.range.to + '/' : 'live/'
+);
+const employee = computed(() => {
+  const active = employeeLabel(panel.value?.employee);
+  if (active) return active;
+  if (history.value) return ready.value ? 'Нет сеанса' : '';
+
+  return employeeLabel(auth.getAuth?.initial) || auth.getAuth?.login || '';
+});
 
 const readings = computed((): LiveReading[] => {
   const selectedPanel = panel.value;
@@ -515,9 +569,15 @@ const dates = computed((): IRangeForDatePicker => {
 });
 
 const modeLabel = computed(() => {
-  if (history.value) return archive.modes.map(mode => modes[mode]).join(', ');
+  if (history.value) {
+    if (!ready.value) return '';
 
-  return panel.value?.mode ? modes[panel.value.mode] : '';
+    return (
+      archive.modes.map(mode => modes[mode]).join(', ') || 'Без управления'
+    );
+  }
+
+  return panel.value?.mode ? modes[panel.value.mode] : 'Мониторинг';
 });
 
 const archiveTime = computed(() => {
@@ -559,6 +619,16 @@ const points = computed<DisplayReadingPoint[]>(() => {
   if (id === undefined) return [];
 
   return live.series?.id === id ? live.series.points : [];
+});
+
+const selectedValues = computed(() => {
+  const row = readings.value.find(item => item.id === selected.value?.id);
+  if (!row) return undefined;
+
+  return {
+    previous: value(row.previous ?? row.current, row.unit),
+    current: value(row.current ?? row.previous, row.unit)
+  };
 });
 
 const period = computed(() => {
@@ -740,14 +810,18 @@ watch(panel, (current, previous) => {
 .monitor__columns {
   display: grid;
   grid-template-columns:
-    minmax(319px, 1.18fr) minmax(230px, 0.94fr) minmax(240px, 1fr)
-    minmax(403px, 1.57fr);
+    minmax(319px, 1.11fr) minmax(250px, 1fr) minmax(260px, 1.07fr)
+    minmax(379px, 1.52fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
   overflow-x: auto;
   flex: 1;
   gap: 12px;
+}
+.monitor__loader {
+  width: 22px;
+  height: 22px;
 }
 .monitor__heading {
   min-height: 40px;
@@ -795,8 +869,12 @@ watch(panel, (current, previous) => {
 .monitor__scroll :deep(th) {
   white-space: nowrap;
 }
-.monitor__when {
+.monitor__scroll :deep(.monitor__when),
+.monitor__scroll :deep(.monitor__index) {
+  text-align: center;
   font-variant-numeric: tabular-nums;
+}
+.monitor__scroll :deep(.monitor__when) {
   width: 1%;
 }
 .monitor__when time {
@@ -804,25 +882,51 @@ watch(panel, (current, previous) => {
   white-space: nowrap;
 }
 .monitor__actor,
-.monitor__when div {
+.monitor__inline-note,
+.monitor__when span {
   color: var(--text-secondary);
+}
+.monitor__actor {
   margin-bottom: 3px;
 }
-.monitor__variables :deep(td:first-child) {
-  width: 1%;
+.monitor__journal :deep(td) {
+  hyphens: auto;
 }
-.monitor__variables :deep(td:nth-child(2)) {
-  min-width: 108px;
+.monitor__initials {
+  width: 28%;
 }
-.monitor__variables :deep(td:last-child) {
-  width: 1%;
+.monitor__scroll :deep(.monitor__index) {
+  min-width: 40px;
+  width: 40px;
+  white-space: nowrap;
+}
+.monitor__name {
+  width: 30%;
+}
+.monitor__inline-note {
+  display: none;
+}
+@media (max-width: 1680px) {
+  .monitor__with-date :deep(.monitor__note) {
+    display: none;
+  }
+  .monitor__inline-note {
+    display: block;
+    margin-top: 4px;
+  }
+  .monitor .monitor__with-date :deep(th),
+  .monitor .monitor__with-date :deep(td) {
+    padding-inline: 2px;
+  }
+  .monitor__with-date .monitor__name {
+    width: auto;
+  }
 }
 @media (min-width: 1320px) {
   .monitor__columns {
-    grid-template-columns: minmax(319px, 1.16fr) minmax(230px, 0.9fr) minmax(
-        245px,
-        1fr
-      ) minmax(455px, 1.7fr);
+    grid-template-columns:
+      minmax(319px, 1.09fr) minmax(250px, 1fr) minmax(260px, 1.07fr)
+      minmax(455px, 1.61fr);
   }
 }
 .monitor__messages :deep(table),
@@ -838,6 +942,9 @@ watch(panel, (current, previous) => {
 .monitor__messages :deep(tr) {
   display: grid;
   grid-template-columns: minmax(89px, 29%) minmax(132px, 1fr) minmax(82px, 27%);
+}
+.monitor__messages :deep(.monitor__when) {
+  width: auto;
 }
 .monitor__messages :deep(tbody tr) {
   border-bottom: 1px solid var(--border-table);
@@ -869,9 +976,9 @@ watch(panel, (current, previous) => {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.monitor__number {
+.monitor__scroll :deep(.monitor__number) {
   text-align: center;
-  white-space: nowrap !important;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .monitor [data-status='warning'] {
@@ -897,6 +1004,10 @@ watch(panel, (current, previous) => {
   .monitor__scroll :deep(td) {
     padding-inline: 4px;
   }
+  .monitor__journal .monitor__scroll :deep(th),
+  .monitor__journal .monitor__scroll :deep(td) {
+    padding-inline: 2px;
+  }
   .monitor__heading,
   .monitor__pages {
     gap: 4px;
@@ -907,6 +1018,21 @@ watch(panel, (current, previous) => {
   }
   .monitor__summary {
     column-gap: 18px;
+  }
+}
+@media (max-width: 1319px) {
+  .monitor .monitor__with-date :deep(.monitor__index) {
+    width: 34px;
+    min-width: 34px;
+  }
+  .monitor .monitor__with-date :deep(th.monitor__when) {
+    white-space: normal;
+    min-width: 84px;
+  }
+  .monitor .monitor__with-date :deep(.monitor__number) {
+    padding-inline: 1px;
+    white-space: normal;
+    width: 24%;
   }
 }
 @media (max-width: 960px) {
