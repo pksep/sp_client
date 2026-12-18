@@ -19,7 +19,7 @@
           emit('update:modelValue', $event ? Number(seconds) : null)
         "
       />
-      Авария при превышении времени выполнения
+      {{ branching ? 'Условие' : 'Авария при превышении времени выполнения' }}
     </label>
   </div>
 </template>
@@ -28,7 +28,10 @@
 import { ref, watch } from 'vue';
 import { Checkbox as YCheckbox } from '@pksep/yui';
 
-const props = defineProps<{ modelValue?: number | null }>();
+const props = defineProps<{
+  modelValue?: number | null;
+  branching?: boolean;
+}>();
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
 const seconds = ref(String(props.modelValue ?? 1));
 

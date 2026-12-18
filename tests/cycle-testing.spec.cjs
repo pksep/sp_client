@@ -753,3 +753,75 @@ test('список должностей укладывается в поле н�
   expect(rect.width).toBeLessThanOrEqual(box.width + 1);
   expect(rect.x + rect.width).toBeLessThanOrEqual(1024);
 });
+
+test('ветка по времени заменяет аварию, пропускает задержку и сохраняет адрес перехода в копии', async ({ page }) => {
+  await fixture(page, 'admin');
+  await page.setViewportSize({ width: 1700, height: 1030 });
+  const step = (id, name, cycleActionId) => ({
+    operationId: id,
+    cycleActionId,
+    operationSnapshot: {
+      id, name, description: '', resultVariables: [], characteristicVariables: [],
+      waitAssignments: id ? [] : [{ stepType: 'wait', waitMs: 3000, sortOrder: 0 }]
+    }
+  });
+  let data = {
+    id: 21, name: 'Цикл с задержкой', actionIds: [56,0,57],
+    actionData: [
+      step(56, 'Быстрый подвод ВКЛ', 'first'),
+      step(0, 'Задержка', 'delay'),
+      step(57, 'Быстрый подвод выкл', 'last')
+    ],
+    stopActionIds: [42], stopActionData: [step(42, 'Остановить', 'stop')]
+  };
+  let copy;
+  await page.route('**/api/operations', route => route.fulfill({
+    json: [{id: 18, name: 'Отвод', description: 'Вернуть шток', variableAssignments: []}]
+  }));
+  await page.route('**/api/automatic-mode/21*', route => {
+    if (route.request().method() !== 'GET') data = { id: 21, ...route.request().postDataJSON() };
+    return route.fulfill({ json: data });
+  });
+  await page.route('**/api/automatic-mode', route => {
+    copy = {id:22, ...route.request().postDataJSON()};
+    return route.fulfill({json: copy});
+  });
+
+  await page.goto('/settings/cycles/editor/21');
+  const main = page.locator('.cycle-action-node').filter({ hasText: 'Быстрый подвод ВКЛ' });
+  const input = main.locator('input[type=number]');
+  await expect(input).toBeDisabled();
+  await main.getByText('Условие', { exact: true }).click();
+  await expect(input).toBeEnabled();
+  await input.fill('2.5');
+  const alarm = page.locator('.timeout-alarm');
+  await expect(alarm).toHaveCount(1);
+  await expect(alarm.getByRole('button', {name: 'Добавить блок'})).toHaveCount(0);
+  await alarm.getByText('Заменить действие').click();
+  await page.getByTestId('CycleEditor-AddRow-18').click();
+  await page.getByTestId('CycleEditor-AddConfirm').click();
+  const side = page.locator('.cycle-action-node--alternative');
+  const join = side.locator('select');
+  await expect(join.locator('option:checked')).toHaveText('Выключение');
+  await expect(join.locator('option')).toHaveCount(3);
+  await join.selectOption({ index: 1 });
+  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  await side.getByText('Условие', {exact: true}).click();
+  await expect(alarm).toHaveCount(1);
+  await page.getByTestId('CycleEditor-Save').click();
+  await expect.poll(() => data.actionData[0].timeoutBranch?.target).toBe('last');
+  expect(data.actionData[0].operationSnapshot.emergencyAfterSeconds).toBe(2.5);
+  expect(data.actionData[0].timeoutBranch.actions[0].operationSnapshot.emergencyAfterSeconds).toBe(1);
+  expect(data.actionIds).toEqual([56,0,57]);
+  await page.reload();
+  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  await expect(alarm).toBeVisible();
+  await expect(page.locator('.vue-flow__edge[id*="condition-"], .vue-flow__edge[data-id*="condition-"]')).toHaveCount(3);
+  if (process.env.SP_BRANCH_SCREEN) await page.screenshot({path: process.env.SP_BRANCH_SCREEN});
+  await page.goto('/settings/cycles/editor?copyFrom=21');
+  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  await page.getByTestId('CycleEditor-Save').click();
+  await expect.poll(() => copy?.actionData?.length).toBe(3);
+  expect(copy.actionData[0].timeoutBranch.target).toEqual(copy.actionData[2].cycleActionId);
+  expect(copy.actionData[0].timeoutBranch.target).not.toBe('last');
+});

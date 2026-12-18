@@ -237,3 +237,31 @@ test('times only the active step, keeps zero readings and the last completed pas
     store.resetCycleProgress();
   }
 });
+
+test('при возврате из ветки пропущенные действия остаются без отметки о выполнении', () => {
+  setActivePinia(createPinia());
+  const store = useCycleStore();
+  const step = cycleActionId => ({ operationId: 5, cycleActionId, title: cycleActionId, duration: 1 });
+  const start = { ...step('вход'), timeoutBranch: { target: 'выход', actions: [step('отвод')] } };
+
+  store.setCycles([{
+    id: 21, name: 'Проверка', actions: [start, step('пропуск'), step('выход')],
+    stopActions: [], pauseActions: []
+  }]);
+  store.selectCycle(21);
+
+  const report = (cycleActionId, status) => store.applyActionProgress({
+    cycleId: 21, actionId: 5, cycleActionId, status, timestamp: new Date()
+  });
+
+  report('вход', 'running');
+  report('вход', 'timeout');
+  report('отвод', 'running');
+  report('отвод', 'completed');
+  report('выход', 'running');
+  report('выход', 'completed');
+  store.applyCycleProgress({ cycleId: 21, status: 'completed', timestamp: new Date() });
+
+  expect(store.actionStatuses).toEqual({1: 'timeout', 2: 'completed', 3: 'idle', 4: 'completed'});
+  store.resetCycleProgress();
+});

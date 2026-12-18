@@ -53,7 +53,8 @@
               <span class="auto-action-item__number">
                 {{ formatActionNumber(index) }}.
               </span>
-              {{ action.title }}
+              <span v-if="action.alternative">По времени · </span
+              >{{ action.title }}
             </component>
             <span class="auto-action-item__description">{{
               action.description

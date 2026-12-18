@@ -3,6 +3,7 @@
     class="cycle-action-node"
     :class="{
       'cycle-action-node--fixed': data.isFixed,
+      'cycle-action-node--alternative': data.ownerId,
       'cycle-action-node--action': !data.isFixed && operation,
       'cycle-action-node--loop': operation?.loop,
       'cycle-action-node--delay': data.isDelay,
@@ -34,6 +35,27 @@
       id="stop-input"
       type="target"
       :position="data.isFinish ? Position.Bottom : Position.Top"
+    />
+
+    <Handle
+      v-if="data.firstInBranch"
+      id="timeout-input"
+      type="target"
+      :position="Position.Top"
+    />
+    <Handle
+      v-if="data.branch === 'main' && !data.isStart"
+      id="join-input"
+      type="target"
+      :position="Position.Bottom"
+      :style="{ left: '75%' }"
+    />
+    <Handle
+      v-if="data.timeoutIds"
+      id="timeout-output"
+      type="source"
+      :position="Position.Bottom"
+      :style="{ left: '40%' }"
     />
 
     <div class="cycle-action-node__header">
@@ -68,8 +90,9 @@
     <div v-if="data.isDelay" class="cycle-action-node__delay" @mousedown.stop>
       <div class="cycle-action-node__delay-label">Время задержки, сек</div>
       <YInputNumber
+        input-message=""
         class="cycle-action-node__delay-input"
-        size="small"
+        :size="SizesEnum.small"
         :min="0.1"
         :model-value="data.delaySeconds"
         @click.stop
@@ -113,12 +136,13 @@
                   {{ getResultOperator(variable) }}
                 </span>
                 <YInputNumber
+                  input-message=""
                   v-if="
                     variable.editable &&
                     (variable.compareValueSource ?? 'write') === 'write'
                   "
                   class="cycle-action-node__result-input"
-                  size="small"
+                  :size="SizesEnum.small"
                   :max="getVariableMax(variable)"
                   :min="getVariableMin(variable)"
                   :model-value="getDisplayValue(variable)"
@@ -152,9 +176,10 @@
               class="cycle-action-node__var-value"
             >
               <YInputNumber
+                input-message=""
                 v-if="variable.editable"
                 class="cycle-action-node__var-input"
-                size="small"
+                :size="SizesEnum.small"
                 :max="getVariableMax(variable)"
                 :min="getVariableMin(variable)"
                 :model-value="getDisplayValue(variable)"
@@ -173,9 +198,28 @@
 
     <CycleActionTimeout
       v-if="!data.isFixed && !data.isDelay && data.operationId && operation"
+      :branching="data.branch === 'main'"
       :model-value="operation.emergencyAfterSeconds"
       @update:model-value="updateTimeout"
     />
+
+    <label
+      v-if="data.joinOptions"
+      class="cycle-action-node__join nodrag nopan"
+      @mousedown.stop
+      @click.stop
+    >
+      Перейти к шагу
+      <select :value="data.joinTarget" @change="changeTarget">
+        <option
+          v-for="item in data.joinOptions"
+          :key="item.id"
+          :value="item.id"
+        >
+          {{ item.title }}
+        </option>
+      </select>
+    </label>
 
     <Handle id="output" type="source" :position="Position.Right" />
     <Handle
@@ -220,7 +264,7 @@
             + Задержка
           </button>
           <button
-            v-if="data.branch === 'main'"
+            v-if="data.branch === 'main' && !data.ownerId"
             class="cycle-action-node__add-item"
             type="button"
             @click.stop="onAddSelect('add-loop')"
@@ -237,7 +281,7 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
 import { createPopper } from '@popperjs/core';
-import { InputNumber as YInputNumber } from '@pksep/yui';
+import { InputNumber as YInputNumber, SizesEnum } from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from '../composables/useCycleNodeOverrides';
 import type {
@@ -253,6 +297,11 @@ const props = defineProps<{
   data: {
     nodeId: string;
     cycleActionId?: string;
+    ownerId?: string;
+    timeoutIds?: string[];
+    firstInBranch?: boolean;
+    joinTarget?: string;
+    joinOptions?: { id: string; title: string }[];
     branch?: 'main' | 'stop' | 'pause';
     title: string;
     description: string;
@@ -327,6 +376,20 @@ const liveOperation = computed<IOperation | null>(() => {
 const operation = computed<IOperation | null>(
   () => props.data.operationSnapshot ?? liveOperation.value
 );
+
+function changeTarget(event: Event): void {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+
+  window.dispatchEvent(
+    new CustomEvent('cycle-node-event', {
+      detail: {
+        type: 'join',
+        nodeId: props.data.ownerId,
+        value: event.target.value
+      }
+    })
+  );
+}
 
 function updateTimeout(value: number | null): void {
   window.dispatchEvent(
@@ -586,6 +649,31 @@ onUnmounted(() => {
 
 .cycle-action-node--action {
   border-color: #d0d7de;
+}
+
+.cycle-action-node--alternative {
+  border-color: var(--purple-color, #7451b5);
+}
+
+.cycle-action-node--alternative .cycle-action-node__header {
+  background: #f2eefb;
+}
+
+.cycle-action-node__join {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-top: 1px solid var(--border-table);
+}
+
+.cycle-action-node__join select {
+  min-width: 0;
+  max-width: 100%;
+  border: 0;
+  padding: 6px;
+  font: inherit;
+  background: var(--surface-input-secondary, var(--background-light-color));
+  border-radius: 4px;
 }
 
 .cycle-action-node--action:hover {

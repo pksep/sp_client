@@ -21,6 +21,7 @@ export const liveStatus = {
   idle: 'Ожидание',
   running: 'В работе',
   paused: 'Пауза',
+  timeout: 'Время истекло',
   completed: 'Выполнено',
   stopped: 'Остановлено',
   emergency: 'Авария',
