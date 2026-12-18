@@ -105,6 +105,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { formatReadingValue as formatValue, readingNumbers as numbers } from '@/utils/format-process-value';
 import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { showMessage } from '@/utils';
 import {
@@ -163,10 +164,6 @@ const { visible, observe: vObserveTrend, cache: trendCache, load: loadTrends, tr
 const showSystem = ref(true),
   changedOnly = ref(false),
   search = ref('');
-const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
-function formatValue(value: number, unit: string): string {
-  return numbers.format(value) + (unit === 'tons' ? ' т' : '');
-}
 
 function readingCell(value: number, unit: string): ReportCell {
   const fraction = numbers.formatToParts(value).find(part => part.type === 'fraction');

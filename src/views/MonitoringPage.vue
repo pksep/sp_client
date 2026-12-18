@@ -130,54 +130,11 @@
             <span v-if="ready" class="monitor__count">{{
               history ? archive.messageCount : live.count
             }}</span>
-            <div
-              v-if="
-                history && (archive.messagePage > 1 || archive.moreMessages)
-              "
-              class="monitor__pages"
-            >
-              <YButton
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                :disabled="archive.busy || archive.messagePage <= 1"
-                @click="archive.changePage('messages', archive.messagePage - 1)"
-              >
-                Новее
-              </YButton>
-              <YButton
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                :disabled="archive.busy || !archive.moreMessages"
-                @click="archive.changePage('messages', archive.messagePage + 1)"
-              >
-                Ранее
-              </YButton>
-            </div>
-            <div
-              v-else-if="!history && (live.offset || live.canGoBack)"
-              class="monitor__pages"
-            >
-              <YButton
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                :disabled="!live.offset"
-                @click="live.newer"
-              >
-                Новее
-              </YButton>
-              <YButton
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                :disabled="!live.canGoBack"
-                @click="live.earlier"
-              >
-                Ранее
-              </YButton>
-            </div>
           </div>
           <div ref="messageList" class="monitor__wrapper">
             <YTableNew
-              :key="periodKey + (history ? archive.messagePage : live.offset)"
+              :key="periodKey"
+              @unmount-scroll="onScroll('messages', $event)"
               class="monitor__scroll"
               aria-label="Сообщения"
               is-show-vertical-scroll
@@ -248,27 +205,10 @@
           <div class="monitor__heading">
             <h2>{{ list.title }}</h2>
             <span v-if="ready" class="monitor__count">{{ list.count }}</span>
-            <div v-if="list.page > 1 || list.more" class="monitor__pages">
-              <YButton
-                v-for="delta in [-1, 1]"
-                :key="delta"
-                :size="SizesEnum.small"
-                :type="ButtonTypeEnum.outline"
-                :disabled="
-                  (history && archive.busy) ||
-                  (delta < 0 ? list.page === 1 : !list.more)
-                "
-                @click="
-                  history
-                    ? archive.changePage(list.kind, list.page + delta)
-                    : live[list.kind].change(delta)
-                "
-                >{{ delta < 0 ? 'Новее' : 'Ранее' }}</YButton
-              >
-            </div>
           </div>
           <YTableNew
-            :key="periodKey + list.page"
+            :key="periodKey"
+            @unmount-scroll="onScroll(list.kind, $event)"
             class="monitor__scroll"
             :aria-label="list.title"
             is-show-vertical-scroll
@@ -392,12 +332,34 @@
                     {{ messageDate.format(row.changedAt) }}<br />
                     {{ messageTime.format(row.changedAt) }}
                   </time>
-                  <span v-else-if="row.current != null">Без изменений</span>
+                  <time
+                    v-else-if="row.createdAt"
+                    :datetime="row.createdAt"
+                    title="Начальное значение при создании переменной"
+                  >
+                    <span>Создана</span><br />
+                    {{ messageDate.format(new Date(row.createdAt)) }}<br />
+                    {{ messageTime.format(new Date(row.createdAt)) }}
+                  </time>
                 </YTableTd>
-                <YTableTd class="monitor__number">
+                <YTableTd
+                  class="monitor__number"
+                  :title="
+                    row.previous == null && row.current == null
+                      ? 'Начальное значение'
+                      : undefined
+                  "
+                >
                   {{ value(row.previous ?? row.current, row.unit) }}
                 </YTableTd>
-                <YTableTd class="monitor__number">
+                <YTableTd
+                  class="monitor__number"
+                  :title="
+                    row.previous == null && row.current == null
+                      ? 'Начальное значение'
+                      : undefined
+                  "
+                >
                   {{ value(row.current ?? row.previous, row.unit) }}
                 </YTableTd>
                 <YTableTd class="monitor__note">{{ row.note }}</YTableTd>
@@ -408,7 +370,8 @@
       </div>
     </div>
     <ReadingDetails
-      v-if="selected && (!history || archive.series)"
+      v-if="selected"
+      :loading="history && archive.series === undefined"
       :format="formatSelected"
       :initial="points[0]?.previous ?? null"
       :summary="selectedValues"
@@ -439,6 +402,7 @@ import {
   TableTd as YTableTd
 } from '@pksep/yui';
 import type { LiveAction, LiveReading, UserEvent } from '@/api/live-monitor';
+import { formatReadingValue } from '@/utils/format-process-value';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import {
@@ -446,7 +410,10 @@ import {
   surnameWithInitials
 } from '@/utils/journal-presentation';
 import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
-import { useMonitorHistory } from './Monitoring/useMonitorHistory';
+import {
+  useMonitorHistory,
+  type Journal
+} from './Monitoring/useMonitorHistory';
 import { useAuthStore } from '@/stores/auth';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
@@ -461,7 +428,6 @@ const shifts = [
 
 const messageDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 const messageTime = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
-const numbers = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 6 });
 
 function employeeLabel(name?: string): string {
   return (name ?? '')
@@ -472,9 +438,7 @@ function employeeLabel(name?: string): string {
 }
 
 function value(reading: number | null, unit: string): string {
-  if (reading == null) return 'Нет данных';
-
-  return numbers.format(reading) + (unit === 'tons' ? ' т' : '');
+  return formatReadingValue(reading ?? 0, unit);
 }
 
 const ReadingDetails = defineAsyncComponent(
@@ -530,6 +494,16 @@ const readings = computed((): LiveReading[] => {
 
 type JournalRow = Partial<LiveAction> & Pick<UserEvent, 'key' | 'name'>;
 
+function onScroll(part: Journal, event: Event): void {
+  const viewport = event.target;
+  if (!(viewport instanceof HTMLElement) || viewport.scrollTop <= 0) return;
+  const remaining =
+    viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
+  if (remaining > Math.max(80, viewport.clientHeight * 0.2)) return;
+
+  void (history.value ? archive.loadMore(part) : live.loadMore(part));
+}
+
 const lists = computed(() => {
   const actions: readonly JournalRow[] = history.value
     ? panel.value?.actions ?? []
@@ -545,9 +519,7 @@ const lists = computed(() => {
       kind: 'events',
       title: 'События',
       rows: events,
-      count: history.value ? archive.eventCount : live.events.count,
-      page: history.value ? archive.eventPage : live.events.page,
-      more: history.value ? archive.moreEvents : live.events.more
+      count: history.value ? archive.eventCount : live.events.count
     },
     {
       kind: 'actions',
@@ -555,9 +527,7 @@ const lists = computed(() => {
       rows: actions,
       count: history.value
         ? archive.actionCount
-        : live.actions.count || actions.length,
-      page: history.value ? archive.actionPage : live.actions.page,
-      more: history.value ? archive.moreActions : live.actions.more
+        : live.actions.count || actions.length
     }
   ] as const;
 });
@@ -714,8 +684,7 @@ watch(panel, (current, previous) => {
 .monitor :deep(.base-page__title),
 .monitor__heading,
 .monitor__summary,
-.monitor__sessions,
-.monitor__pages {
+.monitor__sessions {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -760,9 +729,6 @@ watch(panel, (current, previous) => {
 .monitor__sessions {
   flex-wrap: wrap;
 }
-.monitor__pages {
-  margin-left: auto;
-}
 .monitor__sessions button {
   font: inherit;
   background: var(--surface-input-primary);
@@ -774,10 +740,6 @@ watch(panel, (current, previous) => {
 }
 .monitor__sessions [aria-pressed='true'] {
   background: var(--primary-hover-light-color);
-}
-.monitor__pages button:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .monitor__controls,
 .monitor__seek {
@@ -1008,13 +970,8 @@ watch(panel, (current, previous) => {
   .monitor__journal .monitor__scroll :deep(td) {
     padding-inline: 2px;
   }
-  .monitor__heading,
-  .monitor__pages {
+  .monitor__heading {
     gap: 4px;
-  }
-  .monitor__pages button {
-    padding-inline: 4px;
-    min-width: auto;
   }
   .monitor__summary {
     column-gap: 18px;

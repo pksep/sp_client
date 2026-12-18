@@ -704,7 +704,7 @@ test('переход из колокольчика выбирает секунд
   await expect(selected).toBeInViewport();
   await expect(panel.locator('tbody tr').last()).toHaveAttribute('aria-current', 'true');
   await expect(selected).toHaveCSS('outline-style', 'solid');
-  expect(requests.map(query => query.part)).toEqual(['period', 'messages']);
+  expect(requests.map(query => query.part)).toEqual(['journals', 'messages']);
   expect(requests[1].page).toBe('2');
   for (const query of requests) {
     expect(query.from).toBe(from.toISOString());
@@ -946,6 +946,11 @@ test('мониторинг выбирает время и обновляет ч�
     const at = new Date(+day + 9 * hour).toISOString();
     if (query.get('part') === 'points') {
       graphs.push([from, to, query.get('variableId')]);
+      if (from < +day + 9 * hour) {
+        return route.fulfill({
+          json: { rows: [], more: true, nextFrom: +day + 9 * hour }
+        });
+      }
       return route.fulfill({
         json: {
           rows: [
@@ -993,8 +998,9 @@ test('мониторинг выбирает время и обновляет ч�
               id: 9,
               name: label + ' давление',
               marks: [],
+              previousChangeAt: +day - 5000,
               lastAt: Date.parse(at) + 60000,
-              firstValue: 315.769928,
+              firstValue: -20.537369,
               lastValue: 314.769928
             }
           ]
@@ -1051,7 +1057,8 @@ test('мониторинг выбирает время и обновляет ч�
   }
   const variables = page.getByTestId('Monitor-Variables');
   await expect(variables.locator('tbody tr').first().locator('time')).toHaveAttribute('datetime',new Date(+day + 9 * hour).toISOString());
-  await expect(variables.locator('tbody tr').last()).toContainText('Без изменений');
+  await expect(variables.locator('tbody tr').last().locator('time')).toHaveAttribute('datetime',new Date(+day - 5000).toISOString());
+  await expect(variables).not.toContainText('Без изменений');
   await expect(variables.locator('tbody td').first()).toHaveCSS('text-align', 'center');
   for (const cell of await tables.locator('tbody tr:first-child td:has(time)').all()) {
     await expect(cell).toHaveCSS('text-align', 'center');
@@ -1066,8 +1073,8 @@ test('мониторинг выбирает время и обновляет ч�
   const box = await strip.boundingBox();
   expect(box.height).toBeLessThanOrEqual(44);
   const inputs = page.getByTestId('Monitor-Variables');
-  await expect(inputs).toContainText('315,769928');
-  await expect(inputs).toContainText('314,769928');
+  await expect(inputs).toContainText('-20,537');
+  await expect(inputs).toContainText('314,77');
   const geometry = await inputs.locator('table').evaluate(table => {
       const header = table.querySelector('thead th:nth-child(2)');
       const label = document.createRange();
@@ -1118,7 +1125,11 @@ test('мониторинг выбирает время и обновляет ч�
   const details = page.getByTestId('ReadingDetails');
   await expect(details).toContainText('Утро частота');
   await expect(details).toContainText('17');
-  expect(graphs).toEqual([[+day + 8 * hour, +day + 10 * hour, '8']]);
+  await expect(details.locator('tbody tr')).toHaveCount(1);
+  expect(graphs).toEqual([
+    [+day + 8 * hour, +day + 10 * hour, '8'],
+    [+day + 9 * hour, +day + 10 * hour, '8']
+  ]);
   await details.getByRole('button', { name: 'Закрыть', exact: true }).click();
 
   await drag(10, 11);
@@ -1385,7 +1396,7 @@ test('длинный период сразу показывает журналы
     }
     if (part === 'actions') return route.fulfill({json:{total:51,rows:[{...record,key:'2',name:'Пуск'}],more:false}});
     return route.fulfill({json:{variablesPending: part === 'journals',activity:{sessions:[{name: record.employee,mode:'login'}],variables:[]},
-      actions:{rows:[record],total:51,more:true},events:{rows:[],more:false},messages:{rows:[],more:false}}});
+      actions:{rows:Array.from({length:50},(_,i)=>({...record,key:'item-'+i})),total:51,more:true},events:{rows:[],more:false},messages:{rows:[],more:false}}});
   });
 
   await page.locator('.monitor__date button').first().click();
@@ -1397,8 +1408,10 @@ test('длинный период сразу показывает журналы
   await expect(page.locator('.monitor__summary')).toContainText('Петров Н.П.');
   await expect(page.locator('.monitor__summary')).toContainText('Без управления');
   await expect(page.getByLabel('Загрузка значений переменных')).toBeVisible();
-  await actions.getByRole('button',{name:'Ранее'}).click();
+  await expect(actions.getByRole('button',{name:/Ранее|Новее/})).toHaveCount(0);
+  await actions.locator('table').evaluate(table=>{const el=table.parentElement;el.scrollTop=el.scrollHeight;});
   await expect(actions).toContainText('Пуск');
+  await expect(actions.locator('tbody tr')).toHaveCount(51);
   release();
   const row = page.getByTestId('Monitor-Variables').locator('tbody tr').first();
   await expect(row.locator('time')).toHaveAttribute('datetime',at);

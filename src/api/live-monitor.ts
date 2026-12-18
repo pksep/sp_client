@@ -9,6 +9,7 @@ export type LiveMessage = Omit<MonitoringEvent, 'severity' | 'source'> & {
 
 export interface LiveReading {
   changedAt?: number;
+  createdAt?: string;
   id: number;
   name: string;
   note: string;

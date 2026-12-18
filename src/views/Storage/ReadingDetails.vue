@@ -32,6 +32,7 @@
         </div>
       </template>
     </dl>
+    <YLoader v-if="loading" role="status" aria-label="Загрузка показаний" />
     <VChart
       v-if="chart"
       class="reading-details__chart"
@@ -44,7 +45,7 @@
       class="reading-details__table"
       data-testid="ReadingDetails-Table"
       is-show-vertical-scroll
-      @unmount-scroll="() => {}"
+      @unmount-scroll="reveal"
     >
       <template #head>
         <YHeadTableRowNew>
@@ -54,7 +55,7 @@
         </YHeadTableRowNew>
       </template>
       <template #body>
-        <YTableRowNew v-for="(point, index) in changes" :key="index">
+        <YTableRowNew v-for="(point, index) in visibleChanges" :key="index">
           <YTableTd class="reading-details__value">{{
             sampleTime(point.at)
           }}</YTableTd>
@@ -78,10 +79,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import VChart from 'vue-echarts';
 import {
   Button as YButton,
+  Loader as YLoader,
   ButtonTypeEnum,
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -101,6 +103,7 @@ import {
 const props = defineProps<{
   name: string;
   period: string;
+  loading?: boolean;
   summary?: { previous: string; current: string };
   unit: string;
   points: DisplayReadingPoint[];
@@ -113,6 +116,24 @@ const emit = defineEmits<{ close: [] }>();
 const changes = computed(() =>
   readingChanges(props.source, props.initial, props.format)
 );
+
+const pageSize = 50;
+const limit = ref(pageSize);
+const visibleChanges = computed(() => changes.value.slice(0, limit.value));
+
+watch(
+  () => props.name,
+  () => {
+    limit.value = pageSize;
+  }
+);
+
+function reveal(event: Event): void {
+  const viewport = event.target;
+  if (!(viewport instanceof HTMLElement) || viewport.scrollTop <= 0) return;
+  if (viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 100)
+    limit.value = Math.min(changes.value.length, limit.value + pageSize);
+}
 
 const chart = computed(() => {
   const data: Array<[number, number | '-']> = [];
