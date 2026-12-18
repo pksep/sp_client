@@ -17,20 +17,20 @@
       :data-testid="history ? 'Monitor-Archive' : 'LiveMonitor'"
     >
       <header class="monitor__summary">
-        <div class="monitor__time">
+        <div class="monitor__calendar" :data-date="archive.date">
           <span>Дата и время</span>
-          <strong>
-            <label class="monitor__date link">
-              {{ messageDate.format(archive.day.from) }}
-              <input
-                aria-label="Дата истории"
-                type="date"
-                :value="archive.date"
-                @change="changeDate"
-              />
-            </label>
-            {{ history ? archiveTime : messageTime.format(live.now) }}
-          </strong>
+          <div class="monitor__controls">
+            <YCalendar
+              is-range
+              class="monitor__date"
+              data-testid="Monitor-Calendar"
+              :range="dates"
+              @change="changeDates"
+            />
+            <strong class="monitor__time" data-testid="Monitor-Time">
+              {{ history ? archiveTime : messageTime.format(live.now) }}
+            </strong>
+          </div>
         </div>
         <div>
           <span>Инициалы</span>
@@ -48,16 +48,6 @@
           <strong>{{
             (history ? archive.cycles : panel?.cycle?.name) || '–'
           }}</strong>
-        </div>
-        <div v-if="panel?.cycle">
-          <span>Статус</span>
-          <strong :data-status="panel.cycle.status">
-            {{ liveStatus[panel.cycle.status] }}
-            <template v-if="panel.cycle.iteration">
-              · {{ panel.cycle.iteration }} из
-              {{ panel.cycle.infinite ? '∞' : panel.cycle.iterations || 1 }}
-            </template>
-          </strong>
         </div>
         <YButton
           v-if="history ? archive.failed : live.failed"
@@ -80,6 +70,43 @@
             {{ employeeLabel(session.employee) }}
           </button>
         </div>
+        <div class="monitor__seek" role="group" aria-label="Перемотка">
+          <YButton
+            v-for="button in shifts"
+            :key="button.seconds"
+            :type="ButtonTypeEnum.outline"
+            :size="SizesEnum.small"
+            :title="button.title"
+            :aria-label="button.title"
+            @click="archive.shift(button.seconds)"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <g
+                :transform="
+                  button.seconds > 0 ? 'rotate(180 10 10)' : undefined
+                "
+              >
+                <path
+                  :d="
+                    button.minute
+                      ? 'M9 5l-5 5 5 5 M16 5l-5 5 5 5'
+                      : 'M13 5l-5 5 5 5'
+                  "
+                />
+              </g>
+            </svg>
+          </YButton>
+        </div>
       </header>
 
       <MonitorTimeRange
@@ -87,6 +114,7 @@
         :day="archive.day"
         :selection="history ? archive.selection : currentPoint"
         @select="archive.selectRange"
+        @shift="archive.shift"
       />
       <div
         class="monitor__columns"
@@ -108,59 +136,66 @@
               "
               class="monitor__pages"
             >
-              <button
-                type="button"
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
                 :disabled="archive.busy || archive.messagePage <= 1"
                 @click="archive.changePage('messages', archive.messagePage - 1)"
               >
                 Новее
-              </button>
-              <button
-                type="button"
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
                 :disabled="archive.busy || !archive.moreMessages"
                 @click="archive.changePage('messages', archive.messagePage + 1)"
               >
                 Ранее
-              </button>
+              </YButton>
             </div>
             <div
               v-else-if="!history && (live.offset || live.canGoBack)"
               class="monitor__pages"
             >
-              <button
-                type="button"
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
                 :disabled="!live.offset"
                 @click="live.newer"
               >
                 Новее
-              </button>
-              <button
-                type="button"
+              </YButton>
+              <YButton
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
                 :disabled="!live.canGoBack"
                 @click="live.earlier"
               >
                 Ранее
-              </button>
+              </YButton>
             </div>
           </div>
-          <div
-            :key="archive.messagePage"
-            ref="messageList"
-            class="monitor__scroll"
-          >
-            <table aria-label="Сообщения">
-              <thead>
-                <tr>
-                  <YTableTh scope="col">Дата и время</YTableTh>
+          <div ref="messageList" class="monitor__wrapper">
+            <YTableNew
+              :key="archive.messagePage"
+              class="monitor__scroll"
+              aria-label="Сообщения"
+              is-show-vertical-scroll
+            >
+              <template #head>
+                <YHeadTableRowNew>
+                  <YTableTh scope="col">Время</YTableTh>
                   <YTableTh scope="col">Тип</YTableTh>
                   <YTableTh scope="col">Источник</YTableTh>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
+                </YHeadTableRowNew>
+              </template>
+              <template #body>
+                <YTableRowNew
                   v-for="row in history ? archive.messages : live.messages"
                   :key="row.source + row.id"
-                  :aria-current="row === archive.highlightedMessage || undefined"
+                  :aria-current="
+                    row === archive.highlightedMessage || undefined
+                  "
                 >
                   <YTableTd class="monitor__time">
                     <time :datetime="row.createdAt">
@@ -171,13 +206,15 @@
                   </YTableTd>
                   <YTableTd>
                     <span :data-status="row.severity">{{
-                      row.severity === 'error' ? 'Ошибка' : severityLabels[row.severity]
+                      row.severity === 'error'
+                        ? 'Ошибка'
+                        : severityLabels[row.severity]
                     }}</span>
                   </YTableTd>
                   <YTableTd>
                     {{
                       row.source === 'system'
-                        ? 'Системное сообщение'
+                        ? 'Система'
                         : row.source === 'client'
                           ? 'Приложение'
                           : modes[row.source] + ' режим'
@@ -193,166 +230,142 @@
                         : describeJournalError(row.description, row.title)
                     }}
                   </YTableTd>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="monitor__panel" data-testid="Monitor-Actions">
-          <div class="monitor__heading">
-            <h2>Действия</h2>
-            <div
-              v-if="history && (archive.actionPage > 1 || archive.moreActions)"
-              class="monitor__pages"
-            >
-              <button
-                type="button"
-                :disabled="archive.busy || archive.actionPage <= 1"
-                @click="archive.changePage('actions', archive.actionPage - 1)"
-              >
-                Новее
-              </button>
-              <button
-                type="button"
-                :disabled="archive.busy || !archive.moreActions"
-                @click="archive.changePage('actions', archive.actionPage + 1)"
-              >
-                Ранее
-              </button>
-            </div>
-            <span
-              v-if="panel?.cycle && panel.actions.length"
-              class="monitor__count"
-            >
-              {{ panel.cycle.done ?? 0 }} из {{ panel.cycle.total || '∞' }}
-            </span>
-          </div>
-          <div :key="archive.actionPage" class="monitor__scroll">
-            <table aria-label="Действия">
-              <colgroup>
-                <col class="monitor__index" />
-                <col />
-                <col />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <YTableTh scope="col">№</YTableTh>
-                  <YTableTh scope="col">Наименование</YTableTh>
-                  <YTableTh scope="col">Статус</YTableTh>
-                  <YTableTh scope="col">Примечание</YTableTh>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, index) in panel?.actions"
-                  :key="row.key"
-                  :class="{ monitor__current: row.status === 'running' }"
-                >
-                  <YTableTd>
-                    {{
-                      index + 1 + (history ? 50 * (archive.actionPage - 1) : 0)
-                    }}
-                  </YTableTd>
-                  <YTableTd>
-                    <time
-                      v-if="row.at"
-                      class="monitor__condition monitor__timestamp"
-                      :datetime="row.at"
-                      >{{ messageTime.format(new Date(row.at)) }}</time
-                    >
-                    {{ row.name }}
-                    <div
-                      v-if="
-                        row.mode &&
-                        (row.mode !== panel?.mode ||
-                          row.employee !== panel?.employee)
-                      "
-                      class="monitor__condition"
-                    >
-                      {{ modes[row.mode] }} · {{ employeeLabel(row.employee) }}
-                    </div>
-                    <div
-                      v-for="(condition, n) in row.conditions"
-                      :key="n"
-                      class="monitor__condition"
-                    >
-                      {{ condition }}
-                    </div>
-                  </YTableTd>
-                  <YTableTd>
-                    <span :data-status="row.status">{{
-                      liveStatus[row.status]
-                    }}</span>
-                    <div v-if="row.total && row.total > 1">
-                      {{ row.done }} из {{ row.total }}
-                    </div>
-                  </YTableTd>
-                  <YTableTd>{{ row.note }}</YTableTd>
-                </tr>
-              </tbody>
-            </table>
+                </YTableRowNew>
+              </template>
+            </YTableNew>
           </div>
         </section>
 
         <section
-          v-for="column in columns"
-          :key="column.key"
-          class="monitor__panel"
-          :data-testid="'Monitor-' + column.key"
+          v-for="list in lists"
+          :key="list.kind"
+          class="monitor__panel monitor__journal"
+          :data-testid="
+            list.kind === 'events' ? 'Monitor-Events' : 'Monitor-Actions'
+          "
         >
           <div class="monitor__heading">
-            <h2>{{ column.title }}</h2>
+            <h2>{{ list.title }}</h2>
+            <span class="monitor__count">{{ list.count }}</span>
+            <div v-if="list.page > 1 || list.more" class="monitor__pages">
+              <YButton
+                v-for="delta in [-1, 1]"
+                :key="delta"
+                :size="SizesEnum.small"
+                :type="ButtonTypeEnum.outline"
+                :disabled="
+                  (history && archive.busy) ||
+                  (delta < 0 ? list.page === 1 : !list.more)
+                "
+                @click="
+                  history
+                    ? archive.changePage(list.kind, list.page + delta)
+                    : live[list.kind].change(delta)
+                "
+                >{{ delta < 0 ? 'Новее' : 'Ранее' }}</YButton
+              >
+            </div>
           </div>
-          <div class="monitor__scroll">
-            <table class="monitor__values" :aria-label="column.title">
-              <colgroup>
-                <col class="monitor__index" />
-                <col />
-                <col />
-                <col />
-                <col />
-              </colgroup>
-              <thead>
-                <tr>
-                  <YTableTh scope="col">№</YTableTh>
-                  <YTableTh scope="col">Наименование</YTableTh>
-                  <YTableTh scope="col">Было</YTableTh>
-                  <YTableTh scope="col">Стало</YTableTh>
-                  <YTableTh scope="col">Примечание</YTableTh>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="(row, index) in panel?.[column.key]"
-                  :key="row.id"
-                  class="monitor__variable"
-                  @click="openDetails(row)"
+          <YTableNew
+            :key="list.page"
+            class="monitor__scroll"
+            :aria-label="list.title"
+            is-show-vertical-scroll
+          >
+            <template #head>
+              <YHeadTableRowNew>
+                <YTableTh scope="col" class="monitor__when"
+                  >Дата и время</YTableTh
                 >
-                  <YTableTd>{{ index + 1 }}</YTableTd>
-                  <YTableTd>
-                    <button
-                      aria-haspopup="dialog"
-                      class="monitor__variable-name link"
-                      type="button"
-                      :aria-label="'Показания «' + row.name + '»'"
-                      @click.stop="openDetails(row)"
-                    >
-                      {{ row.name }}
-                    </button>
-                  </YTableTd>
-                  <YTableTd class="monitor__number">
-                    {{ value(row.previous, row.unit) }}
-                  </YTableTd>
-                  <YTableTd class="monitor__number">
-                    {{ value(row.current, row.unit) }}
-                  </YTableTd>
-                  <YTableTd>{{ row.note }}</YTableTd>
-                </tr>
-              </tbody>
-            </table>
+                <YTableTh scope="col">{{
+                  list.kind === 'events' ? 'Событие' : 'Действие'
+                }}</YTableTh>
+              </YHeadTableRowNew>
+            </template>
+            <template #body>
+              <YTableRowNew v-for="row in list.rows" :key="row.key">
+                <YTableTd class="monitor__when">
+                  <time v-if="row.at" :datetime="row.at">
+                    {{ messageDate.format(new Date(row.at)) }}<br />
+                    {{ messageTime.format(new Date(row.at)) }}
+                  </time>
+                </YTableTd>
+                <YTableTd>
+                  <div v-if="row.employee || row.mode" class="monitor__actor">
+                    {{
+                      [
+                        employeeLabel(row.employee),
+                        row.mode ? modes[row.mode] : ''
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    }}
+                  </div>
+
+                  {{ row.name }}
+                  <div v-if="row.status === 'error'" data-status="error">
+                    {{ row.note || 'Ошибка выполнения' }}
+                  </div>
+                  <div v-for="condition in row.conditions" :key="condition">
+                    {{ condition }}
+                  </div>
+                </YTableTd>
+              </YTableRowNew>
+            </template>
+          </YTableNew>
+        </section>
+
+        <section
+          class="monitor__panel monitor__variables"
+          data-testid="Monitor-Variables"
+        >
+          <div class="monitor__heading">
+            <h2>Переменные</h2>
+            <span class="monitor__count">{{ readings.length }}</span>
           </div>
+          <YTableNew
+            class="monitor__scroll"
+            aria-label="Переменные"
+            is-show-vertical-scroll
+          >
+            <template #head>
+              <YHeadTableRowNew>
+                <YTableTh scope="col">№</YTableTh>
+                <YTableTh scope="col">Наименование</YTableTh>
+                <YTableTh scope="col">Было</YTableTh>
+                <YTableTh scope="col">Стало</YTableTh>
+                <YTableTh scope="col">Примечание</YTableTh>
+              </YHeadTableRowNew>
+            </template>
+            <template #body>
+              <YTableRowNew
+                v-for="(row, index) in readings"
+                :key="row.id"
+                class="monitor__variable"
+                @click="openDetails(row)"
+              >
+                <YTableTd>{{ index + 1 }}</YTableTd>
+                <YTableTd>
+                  <button
+                    aria-haspopup="dialog"
+                    class="monitor__variable-name link"
+                    type="button"
+                    :aria-label="'Показания «' + row.name + '»'"
+                    @click.stop="openDetails(row)"
+                  >
+                    {{ row.name }}
+                  </button>
+                </YTableTd>
+                <YTableTd class="monitor__number">
+                  {{ value(row.previous, row.unit) }}
+                </YTableTd>
+                <YTableTd class="monitor__number">
+                  {{ value(row.current, row.unit) }}
+                </YTableTd>
+                <YTableTd>{{ row.note }}</YTableTd>
+              </YTableRowNew>
+            </template>
+          </YTableNew>
         </section>
       </div>
     </div>
@@ -375,11 +388,17 @@ import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
 import {
   Button as YButton,
+  ButtonTypeEnum,
+  Calendar as YCalendar,
+  type IRangeForDatePicker,
+  TableNew as YTableNew,
+  HeadTableRowNew as YHeadTableRowNew,
+  TableRowNew as YTableRowNew,
   SizesEnum,
   TableTh as YTableTh,
   TableTd as YTableTd
 } from '@pksep/yui';
-import { liveStatus, type LiveReading } from '@/api/live-monitor';
+import type { LiveAction, LiveReading, UserEvent } from '@/api/live-monitor';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import {
@@ -392,10 +411,12 @@ import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
 const modes = { auto: 'Автоматический', manual: 'Ручной' };
 
-const columns = [
-  { key: 'outputs', title: 'Значения переменных · Выходы' },
-  { key: 'inputs', title: 'Значения переменных · Входы' }
-] as const;
+const shifts = [
+  { seconds: -60, minute: true, title: 'На 1 минуту назад' },
+  { seconds: -1, minute: false, title: 'На 1 секунду назад' },
+  { seconds: 1, minute: false, title: 'На 1 секунду вперёд' },
+  { seconds: 60, minute: true, title: 'На 1 минуту вперёд' }
+];
 
 const messageDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 const messageTime = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
@@ -437,6 +458,62 @@ const panel = computed(() =>
       live.panels[0]
 );
 
+const readings = computed((): LiveReading[] => {
+  const selectedPanel = panel.value;
+  if (history.value) return selectedPanel?.variables ?? [];
+  if (live.variables) return live.variables;
+
+  // Совместимость с сервером, который ещё отдаёт входы и выходы отдельно.
+  const rows = [
+    ...(selectedPanel?.inputs ?? []),
+    ...(selectedPanel?.outputs ?? [])
+  ];
+
+  return [...new Map(rows.map(item => [item.id, item])).values()].sort(
+    (a, b) => (b.changedAt ?? 0) - (a.changedAt ?? 0)
+  );
+});
+
+type JournalRow = Partial<LiveAction> & Pick<UserEvent, 'key' | 'name'>;
+
+const lists = computed(() => {
+  const actions: readonly JournalRow[] = history.value
+    ? panel.value?.actions ?? []
+    : live.actions.count
+      ? live.actions.visible
+      : panel.value?.actions.filter(row => row.status !== 'idle') ?? [];
+  const events: readonly JournalRow[] = history.value
+    ? archive.events
+    : live.events.visible;
+
+  return [
+    {
+      kind: 'events',
+      title: 'События',
+      rows: events,
+      count: history.value ? archive.eventCount : live.events.count,
+      page: history.value ? archive.eventPage : live.events.page,
+      more: history.value ? archive.moreEvents : live.events.more
+    },
+    {
+      kind: 'actions',
+      title: 'Действия',
+      rows: actions,
+      count: history.value
+        ? archive.actionCount
+        : live.actions.count || actions.length,
+      page: history.value ? archive.actionPage : live.actions.page,
+      more: history.value ? archive.moreActions : live.actions.more
+    }
+  ] as const;
+});
+
+const dates = computed((): IRangeForDatePicker => {
+  const range = archive.selection ?? archive.day;
+
+  return { start: new Date(range.from), end: new Date(range.to - 1) };
+});
+
 const modeLabel = computed(() => {
   if (history.value) return archive.modes.map(mode => modes[mode]).join(', ');
 
@@ -445,8 +522,17 @@ const modeLabel = computed(() => {
 
 const archiveTime = computed(() => {
   const { from, to } = archive.range;
-  const start = messageTime.format(from);
+  const multi = archive.day.to - archive.day.from > 25 * 3600000;
+  const start =
+    (multi ? messageDate.format(from) + ' ' : '') + messageTime.format(from);
   if (to - from === 1000) return start;
+
+  if (multi && !archive.selection) return '00:00:00 – 24:00:00';
+
+  if (multi)
+    return (
+      start + ' – ' + messageDate.format(to) + ' ' + messageTime.format(to)
+    );
 
   return (
     start +
@@ -460,12 +546,10 @@ function followNow(): void {
   archive.followNow();
 }
 
-function changeDate(event: Event): void {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
+function changeDates(range: IRangeForDatePicker | null): void {
+  if (!range?.start) return followNow();
 
-  if (input.value && input.validity.valid) archive.selectDate(input.value);
-  else input.value = archive.date;
+  archive.selectDates(range.start, range.end ?? range.start);
 }
 
 const points = computed<DisplayReadingPoint[]>(() => {
@@ -526,7 +610,7 @@ watch(panel, (current, previous) => {
   if (
     current?.id !== previous?.id ||
     !current ||
-    ![...current.inputs, ...current.outputs].some(
+    !readings.value.some(
       item =>
         item.id === row.id && item.name === row.name && item.unit === row.unit
     )
@@ -587,14 +671,13 @@ watch(panel, (current, previous) => {
 .monitor__summary {
   flex-wrap: wrap;
   gap: 8px 32px;
-  font-size: 14px;
 }
-.monitor__summary > div:not(.monitor__sessions) {
+.monitor__summary > div:not(.monitor__sessions, .monitor__seek) {
   display: grid;
   gap: 3px;
   overflow-wrap: anywhere;
 }
-.monitor__summary span {
+.monitor__summary > div > span {
   color: var(--text-secondary);
 }
 .monitor__summary strong {
@@ -610,8 +693,7 @@ watch(panel, (current, previous) => {
 .monitor__pages {
   margin-left: auto;
 }
-.monitor__sessions button,
-.monitor__pages button {
+.monitor__sessions button {
   font: inherit;
   background: var(--surface-input-primary);
   color: var(--text-primary);
@@ -627,13 +709,39 @@ watch(panel, (current, previous) => {
   opacity: 0.5;
   cursor: default;
 }
+.monitor__controls,
+.monitor__seek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.monitor__seek {
+  margin-left: auto;
+  gap: 5px;
+}
+.monitor__seek button {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  width: 40px;
+  padding: 0;
+}
+.monitor__seek svg {
+  display: block;
+  margin-inline: auto;
+}
+.monitor__controls {
+  flex-wrap: wrap;
+}
+.monitor__calendar :deep(.date-picker-close-yui-kit) {
+  min-height: auto;
+  padding: 0;
+}
 .monitor__columns {
   display: grid;
-  --messages-width: 320px;
-  grid-template-columns: minmax(var(--messages-width), 1fr) repeat(
-      3,
-      minmax(min-content, 1fr)
-    );
+  grid-template-columns:
+    minmax(319px, 1.18fr) minmax(230px, 0.94fr) minmax(240px, 1fr)
+    minmax(403px, 1.57fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
@@ -641,14 +749,8 @@ watch(panel, (current, previous) => {
   flex: 1;
   gap: 12px;
 }
-.monitor__columns:has(.monitor__messages tbody:empty) {
-  --messages-width: 225px;
-}
-.monitor__panel:not(.monitor__messages) .monitor__scroll {
-  min-width: min-content;
-}
 .monitor__heading {
-  min-height: 32px;
+  min-height: 40px;
   margin-bottom: 5px;
 }
 .monitor h2 {
@@ -663,67 +765,81 @@ watch(panel, (current, previous) => {
   font-weight: 600;
   white-space: nowrap;
 }
+.monitor__wrapper,
 .monitor__scroll {
   flex: 1;
-  overflow: auto;
-  scrollbar-width: thin;
-  border: 1px solid var(--border-table);
-  border-radius: 8px;
-  background: var(--surface-main-modal);
-}
-.monitor table {
-  border: none;
-  border-collapse: separate;
-  border-spacing: 0;
+  min-width: 0;
+  min-height: 0;
   width: 100%;
-  color: var(--text-primary);
+  height: 100%;
+}
+.monitor__wrapper {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+}
+.monitor__scroll :deep(.scroll-wrapper__horizont-wrapper) {
+  min-width: 0;
+}
+.monitor__scroll :deep(table) {
   font-family: 'Inter Variable', sans-serif;
+  width: 100%;
+  table-layout: auto;
 }
-.monitor__index {
-  width: 34px;
-}
-.monitor th,
-.monitor td {
-  border: none;
-  padding: 9px 7px;
+.monitor__scroll :deep(th),
+.monitor__scroll :deep(td) {
+  padding: 8px 7px;
   overflow-wrap: anywhere;
-  line-height: 1.2;
-  border-bottom: 1px solid var(--border-table);
+  vertical-align: middle;
+  white-space: normal;
 }
-.monitor th + th,
-.monitor td + td {
-  border-left: 1px solid var(--border-table);
-}
-.monitor th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
+.monitor__scroll :deep(th) {
   white-space: nowrap;
 }
-.monitor td {
-  vertical-align: top;
-}
-.monitor__panel:not(.monitor__messages) th:last-child {
+.monitor__when {
+  font-variant-numeric: tabular-nums;
   width: 1%;
 }
-.monitor__panel:not(.monitor__messages) [data-status] {
+.monitor__when time {
+  display: block;
   white-space: nowrap;
 }
-.monitor__messages table,
-.monitor__messages thead,
-.monitor__messages tbody {
+.monitor__actor,
+.monitor__when div {
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+.monitor__variables :deep(td:first-child) {
+  width: 1%;
+}
+.monitor__variables :deep(td:nth-child(2)) {
+  min-width: 108px;
+}
+.monitor__variables :deep(td:last-child) {
+  width: 1%;
+}
+@media (min-width: 1320px) {
+  .monitor__columns {
+    grid-template-columns: minmax(319px, 1.16fr) minmax(230px, 0.9fr) minmax(
+        245px,
+        1fr
+      ) minmax(455px, 1.7fr);
+  }
+}
+.monitor__messages :deep(table),
+.monitor__messages :deep(thead),
+.monitor__messages :deep(tbody) {
   display: block;
 }
-.monitor__messages thead {
+.monitor__messages :deep(thead) {
   position: sticky;
   top: 0;
   z-index: 1;
 }
-.monitor__messages tr {
+.monitor__messages :deep(tr) {
   display: grid;
-  grid-template-columns: minmax(100px, 31.5%) 1fr minmax(84px, 26.5%);
+  grid-template-columns: minmax(89px, 29%) minmax(132px, 1fr) minmax(82px, 27%);
 }
-.monitor__messages tbody tr {
+.monitor__messages :deep(tbody tr) {
   border-bottom: 1px solid var(--border-table);
 }
 .monitor__messages tr[aria-current='true'] {
@@ -734,23 +850,20 @@ watch(panel, (current, previous) => {
 .monitor__messages tr[aria-current='true'] td {
   background: transparent;
 }
-.monitor__messages tbody td {
+.monitor__messages :deep(tbody td) {
   border: none;
   padding-bottom: 4px;
 }
-.monitor__messages tbody .monitor__subject,
-.monitor__messages tbody .monitor__description {
+.monitor__messages .monitor__subject,
+.monitor__messages .monitor__description {
   grid-column: 1 / -1;
   padding-top: 2px;
 }
 .monitor__subject {
   font-weight: 600;
 }
-.monitor__messages tbody .monitor__description {
+.monitor__messages .monitor__description {
   padding-bottom: 10px;
-}
-.monitor__current {
-  background: var(--primary-hover-light-color);
 }
 .monitor__time {
   font-variant-numeric: tabular-nums;
@@ -758,44 +871,9 @@ watch(panel, (current, previous) => {
 }
 .monitor__number {
   text-align: center;
-  white-space: nowrap;
+  white-space: nowrap !important;
   font-variant-numeric: tabular-nums;
 }
-.monitor__date {
-  position: relative;
-  margin-right: 4px;
-}
-.monitor__date:focus-within {
-  outline: 2px solid var(--link-color);
-  outline-offset: 2px;
-}
-.monitor__date input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-.monitor__date input::-webkit-calendar-picker-indicator {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-.monitor__timestamp {
-  display: block;
-  font-variant-numeric: tabular-nums;
-}
-.monitor__condition {
-  margin-top: 4px;
-}
-.monitor [data-status='idle'],
-.monitor [data-status='stopped'] {
-  color: var(--text-secondary);
-}
-.monitor [data-status='paused'],
 .monitor [data-status='warning'] {
   color: #985300;
 }
@@ -811,45 +889,29 @@ watch(panel, (current, previous) => {
 .monitor [data-status='emergency'] {
   color: #b31b2c;
 }
-@media (max-width: 1820px) {
+@media (max-width: 1560px) {
   .monitor__columns {
-    gap: 8px;
+    gap: 7px;
   }
-  .monitor th,
-  .monitor td {
-    padding: 7px 4px;
+  .monitor__scroll :deep(th),
+  .monitor__scroll :deep(td) {
+    padding-inline: 4px;
   }
-  .monitor th {
-    padding-inline: 3px;
-  }
-  .monitor__index {
-    width: 22px;
-  }
+  .monitor__heading,
   .monitor__pages {
     gap: 4px;
   }
   .monitor__pages button {
-    padding-inline: 6px;
+    padding-inline: 4px;
+    min-width: auto;
+  }
+  .monitor__summary {
+    column-gap: 18px;
   }
 }
-@media (max-width: 1550px) {
-  .monitor th {
-    padding-inline: 2px;
-  }
-  .monitor td {
-    padding-inline: 3px;
-  }
-}
-@media (max-width: 1460px) {
-  .monitor__columns {
-    margin-inline: -16px;
-    gap: 5px;
-  }
-  .monitor th {
-    padding-inline: 1px;
-  }
-  .monitor td {
-    padding-inline: 2px;
+@media (max-width: 960px) {
+  .monitor__seek {
+    margin-left: 0;
   }
 }
 @media (max-height: 570px) {

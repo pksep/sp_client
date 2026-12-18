@@ -6,7 +6,12 @@ import {
   watch,
   type Ref
 } from 'vue';
-import type { LiveMessage, LivePanel, LiveReading } from '@/api/live-monitor';
+import type {
+  LiveMessage,
+  LivePanel,
+  LiveReading,
+  UserEvent
+} from '@/api/live-monitor';
 import type {
   TimelineActivity,
   TimelinePoint,
@@ -33,6 +38,7 @@ export interface MonitorRange {
 interface Page<T> {
   rows: T[];
   more: boolean;
+  total?: number;
 }
 
 type HistoryAction = Omit<LivePanel['actions'][number], 'conditions'> & {
@@ -43,7 +49,7 @@ type HistoryAction = Omit<LivePanel['actions'][number], 'conditions'> & {
 
 interface HistoryData {
   activity: TimelineActivity;
-  outputs: number[];
+  events?: Page<UserEvent>;
   messages: Page<LiveMessage>;
   actions: Page<HistoryAction>;
 }
@@ -88,7 +94,8 @@ function reading(track: TimelineTrack): LiveReading {
     id: track.id,
     name: track.name,
     unit: track.unit,
-    note: '',
+    note: track.note ?? '',
+    changedAt: latestChange(track),
     previous: track.firstValue ?? null,
     current: track.lastValue ?? null
   };
@@ -99,7 +106,8 @@ type HistoryState = {
   day: Readonly<Ref<MonitorRange>>;
   pinned: Readonly<Ref<boolean>>;
   selection: Readonly<Ref<MonitorRange | null>>;
-  selectDate: (date: string) => void;
+  selectDates: (from: Date, to: Date) => void;
+  shift: (seconds: number) => void;
   selectRange: (value: MonitorRange | null) => void;
   followNow: () => void;
   range: Readonly<Ref<MonitorRange>>;
@@ -111,6 +119,11 @@ type HistoryState = {
   confirmMessageShown: (message: LiveMessage) => void;
   messagePage: Ref<number>;
   actionPage: Ref<number>;
+  eventPage: Ref<number>;
+  events: Readonly<Ref<UserEvent[]>>;
+  eventCount: Readonly<Ref<number>>;
+  actionCount: Readonly<Ref<number>>;
+  moreEvents: Readonly<Ref<boolean>>;
   moreMessages: Readonly<Ref<boolean>>;
   moreActions: Readonly<Ref<boolean>>;
   failed: Ref<boolean>;
@@ -118,22 +131,38 @@ type HistoryState = {
   series: Ref<DisplayReadingPoint[] | undefined>;
   retry: () => void;
   selectVariable: (row?: LiveReading) => void;
-  changePage: (part: 'messages' | 'actions', page: number) => void;
+  changePage: (part: 'messages' | 'actions' | 'events', page: number) => void;
 };
 
 export function useMonitorHistory(now: () => number): HistoryState {
   const log = useMonitorMessages();
   const messageCeilings = new Map<number, number>();
   const pinnedDate = ref<string>();
+  const endDate = ref<string>();
   const pinned = computed(() => pinnedDate.value !== undefined);
   const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
   const messageTarget = shallowRef<MonitorMessageTarget>();
 
-  function selectDate(value: string): void {
+  function selectDates(from: Date, to: Date): void {
     messageTarget.value = undefined;
-    pinnedDate.value = value;
+    pinnedDate.value = localDate(Math.min(+from, +to));
+    endDate.value = localDate(Math.max(+from, +to));
     selection.value = null;
+  }
+
+  function shift(seconds: number): void {
+    const start = Math.floor(now() / 1000) * 1000;
+    const current = pinned.value
+      ? range.value
+      : { from: start, to: start + 1000 };
+    const delta = seconds * 1000;
+    const from = current.from + delta;
+    const to = current.to + delta;
+    if (from < day.value.from || to > day.value.to) {
+      selectDates(new Date(from), new Date(to - 1));
+    }
+    selectRange({ from, to });
   }
 
   function selectRange(value: MonitorRange | null): void {
@@ -145,13 +174,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
   function followNow(): void {
     messageTarget.value = undefined;
     pinnedDate.value = undefined;
+    endDate.value = undefined;
     selection.value = null;
   }
 
   const day = computed(() => {
     const start = new Date(date.value + 'T00:00:00');
     const from = +start;
-    const to = start.setDate(start.getDate() + 1);
+    const end = new Date((endDate.value ?? date.value) + 'T00:00:00');
+    const to = end.setDate(end.getDate() + 1);
 
     return { from, to };
   });
@@ -161,6 +192,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const series = shallowRef<DisplayReadingPoint[]>();
   const messagePage = ref(1);
   const actionPage = ref(1);
+  const eventPage = ref(1);
   const failed = ref(false);
   const busy = ref(false);
   let request: AbortController | undefined;
@@ -190,7 +222,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const variables = [...period.activity.variables].sort(
       (a, b) => latestChange(b) - latestChange(a)
     );
-    const outputs = new Set(period.outputs);
+
     const employees = [...new Set(sessions.map(session => session.name))];
 
     return {
@@ -201,8 +233,9 @@ export function useMonitorHistory(now: () => number): HistoryState {
       actions: [...period.actions.rows]
         .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         .map(row => ({ ...row, conditions: [] })),
-      inputs: variables.filter(track => !outputs.has(track.id)).map(reading),
-      outputs: variables.filter(track => outputs.has(track.id)).map(reading)
+      variables: variables.map(reading),
+      inputs: [],
+      outputs: []
     };
   });
 
@@ -222,17 +255,26 @@ export function useMonitorHistory(now: () => number): HistoryState {
   ): Promise<void> {
     try {
       const points: TimelinePoint[] = [];
-      for (let page = 1; !signal.aborted; page++) {
-        const batch = await read<Page<TimelinePoint>>(
-          bounds,
-          signal,
-          'points',
-          page,
-          row.id
-        );
-        if (signal.aborted) return;
-        points.push(...batch.rows);
-        if (!batch.more) break;
+      const dayMs = 24 * 3600000;
+      for (
+        let from = bounds.from;
+        from < bounds.to && !signal.aborted;
+        from += dayMs
+      ) {
+        const slice = { from, to: Math.min(from + dayMs, bounds.to) };
+        for (let page = 1; !signal.aborted; page++) {
+          const batch = await read<Page<TimelinePoint>>(
+            slice,
+            signal,
+            'points',
+            page,
+            row.id
+          );
+          if (signal.aborted) return;
+
+          points.push(...batch.rows);
+          if (!batch.more) break;
+        }
       }
       if (signal.aborted) return;
 
@@ -344,7 +386,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
   }
 
   async function changePage(
-    part: 'messages' | 'actions',
+    part: 'messages' | 'actions' | 'events',
     page: number
   ): Promise<void> {
     if (busy.value || !data.value || page < 1) return;
@@ -367,6 +409,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
       }
       data.value = { ...data.value, [part]: result };
       if (part === 'actions') actionPage.value = page;
+      else if (part === 'events') eventPage.value = page;
       else messagePage.value = page;
     } catch {
       if (!current.signal.aborted)
@@ -388,6 +431,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     messageCeilings.clear();
     messagePage.value = 1;
     actionPage.value = 1;
+    eventPage.value = 1;
     data.value = undefined;
     failed.value = false;
     if (!pinned.value) return;
@@ -400,10 +444,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
     timer = setTimeout(() => void load(), selection.value ? 120 : 0);
   }
 
-  watch(pinnedDate, () => {
+  watch([pinnedDate, endDate], () => {
     overview.value = undefined;
   });
-  watch([pinnedDate, selection], refresh);
+  watch([pinnedDate, endDate, selection], refresh);
   watch(
     () => log.pendingMessage,
     target => {
@@ -414,6 +458,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
       messageTarget.value = target;
       pinnedDate.value = localDate(from);
+      endDate.value = undefined;
       selection.value = { from, to: from + 1000 };
     },
     { immediate: true }
@@ -424,7 +469,8 @@ export function useMonitorHistory(now: () => number): HistoryState {
     date,
     day,
     pinned,
-    selectDate,
+    selectDates,
+    shift,
     selectRange,
     followNow,
     range,
@@ -434,10 +480,21 @@ export function useMonitorHistory(now: () => number): HistoryState {
     panel,
     messagePage,
     actionPage,
+    eventPage,
+    events: computed(() => data.value?.events?.rows ?? []),
+    actionCount: computed(
+      () => data.value?.actions.total ?? data.value?.actions.rows.length ?? 0
+    ),
+    eventCount: computed(
+      () => data.value?.events?.total ?? data.value?.events?.rows.length ?? 0
+    ),
+    moreEvents: computed(() => data.value?.events?.more ?? false),
     busy,
     failed,
     series,
-    highlightedMessage: computed(() => data.value?.messages.rows.find(isTarget)),
+    highlightedMessage: computed(() =>
+      data.value?.messages.rows.find(isTarget)
+    ),
     confirmMessageShown,
     messages: computed(() => {
       const current = data.value?.messages;

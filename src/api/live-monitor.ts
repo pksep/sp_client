@@ -35,7 +35,14 @@ interface Progress {
   name: string;
 }
 
-interface LiveAction extends Progress {
+export interface UserEvent {
+  key: string;
+  at: string;
+  employee: string;
+  name: string;
+}
+
+export interface LiveAction extends Progress {
   at?: string;
   employee?: string;
   mode?: 'auto' | 'manual';
@@ -57,6 +64,7 @@ export interface LivePanel {
   employee: string;
   cycle: LiveCycle | null;
   actions: LiveAction[];
+  variables?: LiveReading[];
   outputs: LiveReading[];
   inputs: LiveReading[];
 }
@@ -67,6 +75,10 @@ export interface LiveSeries {
 }
 
 interface LivePage {
+  eventsVersion?: string;
+  events?: UserEvent[];
+  actions?: LiveAction[];
+  variables?: LiveReading[];
   series?: LiveSeries;
   cursor: string;
   now: number;
@@ -78,9 +90,10 @@ interface LivePage {
 export async function readLiveMonitor(
   signal: AbortSignal,
   cursor?: string,
-  variableId?: number
+  variableId?: number,
+  eventsVersion = 'initial'
 ): Promise<LivePage> {
-  const query = new URLSearchParams();
+  const query = new URLSearchParams({ eventsVersion });
   if (cursor) query.set('cursor', cursor);
   if (variableId !== undefined) query.set('variableId', String(variableId));
 
