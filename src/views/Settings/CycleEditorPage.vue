@@ -117,8 +117,14 @@
         @unmount-close="pendingRemoval = null"
         @unmount-confirm="confirmRemoval"
       >
-        <template #title>Удалить ветку?</template>
-        Вместе с условием будут удалены все действия этой ветки.
+        <template #title>
+          {{
+            pendingRemoval.deleteNode
+              ? 'Удалить действие вместе с цепочкой?'
+              : 'Вы уверены, что хотите удалить цепочку?'
+          }}
+        </template>
+        Будут удалены условие и все действия этой цепочки.
       </ModalConfirm>
 
       <ActionPickerModal
@@ -173,7 +179,6 @@ import {
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ButtonSaveAndCancel from '@/components/Editor/ButtonSaveAndCancel.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
-import CycleTimeoutAlarm from './components/CycleTimeoutAlarm.vue';
 import CycleActionNode from './components/CycleActionNode.vue';
 import CycleActionModal from './components/CycleActionModal.vue';
 import ActionPickerModal from './components/ActionPickerModal.vue';
@@ -233,7 +238,6 @@ const isEditMode = computed(() => !!route.params.id && route.params.id !== '0');
 
 // ─── Типы нод ──────────────────────────────────────────────────────────────
 const nodeTypes = {
-  timeoutAlarm: markRaw(CycleTimeoutAlarm),
   cycleAction: markRaw(CycleActionNode)
 };
 
@@ -884,7 +888,7 @@ function children(node: Node): Node[] {
 }
 
 function hasAlternative(node: Node): boolean {
-  return children(node).some(child => child.type !== 'timeoutAlarm');
+  return children(node).some(child => !child.data.isAlarm);
 }
 
 function clearAlternative(node: Node): void {
@@ -901,7 +905,7 @@ function syncAlternatives(): void {
   const finish = nodes.value.find(node => node.data.isFinish);
   if (!finish) return;
 
-  type Choice = { id: string; title: string };
+  type Choice = { key: string; value: string };
 
   function visit(
     row: Node[],
@@ -910,16 +914,18 @@ function syncAlternatives(): void {
     owner?: Node
   ): void {
     const options = row.map((node, i) => ({
-      id: node.id,
-      title: `${prefix}${i + 1}. ${node.data.title}`
+      key: node.id,
+      value: `${prefix}${i + 1}. ${node.data.title}`
     }));
     for (const [index, node] of row.entries()) {
-      if (node.type === 'timeoutAlarm') continue;
+      if (node.data.isAlarm) continue;
 
       const last = owner && index === row.length - 1;
       node.data.firstInBranch = !!owner && index === 0;
       node.data.joinOptions = last ? exits : undefined;
-      node.data.joinTarget = last ? owner.data.destination : undefined;
+      node.data.joinTarget = last
+        ? exits.find(option => option.key === owner.data.destination)?.value
+        : undefined;
 
       if (
         node.data.operationSnapshot?.emergencyAfterSeconds == null ||
@@ -932,10 +938,19 @@ function syncAlternatives(): void {
         delete node.data.destination;
         nodes.value.push({
           id,
-          type: 'timeoutAlarm',
+          type: 'cycleAction',
           draggable: false,
           position: { ...node.position },
-          data: { nodeId: id, isFixed: true, ownerId: node.id, branch: 'main' }
+          data: {
+            nodeId: id,
+            title: 'Авария',
+            description: '',
+            isFixed: true,
+            isAlarm: true,
+            firstInBranch: true,
+            ownerId: node.id,
+            branch: 'main'
+          }
         });
       }
 
@@ -950,7 +965,7 @@ function syncAlternatives(): void {
 
   visit(
     getBranchNodes('main').filter(node => !node.data.isFixed),
-    [{ id: finish.id, title: finish.data.title }],
+    [{ key: finish.id, value: finish.data.title }],
     ''
   );
 }
@@ -1100,6 +1115,33 @@ const spaceBranchRows = (): void => {
   setFlowNodes(nodes.value);
 };
 
+let focusAfterMeasure: string | undefined;
+
+function centerAddedNode(): void {
+  if (!focusAfterMeasure) return;
+
+  const node = findNode(focusAfterMeasure);
+  const canvas = vueFlowRef.value;
+  if (!node?.dimensions.height || !canvas) return;
+
+  focusAfterMeasure = undefined;
+  const { zoom } = getViewport();
+  const { width, height } = node.dimensions;
+  const center = height / 2;
+  // Длинная ветка должна оставлять выбор следующего шага над панелью сохранения.
+  const offset = node.data.ownerId
+    ? Math.max(
+        center + 48 / zoom,
+        height - (canvas.clientHeight / 2 - 96) / zoom
+      )
+    : center;
+
+  void setCenter(node.position.x + width / 2, node.position.y + offset, {
+    zoom,
+    duration: 300
+  });
+}
+
 const onNodesChange = (changes: NodeChange[]): void => {
   for (const change of changes) {
     if (change.type === 'position' && change.position) {
@@ -1110,7 +1152,10 @@ const onNodesChange = (changes: NodeChange[]): void => {
     }
   }
 
-  if (changes.some(change => change.type === 'dimensions')) spaceBranchRows();
+  if (changes.some(change => change.type === 'dimensions')) {
+    spaceBranchRows();
+    if (focusAfterMeasure) void nextTick().then(centerAddedNode);
+  }
 };
 
 function handleAddNode(afterNodeId: string): void {
@@ -1160,7 +1205,7 @@ const insertAction = (
   if (owner) {
     const ids: string[] = owner.data.timeoutIds;
     newNode.data.ownerId = owner.id;
-    if (afterNode.type === 'timeoutAlarm') {
+    if (afterNode.data.isAlarm) {
       owner.data.timeoutIds = [newId];
       owner.data.destination = nodes.value.find(node => node.data.isFinish)?.id;
       nodes.value = nodes.value.filter(node => node.id !== afterNode.id);
@@ -1183,20 +1228,8 @@ const insertAction = (
     shiftNodesRight(nextNodeId, NODE_HORIZONTAL_GAP);
   }
 
+  focusAfterMeasure = newId;
   updateNodeFlags();
-
-  void nextTick().then(() => {
-    const currentZoom = getViewport().zoom;
-    const dimensions = findNode(newNode.id)?.dimensions;
-    const position =
-      nodes.value.find(node => node.id === newId)?.position ?? newNode.position;
-
-    return setCenter(
-      position.x + (dimensions?.width || 280) / 2,
-      position.y + (dimensions?.height || 160) / 2,
-      { zoom: currentZoom, duration: 350 }
-    );
-  });
 
   return newNode;
 };
@@ -1236,7 +1269,7 @@ const handleDeleteNode = (nodeId: string, confirmed = false): void => {
     return;
   }
 
-  if (!confirmed && hasAlternative(node)) {
+  if (!confirmed && node.data.timeoutIds?.length) {
     pendingRemoval.value = { id: nodeId, deleteNode: true };
     return;
   }
@@ -1281,7 +1314,8 @@ const updateNodeFlags = (): void => {
 
   for (const node of nodes.value) {
     const hasOutgoing =
-      !!node.data.ownerId || edges.value.some(e => e.source === node.id);
+      !node.data.isAlarm &&
+      (!!node.data.ownerId || edges.value.some(e => e.source === node.id));
 
     node.data = {
       ...node.data,
@@ -1470,7 +1504,7 @@ const onNodeEvent = (event: CustomEvent) => {
     }
     case 'update-timeout': {
       const node = nodes.value.find(item => item.id === nodeId);
-      if (node && event.detail.value == null && hasAlternative(node)) {
+      if (node?.data.timeoutIds?.length && event.detail.value == null) {
         pendingRemoval.value = { id: node.id, deleteNode: false };
       } else if (node) {
         setTimeoutValue(node, event.detail.value);

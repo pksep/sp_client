@@ -775,8 +775,12 @@ test('ветка по времени заменяет аварию, пропус
     stopActionIds: [42], stopActionData: [step(42, 'Остановить', 'stop')]
   };
   let copy;
+  const assignments = [1, 2, 3, 4].map(id => ({
+    id, variableId: id, value: 0, sortOrder: id, allowUserOverride: true,
+    variable: {id, name: 'Клапан ' + id, registerAddress: 110 + id, description: 'Команда'}
+  }));
   await page.route('**/api/operations', route => route.fulfill({
-    json: [{id: 18, name: 'Отвод', description: 'Вернуть шток', variableAssignments: []}]
+    json: [{id: 18, name: 'Отвод', description: 'Вернуть шток', variableAssignments: assignments}]
   }));
   await page.route('**/api/automatic-mode/21*', route => {
     if (route.request().method() !== 'GET') data = { id: 21, ...route.request().postDataJSON() };
@@ -794,18 +798,36 @@ test('ветка по времени заменяет аварию, пропус
   await main.getByText('Условие', { exact: true }).click();
   await expect(input).toBeEnabled();
   await input.fill('2.5');
-  const alarm = page.locator('.timeout-alarm');
+  const alarm = page.locator('.cycle-action-node--alarm');
   await expect(alarm).toHaveCount(1);
   await expect(alarm.getByRole('button', {name: 'Добавить блок'})).toHaveCount(0);
+  await expect(alarm.locator('.vue-flow__handle.source')).toHaveCount(0);
+  await expect(alarm.getByText('Заменить действие')).toHaveCount(0);
+  await main.getByText('Условие', { exact: true }).click();
+  const prompt = page.getByText('Вы уверены, что хотите удалить цепочку?', {exact: true});
+  await expect(prompt).toBeVisible();
+  await page.getByRole('button', {name:'Отмена',exact:true}).click();
+  await expect(prompt).toHaveCount(0);
+  await expect(input).toHaveValue('2.5');
+  await alarm.locator('.cycle-action-node__header .cycle-action-node__menu').click();
+  await expect(alarm.locator('.cycle-action-node__dropdown-item')).toHaveText(['Заменить действие']);
   await alarm.getByText('Заменить действие').click();
   await page.getByTestId('CycleEditor-AddRow-18').click();
   await page.getByTestId('CycleEditor-AddConfirm').click();
   const side = page.locator('.cycle-action-node--alternative');
-  const join = side.locator('select');
-  await expect(join.locator('option:checked')).toHaveText('Выключение');
-  await expect(join.locator('option')).toHaveCount(3);
-  await join.selectOption({ index: 1 });
-  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  const join = side.getByTestId('CycleEditor-Join-SelectedText');
+  await expect(join).toHaveText('Выключение');
+  await expect.poll(async () => {
+    const field = await join.boundingBox();
+    const panel = await page.getByTestId('CycleEditor-ButtonSaveAndCancel').boundingBox();
+    return field && panel && field.y + field.height < panel.y;
+  }).toBe(true);
+  await join.click();
+  const choices = side.getByTestId('CycleEditor-Join-OptionsList');
+  await expect(choices.locator('li')).toHaveCount(3);
+  await expect(choices).toBeInViewport({ratio: 0.95});
+  await choices.getByText('3. Быстрый подвод выкл', {exact:true}).click();
+  await expect(join).toContainText('Быстрый подвод выкл');
   await side.getByText('Условие', {exact: true}).click();
   await expect(alarm).toHaveCount(1);
   await expect.poll(async () => {
@@ -818,9 +840,9 @@ test('ветка по времени заменяет аварию, пропус
   expect(data.actionData[0].operationSnapshot.emergencyAfterSeconds).toBe(2.5);
   expect(data.actionData[0].timeoutBranch.actions[0].operationSnapshot.emergencyAfterSeconds).toBe(1);
   expect(data.actionIds).toEqual([56,0,57]);
-  await page.setViewportSize({ width: 1700, height: 1030 });
+  await page.setViewportSize({ width: 1700, height: 1320 });
   await page.reload();
-  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  await expect(join).toContainText('Быстрый подвод выкл');
   await expect(alarm).toBeVisible();
   await expect(page.locator('.vue-flow__edge[id*="condition-"], .vue-flow__edge[data-id*="condition-"]')).toHaveCount(3);
   if (process.env.SP_BRANCH_SCREEN) await page.screenshot({path: process.env.SP_BRANCH_SCREEN});
@@ -828,7 +850,7 @@ test('ветка по времени заменяет аварию, пропус
   const condition = main.getByText('Условие', { exact: true });
   await condition.click();
   await page.getByRole('button', {name: 'Отмена', exact: true}).click();
-  await expect(page.getByText('Удалить ветку?', {exact: true})).toHaveCount(0);
+  await expect(prompt).toHaveCount(0);
   await expect(main.locator('.action-timeout__option input')).toBeChecked();
   await expect(side).toHaveCount(1);
   await condition.click();
@@ -837,9 +859,62 @@ test('ветка по времени заменяет аварию, пропус
   await expect(alarm).toHaveCount(0);
   await expect(input).toBeDisabled();
   await page.goto('/settings/cycles/editor?copyFrom=21');
-  await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
+  await expect(join).toContainText('Быстрый подвод выкл');
   await page.getByTestId('CycleEditor-Save').click();
   await expect.poll(() => copy?.actionData?.length).toBe(3);
   expect(copy.actionData[0].timeoutBranch.target).toEqual(copy.actionData[2].cycleActionId);
   expect(copy.actionData[0].timeoutBranch.target).not.toBe('last');
+});
+
+test('добавление переменной и сравнение открываются со скрытыми системными переменными', async ({page}) => {
+  await fixture(page, 'admin');
+  const variables = [
+    { id: 12, name: 'Давление', registerAddress: 11, registerCount: 1 },
+    { id: 13, name: 'Системный вход', registerAddress: 12, registerCount: 1, isSystem: true }
+  ];
+
+  await page.route('**/api/variables', route => route.fulfill({json: variables}));
+  await page.route('**/api/automatic-mode/21*', route => route.fulfill({json: {
+    id: 21, name: 'Выбор показаний', actionIds: [56],
+    actionData: [{
+      operationId: 56, cycleActionId: 'first',
+      operationSnapshot: {
+        id: 56, name: 'Проверка', description: '', resultVariables: [], characteristicVariables: []
+      }
+    }]
+  }}));
+
+  await page.goto('/settings/cycles/editor/21');
+  const main = page.locator('[data-cycle-action-id="first"]');
+  await main.locator('.cycle-action-node__menu').click();
+  await main.getByText('Редактировать').click();
+
+  const modal = key => page.getByTestId('CycleEditorEditModal-' + key);
+  const flag = modal('ShowSystem');
+  const system = modal('AddVariableRow-13');
+  const ordinary = modal('AddVariableRow-12');
+  const checkDefault = async () => {
+    await expect(ordinary).toBeVisible();
+    await expect(flag).not.toBeChecked();
+    await expect(system).toHaveCount(0);
+  };
+
+  await modal('AddVarResult').click();
+  await checkDefault();
+  await page.getByText('Показать системные', {exact:true}).click();
+  await expect(system).toBeVisible();
+  await modal('AddVariableCancel').click();
+  await modal('AddVarResult').click();
+  await checkDefault();
+  await ordinary.click();
+  await modal('AddVariableConfirm').click();
+  await modal('VarResultCompareSource-0-Current').click();
+  await page.getByText('Сравнение с Переменной', {exact:true}).click();
+  await modal('VarResultCompareVariable-0').click();
+  await checkDefault();
+  await page.getByText('Показать системные', {exact:true}).click();
+  await expect(system).toBeVisible();
+  await modal('AddVariableCancel').click();
+  await modal('VarResultCompareVariable-0').click();
+  await checkDefault();
 });

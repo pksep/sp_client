@@ -822,7 +822,7 @@ const saveVariableFromModal = async (payload: Omit<IVariable, 'id'>) => {
 
 const addVariablePopup = reactive({
   open: false,
-  showSystem: true,
+  showSystem: false,
   mode: 'add' as 'add' | 'compareRight',
   search: '',
   selectedId: null as number | null,
@@ -863,7 +863,7 @@ const openAddVariablePopup = (targetList: VariableListKey): void => {
   addVariablePopup.selectedId = null;
   addVariablePopup.targetList = targetList;
   addVariablePopup.targetIndex = null;
-  addVariablePopup.showSystem = true;
+  addVariablePopup.showSystem = false;
   addVariablePopup.open = true;
 };
 
@@ -874,7 +874,7 @@ const openCompareVariablePopup = (index: number): void => {
   addVariablePopup.selectedId = currentVariable?.compareRightVariableId ?? null;
   addVariablePopup.targetList = 'resultVariables';
   addVariablePopup.targetIndex = index;
-  addVariablePopup.showSystem = true;
+  addVariablePopup.showSystem = false;
   addVariablePopup.open = true;
 };
 

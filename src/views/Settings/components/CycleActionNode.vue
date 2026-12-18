@@ -2,8 +2,9 @@
   <div
     class="cycle-action-node"
     :class="{
-      'cycle-action-node--fixed': data.isFixed,
-      'cycle-action-node--alternative': data.ownerId,
+      'cycle-action-node--fixed': data.isFixed && !data.isAlarm,
+      'cycle-action-node--alternative': data.ownerId && !data.isAlarm,
+      'cycle-action-node--alarm': data.isAlarm,
       'cycle-action-node--action': !data.isFixed && operation,
       'cycle-action-node--loop': operation?.loop,
       'cycle-action-node--delay': data.isDelay,
@@ -15,7 +16,12 @@
     :data-cycle-action-id="data.cycleActionId"
     :data-cycle-branch="data.branch"
   >
-    <Handle id="input" type="target" :position="Position.Left" />
+    <Handle
+      v-if="!data.isAlarm"
+      id="input"
+      type="target"
+      :position="Position.Left"
+    />
     <Handle
       v-if="data.isStart"
       id="loop-input"
@@ -44,7 +50,7 @@
       :position="Position.Top"
     />
     <Handle
-      v-if="data.branch === 'main' && !data.isStart"
+      v-if="data.branch === 'main' && !data.isStart && !data.isAlarm"
       id="join-input"
       type="target"
       :position="Position.Bottom"
@@ -62,7 +68,7 @@
       <div class="cycle-action-node__title">{{ data.title }}</div>
 
       <div
-        v-if="!data.isFixed"
+        v-if="!data.isFixed || data.isAlarm"
         ref="menuRef"
         class="cycle-action-node__menu nodrag"
         @click.stop="toggleMenu"
@@ -71,12 +77,21 @@
         ⋮
         <div v-if="menuOpen" class="cycle-action-node__dropdown">
           <div
+            v-if="data.isAlarm"
+            class="cycle-action-node__dropdown-item"
+            @click.stop="emitNodeEvent('add-node')"
+          >
+            Заменить действие
+          </div>
+          <div
+            v-else
             class="cycle-action-node__dropdown-item"
             @click.stop="emitNodeEvent('edit-node')"
           >
             Редактировать
           </div>
           <div
+            v-if="!data.isAlarm"
             class="cycle-action-node__dropdown-item cycle-action-node__dropdown-item--danger"
             @click.stop="emitNodeEvent('delete-node')"
           >
@@ -100,7 +115,7 @@
       />
     </div>
 
-    <template v-else>
+    <template v-else-if="!data.isAlarm">
       <div class="cycle-action-node__description">{{ data.description }}</div>
 
       <template
@@ -203,25 +218,31 @@
       @update:model-value="updateTimeout"
     />
 
-    <label
+    <div
       v-if="data.joinOptions"
-      class="cycle-action-node__join nodrag nopan"
+      class="cycle-action-node__join nodrag nopan nowheel"
+      :class="{ 'cycle-action-node__join--above': openAbove }"
+      @click.capture="positionJoinList"
+      @keydown.enter.capture="positionJoinList"
       @mousedown.stop
       @click.stop
     >
-      Перейти к шагу
-      <select :value="data.joinTarget" @change="changeTarget">
-        <option
-          v-for="item in data.joinOptions"
-          :key="item.id"
-          :value="item.id"
-        >
-          {{ item.title }}
-        </option>
-      </select>
-    </label>
+      <span>Перейти к шагу</span>
+      <YDropdown
+        class="minor"
+        data-testid="CycleEditor-Join"
+        :default-option="data.joinTarget"
+        :options="data.joinOptions"
+        @change="changeTarget"
+      />
+    </div>
 
-    <Handle id="output" type="source" :position="Position.Right" />
+    <Handle
+      v-if="!data.isAlarm"
+      id="output"
+      type="source"
+      :position="Position.Right"
+    />
     <Handle
       v-if="data.isStart"
       id="stop-output"
@@ -281,7 +302,11 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { Handle, Position, useVueFlow } from '@vue-flow/core';
 import { createPopper } from '@popperjs/core';
-import { InputNumber as YInputNumber, SizesEnum } from '@pksep/yui';
+import {
+  Dropdown as YDropdown,
+  InputNumber as YInputNumber,
+  SizesEnum
+} from '@pksep/yui';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleNodeOverrides } from '../composables/useCycleNodeOverrides';
 import type {
@@ -301,7 +326,8 @@ const props = defineProps<{
     timeoutIds?: string[];
     firstInBranch?: boolean;
     joinTarget?: string;
-    joinOptions?: { id: string; title: string }[];
+    joinOptions?: { key: string; value: string }[];
+    isAlarm?: boolean;
     branch?: 'main' | 'stop' | 'pause';
     title: string;
     description: string;
@@ -377,15 +403,25 @@ const operation = computed<IOperation | null>(
   () => props.data.operationSnapshot ?? liveOperation.value
 );
 
-function changeTarget(event: Event): void {
-  if (!(event.target instanceof HTMLSelectElement)) return;
+const openAbove = ref(false);
 
+function positionJoinList(event: Event): void {
+  if (!(event.currentTarget instanceof HTMLElement) || !vueFlowRef.value)
+    return;
+
+  const canvas = vueFlowRef.value.getBoundingClientRect();
+  const field = event.currentTarget.getBoundingClientRect();
+  openAbove.value =
+    canvas.bottom - field.bottom < 230 && field.top - canvas.top > 160;
+}
+
+function changeTarget(key: string | number): void {
   window.dispatchEvent(
     new CustomEvent('cycle-node-event', {
       detail: {
         type: 'join',
         nodeId: props.data.ownerId,
-        value: event.target.value
+        value: String(key)
       }
     })
   );
@@ -661,19 +697,40 @@ onUnmounted(() => {
 
 .cycle-action-node__join {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   padding: 12px;
   border-top: 1px solid var(--border-table);
 }
 
-.cycle-action-node__join select {
+/* Внутри масштабируемой схемы список привязан к полю, а не к окну. */
+.cycle-action-node__join :deep(.dropdown-yui-kit) {
+  position: relative;
   min-width: 0;
-  max-width: 100%;
-  border: 0;
-  padding: 6px;
-  font: inherit;
-  background: var(--surface-input-secondary, var(--background-light-color));
-  border-radius: 4px;
+}
+
+.cycle-action-node__join :deep(.select-list-yui-kit__list) {
+  position: absolute;
+  top: 100% !important;
+  left: 0;
+  width: 100%;
+}
+
+.cycle-action-node__join--above :deep(.select-list-yui-kit__list) {
+  top: auto !important;
+  bottom: calc(100% + 4px);
+}
+
+.cycle-action-node--alarm {
+  border-color: var(--error-color);
+}
+
+.cycle-action-node--alarm .cycle-action-node__header {
+  border-radius: 8px;
+}
+
+.cycle-action-node--alarm .cycle-action-node__title {
+  color: var(--error-dark-color);
 }
 
 .cycle-action-node--action:hover {
@@ -767,6 +824,7 @@ onUnmounted(() => {
   right: 0;
   z-index: 10;
   min-width: 140px;
+  white-space: nowrap;
   background: var(--white, #fff);
   border: 1px solid var(--border-color, #e0e0e0);
   border-radius: 8px;
