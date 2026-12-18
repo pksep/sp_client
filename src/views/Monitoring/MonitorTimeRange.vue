@@ -27,7 +27,7 @@
         :class="{ 'time-strip__tick--last': tick === day.to }"
         :style="{ left: position(tick) }"
       >
-        <span>{{ clock(tick).slice(0, 5) }}</span>
+        <span>{{ tickLabel(tick) }}</span>
       </div>
       <div
         v-if="shown"
@@ -49,7 +49,7 @@
     <span
       v-if="hover != null"
       class="time-strip__hint"
-      :style="{ left: `clamp(35px, ${position(hover)}, 100% - 35px)` }"
+      :style="{ left: `clamp(54px, ${position(hover)}, 100% - 54px)` }"
     >
       {{ clock(hover) }}
     </span>
@@ -68,6 +68,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   select: [value: MonitorRange | null];
+  shift: [seconds: number];
 }>();
 
 const strip = ref<HTMLElement>();
@@ -80,7 +81,7 @@ const instant = computed(
 );
 const description = computed(() => {
   const range = shown.value;
-  if (!range) return 'За сутки';
+  if (!range) return multiple.value ? 'Весь период' : 'За сутки';
 
   return instant.value
     ? clock(range.from)
@@ -88,15 +89,28 @@ const description = computed(() => {
 });
 
 const hour = 3600000;
+const multiple = computed(() => duration.value > 25 * hour);
 const ticks = computed(() => {
   const values = [];
-  for (let at = props.day.from; at < props.day.to; at += 2 * hour) {
+  const step = multiple.value
+    ? Math.ceil(duration.value / (10 * 24 * hour)) * 24 * hour
+    : 2 * hour;
+  for (let at = props.day.from; at < props.day.to - step / 2; at += step) {
     values.push(at);
   }
   values.push(props.day.to);
 
   return values;
 });
+
+const date = new Intl.DateTimeFormat('ru-RU', {
+  day: '2-digit',
+  month: '2-digit'
+});
+
+function tickLabel(at: number): string {
+  return multiple.value ? date.format(at) : clock(at).slice(0, 5);
+}
 
 type Gesture = {
   id: number;
@@ -112,6 +126,9 @@ let drag: Gesture | undefined;
 watch(() => props.day.from, cancel);
 
 function clock(at: number): string {
+  if (multiple.value)
+    return date.format(at) + ' ' + new Date(at).toTimeString().slice(0, 8);
+
   return at === props.day.to
     ? '24:00:00'
     : new Date(at).toTimeString().slice(0, 8);
@@ -223,6 +240,11 @@ function step(event: KeyboardEvent): void {
 
   event.preventDefault();
   cancel();
+  if (key.startsWith('Arrow') && !event.shiftKey && props.selection) {
+    emit('shift', (key === 'ArrowLeft' ? -1 : 1) * (event.ctrlKey ? 60 : 1));
+    return;
+  }
+
   const range = props.selection ?? interval(props.day.from, props.day.from);
   const direction = key === 'ArrowLeft' ? -1 : 1;
   const delta =
@@ -316,6 +338,7 @@ function step(event: KeyboardEvent): void {
 }
 .time-strip__hint {
   top: 19px;
+  white-space: nowrap;
   pointer-events: none;
   padding: 1px 5px;
   background: var(--link-color);

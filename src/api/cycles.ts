@@ -9,6 +9,7 @@ import type { IOperation } from '@/stores/interfaces/operation';
 import { createUuid } from '@/utils/uuid';
 
 interface IServerCycleActionData {
+  timeoutBranch?: { actions: IServerCycleActionData[]; target: string };
   cycleActionId?: string;
   operationId: number;
   variableValues?: { variableId: number; value: number }[];
@@ -198,6 +199,17 @@ const mapOperationActions = (
       duration: getOperationDuration(operationSnapshot),
       operationId,
       cycleActionId: savedActionData?.cycleActionId ?? createUuid(),
+      ...(savedActionData?.timeoutBranch && {
+        timeoutBranch: {
+          target: savedActionData.timeoutBranch.target,
+          actions: mapOperationActions(
+            savedActionData.timeoutBranch.actions.map(item => item.operationId),
+            savedActionData.timeoutBranch.actions,
+            operationsById,
+            1
+          )
+        }
+      }),
       variableValues,
       operationSnapshot,
       isOperationOutdated: false
@@ -282,6 +294,12 @@ const mapActionsToPayload = (
     .map(action => ({
       operationId: action.operationId as number,
       cycleActionId: action.cycleActionId ?? createUuid(),
+      ...(action.timeoutBranch && {
+        timeoutBranch: {
+          target: action.timeoutBranch.target,
+          actions: mapActionsToPayload(action.timeoutBranch.actions).actionData
+        }
+      }),
       variableValues: action.variableValues,
       operationSnapshot: action.operationSnapshot
         ? cloneOperation(action.operationSnapshot)

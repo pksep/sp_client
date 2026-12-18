@@ -66,6 +66,7 @@ export interface TimelineWrite extends Omit<TimelineVariable, 'id'> {
 }
 
 export interface TimelineTrack extends TimelineVariable {
+  note?: string;
   marks: TimelineMark[];
   lastAt: number;
   firstValue?: number | null;

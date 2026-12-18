@@ -10,7 +10,7 @@ export type ServerCycleStatus =
   | 'error'
   | 'emergency';
 
-export type ServerActionStatus = 'running' | 'completed' | 'error';
+export type ServerActionStatus = 'timeout' | 'running' | 'completed' | 'error';
 
 export interface CycleProgressEvent {
   message?: string;

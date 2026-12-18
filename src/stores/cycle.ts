@@ -48,7 +48,26 @@ const SERVER_CYCLE_STATUS_MAP: Record<ServerCycleStatus, CycleStatus> = {
   emergency: 'error'
 };
 
+function executionList(actions: ICycleAction[]): ICycleAction[] {
+  if (!actions.some(item => item.timeoutBranch))
+    return actions.map(action => ({ ...action }));
+
+  const result: ICycleAction[] = [];
+
+  function append(items: ICycleAction[], alternative: boolean): void {
+    for (const item of items) {
+      result.push({ ...item, id: result.length + 1, alternative });
+      if (item.timeoutBranch) append(item.timeoutBranch.actions, true);
+    }
+  }
+
+  append(actions, false);
+
+  return result;
+}
+
 const SERVER_ACTION_STATUS_MAP: Record<ServerActionStatus, CycleStatus> = {
+  timeout: 'timeout',
   running: 'running',
   completed: 'completed',
   error: 'error'
@@ -166,7 +185,7 @@ export const useCycleStore = defineStore('cycle', {
     setCycles(cycles: ICycle[]): void {
       this._cycles = cycles.map(cycle => ({
         ...cycle,
-        actions: cycle.actions.map(action => ({ ...action }))
+        actions: executionList(cycle.actions)
       }));
     },
 
@@ -174,7 +193,7 @@ export const useCycleStore = defineStore('cycle', {
       const index = this._cycles.findIndex(item => item.id === cycle.id);
       const normalizedCycle = {
         ...cycle,
-        actions: cycle.actions.map(action => ({ ...action }))
+        actions: executionList(cycle.actions)
       };
 
       if (index === -1) {
@@ -326,6 +345,9 @@ export const useCycleStore = defineStore('cycle', {
         this._cycleStatus = 'error';
         this._setCurrentResultStatus('error');
         this._stopElapsedTimer();
+      } else if (progress.status === 'timeout') {
+        this._setCurrentResultStatus('timeout');
+        this._runningKey = null;
       } else if (progress.status === 'completed') {
         this._setAllResultStatuses(action, 'completed');
         this._runningKey = null;
@@ -410,7 +432,9 @@ export const useCycleStore = defineStore('cycle', {
 
       if (
         status === 'running' &&
-        (actionIndex < previousIndex || previousStatus === 'completed')
+        (actionIndex < previousIndex ||
+          previousStatus === 'completed' ||
+          previousStatus === 'timeout')
       ) {
         for (const item of cycle.actions.slice(actionIndex, previousIndex + 1))
           this._clearAction(item);
@@ -421,6 +445,8 @@ export const useCycleStore = defineStore('cycle', {
         this._actionStatuses[action.id] === 'idle'
       ) {
         for (const item of cycle.actions.slice(previousIndex, actionIndex)) {
+          if (item.alternative !== undefined && item.operationId != null)
+            continue;
           if (
             this._actionStatuses[item.id] === 'completed' ||
             this._actionStatuses[item.id] === 'error'
@@ -453,6 +479,8 @@ export const useCycleStore = defineStore('cycle', {
       if (!cycle) return;
 
       for (const action of cycle.actions) {
+        if (action.alternative !== undefined && action.operationId != null)
+          continue;
         if (['error', 'completed'].includes(this._actionStatuses[action.id]))
           continue;
 

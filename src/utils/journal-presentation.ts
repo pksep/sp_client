@@ -42,6 +42,7 @@ const EVENT_LABELS: Record<string, string> = {
   variable_change: 'Изменение параметра',
   cycle_start: 'Запуск',
   cycle_stop: 'Остановка',
+  cycle_timeout_branch: 'Переход по времени',
   cycle_pause: 'Пауза',
   cycle_resume: 'Продолжение',
   cycle_complete: 'Завершение',

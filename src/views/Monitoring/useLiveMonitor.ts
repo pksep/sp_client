@@ -2,13 +2,82 @@ import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue';
 import {
   readLiveMonitor,
   type LiveMessage,
+  type LiveAction,
+  type LiveReading,
+  type UserEvent,
   type LivePanel,
   type LiveSeries
 } from '@/api/live-monitor';
 import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
+function recentRows<T extends { key: string; at?: string }>(): {
+  accept: (rows: T[]) => void;
+  visible: readonly T[];
+  count: number;
+  more: boolean;
+  page: number;
+  change: (delta: number) => void;
+} {
+  const rows = shallowRef<T[]>([]);
+  const offset = ref(0);
+  const seen = new Set<string>();
+  const size = 50;
+  const visible = computed(() =>
+    rows.value.slice(offset.value, offset.value + size)
+  );
+
+  return {
+    accept(batch): void {
+      const incoming = batch.filter(row => {
+        if (seen.has(row.key)) return false;
+
+        seen.add(row.key);
+        return true;
+      });
+      if (!incoming.length) return;
+
+      const anchor = offset.value && rows.value[offset.value];
+      const prior = rows.value;
+      const latest = [...incoming, ...prior];
+      if (
+        prior.length &&
+        Date.parse(incoming.at(-1)?.at ?? '') < Date.parse(prior[0].at ?? '')
+      ) {
+        latest.sort((a, b) => Date.parse(b.at ?? '') - Date.parse(a.at ?? ''));
+      }
+      rows.value = latest;
+      if (anchor)
+        offset.value = Math.max(
+          0,
+          rows.value.findIndex(item => item.key === anchor.key)
+        );
+    },
+    get visible() {
+      return visible.value;
+    },
+    get count() {
+      return rows.value.length;
+    },
+    get more() {
+      return offset.value + size < rows.value.length;
+    },
+    get page() {
+      return Math.floor(offset.value / size) + 1;
+    },
+    change(delta): void {
+      offset.value =
+        delta < 0 && offset.value < 2 * size
+          ? 0
+          : Math.max(0, offset.value + delta * size);
+    }
+  };
+}
+
 export function useLiveMonitor(): {
+  readonly variables: LiveReading[] | undefined;
+  readonly events: ReturnType<typeof recentRows<UserEvent>>;
+  readonly actions: ReturnType<typeof recentRows<LiveAction>>;
   readonly series: LiveSeries | undefined;
   selectVariable: (id?: number) => void;
   readonly panels: readonly LivePanel[];
@@ -24,6 +93,9 @@ export function useLiveMonitor(): {
   retry: () => void;
 } {
   let variableId: number | undefined;
+  const actions = recentRows<LiveAction>();
+  const events = recentRows<UserEvent>();
+  const variables = shallowRef<LiveReading[]>();
   const series = shallowRef<LiveSeries>();
   const panels = shallowRef<LivePanel[]>([]);
   const log = useMonitorMessages();
@@ -35,6 +107,7 @@ export function useLiveMonitor(): {
   const offset = ref(0);
   const size = 50;
   let cursor = log.readCursor();
+  let eventsVersion: string | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const abort = new AbortController();
   let pending = false;
@@ -89,13 +162,22 @@ export function useLiveMonitor(): {
     const requestedAt = performance.now();
     let delay = 1000;
     try {
-      const page = await readLiveMonitor(abort.signal, cursor, requested);
+      const page = await readLiveMonitor(
+        abort.signal,
+        cursor,
+        requested,
+        eventsVersion
+      );
       if (abort.signal.aborted) return;
 
       if (variableId === requested) series.value = page.series;
       log.accept(page.messages, page.cursor);
       synchronizeClock(page.now, requestedAt);
       panels.value = page.panels;
+      variables.value = page.variables;
+      eventsVersion = page.eventsVersion;
+      events.accept(page.events ?? []);
+      actions.accept(page.actions ?? []);
       cursor = page.cursor;
       if (page.more) delay = 30;
       failed.value = false;
@@ -105,6 +187,7 @@ export function useLiveMonitor(): {
       failed.value = true;
       series.value = undefined;
       panels.value = [];
+      variables.value = undefined;
       delay = 3000;
     } finally {
       pending = false;
@@ -143,6 +226,11 @@ export function useLiveMonitor(): {
   );
 
   return {
+    events,
+    actions,
+    get variables() {
+      return variables.value;
+    },
     get series() {
       return series.value;
     },
@@ -176,6 +264,8 @@ export function useLiveMonitor(): {
     },
     showLatest(): void {
       offset.value = 0;
+      events.change(-events.page);
+      actions.change(-actions.page);
     },
     earlier(): void {
       offset.value += size;

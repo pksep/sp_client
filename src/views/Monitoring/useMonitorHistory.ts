@@ -6,7 +6,12 @@ import {
   watch,
   type Ref
 } from 'vue';
-import type { LiveMessage, LivePanel, LiveReading } from '@/api/live-monitor';
+import type {
+  LiveMessage,
+  LivePanel,
+  LiveReading,
+  UserEvent
+} from '@/api/live-monitor';
 import type {
   TimelineActivity,
   TimelinePoint,
@@ -33,6 +38,7 @@ export interface MonitorRange {
 interface Page<T> {
   rows: T[];
   more: boolean;
+  total?: number;
 }
 
 type HistoryAction = Omit<LivePanel['actions'][number], 'conditions'> & {
@@ -42,8 +48,9 @@ type HistoryAction = Omit<LivePanel['actions'][number], 'conditions'> & {
 };
 
 interface HistoryData {
+  variablesPending?: boolean;
   activity: TimelineActivity;
-  outputs: number[];
+  events?: Page<UserEvent>;
   messages: Page<LiveMessage>;
   actions: Page<HistoryAction>;
 }
@@ -74,13 +81,17 @@ async function read<T>(
   const response = await serverApi.get('/system-messages/history?' + params, {
     request: { signal }
   });
+  if (part === 'journals' && response.status === 400) {
+    // До обновления сервера доступен только общий ответ.
+    return read<T>(range, signal);
+  }
   if (!response.ok) throw new Error('Не удалось загрузить историю мониторинга');
 
   return response.json();
 }
 
 function latestChange(track: TimelineTrack): number {
-  return track.marks?.at(-1)?.[1] ?? track.lastValueAt ?? track.lastAt ?? 0;
+  return track.marks?.at(-1)?.[1] ?? 0;
 }
 
 function reading(track: TimelineTrack): LiveReading {
@@ -88,9 +99,10 @@ function reading(track: TimelineTrack): LiveReading {
     id: track.id,
     name: track.name,
     unit: track.unit,
-    note: '',
-    previous: track.firstValue ?? null,
-    current: track.lastValue ?? null
+    note: track.note ?? '',
+    changedAt: latestChange(track),
+    previous: track.firstValue ?? track.lastValue ?? null,
+    current: track.lastValue ?? track.firstValue ?? null
   };
 }
 
@@ -99,7 +111,8 @@ type HistoryState = {
   day: Readonly<Ref<MonitorRange>>;
   pinned: Readonly<Ref<boolean>>;
   selection: Readonly<Ref<MonitorRange | null>>;
-  selectDate: (date: string) => void;
+  selectDates: (from: Date, to: Date) => void;
+  shift: (seconds: number) => void;
   selectRange: (value: MonitorRange | null) => void;
   followNow: () => void;
   range: Readonly<Ref<MonitorRange>>;
@@ -111,29 +124,52 @@ type HistoryState = {
   confirmMessageShown: (message: LiveMessage) => void;
   messagePage: Ref<number>;
   actionPage: Ref<number>;
+  eventPage: Ref<number>;
+  events: Readonly<Ref<UserEvent[]>>;
+  messageCount: Readonly<Ref<number>>;
+  eventCount: Readonly<Ref<number>>;
+  actionCount: Readonly<Ref<number>>;
+  moreEvents: Readonly<Ref<boolean>>;
   moreMessages: Readonly<Ref<boolean>>;
   moreActions: Readonly<Ref<boolean>>;
   failed: Ref<boolean>;
   busy: Ref<boolean>;
+  loadingVariables: Ref<boolean>;
   series: Ref<DisplayReadingPoint[] | undefined>;
   retry: () => void;
   selectVariable: (row?: LiveReading) => void;
-  changePage: (part: 'messages' | 'actions', page: number) => void;
+  changePage: (part: 'messages' | 'actions' | 'events', page: number) => void;
 };
 
 export function useMonitorHistory(now: () => number): HistoryState {
   const log = useMonitorMessages();
   const messageCeilings = new Map<number, number>();
   const pinnedDate = ref<string>();
+  const endDate = ref<string>();
   const pinned = computed(() => pinnedDate.value !== undefined);
   const date = computed(() => pinnedDate.value ?? localDate(now()));
   const selection = ref<MonitorRange | null>(null);
   const messageTarget = shallowRef<MonitorMessageTarget>();
 
-  function selectDate(value: string): void {
+  function selectDates(from: Date, to: Date): void {
     messageTarget.value = undefined;
-    pinnedDate.value = value;
+    pinnedDate.value = localDate(Math.min(+from, +to));
+    endDate.value = localDate(Math.max(+from, +to));
     selection.value = null;
+  }
+
+  function shift(seconds: number): void {
+    const start = Math.floor(now() / 1000) * 1000;
+    const current = pinned.value
+      ? range.value
+      : { from: start, to: start + 1000 };
+    const delta = seconds * 1000;
+    const from = current.from + delta;
+    const to = current.to + delta;
+    if (from < day.value.from || to > day.value.to) {
+      selectDates(new Date(from), new Date(to - 1));
+    }
+    selectRange({ from, to });
   }
 
   function selectRange(value: MonitorRange | null): void {
@@ -145,13 +181,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
   function followNow(): void {
     messageTarget.value = undefined;
     pinnedDate.value = undefined;
+    endDate.value = undefined;
     selection.value = null;
   }
 
   const day = computed(() => {
     const start = new Date(date.value + 'T00:00:00');
     const from = +start;
-    const to = start.setDate(start.getDate() + 1);
+    const end = new Date((endDate.value ?? date.value) + 'T00:00:00');
+    const to = end.setDate(end.getDate() + 1);
 
     return { from, to };
   });
@@ -161,8 +199,11 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const series = shallowRef<DisplayReadingPoint[]>();
   const messagePage = ref(1);
   const actionPage = ref(1);
+  const eventPage = ref(1);
   const failed = ref(false);
   const busy = ref(false);
+  const loadingVariables = ref(false);
+  let variablesRequest: AbortController | undefined;
   let request: AbortController | undefined;
   let pointsRequest: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -190,8 +231,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const variables = [...period.activity.variables].sort(
       (a, b) => latestChange(b) - latestChange(a)
     );
-    const outputs = new Set(period.outputs);
-    const employees = [...new Set(sessions.map(session => session.name))];
+
+    const working = sessions.filter(session => session.mode !== 'login');
+    const employees = [
+      ...new Set(
+        (working.length ? working : sessions)
+          .map(session => session.name)
+          .filter(Boolean)
+      )
+    ];
 
     return {
       id: 0,
@@ -201,8 +249,9 @@ export function useMonitorHistory(now: () => number): HistoryState {
       actions: [...period.actions.rows]
         .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
         .map(row => ({ ...row, conditions: [] })),
-      inputs: variables.filter(track => !outputs.has(track.id)).map(reading),
-      outputs: variables.filter(track => outputs.has(track.id)).map(reading)
+      variables: variables.map(reading),
+      inputs: [],
+      outputs: []
     };
   });
 
@@ -222,17 +271,26 @@ export function useMonitorHistory(now: () => number): HistoryState {
   ): Promise<void> {
     try {
       const points: TimelinePoint[] = [];
-      for (let page = 1; !signal.aborted; page++) {
-        const batch = await read<Page<TimelinePoint>>(
-          bounds,
-          signal,
-          'points',
-          page,
-          row.id
-        );
-        if (signal.aborted) return;
-        points.push(...batch.rows);
-        if (!batch.more) break;
+      const dayMs = 24 * 3600000;
+      for (
+        let from = bounds.from;
+        from < bounds.to && !signal.aborted;
+        from += dayMs
+      ) {
+        const slice = { from, to: Math.min(from + dayMs, bounds.to) };
+        for (let page = 1; !signal.aborted; page++) {
+          const batch = await read<Page<TimelinePoint>>(
+            slice,
+            signal,
+            'points',
+            page,
+            row.id
+          );
+          if (signal.aborted) return;
+
+          points.push(...batch.rows);
+          if (!batch.more) break;
+        }
       }
       if (signal.aborted) return;
 
@@ -314,13 +372,51 @@ export function useMonitorHistory(now: () => number): HistoryState {
     return first;
   }
 
+  async function loadVariables(
+    bounds: MonitorRange,
+    overviewPage: HistoryData
+  ): Promise<void> {
+    const current = new AbortController();
+    variablesRequest = current;
+    loadingVariables.value = true;
+    try {
+      const activity = await read<TimelineActivity>(
+        bounds,
+        current.signal,
+        'variables'
+      );
+      if (current.signal.aborted || !data.value) return;
+
+      const updated = {
+        ...data.value.activity,
+        variables: activity.variables,
+        runs: activity.runs
+      };
+      data.value = { ...data.value, activity: updated };
+      if (!selection.value && bounds.to <= now())
+        overview.value = { ...overviewPage, activity: updated };
+    } catch {
+      if (!current.signal.aborted) {
+        failed.value = true;
+        showMessage('', 'Не удалось загрузить историю переменных', 'e');
+      }
+    } finally {
+      if (!current.signal.aborted) loadingVariables.value = false;
+    }
+  }
+
   async function load(): Promise<void> {
     const current = new AbortController();
     request = current;
     const bounds = range.value;
     busy.value = true;
     try {
-      const response = await read<HistoryData>(bounds, current.signal);
+      const split = bounds.to - bounds.from > 25 * 3600000;
+      const response = await read<HistoryData>(
+        bounds,
+        current.signal,
+        split ? 'journals' : 'period'
+      );
       if (current.signal.aborted) return;
       if (messageTarget.value) {
         response.messages = await locateMessage(
@@ -331,8 +427,12 @@ export function useMonitorHistory(now: () => number): HistoryState {
         if (current.signal.aborted) return;
       }
 
-      if (!selection.value) overview.value = response;
       data.value = response;
+      if (response.variablesPending) {
+        void loadVariables(bounds, response);
+      } else if (!selection.value && bounds.to <= now()) {
+        overview.value = response;
+      }
     } catch {
       if (!current.signal.aborted) {
         failed.value = true;
@@ -344,7 +444,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
   }
 
   async function changePage(
-    part: 'messages' | 'actions',
+    part: 'messages' | 'actions' | 'events',
     page: number
   ): Promise<void> {
     if (busy.value || !data.value || page < 1) return;
@@ -367,6 +467,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
       }
       data.value = { ...data.value, [part]: result };
       if (part === 'actions') actionPage.value = page;
+      else if (part === 'events') eventPage.value = page;
       else messagePage.value = page;
     } catch {
       if (!current.signal.aborted)
@@ -379,6 +480,8 @@ export function useMonitorHistory(now: () => number): HistoryState {
   function cancel(): void {
     clearTimeout(timer);
     request?.abort();
+    variablesRequest?.abort();
+    loadingVariables.value = false;
     selectVariable();
     busy.value = false;
   }
@@ -388,6 +491,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
     messageCeilings.clear();
     messagePage.value = 1;
     actionPage.value = 1;
+    eventPage.value = 1;
     data.value = undefined;
     failed.value = false;
     if (!pinned.value) return;
@@ -400,10 +504,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
     timer = setTimeout(() => void load(), selection.value ? 120 : 0);
   }
 
-  watch(pinnedDate, () => {
+  watch([pinnedDate, endDate], () => {
     overview.value = undefined;
   });
-  watch([pinnedDate, selection], refresh);
+  watch([pinnedDate, endDate, selection], refresh);
   watch(
     () => log.pendingMessage,
     target => {
@@ -414,17 +518,28 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
       messageTarget.value = target;
       pinnedDate.value = localDate(from);
+      endDate.value = undefined;
       selection.value = { from, to: from + 1000 };
     },
     { immediate: true }
   );
   onBeforeUnmount(cancel);
 
+  const localMessages = computed(() =>
+    log.rows.filter(row => {
+      if (row.source !== 'client') return false;
+      const at = Date.parse(row.createdAt);
+
+      return at >= range.value.from && at < range.value.to;
+    })
+  );
+
   return {
     date,
     day,
     pinned,
-    selectDate,
+    selectDates,
+    shift,
     selectRange,
     followNow,
     range,
@@ -434,10 +549,30 @@ export function useMonitorHistory(now: () => number): HistoryState {
     panel,
     messagePage,
     actionPage,
+    eventPage,
+    events: computed(() => data.value?.events?.rows ?? []),
+    messageCount: computed(() => {
+      const messages = data.value?.messages;
+
+      return (
+        (messages?.total ?? messages?.rows.length ?? 0) +
+        localMessages.value.length
+      );
+    }),
+    actionCount: computed(
+      () => data.value?.actions.total ?? data.value?.actions.rows.length ?? 0
+    ),
+    eventCount: computed(
+      () => data.value?.events?.total ?? data.value?.events?.rows.length ?? 0
+    ),
+    moreEvents: computed(() => data.value?.events?.more ?? false),
     busy,
+    loadingVariables,
     failed,
     series,
-    highlightedMessage: computed(() => data.value?.messages.rows.find(isTarget)),
+    highlightedMessage: computed(() =>
+      data.value?.messages.rows.find(isTarget)
+    ),
     confirmMessageShown,
     messages: computed(() => {
       const current = data.value?.messages;
@@ -450,8 +585,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
       const upper = messageCeilings.get(messagePage.value) ?? range.value.to;
 
       // Локальные ошибки относятся только к этому окну и не смещают страницы сервера.
-      const local = log.rows.filter(row => {
-        if (row.source !== 'client') return false;
+      const local = localMessages.value.filter(row => {
         const at = Date.parse(row.createdAt);
 
         return at >= lower && at < upper;
