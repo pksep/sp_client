@@ -15,7 +15,7 @@
             animated: true,
             style: { stroke: '#4d7cfe', strokeWidth: 2 }
           }"
-          :default-viewport="{ x: 50, y: 50, zoom: 0.9 }"
+          :default-viewport="initialViewport"
           :edges="displayEdges"
           :max-zoom="2"
           :min-zoom="0.3"
@@ -211,6 +211,8 @@ const {
   findNode,
   setNodes: setFlowNodes,
   setCenter,
+  vueFlowRef,
+  setViewport,
   getViewport
 } = useVueFlow();
 const editId = route.params.id ? Number(route.params.id) : null;
@@ -287,6 +289,11 @@ const displayEdges = computed<Edge[]>(() => {
 
   return [...edges.value, ...returns, ...timeoutEdges()];
 });
+
+const initialViewport =
+  window.innerHeight < 900
+    ? { x: 42, y: -60, zoom: 0.8 }
+    : { x: 50, y: 50, zoom: 0.9 };
 
 const MAIN_BRANCH_Y = 150;
 const PAUSE_BRANCH_Y = 480;
@@ -845,9 +852,29 @@ function setTimeoutValue(node: Node, value: number | null): void {
     ...node.data,
     operationSnapshot: { ...snapshot, emergencyAfterSeconds: value }
   };
-  if ((snapshot.emergencyAfterSeconds == null) !== (value == null))
-    updateNodeFlags();
-  else setFlowNodes(nodes.value);
+  if ((snapshot.emergencyAfterSeconds == null) === (value == null)) {
+    setFlowNodes(nodes.value);
+    return;
+  }
+
+  updateNodeFlags();
+  if (value != null && node.data.timeoutIds) {
+    void nextTick().then(() => revealAlarm(node));
+  }
+}
+
+function revealAlarm(node: Node): void {
+  const alarm = children(node)[0];
+  const canvas = vueFlowRef.value;
+  if (!alarm || !canvas) return;
+
+  const { x, y, zoom } = getViewport();
+  const height = findNode(alarm.id)?.dimensions.height || 110;
+  const bottom = y + (alarm.position.y + height) * zoom;
+  const available = canvas.clientHeight - 96;
+  if (bottom <= available) return;
+
+  void setViewport({ x, y: y - (bottom - available), zoom }, { duration: 240 });
 }
 
 function children(node: Node): Node[] {

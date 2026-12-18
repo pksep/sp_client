@@ -756,7 +756,7 @@ test('список должностей укладывается в поле н�
 
 test('ветка по времени заменяет аварию, пропускает задержку и сохраняет адрес перехода в копии', async ({ page }) => {
   await fixture(page, 'admin');
-  await page.setViewportSize({ width: 1700, height: 1030 });
+  await page.setViewportSize({ width: 1366, height: 768 });
   const step = (id, name, cycleActionId) => ({
     operationId: id,
     cycleActionId,
@@ -808,16 +808,34 @@ test('ветка по времени заменяет аварию, пропус
   await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
   await side.getByText('Условие', {exact: true}).click();
   await expect(alarm).toHaveCount(1);
+  await expect.poll(async () => {
+    const popup = await alarm.boundingBox();
+    const panel = await page.getByTestId('CycleEditor-ButtonSaveAndCancel').boundingBox();
+    return popup && panel && popup.y + popup.height < panel.y;
+  }).toBe(true);
   await page.getByTestId('CycleEditor-Save').click();
   await expect.poll(() => data.actionData[0].timeoutBranch?.target).toBe('last');
   expect(data.actionData[0].operationSnapshot.emergencyAfterSeconds).toBe(2.5);
   expect(data.actionData[0].timeoutBranch.actions[0].operationSnapshot.emergencyAfterSeconds).toBe(1);
   expect(data.actionIds).toEqual([56,0,57]);
+  await page.setViewportSize({ width: 1700, height: 1030 });
   await page.reload();
   await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
   await expect(alarm).toBeVisible();
   await expect(page.locator('.vue-flow__edge[id*="condition-"], .vue-flow__edge[data-id*="condition-"]')).toHaveCount(3);
   if (process.env.SP_BRANCH_SCREEN) await page.screenshot({path: process.env.SP_BRANCH_SCREEN});
+
+  const condition = main.getByText('Условие', { exact: true });
+  await condition.click();
+  await page.getByRole('button', {name: 'Отмена', exact: true}).click();
+  await expect(page.getByText('Удалить ветку?', {exact: true})).toHaveCount(0);
+  await expect(main.locator('.action-timeout__option input')).toBeChecked();
+  await expect(side).toHaveCount(1);
+  await condition.click();
+  await page.getByRole('button', {name: 'Удалить', exact: true}).click();
+  await expect(side).toHaveCount(0);
+  await expect(alarm).toHaveCount(0);
+  await expect(input).toBeDisabled();
   await page.goto('/settings/cycles/editor?copyFrom=21');
   await expect(join.locator('option:checked')).toContainText('Быстрый подвод выкл');
   await page.getByTestId('CycleEditor-Save').click();

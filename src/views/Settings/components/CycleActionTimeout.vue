@@ -14,10 +14,9 @@
     </label>
     <label class="action-timeout__option">
       <YCheckbox
+        :key="checkboxVersion"
         :model-value="modelValue != null"
-        @update:model-value="
-          emit('update:modelValue', $event ? Number(seconds) : null)
-        "
+        @update:model-value="toggleCondition"
       />
       {{ branching ? 'Условие' : 'Авария при превышении времени выполнения' }}
     </label>
@@ -25,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { nextTick, ref, watch } from 'vue';
 import { Checkbox as YCheckbox } from '@pksep/yui';
 
 const props = defineProps<{
@@ -34,6 +33,16 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
 const seconds = ref(String(props.modelValue ?? 1));
+const checkboxVersion = ref(0);
+
+async function toggleCondition(checked: boolean): Promise<void> {
+  emit('update:modelValue', checked ? Number(seconds.value) : null);
+  await nextTick();
+
+  // YCheckbox хранит своё состояние. Пока удаление ждёт подтверждения,
+  // действующее условие и его флажок должны оставаться включёнными.
+  if (checked !== (props.modelValue != null)) checkboxVersion.value++;
+}
 
 watch(
   () => props.modelValue,
