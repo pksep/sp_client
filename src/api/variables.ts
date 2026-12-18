@@ -23,7 +23,6 @@ export interface IServerVariable {
   sourceInputId?: number | null;
   bitMask?: number | null;
   isSystem?: boolean;
-  continuousPolling?: boolean;
 }
 
 export interface IVariableValueResult {
@@ -55,7 +54,6 @@ export interface RegisterCheck {
 
 type ServerVariablePayload = {
   name: string;
-  continuousPolling?: boolean;
   description?: string;
   plcId?: number | null;
   registerAddress: number;
@@ -99,7 +97,6 @@ export const mapServerVariable = (variable: IServerVariable): IVariable => ({
   maxValue: variable.maxValue ?? null,
   targetMechanism: targetMechanismByServerVariable(variable),
   sourceInputId: variable.sourceInputId ?? null,
-  continuousPolling: variable.continuousPolling === true,
   readOnly: Boolean(variable.isSystem || variable.sourceInputId != null)
 });
 
@@ -122,7 +119,6 @@ export const mapVariablePayload = (
   const measurementUnit = measurementUnitByVariable(variable);
   const payload: ServerVariablePayload = {
     name: variable.name,
-    continuousPolling: variable.continuousPolling,
     description: variable.description,
     ...(variable.plcId !== null ? { plcId: variable.plcId } : {}),
     registerAddress: variable.registerAddress,

@@ -149,14 +149,6 @@
           />
         </div>
       </div>
-      <label class="variable-edit-modal__polling">
-        <YCheckbox
-          v-model="localForm.continuousPolling"
-          :data-testid="`${dataTestidPrefix}-ContinuousPolling`"
-          :size="CheckboxSizeEnum.small"
-        />
-        <span>Постоянный опрос</span>
-      </label>
     </template>
 
     <template #bottom>
@@ -187,8 +179,6 @@ import {
   BaseFilter as YBaseFilter,
   Button as YButton,
   ButtonTypeEnum,
-  Checkbox as YCheckbox,
-  CheckboxSizeEnum,
   Input as YInput,
   InputNumber as YInputNumber,
   Textarea as YTextarea,
@@ -250,9 +240,8 @@ const targetMechanismOptions: Array<{
   { key: 'rod', value: 'Шток' }
 ];
 
-const localForm = reactive<VariableForm & { continuousPolling: boolean }>({
+const localForm = reactive<VariableForm>({
   name: '',
-  continuousPolling: false,
   description: '',
   plcId: null,
   registerAddress: 0,
@@ -294,7 +283,6 @@ const isSaveDisabled = computed(() => props.isSaving || !localForm.name.trim());
 
 const setLocalForm = (form: VariableForm): void => {
   localForm.name = form.name;
-  localForm.continuousPolling = form.continuousPolling === true;
   localForm.description = form.description;
   localForm.plcId = form.plcId ?? firstPlcId.value;
   localForm.registerAddress = form.registerAddress;
@@ -347,7 +335,6 @@ const emitSave = (): void => {
 
   emit('save', {
     name: localForm.name.trim(),
-    continuousPolling: localForm.continuousPolling,
     description: localForm.description,
     plcId: localForm.plcId,
     registerAddress: localForm.registerAddress,
@@ -494,15 +481,6 @@ watch(
 .variable-edit-modal__filter :deep(.base-filter-yui-kit) {
   width: 100%;
   max-width: 100%;
-}
-
-.variable-edit-modal__polling {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 8px;
-  font-size: 14px;
-  cursor: pointer;
 }
 
 .variable-edit-modal__buttons {
