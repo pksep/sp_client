@@ -11,6 +11,7 @@ const conflict = { id: 56, name: 'k', registerAddress: 16470, registerCount: 2 }
 /** @returns {Promise<object[]>} */
 async function setup(page) {
   const saved = [];
+  let existing = { ...conflict, plcId: 3, continuousPolling: false };
   const user = { id: 1, role: 'admin', login: 'Tester', token: 'fixture' };
   await page.addInitScript(actor => localStorage.setItem('auth', JSON.stringify(actor)), user);
   await page.routeWebSocket('**/socket.io/**', () => {});
@@ -29,11 +30,19 @@ async function setup(page) {
 
       return route.fulfill({ json: { ...req.postDataJSON(), id: 57 } });
     }
+    if (path === '/api/variables/56' && req.method() === 'PUT') {
+      const update = req.postDataJSON();
+      saved.push(update);
+      existing = { ...existing, ...update };
+
+      return route.fulfill({ json: existing });
+    }
+
     const responses = {
       '/api/auth/check': { ok: true, user },
       '/api/health': { status: 'ok' },
       '/api/system-settings': { workMode: null },
-      '/api/variables': [{ ...conflict, plcId: 3 }],
+      '/api/variables': [existing],
       '/api/plc': [{ id: 3, name: 'Основной пресс', ip: '127.0.0.1' }],
       '/api/variables/56/usage': [
         { category: 'Настройки → Действия', names: ['«k» (№39) → Переменные (Результат) → строка 1 · запись'] },
@@ -73,12 +82,34 @@ for (const [name, path, button, selector] of [
   });
 }
 
+test('постоянный опрос сохраняется после перезагрузки и выключается при повторном редактировании', async ({ page }) => {
+  const saved = await setup(page);
+  const label = page.locator('.variable-edit-modal__polling');
+
+  for (const enabled of [true, false]) {
+    await page.goto('/settings/variables');
+    await page.getByTestId('VariablesPage-Row-56').click();
+    await page.getByTestId('VariablesPage-EditBtn').click();
+    await expect(label).toHaveText('Постоянный опрос');
+    await expect(label.locator('input')).toBeChecked({ checked: !enabled });
+    await label.getByText('Постоянный опрос').click();
+    await expect(label.locator('input')).toBeChecked({ checked: enabled });
+    await page.getByTestId('VariablesModal-Save').click();
+    await expect(label).toHaveCount(0);
+    expect(saved.at(-1).continuousPolling).toBe(enabled);
+
+    await page.getByTestId('VariablesPage-CreateBtn').click();
+    await expect(label.locator('input')).not.toBeChecked();
+  }
+});
+
 test('overlap shows the other name and range, cancel preserves input, consent applies once', async ({ page }) => {
   const saved = await setup(page);
   await page.goto('/settings/variables');
   await page.getByTestId('VariablesPage-CreateBtn').click();
   const name = page.getByPlaceholder('Введите название');
   await name.fill('Новая');
+  await page.getByText('Постоянный опрос').click();
   const address = page.locator('[data-testid="VariablesModal-RegisterAddress"] input, input[data-testid="VariablesModal-RegisterAddress"]').first();
   await address.fill('16471');
   await address.blur();
@@ -96,7 +127,7 @@ test('overlap shows the other name and range, cancel preserves input, consent ap
   await question.getByRole('button', { name: 'Всё равно создать' }).click();
   await expect(page.getByTestId('VariablesPage-Row-57')).toBeVisible();
   expect(saved).toHaveLength(1);
-  expect(saved[0]).toMatchObject({ name: 'Новая', registerAddress: 16471, confirmedConflicts: [conflict] });
+  expect(saved[0]).toMatchObject({ name: 'Новая', registerAddress: 16471, continuousPolling: true, confirmedConflicts: [conflict] });
 });
 
 test('free address saves immediately', async ({ page }) => {
@@ -108,6 +139,7 @@ test('free address saves immediately', async ({ page }) => {
   await expect(page.getByTestId('VariablesPage-Row-57')).toBeVisible();
   expect(saved).toHaveLength(1);
   expect(saved[0].confirmedConflicts).toBeUndefined();
+  expect(saved[0].continuousPolling).toBe(false);
 });
 
 test('a linked variable shows precise paths and no confirmation to delete', async ({ page }) => {
