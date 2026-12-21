@@ -1,3 +1,10 @@
+## [1.23.1](https://github.com/pksep/sp_client/compare/v1.23.0...v1.23.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* release smart press health check response streams ([a77a3ae](https://github.com/pksep/sp_client/commit/a77a3aea99d4c03cf0e1df4a2733aa65fc42f46d))
+
 # [1.23.0](https://github.com/pksep/sp_client/compare/v1.22.1...v1.23.0) (2026-12-14)
 
 
