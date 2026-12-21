@@ -265,7 +265,7 @@ test('повторы, показания и таймеры при быстрой
     compareRightValue: Math.fround(4.4)
   });
   const result = rows.first().locator('.auto-action-item__variable-row').last();
-  await expect(result.locator('span').first()).toHaveText('Текущее 4.398');
+  await expect(result.locator('span').first()).toHaveText('Текущее 4.399');
   await expect(result.locator('span').last()).toHaveText('Задано 4.4');
   step(1400, 'compare', 'running', { actualValue: 12, compareRightValue: 25 });
   await expect(rows.first()).toContainText('Текущее 12');

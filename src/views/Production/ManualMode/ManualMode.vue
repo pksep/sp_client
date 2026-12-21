@@ -54,7 +54,7 @@ import {
   ref,
   watch
 } from 'vue';
-import { onBeforeRouteLeave, useRoute } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { useBackendConnectionStore } from '@/stores/backend-connection';
 import useManualModeBlocksApi from '@/api/manual-mode-blocks';
 import BasePage from '@/components/BasePage/BasePage.vue';
@@ -91,39 +91,64 @@ delete route.meta.manualEntryKey;
 const applyingEntry = ref(entryKey !== undefined);
 // Каждая явная смена конфигурации требует отдельного одноразового разрешения.
 const accessError = ref('');
-const failedConfiguration = ref<number | null>(null);
 const parameterError = ref('');
-const entryError = computed(() => accessError.value || (
-  failedConfiguration.value === manualModeBlocksStore.selectedConfigurationId
-    ? parameterError.value
-    : ''
-));
+const verificationPending = ref(true);
+const entryError = computed(() => {
+  if (accessError.value) return accessError.value;
+  if (verificationPending.value) return 'Дождитесь проверки параметров ручного режима.';
+
+  return parameterError.value;
+});
+
 const corrections = new Map<number, number>();
+let loadedConfiguration: number | null = null;
 let verification: AbortController | undefined;
 let entryController = new AbortController();
 let disposed = false;
+let suspended = false;
 
 function cancelEntry(): void {
+  verificationPending.value = true;
+  verification?.abort();
+  verification = undefined;
   if (applyingEntry.value) entryController.abort();
 }
 
 function checkVisibility(): void {
   if (document.hidden) cancelEntry();
+  else void verifyPendingEntry();
 }
 
 watch(
   () => connection.isUnavailable,
   unavailable => {
     if (unavailable) cancelEntry();
-  }
+    else void verifyPendingEntry();
+  },
+  { flush: 'sync' }
 );
 
-onBeforeRouteLeave(cancelEntry);
+function suspendPage(): void {
+  suspended = true;
+  cancelEntry();
+}
+
+function resumePage(): void {
+  suspended = false;
+  void verifyPendingEntry();
+}
+
+onBeforeRouteLeave(suspendPage);
+const removeRouteListener = useRouter().afterEach((_to, from, failure) => {
+  if (failure && from.meta.workMode === 'manual' && suspended) resumePage();
+});
+
 onBeforeUnmount((): void => {
   disposed = true;
-  verification?.abort();
   cancelEntry();
-  window.removeEventListener('pagehide', cancelEntry);
+  removeRouteListener();
+  window.removeEventListener('pageshow', resumePage);
+  window.removeEventListener('pagehide', suspendPage);
   document.removeEventListener('visibilitychange', checkVisibility);
 });
 
@@ -254,8 +279,9 @@ const loadManualModeConfiguration = async (
   applyBlocks([]);
   const blocks = await useManualModeBlocksApi().fetchBlocks(configurationId);
 
-  if (manualModeBlocksStore.selectedConfigurationId === configurationId) {
+  if (!disposed && manualModeBlocksStore.selectedConfigurationId === configurationId) {
     applyBlocks(blocks);
+    loadedConfiguration = configurationId;
   }
 };
 
@@ -263,7 +289,7 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
   const configurationId = Number(value);
 
   if (
-    disposed || applyingEntry.value || document.hidden || connection.isUnavailable ||
+    disposed || suspended || applyingEntry.value || document.hidden || connection.isUnavailable ||
     !Number.isInteger(configurationId) ||
     configurationId < 1 ||
     configurationId === manualModeBlocksStore.selectedConfigurationId
@@ -273,10 +299,10 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
 
   if (!manualModeBlocksStore.selectConfiguration(configurationId)) return;
 
-  verification?.abort();
+  cancelEntry();
+  loadedConfiguration = null;
   corrections.clear();
   parameterError.value = '';
-  failedConfiguration.value = null;
   accessError.value = '';
   applyingEntry.value = true;
   entryController = new AbortController();
@@ -290,30 +316,31 @@ const handleConfigurationChange = async (value: string): Promise<void> => {
     showMessage('', accessError.value, 'e');
   } finally {
     applyingEntry.value = false;
+    void verifyPendingEntry();
   }
 };
 
 function reportParameterError(configurationId: number, reason: string): void {
   const configuration = manualModeBlocksStore.configurations.find(item => item.id === configurationId);
-  failedConfiguration.value = configurationId;
-  parameterError.value = `Не удалось применить параметры ручного режима «${configuration?.name ?? configurationId}». ${reason}`;
+  parameterError.value = `Параметры ручного режима «${configuration?.name ?? configurationId}» не подтверждены. ${reason}`;
   showMessage('', parameterError.value, 'e');
 }
 
-async function handleNumberWritten(
-  configurationId: number,
-  correction: ManualModeControlValuePayload
-): Promise<void> {
+// Восстановление панели никогда не повторяет применение уставок или команду оператора.
+async function verifyPendingEntry(): Promise<void> {
+  const configurationId = loadedConfiguration;
   if (
-    disposed || accessError.value ||
-    configurationId !== failedConfiguration.value ||
-    configurationId !== manualModeBlocksStore.selectedConfigurationId
+    !verificationPending.value || verification || disposed || suspended ||
+    applyingEntry.value || accessError.value || document.hidden || connection.isUnavailable ||
+    configurationId === null || configurationId !== manualModeBlocksStore.selectedConfigurationId
   ) return;
 
-  corrections.set(correction.variableId, correction.value);
-  verification?.abort();
   const controller = new AbortController();
   verification = controller;
+
+  const isCurrent = (): boolean =>
+    !disposed && !controller.signal.aborted && verification === controller &&
+    configurationId === manualModeBlocksStore.selectedConfigurationId;
 
   try {
     await useManualModeBlocksApi().verifyEntry(
@@ -321,17 +348,38 @@ async function handleNumberWritten(
       Array.from(corrections, ([variableId, value]) => ({ variableId, value })),
       controller.signal
     );
-    if (controller.signal.aborted || disposed) return;
+    if (!isCurrent()) return;
 
+    if (parameterError.value) showMessage('', 'Параметры ручного режима подтверждены', 's');
     parameterError.value = '';
-    failedConfiguration.value = null;
-    corrections.clear();
-    showMessage('', 'Параметры ручного режима подтверждены', 's');
   } catch (error) {
-    if (controller.signal.aborted || disposed) return;
+    if (!isCurrent()) return;
 
     reportParameterError(configurationId, getErrorMessage(error, 'Нет подтверждения от сервера'));
+  } finally {
+    if (isCurrent()) {
+      verification = undefined;
+      verificationPending.value = false;
+    }
   }
+}
+
+function handleNumberWritten(
+  configurationId: number,
+  correction: ManualModeControlValuePayload
+): void {
+  if (
+    disposed || accessError.value || configurationId !== loadedConfiguration ||
+    configurationId !== manualModeBlocksStore.selectedConfigurationId
+  ) return;
+
+  corrections.set(correction.variableId, correction.value);
+  if (!parameterError.value && !verificationPending.value) return;
+
+  verification?.abort();
+  verification = undefined;
+  verificationPending.value = true;
+  void verifyPendingEntry();
 }
 
 async function initializeBlocks(configurationId: number, selection = false): Promise<void> {
@@ -346,43 +394,44 @@ async function initializeBlocks(configurationId: number, selection = false): Pro
     }
     if (typeof key !== 'string' || !key)
       throw new Error('Сервер не подтвердил применение значений при входе');
-    if (
-      disposed ||
-      manualModeBlocksStore.selectedConfigurationId !== configurationId ||
-      entryController.signal.aborted ||
-      document.hidden ||
-      connection.isUnavailable
-    )
-      throw new Error('Переход прерван');
+    if (disposed || manualModeBlocksStore.selectedConfigurationId !== configurationId) return;
 
-    const blocks = await useManualModeBlocksApi().applyEntry(
-      configurationId,
-      key,
-      entryController.signal
-    );
-    if (disposed) return;
-    if (entryController.signal.aborted) throw new Error('Переход прерван');
+    if (!entryController.signal.aborted && !document.hidden && !connection.isUnavailable) {
+      const blocks = await useManualModeBlocksApi().applyEntry(
+        configurationId,
+        key,
+        entryController.signal
+      );
+      if (disposed || manualModeBlocksStore.selectedConfigurationId !== configurationId) return;
 
-    applyBlocks(blocks);
-  } catch (error) {
-    if (disposed) return;
-
-    const reason = entryController.signal.aborted
-      ? 'Переход прерван'
-      : getErrorMessage(error, 'Нет подтверждения от сервера');
-
-    if (!key || entryController.signal.aborted) {
-      accessError.value = reason;
-      showMessage('', reason, 'e');
-    } else {
-      reportParameterError(configurationId, reason);
+      if (!entryController.signal.aborted) {
+        applyBlocks(blocks);
+        loadedConfiguration = configurationId;
+        verificationPending.value = false;
+        return;
+      }
     }
-    await loadManualModeConfiguration(configurationId);
+  } catch (error) {
+    if (disposed || manualModeBlocksStore.selectedConfigurationId !== configurationId) return;
+
+    if (!key) {
+      accessError.value = entryController.signal.aborted
+        ? 'Выбор конфигурации не подтверждён. Откройте ручной режим заново.'
+        : getErrorMessage(error, 'Сервер не подтвердил доступ к ручному режиму');
+      showMessage('', accessError.value, 'e');
+    } else if (!entryController.signal.aborted) {
+      verificationPending.value = false;
+      reportParameterError(configurationId, getErrorMessage(error, 'Нет подтверждения от сервера'));
+    }
   }
+
+  // Даже если вкладка уже вернулась на экран, сначала дожидаемся загрузки её блоков.
+  await loadManualModeConfiguration(configurationId);
 }
 
 onMounted(async (): Promise<void> => {
-  window.addEventListener('pagehide', cancelEntry);
+  window.addEventListener('pagehide', suspendPage);
+  window.addEventListener('pageshow', resumePage);
   document.addEventListener('visibilitychange', checkVisibility);
 
   try {
@@ -417,10 +466,11 @@ onMounted(async (): Promise<void> => {
       error,
       'Не удалось загрузить панель ручного режима'
     );
-    if (applyingEntry.value) accessError.value = message;
+    accessError.value = message;
     showMessage('', message, 'e');
   } finally {
     applyingEntry.value = false;
+    void verifyPendingEntry();
   }
 });
 
