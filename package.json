@@ -1,6 +1,6 @@
 {
   "name": "sep_erp_client",
-  "version": "1.16.3",
+  "version": "1.23.0",
   "packageManager": "bun@1.2.4",
   "private": true,
   "scripts": {
@@ -10,7 +10,7 @@
     "test:auth-login-config": "bun test tests/auth-login-config.test.mjs",
     "test:operation-order": "bun test tests/operation-variable-order.test.mjs",
     "start:dev": "vite --mode development --open",
-    "start:dev:tauri": "vite --mode development --host 127.0.0.1",
+    "start:dev:tauri": "vite --mode development --host 127.0.0.1 --port 1420 --strictPort",
     "build": "vite build",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
@@ -23,9 +23,9 @@
     "build:server:rpi": "bun run build && bun build --compile --target=bun-linux-arm64 ./server.ts --outfile smart-press-server",
     "package:win": "bash scripts/package.sh win",
     "package:rpi": "bash scripts/package.sh rpi",
-    "package:mac": "bash scripts/package.sh mac",
     "package:linux": "bash scripts/package.sh linux",
     "test:cycle-actions": "bun test tests/cycle-actions.test.mjs tests/operation-variable-order.test.mjs",
+    "test:cycle-iterations": "bun test tests/cycle-iterations.test.mjs tests/cycle-iteration-progress.test.mjs",
     "test:operation-crossing": "bun test tests/operation-crossing.test.mjs",
     "test:operation-validation": "bun test tests/operation-validation.test.mjs"
   },
@@ -34,10 +34,12 @@
     "@babel/eslint-parser": "^7.28.6",
     "@fontsource-variable/inter": "^5.2.8",
     "@pksep/reqi": "^0.0.26",
-    "@pksep/yui": "0.1.198",
+    "@pksep/yui": "0.1.375",
     "@pksep/zod-shared": "^0.0.507",
     "@popperjs/core": "^2.11.8",
     "@rushstack/eslint-patch": "^1.16.1",
+    "@tauri-apps/api": "2.11.1",
+    "@tauri-apps/plugin-updater": "2.10.1",
     "@tiptap/core": "^3.20.0",
     "@tiptap/extension-image": "^3.20.0",
     "@tiptap/extension-link": "^3.20.0",
@@ -54,6 +56,7 @@
     "core-js": "^3.48.0",
     "cross-env": "^7.0.3",
     "echarts": "^6.1.0",
+    "exceljs": "4.4.0",
     "grid-layout-plus": "^1.1.1",
     "gridstack": "12.3.3",
     "js-sha256": "^0.11.1",
@@ -67,7 +70,7 @@
     "universal-cookie": "^7.2.2",
     "uuid": "^9.0.1",
     "v-calendar": "3.1.2",
-    "vue": "^3.5.29",
+    "vue": "^3.5.47",
     "vue-echarts": "^8.0.1",
     "vue-eslint-parser": "^9.4.3",
     "vue-i18n": "^9.14.5",
@@ -111,5 +114,8 @@
     "plugins": [
       "@babel/plugin-transform-private-methods"
     ]
+  },
+  "patchedDependencies": {
+    "@pksep/yui@0.1.375": "patches/@pksep%2Fyui@0.1.375.patch"
   }
 }

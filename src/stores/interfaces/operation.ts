@@ -17,14 +17,20 @@ export interface IOperationVariable {
   readOnly?: boolean;
 }
 
+export type CycleLoopTrigger =
+  | { type: 'repeat'; count: number }
+  | { type: 'variable' };
+
 export interface IOperation {
   id: number;
+  emergencyAfterSeconds?: number | null;
   name: string;
   description: string;
   resultVariables: IOperationVariable[];
   characteristicVariables: IOperationVariable[];
   compareAssignments?: IOperationCompareAssignment[];
   waitAssignments?: IOperationWaitAssignment[];
+  loop?: CycleLoopTrigger;
 }
 
 export interface IOperationCompareAssignment {

@@ -1,3 +1,4 @@
+import { observerRoutes } from '@/components/Users/constants/roles';
 import { useAuthStore } from '@/stores/auth';
 import { showMessage } from '@/utils';
 import { RouteLocationNormalized } from 'vue-router';
@@ -19,7 +20,7 @@ export async function isAuth(
         sessionStorage.setItem('redirectUrl', to.fullPath);
       }
 
-      if (hadAuth || to.path !== from.path) {
+      if (hadAuth || (to.path !== '/' && to.path !== from.path)) {
         showMessage('', 'Пользователь не авторизирован', 'e');
       }
 
@@ -28,7 +29,11 @@ export async function isAuth(
 
     const requiresAdmin = to.matched.some(route => route.meta?.requiresAdmin);
 
-    if (requiresAdmin && !authStore.isAdmin) {
+    const allowed = authStore.isObserver
+      ? observerRoutes.has(String(to.name))
+      : !requiresAdmin || authStore.isAdmin;
+
+    if (!allowed) {
       showMessage('', 'Недостаточно прав для доступа к разделу', 'e');
       return '/';
     }

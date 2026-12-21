@@ -50,9 +50,9 @@ const normalizeManualModeMaxColumns = (value?: number) =>
 
 export const clampManualModeWidgetWidth = (
   value: unknown,
-  fallback = MANUAL_MODE_GRID.narrowWidgetCols,
-  maxColumns = MANUAL_MODE_GRID.colNum
-) =>
+  fallback: number = MANUAL_MODE_GRID.narrowWidgetCols,
+  maxColumns: number = MANUAL_MODE_GRID.colNum
+): number =>
   Math.min(
     normalizeManualModeMaxColumns(maxColumns),
     Math.max(
@@ -67,8 +67,8 @@ export const clampManualModeWidgetHeight = (value: unknown, minH: number) =>
 export const clampManualModeWidgetX = (
   value: unknown,
   width: number,
-  maxColumns = MANUAL_MODE_GRID.colNum
-) =>
+  maxColumns: number = MANUAL_MODE_GRID.colNum
+): number =>
   Math.min(
     Math.max(0, normalizeManualModeMaxColumns(maxColumns) - width),
     Math.max(0, toFiniteInteger(value, 0))
@@ -78,7 +78,7 @@ export const normalizeManualModeLayoutItemBounds = (
   item: Omit<Partial<ManualModeLayoutItem>, 'i'> &
     Pick<ManualModeLayoutItem, 'i'>,
   fallback: Pick<ManualModeLayoutItem, 'w' | 'h'>,
-  maxColumns = MANUAL_MODE_GRID.colNum
+  maxColumns: number = MANUAL_MODE_GRID.colNum
 ): ManualModeLayoutItem => {
   const w = clampManualModeWidgetWidth(item.w, fallback.w, maxColumns);
   const h = clampManualModeWidgetHeight(item.h, fallback.h);
@@ -246,7 +246,7 @@ export const getManualModeBlockWidgetId = (
 
 export const normalizeSavedManualModeLayout = (
   blocks: ManualModeBlock[],
-  maxColumns = MANUAL_MODE_GRID.colNum
+  maxColumns: number = MANUAL_MODE_GRID.colNum
 ): ManualModeLayoutItem[] =>
   Array.from(
     blocks

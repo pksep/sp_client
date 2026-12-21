@@ -251,6 +251,7 @@ export default {
     bases: 'Базы',
     other: 'Остальное',
     settings: 'Настройки',
+    testCycles: 'Тестовые циклы',
     cycles: 'Циклы',
     calibration: 'Калибровка',
     controlValve: 'Регулировочный клапан',

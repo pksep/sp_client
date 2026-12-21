@@ -2,12 +2,14 @@ import type { OptionsObject } from '@pksep/yui';
 
 export enum UserRole {
   admin = 'admin',
-  operator = 'operator'
+  operator = 'operator',
+  observer = 'observer'
 }
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   [UserRole.admin]: 'Администратор',
-  [UserRole.operator]: 'Оператор'
+  [UserRole.operator]: 'Оператор',
+  [UserRole.observer]: 'Наблюдатель'
 };
 
 export const USER_ROLE_OPTIONS: OptionsObject[] = [
@@ -18,6 +20,10 @@ export const USER_ROLE_OPTIONS: OptionsObject[] = [
   {
     key: UserRole.operator,
     value: USER_ROLE_LABELS[UserRole.operator]
+  },
+  {
+    key: UserRole.observer,
+    value: USER_ROLE_LABELS[UserRole.observer]
   }
 ];
 
@@ -33,6 +39,8 @@ export const isAdminRole = (role?: string | null): boolean =>
 
 export const isOperatorRole = (role?: string | null): boolean =>
   normalizeUserRole(role) === UserRole.operator;
+
+export const observerRoutes = new Set(['main', 'observer-mode', 'storage']);
 
 export const getUserRoleLabel = (
   role?: string | { name?: string | null } | null

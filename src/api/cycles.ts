@@ -1,5 +1,6 @@
 import serverApi from '@/utils/api/server-api';
 import type {
+  CycleTest,
   ICycle,
   ICycleAction,
   ICycleActionVariableOverride
@@ -8,6 +9,7 @@ import type { IOperation } from '@/stores/interfaces/operation';
 import { createUuid } from '@/utils/uuid';
 
 interface IServerCycleActionData {
+  timeoutBranch?: { actions: IServerCycleActionData[]; target: string };
   cycleActionId?: string;
   operationId: number;
   variableValues?: { variableId: number; value: number }[];
@@ -18,6 +20,7 @@ interface IServerCycle {
   id: number;
   name: string;
   isArchived?: boolean;
+  isTest?: boolean;
   description?: string | null;
   actionIds?: number[] | null;
   actionData?: IServerCycleActionData[] | null;
@@ -28,6 +31,7 @@ interface IServerCycle {
 }
 
 interface ICyclePayload {
+  isTest?: boolean;
   name: string;
   description: string;
   actionIds: number[];
@@ -195,6 +199,17 @@ const mapOperationActions = (
       duration: getOperationDuration(operationSnapshot),
       operationId,
       cycleActionId: savedActionData?.cycleActionId ?? createUuid(),
+      ...(savedActionData?.timeoutBranch && {
+        timeoutBranch: {
+          target: savedActionData.timeoutBranch.target,
+          actions: mapOperationActions(
+            savedActionData.timeoutBranch.actions.map(item => item.operationId),
+            savedActionData.timeoutBranch.actions,
+            operationsById,
+            1
+          )
+        }
+      }),
       variableValues,
       operationSnapshot,
       isOperationOutdated: false
@@ -241,6 +256,7 @@ export const mapServerCycle = (
     name: cycle.name,
     description: cycle.description ?? '',
     isArchived: cycle.isArchived === true,
+    isTest: cycle.isTest === true,
     actions,
     stopActions: [
       {
@@ -278,6 +294,12 @@ const mapActionsToPayload = (
     .map(action => ({
       operationId: action.operationId as number,
       cycleActionId: action.cycleActionId ?? createUuid(),
+      ...(action.timeoutBranch && {
+        timeoutBranch: {
+          target: action.timeoutBranch.target,
+          actions: mapActionsToPayload(action.timeoutBranch.actions).actionData
+        }
+      }),
       variableValues: action.variableValues,
       operationSnapshot: action.operationSnapshot
         ? cloneOperation(action.operationSnapshot)
@@ -300,6 +322,7 @@ export const mapCyclePayload = (cycle: Omit<ICycle, 'id'>): ICyclePayload => {
   return {
     name: cycle.name,
     description: cycle.description,
+    ...(cycle.isTest ? { isTest: true } : {}),
     actionIds: mainBranch.actionIds,
     actionData: mainBranch.actionData,
     stopActionIds: stopBranch.actionIds,
@@ -314,18 +337,25 @@ const useCyclesApi = () => {
 
   const fetchCycles = async (
     operations: IOperation[] = [],
-    includeArchived = false
+    includeArchived = false,
+    isTest = false
   ): Promise<ICycle[]> => {
     const operationsById = new Map(
       operations.map(operation => [operation.id, operation])
     );
-    const res = await serverApi.get(
-      includeArchived ? `${basePath}?includeArchived=true` : basePath,
+    const params = new URLSearchParams();
+    if (includeArchived) params.set('includeArchived', 'true');
+    if (isTest) params.set('isTest', 'true');
+    const res = await serverApi.get<IServerCycle[]>(
+      params.size ? `${basePath}?${params}` : basePath,
       { parsed: true }
     );
-    return (res as IServerCycle[]).map(cycle =>
-      mapServerCycle(cycle, operationsById)
-    );
+
+    if (!Array.isArray(res)) throw new Error('Не удалось получить циклы');
+
+    return res
+      .filter(cycle => Boolean(cycle.isTest) === isTest)
+      .map(cycle => mapServerCycle(cycle, operationsById));
   };
 
   const fetchCycle = async (
@@ -371,7 +401,7 @@ const useCyclesApi = () => {
   };
 
   const deleteCycle = async (id: number): Promise<void> => {
-    await serverApi.delete(`${basePath}/${id}`, { parsed: true });
+    await serverApi.delete(`${basePath}/${id}`);
   };
 
   const setCycleArchived = async (
@@ -427,7 +457,35 @@ const useCyclesApi = () => {
     )) as ICycleCommandResponse;
   };
 
+  const testChecklist = async (): Promise<CycleTest[]> => {
+    const list = await serverApi.get<CycleTest[]>(`${basePath}/tests`, {
+      parsed: true
+    });
+    if (!Array.isArray(list))
+      throw new Error('Не удалось получить тестовые циклы');
+
+    return list;
+  };
+
+  const reorder = async (ids: number[], isTest: boolean): Promise<void> => {
+    const result = await serverApi.put<{ success: boolean }>(
+      `${basePath}/order`,
+      { ids, isTest },
+      { parsed: true }
+    );
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('success' in result) ||
+      !result.success
+    ) {
+      throw new Error('Не удалось сохранить порядок циклов');
+    }
+  };
+
   return {
+    reorder,
+    testChecklist,
     fetchCycles,
     fetchCycle,
     createCycle,

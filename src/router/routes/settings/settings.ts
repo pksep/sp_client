@@ -31,6 +31,18 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'test-cycles',
+    name: 'test-cycles',
+    component: () => import('@/views/Settings/CyclesPage.vue'),
+    meta: { title: 'Тестовые циклы', testCycles: true }
+  },
+  {
+    path: 'test-cycles/editor/:id?',
+    name: 'test-cycles-editor',
+    component: () => import('@/views/Settings/CycleEditorPage.vue'),
+    meta: { title: 'Редактор тестового цикла', testCycles: true }
+  },
+  {
     path: 'manual-mode-editor',
     name: 'manual-mode-configurations',
     component: () =>
@@ -48,10 +60,23 @@ const settingsChildren: RouteRecordRaw[] = [
     }
   },
   {
+    path: 'system-messages',
+    name: 'system-messages',
+    component: () => import('@/views/Settings/SystemMessagesPage.vue'),
+    meta: { title: 'Системные сообщения' }
+  },
+  {
+    path: 'emergency-stop',
+    name: 'stop-button',
+    component: () => import('@/views/Settings/StopButtonPage.vue'),
+    meta: { title: 'Аварийный Стоп' }
+  },
+  {
     path: 'inputs',
     name: 'plc-inputs',
     component: () => import('@/views/Settings/InputsPage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Входы ПЛК'
     }
   },
@@ -60,6 +85,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'sensors',
     component: () => import('@/views/Settings/SensorsPage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Выходы ПЛК'
     }
   },
@@ -191,6 +217,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'control-valve',
     component: () => import('@/views/Settings/ControlValvePage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Регулировочный клапан'
     }
   },
@@ -215,6 +242,7 @@ const settingsChildren: RouteRecordRaw[] = [
     name: 'inputs-outputs',
     component: () => import('@/views/Storage/StoragePage.vue'),
     meta: {
+      factorySettings: true,
       title: 'Входы/Выходы'
     }
   },

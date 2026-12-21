@@ -23,6 +23,7 @@ export interface IServerVariable {
   sourceInputId?: number | null;
   bitMask?: number | null;
   isSystem?: boolean;
+  continuousPolling?: boolean;
 }
 
 export interface IVariableValueResult {
@@ -34,8 +35,27 @@ export interface IVariableValueResult {
   rawValue?: number;
 }
 
+export interface VariableUsage {
+  category: string;
+  names: string[];
+}
+
+export interface RegisterConflict {
+  id: number;
+  name: string;
+  registerAddress: number;
+  registerCount: number;
+}
+
+export interface RegisterCheck {
+  plcId: number | null;
+  registerCount: number;
+  conflicts: RegisterConflict[];
+}
+
 type ServerVariablePayload = {
   name: string;
+  continuousPolling?: boolean;
   description?: string;
   plcId?: number | null;
   registerAddress: number;
@@ -79,6 +99,7 @@ export const mapServerVariable = (variable: IServerVariable): IVariable => ({
   maxValue: variable.maxValue ?? null,
   targetMechanism: targetMechanismByServerVariable(variable),
   sourceInputId: variable.sourceInputId ?? null,
+  continuousPolling: variable.continuousPolling !== false,
   readOnly: Boolean(variable.isSystem || variable.sourceInputId != null)
 });
 
@@ -101,6 +122,7 @@ export const mapVariablePayload = (
   const measurementUnit = measurementUnitByVariable(variable);
   const payload: ServerVariablePayload = {
     name: variable.name,
+    continuousPolling: variable.continuousPolling,
     description: variable.description,
     ...(variable.plcId !== null ? { plcId: variable.plcId } : {}),
     registerAddress: variable.registerAddress,
@@ -118,17 +140,37 @@ export const mapVariablePayload = (
 };
 
 const useVariablesApi = () => {
-  const fetchVariables = async (): Promise<IVariable[]> => {
-    const res = await serverApi.get('/variables', { parsed: true });
+  const fetchVariables = async (signal?: AbortSignal): Promise<IVariable[]> => {
+    const res = await serverApi.get('/variables', {
+      parsed: true,
+      request: { signal }
+    });
     return (res as IServerVariable[]).map(mapServerVariable);
   };
 
-  const createVariable = async (
+  const checkRegisters = async (
     variable: Omit<IVariable, 'id'>
+  ): Promise<RegisterCheck> => {
+    const result = await serverApi.post<RegisterCheck>(
+      '/variables/register-conflicts',
+      mapVariablePayload(variable),
+      { parsed: true }
+    );
+    if (!result || typeof result !== 'object' || !('conflicts' in result) ||
+      !Array.isArray(result.conflicts)) {
+      throw new Error('Не удалось проверить занятость регистров');
+    }
+
+    return result;
+  };
+
+  const createVariable = async (
+    variable: Omit<IVariable, 'id'>,
+    confirmedConflicts?: RegisterConflict[]
   ): Promise<IVariable> => {
     const res = await serverApi.post(
       '/variables',
-      mapVariablePayload(variable),
+      { ...mapVariablePayload(variable), confirmedConflicts },
       {
         parsed: true
       }
@@ -142,14 +184,25 @@ const useVariablesApi = () => {
   ): Promise<IVariable> => {
     const res = await serverApi.put(
       `/variables/${id}`,
-      mapVariablePayload(variable),
+      variable.sourceInputId != null
+        ? { continuousPolling: variable.continuousPolling !== false }
+        : mapVariablePayload(variable),
       { parsed: true }
     );
     return mapServerVariable(res as IServerVariable);
   };
 
   const deleteVariable = async (id: number): Promise<void> => {
-    await serverApi.delete(`/variables/${id}`, { parsed: true });
+    await serverApi.delete(`/variables/${id}`);
+  };
+
+  const fetchUsage = (id: number): Promise<VariableUsage[]> =>
+    serverApi.get(`/variables/${id}/usage`, { parsed: true });
+
+  const readVariableValue = async (
+    id: number
+  ): Promise<IVariableValueResult> => {
+    return serverApi.get(`/variables/${id}/value`, { parsed: true });
   };
 
   const writeVariableValue = async (
@@ -165,9 +218,12 @@ const useVariablesApi = () => {
 
   return {
     fetchVariables,
+    checkRegisters,
     createVariable,
     updateVariable,
     deleteVariable,
+    fetchUsage,
+    readVariableValue,
     writeVariableValue
   };
 };

@@ -22,9 +22,9 @@
               <YCheckbox
                 v-model="showSystemVariables"
                 data-testid="VariablesPage-ShowSystem"
-                size="small"
+                :size="CheckboxSizeEnum.small"
               />
-              <span>Показывать системные</span>
+              <span>Показать системные</span>
             </label>
           </div>
           <div class="variables-page__list-wrapper">
@@ -72,7 +72,7 @@
                 <YTableRowNew
                   v-for="(v, index) in filteredVariables"
                   :key="v.id"
-                  class="variables-page__row"
+                  class="variables-page__row settings-record-row"
                   :class="{
                     'variables-page__row_active': selectedVariableId === v.id
                   }"
@@ -137,8 +137,7 @@
               class="variables-page__button"
               data-testid="VariablesPage-EditBtn"
               size="small"
-              :disabled="!selectedVariableId || selectedVariable?.readOnly"
-              :title="readOnlyReason || undefined"
+              :disabled="!selectedVariableId || (selectedVariable?.readOnly && selectedVariable.sourceInputId == null)"
               @click="handleEdit"
             >
               <template #left-icon>
@@ -152,25 +151,16 @@
               class="variables-page__button"
               data-testid="VariablesPage-DeleteBtn"
               size="small"
-              :disabled="!selectedVariableId || selectedVariable?.readOnly"
-              :title="readOnlyReason || undefined"
+              :disabled="isSaving || !selectedVariableId || selectedVariable?.readOnly"
               @click="handleDelete"
             >
               <template #left-icon>
-                <YIcon name="archive" :height="16" :width="16" />
+                <YIcon :name="IconNameEnum.trash" :height="16" :width="16" />
               </template>
 
               <template #default>Удалить</template>
             </YButton>
           </div>
-          <p
-            v-if="readOnlyReason"
-            class="variables-page__read-only"
-            data-testid="VariablesPage-ReadOnlyReason"
-            role="status"
-          >
-            {{ readOnlyReason }}
-          </p>
         </div>
       </div>
 
@@ -186,12 +176,48 @@
       />
 
       <ModalConfirm
-        :open="isShowConfirm"
+        v-if="duplicate"
+        :open="true"
+        data-testid="VariablesPage-Duplicate"
+        confirm-label="Всё равно создать"
+        cancel-label="Отмена"
+        @unmount-close="duplicate = null"
+        @unmount-confirm="confirmDuplicate"
+      >
+        <template #title>Адрес регистра уже используется</template>
+        <div class="variables-page__usage">
+          <p>ПЛК «{{ getPlcName(duplicate.plcId) }}»</p>
+          <ul>
+            <li v-for="item in duplicate.conflicts" :key="item.id">
+              «{{ item.name }}» · {{ registerRange(item.registerAddress, item.registerCount) }}
+            </li>
+          </ul>
+          Создать переменную «{{ duplicate.payload.name }}»
+          ({{ registerRange(duplicate.payload.registerAddress, duplicate.registerCount) }}) на этом ПЛК?
+        </div>
+      </ModalConfirm>
+
+      <ModalConfirm
+        v-if="archiveCandidate"
+        width="min(620px, calc(100vw - 32px))"
+        :open="true"
+        :hide-confirm="usage.length > 0"
+        :cancel-label="usage.length ? 'Закрыть' : 'Отмена'"
+        confirm-label="Удалить"
         @unmount-close="hideConfirm"
         @unmount-confirm="confirmDelete"
       >
-        <template #title>Удалить переменную</template>
-        Вы уверены, что хотите удалить переменную?
+        <template #title>{{ usage.length ? 'Переменная используется' : 'Удалить переменную?' }}</template>
+        <template v-if="usage.length">
+          <div class="variables-page__usage">
+            <p>Чтобы удалить «{{ archiveCandidate.name }}», сначала уберите или замените её в указанных местах.</p>
+            <div v-for="group in usage" :key="group.category">
+              <strong>{{ group.category }}</strong>
+              <ul><li v-for="name in group.names" :key="name">{{ name }}</li></ul>
+            </div>
+          </div>
+        </template>
+        <template v-else>Удалить «{{ archiveCandidate.name }}»? Ранее записанные показания сохранятся.</template>
       </ModalConfirm>
     </template>
   </BasePage>
@@ -207,9 +233,11 @@ import {
   TableTd as YTableTd,
   Button as YButton,
   Icon as YIcon,
+  IconNameEnum,
   Search as YSearch,
   BaseFilter as YBaseFilter,
-  Checkbox as YCheckbox
+  Checkbox as YCheckbox,
+  CheckboxSizeEnum
 } from '@pksep/yui';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
@@ -218,7 +246,11 @@ import { showMessage } from '@/utils';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { usePlcStore } from '@/stores/plc';
 import usePlcApi from '@/api/plc';
-import useVariablesApi from '@/api/variables';
+import useVariablesApi, {
+  type RegisterCheck,
+  type RegisterConflict,
+  type VariableUsage
+} from '@/api/variables';
 import type { IVariable } from '@/stores/interfaces/variable';
 
 defineOptions({ name: 'VariablesPage' });
@@ -240,7 +272,7 @@ const selectedVariable = computed(() =>
 );
 const plcFilter = ref('all');
 const SYSTEM_VISIBILITY_STORAGE_KEY = 'variables-show-system';
-const loadSystemVisibility = () => {
+const loadSystemVisibility = (): boolean => {
   try {
     return localStorage.getItem(SYSTEM_VISIBILITY_STORAGE_KEY) !== 'false';
   } catch {
@@ -270,22 +302,14 @@ const plcOptions = computed(() => [
   { key: 'none', value: 'Без привязки к ПЛК' },
   ...plcStore.allPlcs.map(plc => ({ key: String(plc.id), value: plc.name }))
 ]);
-const getPlcName = (plcId: number | null) => {
+const getPlcName = (plcId: number | null): string => {
   if (plcId === null) return 'Без привязки к ПЛК';
   return (
     plcStore.allPlcs.find(plc => plc.id === plcId)?.name ??
     `ПЛК #${plcId} (не найден)`
   );
 };
-const readOnlyReason = computed(() => {
-  const variable = selectedVariable.value;
-  if (!variable?.readOnly) return '';
-  const reason =
-    variable.sourceInputId != null
-      ? 'Системная переменная входа'
-      : 'Системная переменная';
-  return `${reason}: ${getPlcName(variable.plcId)}. Редактирование и удаление запрещены.`;
-});
+
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -338,6 +362,7 @@ const modalState = reactive<{
     description: '',
     plcId: null,
     registerAddress: 0,
+    continuousPolling: true,
     fieldType: 'Number',
     unit: 'none',
     minValue: null,
@@ -351,6 +376,8 @@ const resetForm = () => {
   modalState.form.description = '';
   modalState.form.plcId = firstPlcId.value;
   modalState.form.registerAddress = 0;
+  modalState.form.sourceInputId = null;
+  modalState.form.continuousPolling = true;
   modalState.form.fieldType = 'Number';
   modalState.form.unit = 'none';
   modalState.form.minValue = null;
@@ -358,7 +385,9 @@ const resetForm = () => {
   modalState.form.targetMechanism = 'none';
 };
 
-const handleCreate = () => {
+const handleCreate = (): void => {
+  if (isSaving.value) return;
+
   modalState.mode = 'create';
   modalState.editId = null;
   resetForm();
@@ -376,6 +405,8 @@ const openEditModalById = (id: number) => {
   modalState.form.description = v.description;
   modalState.form.plcId = v.plcId ?? firstPlcId.value;
   modalState.form.registerAddress = v.registerAddress;
+  modalState.form.sourceInputId = v.sourceInputId;
+  modalState.form.continuousPolling = v.continuousPolling !== false;
   modalState.form.fieldType = v.fieldType;
   modalState.form.unit = v.unit;
   modalState.form.minValue = v.minValue;
@@ -384,18 +415,45 @@ const openEditModalById = (id: number) => {
   modalState.open = true;
 };
 
-const handleEdit = () => {
-  if (!selectedVariableId.value) return;
+const handleEdit = (): void => {
+  if (!selectedVariableId.value || isSaving.value) return;
   openEditModalById(selectedVariableId.value);
 };
 
-const closeModal = () => {
+type VariableDraft = Omit<IVariable, 'id'>;
+
+const duplicate = ref<(RegisterCheck & { payload: VariableDraft }) | null>(null);
+
+function registerRange(address: number, count: number): string {
+  return count === 1 ? `регистр ${address}` : `регистры ${address}–${address + count - 1}`;
+}
+
+const closeModal = (): void => {
+  duplicate.value = null;
   modalState.open = false;
 };
 
-const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
-  if (!payload.name.trim()) return;
-  if (isSaving.value) return;
+function confirmDuplicate(): void {
+  const pending = duplicate.value;
+  if (!pending || isSaving.value || !modalState.open) return;
+
+  duplicate.value = null;
+  void saveVariable(pending.payload, pending.conflicts);
+}
+
+const saveVariable = async (
+  draft: VariableDraft,
+  confirmedConflicts?: RegisterConflict[]
+): Promise<void> => {
+  if (!draft.name.trim() || isSaving.value || duplicate.value) return;
+
+  const address = String(draft.registerAddress ?? '').trim();
+  if (!/^\d+$/.test(address) || Number(address) > 65535) {
+    showMessage('', 'Проверьте адрес регистра', 'w');
+    return;
+  }
+
+  const payload = { ...draft, registerAddress: Number(address) };
 
   if (payload.unit === 'tons' && payload.targetMechanism === 'none') {
     showMessage('', 'Выберите целевой механизм для тонн', 'w');
@@ -406,7 +464,17 @@ const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
 
   try {
     if (modalState.mode === 'create') {
-      const variable = await variablesApi.createVariable(payload);
+      if (!confirmedConflicts) {
+        const check = await variablesApi.checkRegisters(payload);
+        if (!modalState.open || modalState.mode !== 'create') return;
+
+        if (check.conflicts.length) {
+          duplicate.value = { ...check, payload: { ...payload, plcId: check.plcId } };
+          return;
+        }
+      }
+
+      const variable = await variablesApi.createVariable(payload, confirmedConflicts);
       store.upsertVariable(variable);
       selectedVariableId.value = variable.id;
       showMessage('', 'Переменная создана', 's');
@@ -432,28 +500,42 @@ const saveVariable = async (payload: Omit<IVariable, 'id'>) => {
   }
 };
 
-const isShowConfirm = ref(false);
+const archiveCandidate = ref<IVariable | null>(null);
+const usage = ref<VariableUsage[]>([]);
 
-const handleDelete = () => {
-  if (!selectedVariableId.value) return;
-  isShowConfirm.value = true;
+const handleDelete = async (): Promise<void> => {
+  const candidate = selectedVariable.value;
+  if (!candidate || candidate.readOnly || isSaving.value) return;
+
+  isSaving.value = true;
+  try {
+    const groups = await variablesApi.fetchUsage(candidate.id);
+    if (selectedVariableId.value !== candidate.id) return;
+
+    usage.value = groups;
+    archiveCandidate.value = candidate;
+  } catch (error) {
+    showMessage('', getErrorMessage(error, 'Не удалось проверить связи переменной'), 'e');
+  } finally {
+    isSaving.value = false;
+  }
 };
 
-const hideConfirm = () => {
-  isShowConfirm.value = false;
+const hideConfirm = (): void => {
+  archiveCandidate.value = null;
 };
 
-const confirmDelete = async () => {
-  if (!selectedVariableId.value) return;
+const confirmDelete = async (): Promise<void> => {
+  const id = archiveCandidate.value?.id;
+  if (!id || usage.value.length) return;
   if (isSaving.value) return;
 
   isSaving.value = true;
 
   try {
-    await variablesApi.deleteVariable(selectedVariableId.value);
-    store.deleteVariable(selectedVariableId.value);
-    selectedVariableId.value = null;
-    isShowConfirm.value = false;
+    await variablesApi.deleteVariable(id);
+    store.deleteVariable(id);
+    if (selectedVariableId.value === id) selectedVariableId.value = null;
     showMessage('', 'Переменная удалена', 's');
   } catch (error) {
     showMessage(
@@ -501,6 +583,32 @@ onMounted(loadVariables);
 </script>
 
 <style scoped>
+.variables-page__usage {
+  max-height: 55vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.variables-page__usage ul {
+  margin: 4px 0 12px;
+  padding-left: 22px;
+}
+
+.variables-page__usage li + li {
+  margin-top: 6px;
+}
+
+.variables-page__usage strong {
+  display: block;
+}
+
+.variables-page__usage strong::first-letter {
+  text-transform: uppercase;
+}
+
 .variables-page__content {
   position: relative;
   display: flex;
@@ -508,6 +616,7 @@ onMounted(loadVariables);
 }
 
 .variables-page__column {
+  container-type: inline-size;
   width: 100%;
   min-width: 0;
   display: flex;
@@ -539,12 +648,19 @@ onMounted(loadVariables);
 
 .variables-page__system-filter {
   display: inline-flex;
+  margin-inline: auto 3px;
   align-items: center;
   gap: 8px;
   min-height: 40px;
   font-size: 14px;
   line-height: 20px;
   cursor: pointer;
+}
+
+@container (min-width: 784px) {
+  .variables-page__system-filter {
+    margin-inline-end: 12px;
+  }
 }
 
 .variables-page__list-wrapper {
@@ -617,16 +733,12 @@ onMounted(loadVariables);
   overflow-wrap: anywhere;
 }
 
-.variables-page__read-only,
 .variables-page__empty {
   margin: 0;
   color: var(--text-secondary-color, #646a73);
   font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
-}
-
-.variables-page__empty {
   padding: 12px;
 }
 

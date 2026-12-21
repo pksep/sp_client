@@ -13,7 +13,7 @@ import Multiselect from '@vueform/multiselect';
 import MiniNavigation from '@/UI/MiniNavigation.vue';
 import { createPinia } from 'pinia';
 import Unicon from '@/utils/unicons';
-import Ylibrary from '@pksep/yui';
+import { registerComponents } from '@/UI/register-components';
 import '@pksep/yui/styles';
 import '@fontsource-variable/inter';
 import { isServerError } from '@pksep/reqi';
@@ -51,7 +51,7 @@ app
   .use(piniaStore)
   .use(i18n)
   .use(router)
-  .use(Ylibrary)
+  .use(registerComponents)
   // @ts-ignore
   .use(Unicon, {
     height: 32,

@@ -1,3 +1,101 @@
+# [1.23.0](https://github.com/pksep/sp_client/compare/v1.22.1...v1.23.0) (2026-12-14)
+
+
+### Features
+
+* обновить отчёты, тестовые циклы, ручной режим и проверки переменных ([5f5b2af](https://github.com/pksep/sp_client/commit/5f5b2af9a75392dee5ff1a1a979297d46826710f))
+
+## [1.22.1](https://github.com/pksep/sp_client/compare/v1.22.0...v1.22.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* clear stale sensor readings when a PLC range fails ([b34b0a8](https://github.com/pksep/sp_client/commit/b34b0a8f4d6a8a521cdc59ab8ef2c3d8a2ea23fd))
+
+# [1.22.0](https://github.com/pksep/sp_client/compare/v1.21.0...v1.22.0) (2026-12-14)
+
+
+### Bug Fixes
+
+* сохранять высоту блоков при повторном входе в конструктор ([19c7a4f](https://github.com/pksep/sp_client/commit/19c7a4f56a9cb2a349ca51de1e3d05294ee60695))
+
+
+### Features
+
+* filter unchanged variables on the report chart ([fa3bc20](https://github.com/pksep/sp_client/commit/fa3bc2014bd858d51a993b8f4cbada08215a238d))
+* подтверждать удаление неактивного цикла ([0d29710](https://github.com/pksep/sp_client/commit/0d29710efd0ce6c9a1aab17a6061c749367fbcb9))
+
+# [1.21.0](https://github.com/pksep/sp_client/compare/v1.20.0...v1.21.0) (2026-12-11)
+
+
+### Features
+
+* ускорить отчёты и показать ЦП и ОЗУ терминала ([476f2ef](https://github.com/pksep/sp_client/commit/476f2ef4701a610c9f7bfd3980f2c43a0a761d6c))
+
+# [1.20.0](https://github.com/pksep/sp_client/compare/v1.19.0...v1.20.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* align backup settings page with shared UI [skip ci] ([966c5b6](https://github.com/pksep/sp_client/commit/966c5b6073c8d4bf9ffec38b69fe4fed7a218b42))
+* завершить исправления отчётов и настольного клиента по ревью ([192ddfc](https://github.com/pksep/sp_client/commit/192ddfc4f7ab032d71ef7b1a1c71200902dea7ee))
+* показывать аварии в отчётах и открывать сеанс по строке ([9a217d3](https://github.com/pksep/sp_client/commit/9a217d3271ebd6301e00f339ac919d83ce2c3a1d))
+* проверить ответ сервера для фильтра сотрудников ([52b8e5c](https://github.com/pksep/sp_client/commit/52b8e5c2ffc77f127de018ccf1a1fc46dea92e0f))
+* разместить время событий и действия отчёта без наложения ([a773256](https://github.com/pksep/sp_client/commit/a773256e708ab869a7d196b6a0fd791d64205078))
+* разместить фильтры слева, легенду справа и значок УП в шапке ([06e271a](https://github.com/pksep/sp_client/commit/06e271a259180e7db0db9d04a1711ccf03bf69ab))
+
+
+### Features
+
+* выбирать действие системного сообщения в общем окне цикла ([c9e836a](https://github.com/pksep/sp_client/commit/c9e836ac989c77cb8443bc66e66763bb87256587))
+* добавить быстрые переходы и кнопку обновления в шапку Smart Press ([d26fa26](https://github.com/pksep/sp_client/commit/d26fa26e7d81f07f89c7b4381a1668c14853fca8))
+* добавить журналы приложения и ручную проверку обновлений ([55f7381](https://github.com/pksep/sp_client/commit/55f73812e3c3410d69876b34f64175ab25c4b9e9))
+* сгруппировать разделы шапки и использовать одно окно Smart Press ([a5fb10c](https://github.com/pksep/sp_client/commit/a5fb10cf2febcf69652f365c84a33f497962a295))
+* согласовать события, графики показаний и экспорт отчётов за период ([eac69b5](https://github.com/pksep/sp_client/commit/eac69b5fe4f4bf1835ddfd13fb062b356950d318))
+* сохранить заводской доступ на сеанс и обновить страницы настроек ([055cf81](https://github.com/pksep/sp_client/commit/055cf81f48490270ded721c5a12af96db1e37d27))
+
+# [1.19.0](https://github.com/pksep/sp_client/compare/v1.18.0...v1.19.0) (2026-12-09)
+
+
+### Features
+
+* встроить кнопки окна Smart Press в шапку приложения ([26d21d8](https://github.com/pksep/sp_client/commit/26d21d8a4fd23b887fc41dd1a8e7f2eaaa81dc77))
+
+# [1.18.0](https://github.com/pksep/sp_client/compare/v1.17.0...v1.18.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* align report calendar insets and restore its library clear button ([ff4face](https://github.com/pksep/sp_client/commit/ff4face9dccfef0ab0109a123a7b49d8f510f53c))
+* open daily report at page width and align calendar height ([8af69cb](https://github.com/pksep/sp_client/commit/8af69cbe186553df19b1e485acae2888a58072d6))
+
+
+### Features
+
+* add interactive reports timeline ([08b67fd](https://github.com/pksep/sp_client/commit/08b67fd65270b12794ea724db9b98eb853872e04))
+* add repeated automatic cycle runs ([30fe8f8](https://github.com/pksep/sp_client/commit/30fe8f8d1c3caba5cef1857228582140a351758f))
+* focus reports timeline on fullscreen daily activity ([7926b60](https://github.com/pksep/sp_client/commit/7926b602d465eef031075ddc894635901d5bbf85))
+* unify cycle actions, monitoring, reports and station controls ([d5c7fdb](https://github.com/pksep/sp_client/commit/d5c7fdb25fda85de2644c4cbd82cf21e19c97d17))
+
+# [1.17.0](https://github.com/pksep/sp_client/compare/v1.16.3...v1.17.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* outline the running action and keep action rows aligned ([ab55551](https://github.com/pksep/sp_client/commit/ab55551711502c6b0fa61fedb80361c58414d211))
+* persist system variable visibility in browser ([d7dd1f0](https://github.com/pksep/sp_client/commit/d7dd1f09140c86f7cc15ccac82f7d62157725c22))
+* prioritize employees in settings and retain staff edits ([9348067](https://github.com/pksep/sp_client/commit/9348067c0013a274868fa99428239fc83a2892ce))
+* show PLC ownership and protected variable reason ([0f92019](https://github.com/pksep/sp_client/commit/0f92019237e2f83e34855d97842c37aec48c107f))
+* подключить разбор настроек для настольных сборок ([b229408](https://github.com/pksep/sp_client/commit/b229408b1cc2b8b2ed496911c2445a6aa40d9bf7))
+
+
+### Features
+
+* center the current action in automatic mode ([5a0da81](https://github.com/pksep/sp_client/commit/5a0da8141d5476decb14c9f601604c0fa215958a))
+* configure Smart Press login field visibility ([fc765e8](https://github.com/pksep/sp_client/commit/fc765e838150e6a1e7cdd11ea7c5731a368d74d3))
+* improve work session reports and flag conditions ([7905ecf](https://github.com/pksep/sp_client/commit/7905ecf601ad98600420ce8cbaec1ff5051a4898))
+* toggle system variables visibility ([3457d44](https://github.com/pksep/sp_client/commit/3457d442cb38c8ca82edb9c4424f0e6ff190211d))
+
 ## [1.16.3](https://github.com/pksep/sp_client/compare/v1.16.2...v1.16.3) (2026-10-08)
 
 

@@ -81,11 +81,9 @@ fieldset.input-yui-kit.authorization__input {
 }
 
 fieldset.input-yui-kit :deep(input.input-yui-kit__input) {
-  padding-top: 18px;
-  padding-bottom: 18px;
+  padding-block: 11px;
   padding-left: 15px;
   width: calc(100% + 5px);
-  font-size: 16px;
   border-radius: 12px;
   &::placeholder {
     color: var(--text-light-color);
@@ -111,7 +109,7 @@ fieldset.input-yui-kit :deep(input.input-yui-kit__input) {
 @media (max-width: 768px) {
   fieldset.input-yui-kit :deep(input.input-yui-kit__input) {
     width: 100%;
-    padding: 15px;
+    padding-inline: 15px;
   }
 
   .authorization__password-wrapper {

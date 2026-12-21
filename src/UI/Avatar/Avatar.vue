@@ -12,6 +12,7 @@ import { ref, watch } from 'vue';
 import { IAvatarProps } from './interface';
 import useFile from '@/extensions/file/use-file';
 import { DEFAULT_AVATAR } from '@/utils/path';
+import systemAvatar from '@/assets/img/avatar_system.svg';
 
 const { getLoadFile } = useFile();
 
@@ -24,14 +25,19 @@ const props = withDefaults(defineProps<IAvatarProps>(), {
 
 watch(
   () => props.src,
-  async () => {
+  async src => {
     if (props.editable) {
       image.value = props.src;
       return;
     }
-    if (props.src) {
-      const res = await getLoadFile(props.src);
-      image.value = res;
+    if (src === 'system') {
+      image.value = systemAvatar;
+      return;
+    }
+
+    if (src) {
+      const res = await getLoadFile(src);
+      if (props.src === src) image.value = res;
     } else {
       image.value = null;
     }

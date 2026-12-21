@@ -77,10 +77,10 @@ const state = reactive<{ id: string }>({
 });
 
 const model = defineModel<ModelNormHours | null>({
-  default: {
+  default: (): ModelNormHours => ({
     id: 0,
     value: 0
-  }
+  })
 });
 </script>
 

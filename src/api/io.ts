@@ -1,4 +1,4 @@
-import serverApi from '@/utils/api/server-api';
+import { useFactorySettingsApi } from '@/api/factory-settings';
 import type {
   FastMode,
   ICommonIORegister,
@@ -369,6 +369,8 @@ const paginationRows = <T>(response: IPaginationResponse<T> | T[]): T[] => {
 };
 
 const useIOApi = () => {
+  const serverApi = useFactorySettingsApi();
+
   const fetchInputs = async (): Promise<IInput[]> => {
     const res = await serverApi.get('/inputs?page=1&limit=1000', {
       parsed: true
@@ -428,12 +430,30 @@ const useIOApi = () => {
   };
 
   const fetchPlcOutputs = async (plcId: number): Promise<IPlcOutput[]> => {
-    const res = await serverApi.get(`/plcs/${plcId}/outputs?page=1&limit=100`, {
-      parsed: true
-    });
-    return paginationRows(res as IPaginationResponse<IServerPlcOutput>).map(
-      mapServerPlcOutput
-    );
+    const outputs: IPlcOutput[] = [];
+    for (let page = 1; ; page++) {
+      const result = await serverApi.get<
+        IPaginationResponse<IServerPlcOutput> | IServerPlcOutput[]
+      >(`/plcs/${plcId}/outputs?page=${page}&limit=100`, { parsed: true });
+      if (
+        !Array.isArray(result) &&
+        (typeof result !== 'object' ||
+          !('rows' in result) ||
+          !Array.isArray(result.rows) ||
+          !Number.isFinite(result.count))
+      ) {
+        throw new Error('Не удалось прочитать список выходов контроллера');
+      }
+
+      const rows = paginationRows(result);
+      outputs.push(...rows.map(mapServerPlcOutput));
+      if (
+        Array.isArray(result) ||
+        !rows.length ||
+        outputs.length >= result.count
+      )
+        return outputs;
+    }
   };
 
   const fetchPlcInputs = async (plcId: number): Promise<IPlcInput[]> => {
@@ -505,9 +525,7 @@ const useIOApi = () => {
     outputId: number,
     payload: IPlcOutputValuePayload
   ): Promise<void> => {
-    await serverApi.put(`/plcs/${plcId}/outputs/${outputId}/value`, payload, {
-      parsed: true
-    });
+    await serverApi.put(`/plcs/${plcId}/outputs/${outputId}/value`, payload);
   };
 
   const fetchCommonIORegisters = async (): Promise<ICommonIORegister[]> => {

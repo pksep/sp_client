@@ -34,6 +34,7 @@ interface IServerOperationAssignment {
 
 interface IServerOperation {
   id: number;
+  emergencyAfterSeconds?: number | null;
   name: string;
   description?: string | null;
   variableAssignments?: IServerOperationAssignment[];
@@ -77,6 +78,7 @@ interface IOperationWaitPayload {
 
 interface IOperationPayload {
   name: string;
+  emergencyAfterSeconds?: number | null;
   description: string;
   operationVariables: Array<
     IOperationVariablePayload | IOperationComparePayload | IOperationWaitPayload
@@ -194,6 +196,7 @@ export const mapServerOperation = (operation: IServerOperation): IOperation => {
 
   return {
     id: operation.id,
+    emergencyAfterSeconds: operation.emergencyAfterSeconds ?? null,
     name: operation.name,
     description: operation.description ?? '',
     resultVariables: [...writeResultVariables, ...compareResultVariables].sort(
@@ -393,6 +396,7 @@ export const mapOperationPayload = (
   return {
     name: operation.name,
     description: operation.description,
+    emergencyAfterSeconds: operation.emergencyAfterSeconds,
     operationVariables: normalizeOperationSteps([
       ...writeSteps,
       ...compareVariables,

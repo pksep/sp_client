@@ -1,6 +1,12 @@
 import type { IOperation } from './operation';
 
-export type CycleStatus = 'idle' | 'running' | 'paused' | 'error' | 'completed';
+export type CycleStatus =
+  | 'timeout'
+  | 'idle'
+  | 'running'
+  | 'paused'
+  | 'error'
+  | 'completed';
 
 export interface ICycleActionVariableOverride {
   variableId: number;
@@ -8,6 +14,8 @@ export interface ICycleActionVariableOverride {
 }
 
 export interface ICycleAction {
+  alternative?: boolean;
+  timeoutBranch?: { actions: ICycleAction[]; target: string };
   id: number;
   title: string;
   description: string;
@@ -19,11 +27,19 @@ export interface ICycleAction {
   isOperationOutdated?: boolean;
 }
 
+export interface CycleTest {
+  id: number;
+  name: string;
+  description: string | null;
+  passed: boolean;
+}
+
 export interface ICycle {
   id: number;
   name: string;
   description: string;
   isArchived?: boolean;
+  isTest?: boolean;
   actions: ICycleAction[];
   stopActions: ICycleAction[];
   pauseActions: ICycleAction[];

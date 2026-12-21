@@ -5,6 +5,18 @@ import { sha256 } from 'js-sha256';
 import type { ModelUser } from '@pksep/zod-shared';
 import type { OptionsObject } from '@pksep/yui';
 
+const internalServerError =
+  /^\s*(?:(?:HTTP\s+)?500[\s:-]*)?internal server error[.!]?\s*$/i;
+
+function showRequestError(cause: unknown, fallback: string, title = ''): void {
+  const detail = cause instanceof Error ? cause.message.trim() : '';
+  showMessage(
+    title,
+    detail && !internalServerError.test(detail) ? detail : fallback,
+    'e'
+  );
+}
+
 const showMessage = (
   title: string,
   message: string,
@@ -33,7 +45,10 @@ const showMessage = (
 
     notificationStore.addUserActionNotified({
       title: title || messageType,
-      message,
+      message:
+        type === 'e' && internalServerError.test(message)
+          ? 'Внутренняя ошибка сервера'
+          : message,
       type,
       id
     });
@@ -111,6 +126,7 @@ const mergeAttributes = (original: any[], updates: any[]): any[] => {
 
 export {
   showMessage,
+  showRequestError,
   checkIsArrayExist,
   unwrapTitle,
   checkNameExistingHandleUtilit,

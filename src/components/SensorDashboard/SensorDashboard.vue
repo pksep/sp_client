@@ -3,15 +3,27 @@
     <!-- Dashboard Toolbar -->
     <div class="sensor-dashboard__tool">
       <YDropdown
-        :key="dropdownKey"
+        :key="'chart-' + dropdownKey"
         class="sensor-dashboard__dropdown"
         :default-option="dropdownOptions[0]"
         :options="dropdownOptions"
         @change="onDropdownChange"
       />
+      <YDropdown
+        v-if="variables"
+        :key="'variable-' + dropdownKey"
+        class="sensor-dashboard__dropdown"
+        data-testid="SensorDashboard-AddVariable"
+        :default-option="variableOptions[0]"
+        :options="variableOptions"
+        @change="onVariableChange"
+      />
     </div>
 
-    <div v-if="localLayout.length === 0" class="sensor-dashboard__empty">
+    <div
+      v-if="!variables && localLayout.length === 0"
+      class="sensor-dashboard__empty"
+    >
       Нет активных графиков. Добавьте их через выпадающий список.
     </div>
 
@@ -42,7 +54,9 @@
       >
         <div
           class="sensor-dashboard__wrapper"
+          :data-widget="g.i"
           :class="{
+            'sensor-dashboard__wrapper--variable': isVariableTable(g.i),
             'sensor-dashboard__wrapper--chart': getGaugeHasReadings(g.i)
           }"
         >
@@ -51,34 +65,13 @@
             <div class="sensor-dashboard__title" :title="getGaugeLabel(g.i)">
               {{ getGaugeLabel(g.i) }}
             </div>
-            <div
-              v-if="getGaugeHasReadings(g.i)"
-              class="sensor-dashboard__interval sensor-dashboard__interactive"
-              @mousedown.stop
-              @touchstart.stop
-            >
-              <select
-                :id="`chart-interval-${g.i}`"
-                aria-label="Интервал измерений"
-                class="sensor-dashboard__interval-select sensor-dashboard__interactive"
-                :value="getChartSamplingInterval(g.i)"
-                @change="onSamplingIntervalChange(g.i, $event)"
-              >
-                <option
-                  v-for="intervalMs in CHART_SAMPLING_INTERVALS"
-                  :key="intervalMs"
-                  :value="intervalMs"
-                >
-                  {{ getSamplingIntervalLabel(intervalMs) }}
-                </option>
-              </select>
-            </div>
             <div class="sensor-dashboard__drag-icon">
               <YIcon height="18" name="move" width="18" />
             </div>
             <button
               class="sensor-dashboard__remove sensor-dashboard__interactive"
               type="button"
+              :aria-label="'Удалить «' + getGaugeLabel(g.i) + '»'"
               @click.stop="removeGauge(g.i)"
             >
               <YIcon height="24" name="delete-small" width="24" />
@@ -92,83 +85,33 @@
             }"
           >
             <div class="sensor-dashboard__chart-inner">
-              <div class="sensor-dashboard__chart-body">
+              <div
+                v-if="!isVariableTable(g.i)"
+                class="sensor-dashboard__chart-body"
+              >
                 <VChart
                   class="sensor-dashboard__echart"
                   autoresize
                   :option="
                     getGaugeIsChart(g.i)
                       ? makeLineOption(g.i)
-                      : makeGaugeOption(
-                          getGaugeVal(g.i),
-                          getGaugeRange(g.i),
-                          getGaugeUnit(g.i)
-                        )
+                      : makeGaugeOption(getGaugeVal(g.i), getGaugeRange(g.i))
                   "
                 />
-              </div>
-              <div
-                class="sensor-dashboard__reading sensor-dashboard__interactive"
-                role="table"
-                @mousedown.stop
-                @touchstart.stop
-              >
-                <div class="sensor-dashboard__reading-header" role="row">
-                  <div
-                    class="sensor-dashboard__reading-cell sensor-dashboard__reading-cell--heading"
-                    role="columnheader"
-                  >
-                    Время
-                  </div>
-                  <div
-                    class="sensor-dashboard__reading-cell sensor-dashboard__reading-cell--heading"
-                    role="columnheader"
-                  >
-                    {{ getChartValueHeading(g.i) }}
-                  </div>
-                </div>
-                <div
-                  :ref="element => setChartReadingElement(g.i, element)"
-                  class="sensor-dashboard__reading-rows"
-                  role="rowgroup"
-                  @scroll="onChartReadingScroll(g.i, $event)"
+                <output
+                  v-if="!getGaugeIsChart(g.i)"
+                  class="sensor-dashboard__reading"
+                  aria-live="off"
                 >
-                  <div
-                    v-if="getChartReadingTotalHeight(g.i) === 0"
-                    class="sensor-dashboard__reading-empty"
-                  >
-                    Нет данных
-                  </div>
-                  <div
-                    v-else
-                    class="sensor-dashboard__reading-spacer"
-                    :style="{
-                      height: `${getChartReadingTotalHeight(g.i)}px`
-                    }"
-                  >
-                    <div
-                      class="sensor-dashboard__reading-window"
-                      :style="{
-                        transform: `translateY(${getChartReadingWindowOffset(g.i)}px)`
-                      }"
-                    >
-                      <div
-                        v-for="row in getVisibleChartReadingRows(g.i)"
-                        :key="row.key"
-                        class="sensor-dashboard__reading-row"
-                        role="row"
-                      >
-                        <div class="sensor-dashboard__reading-cell" role="cell">
-                          {{ formatChartSampleTime(row.sample) }}
-                        </div>
-                        <div class="sensor-dashboard__reading-cell" role="cell">
-                          {{ formatChartValue(row.sample.value) }}
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                  {{ getGaugeText(g.i) }}
+                </output>
               </div>
+              <ReadingsTable
+                :label="getGaugeLabel(g.i)"
+                :heading="getChartValueHeading(g.i)"
+                :samples="getChartSamples(g.i)"
+                :standalone="isVariableTable(g.i)"
+              />
             </div>
           </div>
         </div>
@@ -180,21 +123,26 @@
 <script setup lang="ts">
 import {
   ref,
+  shallowRef,
   computed,
-  nextTick,
   onBeforeUnmount,
   onMounted,
   watch
 } from 'vue';
 import VChart from 'vue-echarts';
 import { use } from 'echarts/core';
-import { CanvasRenderer } from 'echarts/renderers';
-import { GaugeChart, LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import { GaugeChart } from 'echarts/charts';
+import {
+  formatChartValue,
+  updateGaugeReadings,
+  type GaugeReading
+} from './sensor-readings';
+import { sensorLineOption } from './sensor-line-option';
+import ReadingsTable, { type ChartSample } from './ReadingsTable.vue';
 import { GridLayout, GridItem } from 'grid-layout-plus';
 import type { EChartsOption } from 'echarts';
 
-use([CanvasRenderer, GaugeChart, LineChart, GridComponent, TooltipComponent]);
+use([GaugeChart]);
 import type { Socket } from 'socket.io-client';
 import useSchedulesApi from '@/api/schedules';
 import {
@@ -204,7 +152,11 @@ import {
 import { useSchedulesStore } from '@/stores/schedules';
 import type { CycleStatus } from '@/stores/interfaces/cycle';
 import type { ISchedule, ScheduleType } from '@/stores/interfaces/schedule';
-import { getVariableUnitLabel } from '@/stores/interfaces/variable';
+import {
+  getVariableUnitLabel,
+  type IVariable
+} from '@/stores/interfaces/variable';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 
 export interface LayoutItem {
@@ -218,6 +170,8 @@ export interface LayoutItem {
 const props = withDefaults(
   defineProps<{
     layout: LayoutItem[];
+    variables?: IVariable[];
+    variablesLoading?: boolean;
     recordingKey?: number | string | null;
     recordingStatus?: CycleStatus;
     showLiveGaugeValuesOutsideRecording?: boolean;
@@ -236,16 +190,12 @@ const emit = defineEmits<{
 interface GaugeItem {
   id: string;
   label: string;
-  value: number;
+  value: number | null;
   range: number;
   unit: string;
   isChart?: boolean;
   schedule?: ISchedule;
-}
-
-interface ChartSample {
-  elapsedMs: number;
-  value: number;
+  variableId?: number | null;
 }
 
 interface ChartSampleBuffer {
@@ -253,31 +203,12 @@ interface ChartSampleBuffer {
   start: number;
 }
 
-interface ChartReadingRow {
-  key: string;
-  sample: ChartSample;
-}
-
-interface ChartReadingWindowBounds {
-  start: number;
-  end: number;
-}
-
-type ChartSamplingInterval = 100 | 1000 | 10000;
-
-const CHART_SAMPLING_INTERVALS: ChartSamplingInterval[] = [100, 1000, 10000];
-
-const CHART_SAMPLING_INTERVAL_LABELS: Record<ChartSamplingInterval, string> = {
-  100: '100 мс',
-  1000: '1 сек',
-  10000: '10 сек'
-};
-
+const monitorMessages = useMonitorMessages();
 const schedulesApi = useSchedulesApi();
 const schedulesStore = useSchedulesStore();
 // Грид-лейаут держим в локальном ref. НЕЛЬЗЯ биндить v-model:layout на computed,
 // который пересоздаёт массив при каждом ре-рендере: значения датчиков стримятся
-// по сокету раз в секунду, и свежий массив, прилетающий в GridLayout, сбрасывал
+// по сокету каждые 500 мс, и свежий массив, прилетающий в GridLayout, сбрасывал
 // бы текущий ресайз обратно к размеру из props.layout. Синхронизируем с
 // родителем только при реальном изменении состава/координат/размеров (watch ниже).
 const localLayout = ref<LayoutItem[]>([]);
@@ -291,26 +222,15 @@ const GAUGE_DEFAULT_WIDTH = 4;
 const GAUGE_DEFAULT_HEIGHT = 4;
 const GAUGE_MIN_WIDTH = 3;
 const GAUGE_MIN_HEIGHT = 3;
-const DEFAULT_CHART_SAMPLING_INTERVAL_MS: ChartSamplingInterval = 100;
+const CHART_SAMPLING_INTERVAL_MS = 500;
 const CHART_VISIBLE_WINDOW_MS = 60000;
 const CHART_RENDER_INTERVAL_MS = 200;
-const CHART_READING_ROW_HEIGHT_PX = 24;
-const CHART_READING_BOTTOM_TOLERANCE_PX = 2;
-const CHART_READING_OVERSCAN_ROWS = 4;
-const DEFAULT_CHART_READING_VIEWPORT_HEIGHT_PX = 240;
-const CHART_INTERVALS_STORAGE_KEY = 'sensor-dashboard-chart-intervals-v1';
 const supportedScheduleTypes: ScheduleType[] = ['linear', 'step'];
-const variableValues = ref<Record<number, number>>({});
-const chartSamples = ref<Record<number, ChartSample[]>>({});
-const chartReadingScrollTops = ref<Record<string, number>>({});
-const chartReadingViewportHeights = ref<Record<string, number>>({});
-const chartSamplingIntervals = ref<Record<number, ChartSamplingInterval>>({});
-const chartSampleBuffers = new Map<number, ChartSampleBuffer>();
-const chartReadingElements = new Map<string, HTMLElement>();
-const chartReadingFollowLatest = new Map<string, boolean>();
-const nextChartSampleAtMs = new Map<number, number>();
+const gaugeReadings = shallowRef<Record<number, GaugeReading>>({});
+const chartSamples = ref<Record<string, ChartSample[]>>({});
+const chartSampleBuffers = new Map<string, ChartSampleBuffer>();
 let chartRenderTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingVariableValues: Record<number, number> | null = null;
+let pendingGaugeReadings: Record<number, GaugeReading> | null = null;
 let completedRecordingElapsedMs = 0;
 let recordingSegmentStartedAtMs: number | null = null;
 let variablesSocket: Socket | null = null;
@@ -325,28 +245,70 @@ const scheduleGauges = computed<GaugeItem[]>(() =>
       range: getScheduleGaugeRange(schedule),
       unit: getScheduleUnit(schedule),
       isChart: schedule.type === 'linear',
+      variableId: schedule.variableId,
       schedule
     }))
 );
 
-const allGauges = computed<GaugeItem[]>(() => [...scheduleGauges.value]);
+const isVariableTable = (id: string): boolean => id.startsWith('variable:');
 
-const availableGauges = computed<GaugeItem[]>(() => {
-  const used = localLayout.value.map(l => l.i);
-  return allGauges.value.filter(g => !used.includes(g.id));
+const variableGauges = computed<GaugeItem[]>(() => {
+  const variables = props.variables ?? [];
+  const names = new Set<string>();
+  const repeated = new Set<string>();
+
+  for (const variable of variables) {
+    if (names.has(variable.name)) repeated.add(variable.name);
+    names.add(variable.name);
+  }
+
+  return variables.map(variable => ({
+    id: 'variable:' + variable.id,
+    label: repeated.has(variable.name)
+      ? variable.name + ' · №' + variable.id
+      : variable.name,
+    variableId: variable.id,
+    value: null,
+    range: 0,
+    unit: getVariableUnitLabel(variable.unit)
+  }));
 });
 
-const dropdownOptions = computed<string[]>(() => {
-  return [
-    'Добавить график',
-    ...availableGauges.value.map(g => getGaugeOptionLabel(g))
-  ];
-});
+const gaugeIndex = computed(
+  () =>
+    new Map(
+      [...scheduleGauges.value, ...variableGauges.value].map(item => [
+        item.id,
+        item
+      ])
+    )
+);
 
-const onDropdownChange = (selectedLabel: string): void => {
-  if (selectedLabel === 'Добавить график') return;
-  const gauge = allGauges.value.find(
-    g => getGaugeOptionLabel(g) === selectedLabel
+const usedIds = computed(() => new Set(localLayout.value.map(item => item.i)));
+
+const availableOptions = (title: string, gauges: GaugeItem[]): string[] => [
+  title,
+  ...gauges.filter(item => !usedIds.value.has(item.id)).map(item => item.label)
+];
+
+const dropdownOptions = computed(() =>
+  availableOptions('Добавить график', scheduleGauges.value)
+);
+const variableOptions = computed(() =>
+  availableOptions('Добавить переменную', variableGauges.value)
+);
+
+const onDropdownChange = (label: string): void => {
+  if (label !== dropdownOptions.value[0]) addGauge(scheduleGauges.value, label);
+};
+
+const onVariableChange = (label: string): void => {
+  if (label !== variableOptions.value[0]) addGauge(variableGauges.value, label);
+};
+
+const addGauge = (items: GaugeItem[], label: string): void => {
+  const gauge = items.find(
+    item => item.label === label && !usedIds.value.has(item.id)
   );
   if (gauge) {
     const { w, h } = getDefaultLayoutSize(gauge);
@@ -390,13 +352,15 @@ const onDropdownChange = (selectedLabel: string): void => {
 };
 
 const removeGauge = (id: string): void => {
+  chartSampleBuffers.delete(id);
+  delete chartSamples.value[id];
+
   const modified = localLayout.value.filter(l => l.i !== id);
   emit('update:layout', modified);
 };
 
-const getGaugeOptionLabel = (gauge: GaugeItem): string => gauge.label;
 const getGauge = (id: string): GaugeItem | undefined =>
-  allGauges.value.find(gauge => gauge.id === id);
+  gaugeIndex.value.get(id);
 const getGaugeLabel = (id: string): string => {
   const gauge = getGauge(id);
   if (gauge) return gauge.label;
@@ -404,24 +368,46 @@ const getGaugeLabel = (id: string): string => {
     return `График ${id.replace('schedule:', '')}`;
   return '';
 };
-const getGaugeVal = (id: string): number => getGauge(id)?.value || 0;
+const getGaugeVal = (id: string): number | null => getGauge(id)?.value ?? null;
+
+const getGaugeText = (id: string): string => {
+  const reading = getGauge(id);
+  if (reading?.value == null) return '-';
+
+  const unit = reading.unit ? ' ' + reading.unit : '';
+
+  return formatChartValue(reading.value) + unit;
+};
+
 const getGaugeRange = (id: string): number => getGauge(id)?.range || 100;
 const getGaugeIsChart = (id: string): boolean => getGauge(id)?.isChart || false;
 const getGaugeHasReadings = (id: string): boolean =>
-  Boolean(getGauge(id)?.schedule);
+  Boolean(getGauge(id)?.schedule) || isVariableTable(id);
 const getGaugeUnit = (id: string): string => getGauge(id)?.unit || '';
 const getGaugeMinWidth = (id: string): number =>
-  getGaugeHasReadings(id) ? CHART_MIN_WIDTH : GAUGE_MIN_WIDTH;
+  isVariableTable(id)
+    ? 4
+    : getGaugeHasReadings(id)
+      ? CHART_MIN_WIDTH
+      : GAUGE_MIN_WIDTH;
 const getGaugeMinHeight = (id: string): number =>
-  getGaugeHasReadings(id) ? CHART_MIN_HEIGHT : GAUGE_MIN_HEIGHT;
+  isVariableTable(id)
+    ? 3
+    : getGaugeHasReadings(id)
+      ? CHART_MIN_HEIGHT
+      : GAUGE_MIN_HEIGHT;
 const getDefaultLayoutSize = (
-  gauge: Pick<GaugeItem, 'schedule'>
+  gauge: Pick<GaugeItem, 'schedule' | 'id'>
 ): { w: number; h: number } => ({
-  w: gauge.schedule ? CHART_DEFAULT_WIDTH : GAUGE_DEFAULT_WIDTH,
+  w: isVariableTable(gauge.id)
+    ? 5
+    : gauge.schedule
+      ? CHART_DEFAULT_WIDTH
+      : GAUGE_DEFAULT_WIDTH,
   h: gauge.schedule ? CHART_DEFAULT_HEIGHT : GAUGE_DEFAULT_HEIGHT
 });
 const removeUnavailableWidgets = (layout: LayoutItem[]): LayoutItem[] =>
-  layout.filter(item => allGauges.value.some(gauge => gauge.id === item.i));
+  layout.filter(item => gaugeIndex.value.has(item.i));
 const normalizeLayout = (layout: LayoutItem[]): LayoutItem[] =>
   layout.map(item => ({
     ...item,
@@ -431,17 +417,9 @@ const normalizeLayout = (layout: LayoutItem[]): LayoutItem[] =>
 
 const roundOneDecimal = (value: number): number => Math.round(value * 10) / 10;
 
-const formatGaugeValue = (value: number): string => {
-  if (!Number.isFinite(value)) return '0';
-
-  const roundedValue = Math.round((value + Number.EPSILON) * 1000) / 1000;
-  return String(Object.is(roundedValue, -0) ? 0 : roundedValue);
-};
-
 const makeGaugeOption = (
-  value: number,
-  range: number,
-  unit: string
+  value: number | null,
+  range: number
 ): EChartsOption => ({
   // Анимация выключена: данные обновляются раз/сек, и при включённой анимации
   // график анимируется непрерывно (60fps) — это и грузило CPU до ~70%.
@@ -479,26 +457,19 @@ const makeGaugeOption = (
         formatter: (tick: number) => String(roundOneDecimal(tick))
       },
       pointer: {
+        show: value !== null,
         length: '62%',
         width: 5,
         itemStyle: { color: '#2A2A2A' }
       },
       anchor: {
-        show: true,
+        show: value !== null,
         size: 14,
         itemStyle: { color: '#6A6A6A' }
       },
       title: { show: false },
-      detail: {
-        valueAnimation: false,
-        offsetCenter: [0, '74%'],
-        color: '#374151',
-        fontSize: 22,
-        fontWeight: 'bold' as const,
-        formatter: (current: number) =>
-          `${formatGaugeValue(current)}${unit ? ` ${unit}` : ''}`
-      },
-      data: [{ value }]
+      detail: { show: false },
+      data: value === null ? [] : [{ value }]
     }
   ]
 });
@@ -514,8 +485,7 @@ const getScheduleUnit = (schedule: ISchedule): string =>
 const getScheduleRuntimeValue = (schedule: ISchedule): number | null => {
   if (!schedule.variableId) return null;
 
-  const value = variableValues.value[schedule.variableId];
-  return Number.isFinite(value) ? value : null;
+  return gaugeReadings.value[schedule.variableId]?.value ?? null;
 };
 
 const toFiniteNumber = (value: unknown): number | null => {
@@ -557,13 +527,10 @@ const getSchedulePoints = (schedule?: ISchedule): Array<[number, number]> => {
   ) as Array<[number, number]>;
 };
 
-const getScheduleGaugeValue = (schedule: ISchedule): number => {
-  const runtimeValue = getScheduleRuntimeValue(schedule);
-  if (runtimeValue !== null) return runtimeValue;
+const getScheduleGaugeValue = (schedule: ISchedule): number | null => {
+  if (schedule.variableId != null) return getScheduleRuntimeValue(schedule);
 
-  const points = getSchedulePoints(schedule);
-  if (!points.length) return 0;
-  return Number(points[points.length - 1][1]);
+  return toFiniteNumber(getSchedulePoints(schedule).at(-1)?.[1]);
 };
 
 const getScheduleGaugeRange = (schedule: ISchedule): number => {
@@ -584,8 +551,7 @@ const getScheduleGaugeRange = (schedule: ISchedule): number => {
 };
 
 const getChartPoints = (id: string): Array<[number, number]> => {
-  const schedule = getGauge(id)?.schedule;
-  const runtimeSamples = schedule ? chartSamples.value[schedule.id] ?? [] : [];
+  const runtimeSamples = getChartSamples(id);
   if (runtimeSamples.length) {
     return runtimeSamples.map(sample => [
       sample.elapsedMs / 1000,
@@ -621,101 +587,25 @@ const getChartScale = (id: string): { min: number; max: number } => {
   };
 };
 
-const formatAxisSeconds = (seconds: number): string => {
-  if (Math.abs(seconds) < 1) return seconds.toFixed(3);
-  if (Math.abs(seconds) < 10) return seconds.toFixed(2);
-
-  return seconds.toFixed(1);
-};
-
-const formatChartValue = (value: number): string => {
-  if (!Number.isFinite(value)) return '—';
-
-  return Number.isInteger(value) ? String(value) : value.toFixed(2);
-};
-
 const makeLineOption = (id: string): EChartsOption => {
   const gauge = getGauge(id);
-  const schedule = gauge?.schedule;
-  const color = schedule ? scheduleTypeColors[schedule.type] : '#6366f1';
-  const points = getChartPoints(id);
-  const scale = getChartScale(id);
-  const unit = gauge?.unit || '';
-
-  return {
-    // При шаге 10 мс анимация создала бы непрерывную перерисовку и лишнюю
-    // нагрузку на панель оператора.
-    animation: false,
-    grid: { top: 14, right: 16, bottom: 30, left: 54 },
-    tooltip: {
-      trigger: 'axis' as const,
-      valueFormatter: (value: number | string | Array<number | string>) => {
-        const measuredValue = Array.isArray(value) ? value[1] : value;
-        const formattedValue = formatChartValue(Number(measuredValue));
-
-        return unit ? `${formattedValue} ${unit}` : formattedValue;
-      }
-    },
-    xAxis: {
-      type: 'value' as const,
-      name: 'с',
-      nameLocation: 'middle' as const,
-      nameGap: 20,
-      nameTextStyle: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 13
-      },
-      axisLine: { lineStyle: { color: '#94a3b8' } },
-      axisTick: { show: false },
-      axisLabel: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 12,
-        formatter: (value: number) => formatAxisSeconds(value)
-      },
-      splitLine: { show: true, lineStyle: { color: '#e2e8f0' } }
-    },
-    yAxis: {
-      type: 'value' as const,
-      min: scale.min,
-      max: scale.max,
-      name: unit,
-      nameTextStyle: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 13,
-        align: 'left' as const
-      },
-      axisLine: { show: true, lineStyle: { color: '#94a3b8' } },
-      axisLabel: {
-        color: '#475569',
-        fontWeight: 'bold' as const,
-        fontSize: 12,
-        formatter: (value: number) => value.toFixed(1)
-      },
-      splitLine: { lineStyle: { color: '#e2e8f0' } }
-    },
-    series: [
-      {
-        name: gauge?.label || 'График',
-        type: 'line' as const,
-        data: points,
-        showSymbol: points.length <= 100,
-        symbol: 'circle',
-        symbolSize: 6,
-        smooth: false,
-        lineStyle: { width: 3, color },
-        itemStyle: { color }
-      }
-    ]
-  };
+  return sensorLineOption({
+    name: gauge?.label || 'График',
+    color: gauge?.schedule
+      ? scheduleTypeColors[gauge.schedule.type]
+      : '#6366f1',
+    points: getChartPoints(id),
+    scale: getChartScale(id),
+    unit: gauge?.unit || ''
+  });
 };
 
 const getErrorMessage = (error: unknown, fallback: string): string => {
   if (error instanceof Error && error.message) return error.message;
   return fallback;
 };
+
+const schedulesLoading = ref(true);
 
 const loadSchedules = async (): Promise<void> => {
   try {
@@ -728,91 +618,13 @@ const loadSchedules = async (): Promise<void> => {
       getErrorMessage(error, 'Не удалось загрузить графики'),
       'e'
     );
+  } finally {
+    schedulesLoading.value = false;
   }
 };
 
-const isChartSamplingInterval = (
-  value: unknown
-): value is ChartSamplingInterval =>
-  typeof value === 'number' &&
-  CHART_SAMPLING_INTERVALS.includes(value as ChartSamplingInterval);
-
-const loadChartSamplingIntervals = (): void => {
-  const savedIntervals = localStorage.getItem(CHART_INTERVALS_STORAGE_KEY);
-  if (!savedIntervals) return;
-
-  try {
-    const parsedIntervals: unknown = JSON.parse(savedIntervals);
-    if (
-      !parsedIntervals ||
-      typeof parsedIntervals !== 'object' ||
-      Array.isArray(parsedIntervals)
-    ) {
-      return;
-    }
-
-    const validIntervals = Object.entries(parsedIntervals).reduce<
-      Record<number, ChartSamplingInterval>
-    >((result, [scheduleId, intervalMs]) => {
-      const numericScheduleId = Number(scheduleId);
-      if (
-        Number.isInteger(numericScheduleId) &&
-        isChartSamplingInterval(intervalMs)
-      ) {
-        result[numericScheduleId] = intervalMs;
-      }
-
-      return result;
-    }, {});
-
-    chartSamplingIntervals.value = validIntervals;
-  } catch {
-    chartSamplingIntervals.value = {};
-  }
-};
-
-const persistChartSamplingIntervals = (): void => {
-  localStorage.setItem(
-    CHART_INTERVALS_STORAGE_KEY,
-    JSON.stringify(chartSamplingIntervals.value)
-  );
-};
-
-const getChartSamplingInterval = (id: string): ChartSamplingInterval => {
-  const scheduleId = getGauge(id)?.schedule?.id;
-  if (!scheduleId) return DEFAULT_CHART_SAMPLING_INTERVAL_MS;
-
-  return (
-    chartSamplingIntervals.value[scheduleId] ??
-    DEFAULT_CHART_SAMPLING_INTERVAL_MS
-  );
-};
-
-const getSamplingIntervalLabel = (intervalMs: ChartSamplingInterval): string =>
-  CHART_SAMPLING_INTERVAL_LABELS[intervalMs];
-
-const onSamplingIntervalChange = (id: string, event: Event): void => {
-  const scheduleId = getGauge(id)?.schedule?.id;
-  const target = event.target;
-  if (!scheduleId || !(target instanceof HTMLSelectElement)) return;
-
-  const intervalMs = Number(target.value);
-  if (!isChartSamplingInterval(intervalMs)) return;
-
-  chartSamplingIntervals.value = {
-    ...chartSamplingIntervals.value,
-    [scheduleId]: intervalMs
-  };
-  nextChartSampleAtMs.delete(scheduleId);
-  persistChartSamplingIntervals();
-};
-
-const getChartSamples = (id: string): ChartSample[] => {
-  const scheduleId = getGauge(id)?.schedule?.id;
-  if (!scheduleId) return [];
-
-  return chartSamples.value[scheduleId] ?? [];
-};
+const getChartSamples = (id: string): ChartSample[] =>
+  chartSamples.value[id] ?? [];
 
 const getChartValueHeading = (id: string): string => {
   const variableName = getGauge(id)?.schedule?.variable?.name ?? 'Значение';
@@ -820,151 +632,34 @@ const getChartValueHeading = (id: string): string => {
   return unit ? `${variableName}, ${unit}` : variableName;
 };
 
-const formatChartSampleTime = (sample: ChartSample): string =>
-  `${(sample.elapsedMs / 1000).toFixed(3)} с`;
+interface ReadingSource {
+  id: string;
+  variableId: number;
+  schedule?: ISchedule;
+}
 
-const updateChartReadingPosition = (id: string, element: HTMLElement): void => {
-  const distanceToBottom =
-    element.scrollHeight - element.scrollTop - element.clientHeight;
+const activeSources = computed<ReadingSource[]>(() =>
+  localLayout.value.flatMap(item => {
+    const gauge = getGauge(item.i);
+    const variableId = gauge?.variableId;
+    if (typeof variableId !== 'number' || !Number.isFinite(variableId))
+      return [];
 
-  chartReadingFollowLatest.set(
-    id,
-    distanceToBottom <= CHART_READING_BOTTOM_TOLERANCE_PX
-  );
+    return [{ id: item.i, variableId, schedule: gauge?.schedule }];
+  })
+);
 
-  if (chartReadingScrollTops.value[id] !== element.scrollTop) {
-    chartReadingScrollTops.value = {
-      ...chartReadingScrollTops.value,
-      [id]: element.scrollTop
-    };
-  }
+const getActiveVariableIds = (): number[] => [
+  ...new Set(activeSources.value.map(source => source.variableId))
+];
 
-  if (chartReadingViewportHeights.value[id] !== element.clientHeight) {
-    chartReadingViewportHeights.value = {
-      ...chartReadingViewportHeights.value,
-      [id]: element.clientHeight
-    };
-  }
-};
-
-const setChartReadingElement = (id: string, element: unknown): void => {
-  if (!(element instanceof HTMLElement)) {
-    chartReadingElements.delete(id);
-    return;
-  }
-
-  if (chartReadingElements.get(id) === element) return;
-
-  chartReadingElements.set(id, element);
-  if (chartReadingFollowLatest.get(id) === false) return;
-
-  element.scrollTop = element.scrollHeight;
-  updateChartReadingPosition(id, element);
-};
-
-const onChartReadingScroll = (id: string, event: Event): void => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
-
-  updateChartReadingPosition(id, target);
-};
-
-const getChartReadingWindowBounds = (id: string): ChartReadingWindowBounds => {
-  const samples = getChartSamples(id);
-  const scrollTop = chartReadingScrollTops.value[id] ?? 0;
-  const viewportHeight =
-    chartReadingViewportHeights.value[id] ??
-    DEFAULT_CHART_READING_VIEWPORT_HEIGHT_PX;
-  const visibleRowCount = Math.ceil(
-    viewportHeight / CHART_READING_ROW_HEIGHT_PX
-  );
-  const firstVisibleRow = Math.min(
-    Math.floor(scrollTop / CHART_READING_ROW_HEIGHT_PX),
-    Math.max(0, samples.length - visibleRowCount)
-  );
-  const start = Math.max(0, firstVisibleRow - CHART_READING_OVERSCAN_ROWS);
-  const end = Math.min(
-    samples.length,
-    firstVisibleRow + visibleRowCount + CHART_READING_OVERSCAN_ROWS
-  );
-
-  return { start, end };
-};
-
-const getChartReadingTotalHeight = (id: string): number =>
-  getChartSamples(id).length * CHART_READING_ROW_HEIGHT_PX;
-
-const getChartReadingWindowOffset = (id: string): number =>
-  getChartReadingWindowBounds(id).start * CHART_READING_ROW_HEIGHT_PX;
-
-const getVisibleChartReadingRows = (id: string): ChartReadingRow[] => {
-  const samples = getChartSamples(id);
-  const { start, end } = getChartReadingWindowBounds(id);
-
-  return Array.from({ length: end - start }, (_, offset) => {
-    const sampleIndex = start + offset;
-    const sample = samples[sampleIndex];
-
-    return {
-      key: String(sample.elapsedMs),
-      sample
-    };
-  });
-};
-
-const getActiveVariableIds = (): number[] => {
-  return Array.from(
-    new Set(
-      localLayout.value
-        .map(item => getGauge(item.i)?.schedule?.variableId)
-        .filter((variableId): variableId is number =>
-          Number.isFinite(variableId)
-        )
-    )
-  );
-};
-
-const getActiveGaugeVariableIds = (): number[] => {
-  return Array.from(
-    new Set(
-      localLayout.value
-        .map(item => getGauge(item.i)?.schedule)
-        .filter(schedule => schedule?.type === 'step')
-        .map(schedule => schedule?.variableId)
-        .filter((variableId): variableId is number =>
-          Number.isFinite(variableId)
-        )
-    )
-  );
-};
-
-const getActiveChartSchedules = (): ISchedule[] => {
-  return localLayout.value
-    .map(item => getGauge(item.i)?.schedule)
-    .filter(
-      (schedule): schedule is ISchedule =>
-        Boolean(schedule) && Number.isFinite(schedule.variableId)
-    );
-};
-
-const getScheduleSamplingInterval = (
-  scheduleId: number
-): ChartSamplingInterval =>
-  chartSamplingIntervals.value[scheduleId] ??
-  DEFAULT_CHART_SAMPLING_INTERVAL_MS;
-
-const getActiveStreamIntervalMs = (): number => {
-  const intervals = localLayout.value
-    .map(item => getGauge(item.i))
-    .filter(gauge => Number.isFinite(gauge?.schedule?.variableId))
-    .flatMap(gauge =>
-      gauge?.schedule ? [getScheduleSamplingInterval(gauge.schedule.id)] : []
-    );
-
-  return intervals.length
-    ? Math.min(...intervals)
-    : DEFAULT_CHART_SAMPLING_INTERVAL_MS;
-};
+const activeGaugeVariableIds = computed(() => [
+  ...new Set(
+    activeSources.value
+      .filter(source => source.schedule?.type === 'step')
+      .map(source => source.variableId)
+  )
+]);
 
 const getRecordingElapsedMs = (): number => {
   if (recordingSegmentStartedAtMs === null) {
@@ -977,17 +672,10 @@ const getRecordingElapsedMs = (): number => {
   );
 };
 
-const resetChartReadingPositions = (): void => {
-  chartReadingScrollTops.value = {};
-  chartReadingFollowLatest.clear();
-};
-
 const startNewRecording = (): void => {
   clearChartRenderTimer();
   chartSampleBuffers.clear();
   chartSamples.value = {};
-  resetChartReadingPositions();
-  nextChartSampleAtMs.clear();
   completedRecordingElapsedMs = 0;
   recordingSegmentStartedAtMs = performance.now();
 };
@@ -998,33 +686,28 @@ const resumeRecording = (): void => {
   recordingSegmentStartedAtMs = performance.now();
 };
 
-const stopRecording = (): number => {
+const stopRecording = (): void => {
   completedRecordingElapsedMs = getRecordingElapsedMs();
   recordingSegmentStartedAtMs = null;
-
-  return completedRecordingElapsedMs;
 };
 
 const resetRecording = (): void => {
   clearChartRenderTimer();
   chartSampleBuffers.clear();
   chartSamples.value = {};
-  resetChartReadingPositions();
-  nextChartSampleAtMs.clear();
   completedRecordingElapsedMs = 0;
   recordingSegmentStartedAtMs = null;
 };
 
-const appendChartSample = (scheduleId: number, sample: ChartSample): void => {
-  const buffer = chartSampleBuffers.get(scheduleId) ?? {
+const appendChartSample = (id: string, sample: ChartSample): void => {
+  const buffer = chartSampleBuffers.get(id) ?? {
     samples: [],
     start: 0
   };
   const previousSample = buffer.samples.at(-1);
-  const intervalMs = getScheduleSamplingInterval(scheduleId);
   const maxPoints = Math.max(
     2,
-    Math.ceil(CHART_VISIBLE_WINDOW_MS / intervalMs) + 1
+    Math.ceil(CHART_VISIBLE_WINDOW_MS / CHART_SAMPLING_INTERVAL_MS) + 1
   );
 
   if (previousSample && sample.elapsedMs <= previousSample.elapsedMs) {
@@ -1039,14 +722,14 @@ const appendChartSample = (scheduleId: number, sample: ChartSample): void => {
     buffer.start = 0;
   }
 
-  chartSampleBuffers.set(scheduleId, buffer);
+  chartSampleBuffers.set(id, buffer);
   scheduleChartRender();
 };
 
 const clearChartRenderTimer = (): void => {
   if (chartRenderTimer !== null) clearTimeout(chartRenderTimer);
   chartRenderTimer = null;
-  pendingVariableValues = null;
+  pendingGaugeReadings = null;
 };
 
 const flushChartRender = (): void => {
@@ -1054,24 +737,15 @@ const flushChartRender = (): void => {
   chartRenderTimer = null;
 
   chartSamples.value = Object.fromEntries(
-    Array.from(chartSampleBuffers, ([scheduleId, buffer]) => [
-      scheduleId,
+    Array.from(chartSampleBuffers, ([id, buffer]) => [
+      id,
       buffer.samples.slice(buffer.start)
     ])
   );
 
-  void nextTick(() => {
-    chartReadingElements.forEach((element, id) => {
-      if (chartReadingFollowLatest.get(id) === false) return;
-
-      element.scrollTop = element.scrollHeight;
-      updateChartReadingPosition(id, element);
-    });
-  });
-
-  if (pendingVariableValues) {
-    variableValues.value = pendingVariableValues;
-    pendingVariableValues = null;
+  if (pendingGaugeReadings) {
+    gaugeReadings.value = pendingGaugeReadings;
+    pendingGaugeReadings = null;
   }
 };
 
@@ -1082,17 +756,18 @@ const scheduleChartRender = (): void => {
 };
 
 const getChartSampleValue = (
-  schedule: ISchedule,
+  source: ReadingSource,
   observedValue: number,
   elapsedMs: number
 ): number => {
+  const schedule = source.schedule;
   const isDemoLine =
-    schedule.type === 'linear' &&
+    schedule?.type === 'linear' &&
     schedule.name.startsWith('Демо 60 сек') &&
     schedule.variable?.name.startsWith('Демо:');
   if (!isDemoLine) return observedValue;
 
-  const previousSample = chartSampleBuffers.get(schedule.id)?.samples.at(-1);
+  const previousSample = chartSampleBuffers.get(source.id)?.samples.at(-1);
   if (!previousSample) return observedValue;
 
   const intervalMs = Math.max(0, elapsedMs - previousSample.elapsedMs);
@@ -1103,110 +778,97 @@ const getChartSampleValue = (
   );
 };
 
-const appendCurrentValuesAt = (elapsedMs: number): void => {
-  getActiveChartSchedules().forEach(schedule => {
-    if (!schedule.variableId) return;
+const collectReadings = (
+  values: Record<number, number>,
+  elapsedMs: number
+): void => {
+  for (const source of activeSources.value) {
+    const value = values[source.variableId];
+    if (!Number.isFinite(value)) continue;
 
-    const value = (pendingVariableValues ?? variableValues.value)[
-      schedule.variableId
-    ];
-    if (!Number.isFinite(value)) return;
-
-    appendChartSample(schedule.id, {
+    appendChartSample(source.id, {
       elapsedMs,
-      value: getChartSampleValue(schedule, value, elapsedMs)
+      value: getChartSampleValue(source, value, elapsedMs)
     });
-    nextChartSampleAtMs.set(
-      schedule.id,
-      elapsedMs + getScheduleSamplingInterval(schedule.id)
-    );
-  });
+  }
 };
 
 const handleVariableValues = (values: VariableValueEvent[]): void => {
-  if (props.recordingStatus !== 'running') {
-    if (!props.showLiveGaugeValuesOutsideRecording) return;
+  const recording = props.recordingStatus === 'running';
+  if (!recording && !props.showLiveGaugeValuesOutsideRecording) return;
 
-    const gaugeVariableIds = new Set(getActiveGaugeVariableIds());
-    const nextGaugeValues = pendingVariableValues ?? {
-      ...variableValues.value
-    };
-    let hasGaugeValues = false;
-
-    values.forEach(item => {
-      if (!gaugeVariableIds.has(item.variableId)) return;
-
-      nextGaugeValues[item.variableId] = item.value;
-      hasGaugeValues = true;
-    });
-
-    if (hasGaugeValues) {
-      pendingVariableValues = nextGaugeValues;
-      scheduleChartRender();
-    }
-    return;
+  const packet: Record<number, number> = {};
+  for (const item of values) {
+    if (Number.isFinite(item.value)) packet[item.variableId] = item.value;
   }
 
-  const nextVariableValues = pendingVariableValues ?? {
-    ...variableValues.value
-  };
-  const elapsedMs = getRecordingElapsedMs();
-  const schedulesByVariableId = new Map<number, ISchedule[]>();
+  if (recording) collectReadings(packet, getRecordingElapsedMs());
 
-  getActiveChartSchedules().forEach(schedule => {
-    if (!schedule.variableId) return;
+  if (activeGaugeVariableIds.value.length) {
+    pendingGaugeReadings = updateGaugeReadings(
+      pendingGaugeReadings ?? gaugeReadings.value,
+      activeGaugeVariableIds.value,
+      packet
+    );
+    scheduleChartRender();
+  }
+};
 
-    const schedules = schedulesByVariableId.get(schedule.variableId) ?? [];
-    schedules.push(schedule);
-    schedulesByVariableId.set(schedule.variableId, schedules);
-  });
+let missingConnection = false;
 
-  values.forEach(item => {
-    nextVariableValues[item.variableId] = item.value;
+const markDisconnected = (): void => {
+  handleVariableValues([]);
+  if (missingConnection || !getSubscribedVariableIds().length) return;
 
-    const schedules = schedulesByVariableId.get(item.variableId) ?? [];
-    schedules.forEach(schedule => {
-      const nextSampleAtMs = nextChartSampleAtMs.get(schedule.id) ?? 0;
-      if (elapsedMs + 0.5 < nextSampleAtMs) return;
+  missingConnection = true;
+  showMessage(
+    'Показания переменных',
+    'Потеряна связь. На приборах сохранены последние полученные значения.',
+    'w'
+  );
+};
 
-      appendChartSample(schedule.id, {
-        elapsedMs,
-        value: getChartSampleValue(schedule, item.value, elapsedMs)
-      });
-      nextChartSampleAtMs.set(
-        schedule.id,
-        elapsedMs + getScheduleSamplingInterval(schedule.id)
-      );
-    });
-  });
+const handleVariableError = (error: unknown): void => {
+  const variableId =
+    error && typeof error === 'object' && 'variableId' in error
+      ? error.variableId
+      : undefined;
+  const source = activeSources.value.find(
+    item => item.variableId === variableId
+  );
+  const title = source ? getGaugeLabel(source.id) : 'Показания переменных';
+  const detail =
+    error &&
+    typeof error === 'object' &&
+    'message' in error &&
+    typeof error.message === 'string'
+      ? error.message
+      : 'Нет показания от контроллера';
 
-  pendingVariableValues = nextVariableValues;
-  scheduleChartRender();
+  monitorMessages.record(title, detail);
 };
 
 const connectVariablesSocket = (): void => {
   if (variablesSocket) return;
 
   variablesSocket = createVariablesSocket();
-  variablesSocket.on('variables:values', handleVariableValues);
-  variablesSocket.on('variables:error', (error: unknown) => {
-    console.error('[SensorDashboard] variables socket error', error);
+  variablesSocket.on('connect', () => {
+    missingConnection = false;
+    subscribeToActiveVariables();
   });
+  variablesSocket.on('connect_error', markDisconnected);
+  variablesSocket.on('disconnect', markDisconnected);
+  variablesSocket.on('variables:values', handleVariableValues);
+  variablesSocket.on('variables:error', handleVariableError);
   variablesSocket.connect();
 };
 
 const getSubscribedVariableIds = (): number[] => {
   if (props.recordingStatus === 'running') return getActiveVariableIds();
   if (props.showLiveGaugeValuesOutsideRecording)
-    return getActiveGaugeVariableIds();
+    return activeGaugeVariableIds.value;
 
   return [];
-};
-
-const getSubscriptionIntervalMs = (): number => {
-  if (props.recordingStatus === 'running') return getActiveStreamIntervalMs();
-
-  return DEFAULT_CHART_SAMPLING_INTERVAL_MS;
 };
 
 const subscribeToActiveVariables = (): void => {
@@ -1217,9 +879,11 @@ const subscribeToActiveVariables = (): void => {
   }
 
   connectVariablesSocket();
-  variablesSocket?.emit('variables:subscribe', {
+  if (!variablesSocket?.connected) return;
+
+  variablesSocket.emit('variables:subscribe', {
     variableIds,
-    intervalMs: getSubscriptionIntervalMs()
+    intervalMs: CHART_SAMPLING_INTERVAL_MS
   });
 };
 
@@ -1227,6 +891,10 @@ const disconnectVariablesSocket = (): void => {
   if (!variablesSocket) return;
 
   variablesSocket.emit('variables:unsubscribe');
+  variablesSocket.off('connect');
+  variablesSocket.off('connect_error', markDisconnected);
+  variablesSocket.off('variables:error', handleVariableError);
+  variablesSocket.off('disconnect', markDisconnected);
   variablesSocket.off('variables:values', handleVariableValues);
   variablesSocket.disconnect();
   variablesSocket = null;
@@ -1243,10 +911,19 @@ const isSameLayout = (a: LayoutItem[], b: LayoutItem[]): boolean =>
       item.h === b[index].h
   );
 
-// Родитель → грид: обновляем локальный лейаут ТОЛЬКО когда реально изменился
-// состав/координаты/размеры. Ре-рендеры от стриминга значений не трогают сетку.
+// Пока один список загружается, сетка могла сдвинуть оставшиеся блоки
+// и сохранить раскладку без таблиц или графиков из второго списка.
+const restoredLayout = computed((): LayoutItem[] => {
+  const waiting = props.layout.some(item =>
+    isVariableTable(item.i) ? props.variablesLoading : schedulesLoading.value
+  );
+  if (waiting) return [];
+
+  return normalizeLayout(removeUnavailableWidgets(props.layout));
+});
+
 watch(
-  () => normalizeLayout(removeUnavailableWidgets(props.layout)),
+  restoredLayout,
   next => {
     if (!isSameLayout(next, localLayout.value)) localLayout.value = next;
   },
@@ -1258,8 +935,9 @@ watch(
   localLayout,
   next => {
     const normalized = normalizeLayout(removeUnavailableWidgets(next));
-    const fromProps = normalizeLayout(removeUnavailableWidgets(props.layout));
-    if (!isSameLayout(normalized, fromProps)) emit('update:layout', normalized);
+    if (!isSameLayout(normalized, restoredLayout.value)) {
+      emit('update:layout', normalized);
+    }
   },
   { deep: true }
 );
@@ -1273,11 +951,14 @@ watch(
       previousState !== undefined && recordingKey !== previousKey;
 
     if (previousStatus === 'running' && recordingStatus !== 'running') {
-      appendCurrentValuesAt(stopRecording());
+      stopRecording();
       flushChartRender();
     }
 
-    if (recordingKeyChanged) resetRecording();
+    if (recordingKeyChanged) {
+      resetRecording();
+      if (recordingKey != null) gaugeReadings.value = {};
+    }
 
     if (recordingStatus !== 'running') return;
 
@@ -1294,7 +975,6 @@ watch(
 );
 
 onMounted((): void => {
-  loadChartSamplingIntervals();
   void loadSchedules();
 });
 
@@ -1303,8 +983,7 @@ watch(
     [
       props.recordingStatus,
       props.showLiveGaugeValuesOutsideRecording,
-      getSubscribedVariableIds().join(','),
-      getSubscriptionIntervalMs()
+      getSubscribedVariableIds().join(',')
     ].join('|'),
   () => subscribeToActiveVariables(),
   { immediate: true }
@@ -1343,6 +1022,7 @@ onBeforeUnmount((): void => {
 /* ══════════════════════════ GAUGE GRID DRAGGABLE ════════════════════════════ */
 .sensor-dashboard__tool {
   display: flex;
+  flex-wrap: wrap;
   flex: 0 0 auto;
   gap: 12px;
   align-items: center;
@@ -1454,40 +1134,6 @@ onBeforeUnmount((): void => {
   word-break: break-word;
 }
 
-.sensor-dashboard__interval {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  cursor: default;
-}
-
-.sensor-dashboard__interval-select {
-  width: 92px;
-  min-width: 92px;
-  height: 28px;
-  padding: 3px 6px;
-  color-scheme: light;
-  color: #334155;
-  font-size: 12px;
-  line-height: 1.2;
-  background: #fff;
-  border: 1px solid #cbd5e1;
-  border-radius: 5px;
-  outline: none;
-  cursor: pointer;
-}
-
-.sensor-dashboard__interval-select option {
-  color: #334155;
-  background: #fff;
-}
-
-.sensor-dashboard__interval-select:focus {
-  border-color: #94a3b8;
-  box-shadow: 0 0 0 2px rgb(148 163 184 / 18%);
-}
-
 .sensor-dashboard__drag-icon,
 .sensor-dashboard__remove {
   width: 28px;
@@ -1553,95 +1199,33 @@ onBeforeUnmount((): void => {
   box-sizing: border-box;
 }
 
-.sensor-dashboard__reading {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  flex: 0 0 clamp(132px, 34%, 190px);
-  width: clamp(132px, 34%, 190px);
-  margin: 8px 8px 8px 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
-  background: #fff;
-  box-sizing: border-box;
+.sensor-dashboard__wrapper--variable {
+  container-type: inline-size;
 }
 
-.sensor-dashboard__reading-header,
-.sensor-dashboard__reading-row {
-  display: grid;
-  grid-template-columns: minmax(56px, 40%) minmax(0, 1fr);
+.sensor-dashboard__wrapper--variable .sensor-dashboard__header {
+  gap: 5px;
+  padding-inline: 8px;
 }
 
-.sensor-dashboard__reading-header {
-  flex: 0 0 auto;
-  border-bottom: 1px solid #e2e8f0;
+.sensor-dashboard__wrapper--variable .sensor-dashboard__remove,
+.sensor-dashboard__wrapper--variable .sensor-dashboard__drag-icon {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
 }
 
-.sensor-dashboard__reading-rows {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-
-.sensor-dashboard__reading-spacer {
-  position: relative;
-  width: 100%;
-}
-
-.sensor-dashboard__reading-window {
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-}
-
-.sensor-dashboard__reading-row {
-  height: 24px;
-  border-bottom: 1px solid #e2e8f0;
-  box-sizing: border-box;
-}
-
-.sensor-dashboard__reading-empty {
-  padding: 12px 6px;
-  color: #94a3b8;
-  font-size: 11px;
-  text-align: center;
-}
-
-.sensor-dashboard__reading-cell {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  min-width: 0;
-  padding: 0 6px;
-  color: #1f2937;
-  font-size: 11px;
-  line-height: 1.2;
-  text-align: right;
-  overflow-wrap: anywhere;
-  box-sizing: border-box;
-}
-
-.sensor-dashboard__reading-row .sensor-dashboard__reading-cell:nth-child(2),
-.sensor-dashboard__reading-header .sensor-dashboard__reading-cell:nth-child(2) {
-  border-left: 1px solid #e2e8f0;
-}
-
-.sensor-dashboard__reading-cell--heading {
-  min-height: 28px;
-  padding: 5px 6px;
-  color: #64748b;
-  font-weight: 600;
-  justify-content: center;
-  text-align: center;
-  background: #f8fafc;
+@container (max-width: 325px) {
+  .sensor-dashboard__wrapper--variable .sensor-dashboard__header {
+    flex-wrap: wrap;
+  }
+  .sensor-dashboard__wrapper--variable .sensor-dashboard__title {
+    flex-basis: 100%;
+  }
 }
 
 .sensor-dashboard__chart-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
@@ -1649,6 +1233,19 @@ onBeforeUnmount((): void => {
   height: 100%;
   overflow: visible;
   padding: 2px;
+}
+
+.sensor-dashboard__reading {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 4%;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  color: #374151;
+  pointer-events: none;
 }
 
 /* ECharts canvas fills its grid cell */

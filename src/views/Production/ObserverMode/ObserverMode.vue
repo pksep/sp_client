@@ -1,9 +1,7 @@
 <template>
   <BasePage
-    ref="pageRef"
     class="observer-mode"
     data-testid="ObserverMode"
-    :class="{ 'observer-mode--fullscreen': isFullscreen }"
   >
     <template #title>Режим наблюдателя</template>
 
@@ -21,34 +19,6 @@
               />
               <span>Только наблюдение</span>
             </div>
-
-            <YButton
-              class="observer-mode__fullscreen-btn"
-              data-testid="ObserverMode-Fullscreen"
-              size="small"
-              @click="toggleFullscreen"
-            >
-              <template #left-icon>
-                <svg
-                  v-if="!isFullscreen"
-                  height="14"
-                  viewBox="0 0 16 16"
-                  width="14"
-                >
-                  <path
-                    d="M2 2h5v2H4v3H2V2zm12 0v5h-2V4H9V2h5zM2 14v-5h2v3h3v2H2zm12 0H9v-2h3V9h2v5z"
-                    fill="currentColor"
-                  />
-                </svg>
-                <svg v-else height="14" viewBox="0 0 16 16" width="14">
-                  <path
-                    d="M6 2h2v5H2V5h4V2zm6 0v3h3v2H9V2h3zM6 14v-3H2V9h6v5H6zm6 0v-2h3V9h-6v5h3z"
-                    fill="currentColor"
-                  />
-                </svg>
-              </template>
-              {{ isFullscreen ? 'Выйти из полноэкранного' : 'На весь экран' }}
-            </YButton>
           </div>
 
           <!-- Ручной режим, оператор «В Сети» — показываем параметры -->
@@ -113,7 +83,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import ObserverModeCyclePanel from './components/ObserverModeCyclePanel.vue';
 import ObserverModeManualPanel from './components/ObserverModeManualPanel.vue';
@@ -149,25 +119,6 @@ const dashboardLayout = ref<
   { x: number; y: number; w: number; h: number; i: string }[]
 >([]);
 
-const pageRef = ref<InstanceType<typeof BasePage> | null>(null);
-const isFullscreen = ref(false);
-
-const handleFullscreenChange = (): void => {
-  isFullscreen.value = Boolean(document.fullscreenElement);
-};
-
-const toggleFullscreen = async (): Promise<void> => {
-  // BasePage рендерит <main>, забираем его DOM-узел
-  const el = (pageRef.value as unknown as { $el?: HTMLElement } | null)?.$el;
-  if (!el) return;
-
-  if (document.fullscreenElement) {
-    await document.exitFullscreen();
-    return;
-  }
-  await el.requestFullscreen?.();
-};
-
 onMounted(() => {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
@@ -176,15 +127,6 @@ onMounted(() => {
     } catch {
       dashboardLayout.value = [];
     }
-  }
-
-  document.addEventListener('fullscreenchange', handleFullscreenChange);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener('fullscreenchange', handleFullscreenChange);
-  if (document.fullscreenElement) {
-    document.exitFullscreen().catch(() => undefined);
   }
 });
 
@@ -206,13 +148,6 @@ watch(
   overflow: hidden;
 }
 
-.observer-mode--fullscreen {
-  height: 100dvh;
-  min-height: 100dvh;
-  padding: 16px 20px;
-  background-color: var(--background-light-color, #f5f7fa);
-}
-
 :deep(.base-page__content) {
   display: flex;
   flex-direction: column;
@@ -220,7 +155,6 @@ watch(
   height: 100%;
 }
 
-/* ── Шапка: бейдж «только наблюдение» + кнопка fullscreen ─── */
 .observer-mode__header-row {
   display: flex;
   align-items: center;
@@ -243,10 +177,6 @@ watch(
   line-height: 1;
   color: #475569;
   user-select: none;
-}
-
-.observer-mode__fullscreen-btn {
-  flex-shrink: 0;
 }
 
 /* ══════════════════════════ BODY 40/60 ══════════════════════════════════════ */

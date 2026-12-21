@@ -326,6 +326,53 @@ const useManualModeBlocksApi = () => {
     return blocks.map(normalizeBlock);
   };
 
+  const selectionKey = async (configurationId: number, signal: AbortSignal): Promise<string> => {
+    const result = await serverApi.post(
+      `/manual-mode/configurations/${configurationId}/selection-key`,
+      {},
+      { parsed: true, requset: { signal } }
+    );
+    if (!result || typeof result.key !== 'string' || !result.key) {
+      throw new Error('Сервер не подтвердил выбор конфигурации');
+    }
+
+    return result.key;
+  };
+
+  const applyEntry = async (
+    configurationId: number,
+    key: string,
+    signal: AbortSignal
+  ): Promise<ManualModeBlock[]> => {
+    const blocks = await serverApi.post(
+      `/manual-mode/configurations/${configurationId}/apply-entry`,
+      { key },
+      // В текущей версии @pksep/reqi POST принимает параметры fetch через requset.
+      { parsed: true, requset: { signal } }
+    );
+    if (!Array.isArray(blocks))
+      throw new Error('Сервер не подтвердил применение параметров');
+
+    return blocks.map(normalizeBlock);
+  };
+
+  const verifyEntry = async (
+    configurationId: number,
+    corrections: ManualModeControlValuePayload[],
+    signal: AbortSignal
+  ): Promise<void> => {
+    const result = await serverApi.post<{ verified?: boolean }>(
+      `/manual-mode/configurations/${configurationId}/verify-entry`,
+      { corrections },
+      { parsed: true, requset: { signal } }
+    );
+
+    if (!result || typeof result !== 'object' ||
+      !('verified' in result) || result.verified !== true) {
+      throw new Error('Сервер не подтвердил параметры ручного режима');
+    }
+  };
+
   const fetchConfigurations = async (): Promise<ManualModeConfiguration[]> => {
     return (await serverApi.get('/manual-mode/configurations', {
       parsed: true
@@ -438,6 +485,9 @@ const useManualModeBlocksApi = () => {
 
   return {
     fetchConfigurations,
+    selectionKey,
+    applyEntry,
+    verifyEntry,
     createConfiguration,
     deleteConfiguration,
     fetchBlocks,

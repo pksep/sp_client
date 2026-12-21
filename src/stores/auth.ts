@@ -1,9 +1,12 @@
 import serverApi from '@/utils/api/server-api';
 import { defineStore } from 'pinia';
 import Cookies from 'universal-cookie';
+import type { IUserData } from '@/stores/interfaces/users';
+import { clearFactorySession } from '@/utils/factory-session';
 import {
   isAdminRole,
-  isOperatorRole
+  isOperatorRole,
+  UserRole
 } from '@/components/Users/constants/roles';
 
 interface ILoginAuthData {
@@ -30,7 +33,8 @@ export type AuthCheckResult =
 
 const cookies = new Cookies(null, { path: '/', sameSite: 'lax' });
 
-const clearStoredAuth = () => {
+const clearStoredAuth = (): void => {
+  clearFactorySession();
   localStorage.removeItem('auth');
   localStorage.removeItem('roleAssets');
   cookies.remove('access_token', { path: '/' });
@@ -95,6 +99,7 @@ export const useAuthStore = defineStore('auth', {
     getAuth: state => state._auth,
     getSessionHistory: state => state._sessionHistory,
     isAdmin: state => isAdminRole(state._auth?.role),
+    isObserver: state => state._auth?.role === UserRole.observer,
     isOperator: state => isOperatorRole(state._auth?.role)
   },
   actions: {
@@ -148,7 +153,7 @@ export const useAuthStore = defineStore('auth', {
       }
     },
     async checkAuth(): Promise<AuthCheckResult> {
-      const auth = this._auth || getStoredAuth();
+      const auth = getStoredAuth();
 
       if (!auth?.id || !auth?.token) {
         this.unAuth();
@@ -163,6 +168,8 @@ export const useAuthStore = defineStore('auth', {
         );
 
         if (res?.ok && Number(res.user?.id) === Number(auth.id)) {
+          if (getStoredAuth()?.token !== auth.token) return this.checkAuth();
+
           this._auth = {
             ...auth,
             ...res.user,
@@ -172,12 +179,12 @@ export const useAuthStore = defineStore('auth', {
           return 'authenticated';
         }
       } catch (error) {
-        console.error(error);
-
         if ((error as { status?: number })?.status !== 401) {
           return 'unavailable';
         }
       }
+
+      if (getStoredAuth()?.token !== auth.token) return this.checkAuth();
 
       this.unAuth();
       return 'unauthenticated';
@@ -187,6 +194,7 @@ export const useAuthStore = defineStore('auth', {
         this.unAuth();
         return;
       }
+      if (this._auth?.token !== auth.token) clearFactorySession();
       this._auth = auth;
       localStorage.setItem('auth', JSON.stringify(auth));
 
@@ -201,6 +209,27 @@ export const useAuthStore = defineStore('auth', {
           maxAge: 86400
         });
       }
+    },
+    syncUserProfile(user: IUserData): void {
+      const { id, serviceNumber, login, image, initial, role } = user;
+      const session = { id, serviceNumber, login, image };
+      const sessionKey = `userSession-${id}`;
+
+      if (cookies.get(sessionKey)) {
+        cookies.set(sessionKey, session, { maxAge: 86400 });
+      }
+
+      if (this._sessionHistory?.id === id) {
+        this._sessionHistory = session;
+      }
+
+      const auth = getStoredAuth();
+
+      if (!auth?.token || auth.id !== id || auth.token !== this._auth?.token) {
+        return;
+      }
+
+      this.updateAuth({ auth: { ...auth, ...session, initial, role } });
     },
     unAuth(): void {
       this._auth = null;

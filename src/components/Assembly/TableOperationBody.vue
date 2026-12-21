@@ -107,7 +107,6 @@
 </template>
 
 <script setup lang="ts">
-import * as XLSX from 'xlsx';
 import { PATH_TO_FILE_CDN } from '@/utils/path';
 import { showMessage } from '@/utils/';
 import { onBeforeMount, reactive, computed, onUnmounted, watch } from 'vue';
@@ -489,7 +488,8 @@ const shapeBid = async (): Promise<void> => {
   window.open(`${PATH_TO_FILE_CDN}/${res.pathZip}`, '_blank');
 };
 
-const uploadToExcel = (): void => {
+const uploadToExcel = async (): Promise<void> => {
+  const XLSX = await import('xlsx');
   let dt: any = new Date().toLocaleString('ru-RU').split(', ');
   dt = dt.join('_');
 

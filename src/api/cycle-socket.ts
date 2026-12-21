@@ -1,4 +1,5 @@
 import { io, type Socket } from 'socket.io-client';
+import { useAuthStore } from '@/stores/auth';
 import { workModeTabId } from '@/utils/work-mode-tab';
 import PATH_TO_SERVER from '@/utils/path';
 
@@ -9,14 +10,21 @@ export type ServerCycleStatus =
   | 'error'
   | 'emergency';
 
-export type ServerActionStatus = 'running' | 'completed' | 'error';
+export type ServerActionStatus = 'timeout' | 'running' | 'completed' | 'error';
 
 export interface CycleProgressEvent {
+  message?: string;
   cycleId: number;
   status: ServerCycleStatus;
   currentActionId?: number;
   currentCycleActionId?: string;
   currentActionName?: string;
+  currentIteration?: number;
+  loopIteration?: number;
+  loopTotal?: number | null;
+  actionCompleted?: boolean;
+  totalIterations?: number | null;
+  infinite?: boolean;
   completedActions: number;
   totalActions: number;
   timestamp: string | Date;
@@ -100,7 +108,11 @@ export const createCycleSocket = (): Socket => {
     path: '/socket.io/',
     autoConnect: false,
     withCredentials: true,
-    auth: { workModeTab: workModeTabId },
+    auth: callback =>
+      callback({
+        workModeTab: workModeTabId,
+        token: useAuthStore().getAuth?.token
+      }),
     transports: ['websocket'],
     forceNew: true
   });

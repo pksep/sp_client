@@ -11,7 +11,7 @@
           <span class="observer-cycle-panel__time">{{
             formatTime(totalElapsed)
           }}</span>
-          <span class="observer-cycle-panel__time">
+          <span v-if="remainingTime != null" class="observer-cycle-panel__time">
             осталось {{ formatTime(remainingTime) }}
           </span>
         </div>
@@ -43,6 +43,9 @@
     <AutoModeActionList
       :action-statuses="actionStatuses"
       :action-timers="actionTimers"
+      :previous-action-timers="cycleStore.previousActionTimers"
+      :result-actual-values="cycleStore.resultActualValues"
+      :result-target-values="cycleStore.resultTargetValues"
       :actions="cycle.actions"
       :current-action-index="currentActionIndex"
       :cycle-status="cycleStatus"
@@ -55,6 +58,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { ICycle, CycleStatus } from '@/stores/interfaces/cycle';
+import { useCycleStore } from '@/stores/cycle';
+import { plannedSeconds } from '@/views/Production/AutoMode/utils/resultExecution';
 import CycleStatusBadge from '@/views/Production/AutoMode/components/CycleStatusBadge.vue';
 import AutoModeActionList from '@/views/Production/AutoMode/components/AutoModeActionList.vue';
 
@@ -69,13 +74,18 @@ const props = defineProps<{
   resultTimers: Record<string, number>;
 }>();
 
-const totalCycleDuration = computed(() =>
-  props.cycle.actions.reduce((sum, action) => sum + action.duration, 0)
-);
+const cycleStore = useCycleStore();
 
-const remainingTime = computed(() =>
-  Math.max(totalCycleDuration.value - props.totalElapsed, 0)
-);
+const remainingTime = computed((): number | null => {
+  const planned = plannedSeconds(
+    props.cycle.actions,
+    cycleStore.totalIterations
+  );
+
+  return planned == null
+    ? null
+    : Math.max(Math.floor(planned - props.totalElapsed), 0);
+});
 
 const currentAction = computed(
   () => props.cycle.actions[props.currentActionIndex] ?? null

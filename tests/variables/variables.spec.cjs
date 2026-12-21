@@ -29,19 +29,27 @@ test('shows PLC ownership and filters duplicate input names', async ({
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
 });
 
-test('explains protection for input and non-input system variables', async ({
+test('keeps system variables read-only without the extra warning', async ({
   page
 }) => {
   await page.getByTestId('VariablesPage-Row-101').click();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
   await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
-  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
-    'Системная переменная входа: Основной пресс'
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await expect(
+    page.getByText(/Редактирование и удаление запрещены/)
+  ).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-EditBtn')).not.toHaveAttribute(
+    'title',
+    /Системная переменная/
   );
   await page.getByTestId('VariablesPage-Row-61').click();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeDisabled();
-  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toContainText(
-    'Системная переменная: Основной пресс'
+  await expect(page.getByTestId('VariablesPage-EditBtn')).toBeDisabled();
+  await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(0);
+  await expect(page.getByTestId('VariablesPage-DeleteBtn')).not.toHaveAttribute(
+    'title',
+    /Системная переменная/
   );
   await expect
     .poll(() =>
@@ -111,11 +119,11 @@ test('hides system variables without writes and clears hidden selection', async 
   page
 }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await expect(checkbox).toBeChecked();
   await page.getByTestId('VariablesPage-Row-101').click();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(checkbox).not.toBeChecked();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     2
@@ -129,7 +137,7 @@ test('hides system variables without writes and clears hidden selection', async 
   await page.getByTestId('VariablesPage-Row-131').click();
   await expect(page.getByTestId('VariablesPage-EditBtn')).toBeEnabled();
   await expect(page.getByTestId('VariablesPage-DeleteBtn')).toBeEnabled();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(checkbox).toBeChecked();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     6
@@ -147,7 +155,7 @@ test('combines system visibility with PLC and name filters', async ({
 }) => {
   await page.getByTestId('VariablesPage-PlcFilter-Title').click();
   await page.getByTestId('VariablesPage-PlcFilter-Options-2').click();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     1
   );
@@ -156,7 +164,7 @@ test('combines system visibility with PLC and name filters', async ({
   await search.fill('AI4');
   await search.press('Enter');
   await expect(page.getByTestId('VariablesPage-Empty')).toBeVisible();
-  await page.getByText('Показывать системные', { exact: true }).click();
+  await page.getByText('Показать системные', { exact: true }).click();
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
   await expect(page.locator('[data-testid^="VariablesPage-Row-"]')).toHaveCount(
     1
@@ -166,7 +174,7 @@ test('combines system visibility with PLC and name filters', async ({
 
 test('system visibility checkbox supports the keyboard', async ({ page }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await checkbox.focus();
   await checkbox.press('Space');
@@ -181,7 +189,7 @@ test('remembers both checkbox states after reload and reopening the section', as
   page
 }) => {
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   for (const visible of [false, true]) {
     await checkbox.setChecked(visible);
@@ -214,7 +222,7 @@ test('uses the default for an invalid saved value', async ({ page }) => {
   );
   await page.reload();
   await expect(
-    page.getByRole('checkbox', { name: 'Показывать системные' })
+    page.getByRole('checkbox', { name: 'Показать системные' })
   ).toBeChecked();
   await expect(page.getByTestId('VariablesPage-Row-101')).toBeVisible();
 });
@@ -242,7 +250,7 @@ test('keeps filtering usable when browser storage is blocked', async ({
   page.on('pageerror', error => errors.push(error.message));
   await page.reload();
   const checkbox = page.getByRole('checkbox', {
-    name: 'Показывать системные'
+    name: 'Показать системные'
   });
   await expect(checkbox).toBeChecked();
   await checkbox.uncheck();
@@ -257,9 +265,20 @@ for (const width of [1280, 720, 390]) {
   test(`layout fits ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await page.getByTestId('VariablesPage-Row-101').click();
-    await expect(
-      page.getByTestId('VariablesPage-ReadOnlyReason')
-    ).toBeVisible();
+    await expect(page.getByTestId('VariablesPage-ReadOnlyReason')).toHaveCount(
+      0
+    );
+    const filter = await page
+      .locator('.variables-page__system-filter')
+      .boundingBox();
+    const table = await page.locator('.variables-page__table').boundingBox();
+    const header = await page
+      .locator('.variables-page__head-row')
+      .boundingBox();
+    const rightEdge = Math.min(table.x + table.width, header.x + header.width);
+    expect(Math.abs(filter.x + filter.width - rightEdge)).toBeLessThanOrEqual(
+      1
+    );
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > innerWidth + 1
     );

@@ -51,7 +51,7 @@ On 401 / `Unauthorized`, `Req` clears `localStorage.auth` and `roleAssets`; the 
 ### State (Pinia)
 `src/stores/` has ~44 domain stores (`auth`, `product`, `production-task`, `sclad`, `equipment`, …). Cross-domain types live in `src/stores/interfaces/` and DTOs in `src/stores/dto/`. Auth state is seeded from and written back to `localStorage.auth` — do not try to make it "pure".
 
-Realtime: `src/stores/socket.ts` (socket.io) and `src/stores/sse-notifications.ts` (SSE via `ReqSse` in `utils/req.ts`). The router sets up per-route SSE listeners through `src/router/modules/sse.ts` (`RouterSseEvents`) — subscribing/unsubscribing is driven off the current path in `beforeEach` / `afterEach`.
+The router manages per-route server-sent events in `src/router/modules/sse.ts`. Connection changes, incoming messages and errors use the shared notification queue in `src/stores/notifications.ts` and appear at the top through `src/UI/PushNotification.vue`.
 
 ### Routing (`src/router/`)
 `routes.ts` imports per-domain route trees from `src/router/routes/<domain>/` (production, sclad, issueshipment, inventary, base-product, equipment, instrument, material, settings, profile) and composes them. `src/router/utils/getMultyRoute` wraps route groups reused in multiple places (`task-by-toperation`, `operation-metall`, `operation-assemble`). Routes use `meta.title` for `<title>` and breadcrumbs (breadcrumbs are computed in `App.vue` from `route.matched`).

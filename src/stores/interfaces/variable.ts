@@ -50,5 +50,6 @@ export interface IVariable {
   maxValue: number | null;
   targetMechanism: VariableTargetMechanism;
   sourceInputId?: number | null;
+  continuousPolling?: boolean;
   readOnly?: boolean;
 }

@@ -85,7 +85,13 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
     async performHealthCheck(): Promise<void> {
       const controller = new AbortController();
       const timeout = setTimeout(
-        () => controller.abort(),
+        () =>
+          controller.abort(
+            new DOMException(
+              'Истекло время проверки связи с сервером',
+              'TimeoutError'
+            )
+          ),
         HEALTH_CHECK_TIMEOUT_MS
       );
 
@@ -98,7 +104,6 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
           signal: controller.signal
         });
 
-        // Only the HTTP status is needed; release the unread response stream.
         await response.body?.cancel();
 
         if (!response.ok) throw new Error(`Health check: ${response.status}`);

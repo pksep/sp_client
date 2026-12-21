@@ -259,6 +259,7 @@
   </YModal>
 </template>
 <script setup lang="ts">
+import { PdfPreview as YPdfPreview } from '@pksep/yui';
 /**
  * [TemplateDiscovery]:
  * /filebase

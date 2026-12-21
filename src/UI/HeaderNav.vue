@@ -1,7 +1,41 @@
 <template>
-  <header class="header" data-testid="Header">
-    <div></div>
-    <div class="header__user-menu" data-testid="Header-UserMenu">
+  <header class="header" :class="{ 'header--desktop': desktop }" data-testid="Header">
+    <img
+      alt="Smart Press"
+      class="header__app-icon"
+      :src="appIcon"
+      draggable="false"
+      width="20"
+      height="20"
+    />
+    <HeaderQuickAccess v-if="!windowOnly" />
+    <div
+      class="header__space"
+      :data-tauri-drag-region="desktop ? '' : undefined"
+    >
+      <HeaderResources v-if="desktop" class="header__resources" />
+    </div>
+    <button
+      v-if="
+        desktop && (updates.phase === 'ready' || updates.phase === 'installed')
+      "
+      aria-haspopup="dialog"
+      class="header__update"
+      data-testid="Header-Update"
+      type="button"
+      :aria-label="updateLabel"
+      :title="`${updateLabel} · Smart Press ${updates.version}`"
+      @click="updates.promptOpen = true"
+    >
+      <span class="header__update-label">{{ updateLabel }}</span>
+      <YIcon aria-hidden="true" class="header__update-icon" name="refresh" />
+    </button>
+    <HeaderFullscreen />
+    <div
+      v-if="!windowOnly"
+      class="header__user-menu"
+      data-testid="Header-UserMenu"
+    >
       <button
         aria-label="Открыть поддержку"
         class="header__icon"
@@ -12,6 +46,21 @@
       >
         <YIcon name="message" />
       </button>
+      <button
+        aria-haspopup="dialog"
+        aria-label="Системные сообщения"
+        class="header__icon notification"
+        data-testid="Header-UserMenu-Notification"
+        title="Системные сообщения"
+        type="button"
+        :aria-expanded="state.notificationModalOpen"
+        @click="state.notificationModalOpen = true"
+      >
+        <YIcon name="notification" />
+        <span v-if="inbox.unreadCount" class="notification__badge">
+          {{ inbox.unreadCount > 9 ? '9+' : inbox.unreadCount }}
+        </span>
+      </button>
       <YUserMenu
         class="header__profile"
         data-testid="Header-UserMenu-Block"
@@ -21,14 +70,19 @@
         @unmount-qr-auth="unmountQrAuth"
       />
     </div>
+    <DesktopWindowControls v-if="desktop" />
   </header>
-  <Teleport to="body">
+  <Teleport v-if="!windowOnly" to="body">
+    <NotificationModal
+      :open="state.notificationModalOpen"
+      @close="state.notificationModalOpen = false"
+    />
     <SupportChatModal
       v-if="state.supportOpened"
       :open="state.supportChatOpen"
       @close="state.supportChatOpen = false"
     />
-    <QrAuth
+    <QrAuth v-if="state.authQrModalOpen"
       data-testid="Header-QrAuth"
       :open="state.authQrModalOpen"
       :value="state.chatUrl"
@@ -37,14 +91,21 @@
   </Teleport>
 </template>
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed, defineAsyncComponent, reactive, watch } from 'vue';
+import HeaderResources from './HeaderResources.vue';
+import appIcon from '../../src-tauri/icons/64x64.png';
+import DesktopWindowControls from './DesktopWindowControls.vue';
+import HeaderFullscreen from './HeaderFullscreen.vue';
+import HeaderQuickAccess from './HeaderQuickAccess.vue';
+import { useDesktopUpdateStore } from '@/stores/desktop-update';
+import { isDesktopApp } from '@/utils/desktop';
 import { useAuthStore } from '@/stores/auth';
 import { useRouter } from 'vue-router';
 import i18n from '@/langs/config';
 import { $tt } from '@/utils/translate';
 import useFile from '@/extensions/file/use-file';
-import QrAuth from './QrAuth/QrAuth.vue';
-import SupportChatModal from '@/components/SupportChat/SupportChatModal.vue';
+import NotificationModal from '@/components/Notification/NotificationModal.vue';
+import { useSystemMessageInbox } from '@/stores/system-message-inbox';
 import { MenuTypeEnum } from '@pksep/yui';
 import { DEFAULT_AVATAR } from '@/utils/path';
 import {
@@ -52,11 +113,23 @@ import {
   isAdminRole
 } from '@/components/Users/constants/roles';
 
+defineProps<{ windowOnly?: boolean }>();
+
+const QrAuth = defineAsyncComponent(() => import('./QrAuth/QrAuth.vue'));
+const SupportChatModal = defineAsyncComponent(() => import('@/components/SupportChat/SupportChatModal.vue'));
+
+const desktop = isDesktopApp();
 const router = useRouter();
 const authStore = useAuthStore();
+const inbox = useSystemMessageInbox();
+const updates = useDesktopUpdateStore();
+const updateLabel = computed(() =>
+  updates.phase === 'installed' ? 'Перезапустить' : 'Обновить'
+);
 const { getLoadFile } = useFile();
 
 const state = reactive({
+  notificationModalOpen: false,
   supportOpened: false,
   supportChatOpen: false,
   authQrModalOpen: false,
@@ -75,6 +148,7 @@ const openSupport = (): void => {
 watch(
   () => authStore.getAuth?.id,
   (): void => {
+    state.notificationModalOpen = false;
     state.supportChatOpen = false;
     state.supportOpened = false;
   }
@@ -160,21 +234,26 @@ watch(
 
 <style scoped>
 .header {
-  min-width: 100vw;
-  height: 60px;
-  padding-block: 10px;
-  display: grid;
-  gap: 20px;
-  grid-template-columns: 1fr repeat(2, 1.3fr);
+  inset-inline: 0;
+  box-sizing: border-box;
+  height: var(--desktop-header-height, 40px);
+  padding-inline-start: 10px;
+  display: flex;
   align-items: center;
-  align-content: center;
   position: fixed;
   top: 0;
   box-shadow: 0 4px 10px 0 rgba(0, 0, 0, 0.05);
   z-index: 5;
   background-color: var(--white);
-  display: flex;
-  justify-content: space-between;
+}
+
+.header__space {
+  flex: 1 1 20px;
+  align-self: stretch;
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
 }
 
 .logo__text {
@@ -191,22 +270,51 @@ watch(
   display: block;
 }
 
+.header__app-icon {
+  flex: none;
+  margin-inline-end: 8px;
+}
+
 .header__user-menu {
   display: flex;
   justify-self: end;
   align-items: center;
   padding-right: 10px;
-  gap: 15px;
-  & :deep(.menu-yui-kit__avatar) {
-    --size-avatar: 20px;
-  }
+  gap: 8px;
 }
 
 .header__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
   color: var(--text-light-color);
   &.notification {
-    margin-right: 5px;
+    position: relative;
+    color: var(--text-disabled);
   }
+  &.notification:hover,
+  &.notification:focus-visible {
+    color: var(--text-brand);
+  }
+}
+
+.notification__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background-color: var(--text-link);
+  color: white;
+  font-size: 10px;
+  font-weight: bold;
+  min-width: 14px;
+  height: 14px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  border: 1.5px solid var(--surface-overlay);
 }
 
 .header__icon:hover,
@@ -233,13 +341,104 @@ button {
   z-index: 4;
 }
 
-@media screen and (width < 768px) {
+.header__update {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-inline: 4px 8px;
+  padding-inline: 10px;
+  border-radius: 5px;
+  background: var(--action-primary-bg);
+  color: var(--text-on-brand);
+  font-size: 12px;
+  font-weight: 600;
+}
+.header__update:is(:hover, :active) {
+  background: var(--action-primary-active-bg);
+}
+.header button:focus-visible {
+  outline: 2px solid var(--text-link, #407bff);
+  outline-offset: 1px;
+}
+
+.header__user-menu :deep(.menu-yui-kit .menu-yui-kit__heading) {
+  width: 154px;
+  height: 32px;
+  gap: 6px;
+  padding: 2px 4px;
+}
+.header__user-menu :deep(.menu-yui-kit__avatar) {
+  --size-avatar: 13px;
+}
+.header__update-icon {
+  display: none;
+}
+
+.header__profile :deep(.menu-yui-kit__name) {
+  font-size: 12px;
+}
+.header__profile :deep(.menu-yui-kit__role) {
+  font-size: 10px;
+}
+
+@media (max-width: 1080px) {
+  .header__user-menu :deep(.menu-yui-kit .menu-yui-kit__heading) {
+    width: auto;
+  }
+  .header__profile :deep(.menu-yui-kit__names) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 600px) {
   .header {
-    grid-template-columns: 1fr 1.3fr;
+    padding-inline-start: 4px;
+  }
+  .header__user-menu {
+    gap: 2px;
+    padding-right: 3px;
+  }
+  .header__space {
+    flex-basis: 0;
+  }
+  .header__update {
+    margin-inline: 2px;
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .header__update {
+    width: 26px;
+    justify-content: center;
+    padding: 0;
+  }
+  .header__update-label {
+    display: none;
+  }
+  .header__update-icon {
+    display: block;
+    width: 16px;
+    height: 16px;
   }
 }
 
-:deep(.header__profile .menu-yui-kit__avatar) {
-  --size-avatar: calc(20px);
+@media (max-width: 900px) {
+  :global(:root:has(.header--desktop)) {
+    --desktop-header-height: 58px;
+  }
+
+  .header--desktop {
+    padding-block-end: 18px;
+  }
+
+  .header__resources {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 2px;
+  }
 }
 </style>

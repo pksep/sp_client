@@ -8,31 +8,42 @@
         <!-- LEFT 40%: cycle panel or placeholder -->
         <div class="auto-mode__left">
           <div class="auto-mode__selector">
-            <YBaseFilter
-              v-model="selectedCycleFilterValue"
-              class="auto-mode__filter"
-              data-testid="AutoMode-CycleFilter"
-              default-option="Не выбрано"
-              title="Цикл:"
-              is-posible-to-clear
-              :options="cycleStore.cycleOptions"
-            />
-            <div
-              v-if="cycleStore.cycleStatus !== 'idle'"
-              class="auto-mode__status-row"
+            <button
+              class="auto-mode__emergency-stop"
+              data-testid="AutoMode-EmergencyStop"
+              type="button"
+              :disabled="emergencyButtonPending"
+              @click="pressEmergencyButton"
             >
+              Аварийный Стоп
+            </button>
+            <div class="auto-mode__cycle-controls">
+              <YBaseFilter
+                v-model="selectedCycleFilterValue"
+                class="auto-mode__filter"
+                data-testid="AutoMode-CycleFilter"
+                default-option="Не выбрано"
+                :title="testing ? 'Тестовый цикл:' : 'Цикл:'"
+                is-posible-to-clear
+                :options="cycleStore.cycleOptions"
+              />
               <div
-                class="auto-mode__status"
-                :class="stopRequestState ?? cycleStore.cycleStatus"
+                v-if="cycleStore.cycleStatus !== 'idle'"
+                class="auto-mode__status-row"
               >
-                <img
-                  class="auto-mode__status-icon"
-                  :alt="cycleStatusLabel"
-                  :src="cycleStatusIcon"
-                />
-                <span class="auto-mode__status-label">{{
-                  cycleStatusLabel
-                }}</span>
+                <div
+                  class="auto-mode__status"
+                  :class="stopRequestState ?? cycleStore.cycleStatus"
+                >
+                  <img
+                    class="auto-mode__status-icon"
+                    :alt="cycleStatusLabel"
+                    :src="cycleStatusIcon"
+                  />
+                  <span class="auto-mode__status-label">{{
+                    cycleStatusLabel
+                  }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -53,13 +64,21 @@
             :action-timers="cycleStore.actionTimers"
             :can-continue-paused-cycle="canContinuePausedCycle"
             :current-action-index="cycleStore.currentActionIndex"
+            :current-iteration="cycleStore.currentIteration"
+            :current-result-index="cycleStore.currentResultIndex"
+            :loop-iteration="cycleStore.loopIteration"
+            :loop-total="cycleStore.loopTotal"
+            :previous-action-timers="cycleStore.previousActionTimers"
             :cycle="cycleStore.selectedCycle"
             :cycle-status="cycleStore.cycleStatus"
-            :is-command-pending="isCycleCommandPending"
+            :is-command-pending="isCycleCommandPending || isSendingStop"
+            :is-start-disabled="!stopButtonReady"
+            :is-stop-pending="isSendingStop"
             :is-stop-selection-disabled="
               isCycleCommandPending || cycleStore.cycleStatus === 'running'
             "
             :is-stop-selection-mode="isStopSelectionMode"
+            :iteration-count="iterationCount"
             :result-actual-values="cycleStore.resultActualValues"
             :result-statuses="cycleStore.resultStatuses"
             :result-target-values="cycleStore.resultTargetValues"
@@ -67,6 +86,7 @@
             :selected-stop-cycle-action-id="selectedStopAtCycleActionId"
             :stop-request-state="stopRequestState"
             :total-elapsed="cycleStore.totalElapsed"
+            :total-iterations="cycleStore.totalIterations"
             @pause="pauseCycle"
             @select-stop-action="selectStopAction"
             @start="startCycle"
@@ -78,6 +98,10 @@
         <!-- RIGHT 60%: sensor dashboard -->
         <SensorDashboard
           v-model:layout="dashboardLayout"
+          :variables="opVarStore.allVariables"
+          :variables-loading="
+            isLoadingCycles && !opVarStore.allVariables.length
+          "
           show-live-gauge-values-outside-recording
           :recording-key="cycleStore.selectedCycle?.id ?? null"
           :recording-status="cycleStore.cycleStatus"
@@ -89,16 +113,20 @@
 
 <script setup lang="ts">
 import { ref, onBeforeUnmount, onMounted, watch, computed } from 'vue';
+import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import BasePage from '@/components/BasePage/BasePage.vue';
 import AutoModeCyclePanel from './components/AutoModeCyclePanel.vue';
 import SensorDashboard from '@/components/SensorDashboard/SensorDashboard.vue';
 import { useCycleStore } from '@/stores/cycle';
 import { useOperationVariableStore } from '@/stores/operation-variable';
 import { useCycleBroadcast } from '@/views/Production/ObserverMode/useCycleBroadcast';
+import type { ActionProgressEvent } from '@/api/cycle-socket';
 import { useCycleSocket } from './useCycleSocket';
 import useCyclesApi from '@/api/cycles';
 import useOperationsApi from '@/api/operations';
 import useVariablesApi from '@/api/variables';
+import serverApi from '@/utils/api/server-api';
+import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
 import {
   DashboardLayoutItem,
@@ -109,12 +137,23 @@ import processIcon from '@/assets/icons/process.svg';
 import pauseIcon from '@/assets/icons/pause.svg';
 import stopIcon from '@/assets/icons/stop.svg';
 import completedIcon from '@/assets/icons/completed.svg';
+import { isValidCycleIterationCount } from './cycle-iterations';
 
 defineOptions({
   name: 'AutoMode'
 });
 
+const route = useRoute();
 const cycleStore = useCycleStore();
+const requestedTest = route.query.testCycle;
+const testing = requestedTest !== undefined;
+const testId = typeof requestedTest === 'string' ? Number(requestedTest) : null;
+const keepCurrent =
+  cycleStore.cycleStatus === 'running' || cycleStore.cycleStatus === 'paused';
+const selectionReady = ref(keepCurrent);
+let disposed = false;
+
+if (!keepCurrent) cycleStore.selectCycle(null);
 const opVarStore = useOperationVariableStore();
 const cyclesApi = useCyclesApi();
 const operationsApi = useOperationsApi();
@@ -125,22 +164,104 @@ useCycleBroadcast('publisher');
 
 const canContinuePausedCycle = ref(false);
 const stopRequestState = ref<'pending' | 'unconfirmed' | null>(null);
-let confirmedStopCycleId: number | null = null;
+const isSendingStop = ref(false);
+const stopButtonReady = ref(false);
+let readinessRequest = 0;
+let lastReadinessWarning = '';
+
+async function checkStopButton(): Promise<void> {
+  const request = ++readinessRequest;
+  stopButtonReady.value = false;
+  let warning = '';
+
+  try {
+    const response = await serverApi.get('/stop-button/settings/readiness');
+    if (!response.ok) throw new Error();
+    const status = await response.json();
+    if (request !== readinessRequest) return;
+
+    stopButtonReady.value = status.ready === true;
+    if (!stopButtonReady.value) {
+      warning =
+        status.message ||
+        'Проверьте аварийные значения в настройках «Аварийный Стоп».';
+    }
+  } catch {
+    if (request !== readinessRequest) return;
+    warning =
+      'Не удалось проверить настройки кнопки «Аварийный Стоп». Запуск цикла заблокирован.';
+  }
+
+  if (warning && warning !== lastReadinessWarning)
+    showMessage('', warning, 'w');
+  lastReadinessWarning = warning;
+}
+
+const emergencyButtonPending = ref(false);
+const monitorMessages = useMonitorMessages();
+let stopSequence = 0;
+const iterationCount = ref(1);
+// Apply every reading in server order, with at most one render per frame for a burst.
+const pendingSteps: ActionProgressEvent[] = [];
+let frame: number | null = null;
+
+const flushSteps = (): void => {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = null;
+  for (const step of pendingSteps) cycleStore.applyActionProgress(step);
+  pendingSteps.length = 0;
+};
+
+const receiveAction = (event: ActionProgressEvent): void => {
+  if (event.cycleId !== cycleStore.selectedCycle?.id) return;
+
+  if (
+    event.status !== 'running' ||
+    (!event.currentStepType && !event.completedResults) ||
+    document.hidden
+  ) {
+    flushSteps();
+    cycleStore.applyActionProgress(event);
+    return;
+  }
+
+  pendingSteps.push(event);
+  if (frame === null) frame = requestAnimationFrame(flushSteps);
+};
+
 const cycleSocket = useCycleSocket({
   onCycleProgress: progress => {
-    if (progress.status === 'emergency') {
-      confirmedStopCycleId = progress.cycleId;
+    flushSteps();
+    if (
+      progress.cycleId === cycleStore.selectedCycle?.id &&
+      isValidCycleIterationCount(progress.totalIterations)
+    ) {
+      iterationCount.value = progress.totalIterations;
+    }
+
+    if (
+      (progress.status === 'emergency' || progress.status === 'error') &&
+      cycleStore.selectedCycle?.id === progress.cycleId
+    ) {
+      if (progress.message)
+        showMessage('Автоматический режим', progress.message, 'e');
+      else if (progress.status === 'error')
+        monitorMessages.record(
+          'Автоматический режим',
+          'Ошибка выполнения цикла «' + cycleStore.selectedCycle.name + '»'
+        );
     }
 
     if (
       cycleStore.selectedCycle?.id === progress.cycleId &&
       ['emergency', 'completed', 'error'].includes(progress.status)
     ) {
+      stopSequence += 1;
       stopRequestState.value = null;
     }
 
     if (progress.status === 'paused') {
-      canContinuePausedCycle.value = Boolean(progress.currentActionId);
+      canContinuePausedCycle.value = progress.currentActionId != null;
     }
 
     if (
@@ -151,9 +272,20 @@ const cycleSocket = useCycleSocket({
 
     cycleStore.applyCycleProgress(progress);
   },
-  onActionProgress: progress => cycleStore.applyActionProgress(progress),
-  onError: message => showMessage('', message, 'e'),
-  onPhysicalControlAvailable: () => syncPhysicalBinding()
+  onActionProgress: progress => {
+    if (
+      progress.status === 'error' &&
+      cycleStore.selectedCycle?.id === progress.cycleId
+    )
+      monitorMessages.record('Ошибка действия', progress.actionName);
+    receiveAction(progress);
+  },
+  onError: message => showMessage('Автоматический режим', message, 'e'),
+  onPhysicalControlAvailable: () => syncPhysicalBinding(),
+  onEmergencyButton: result => {
+    if (!result.success && !emergencyButtonPending.value)
+      showMessage('Аварийный Стоп', result.message, 'e');
+  }
 });
 
 const STATUS_MAP: Record<string, { label: string; icon: string }> = {
@@ -167,6 +299,10 @@ const STATUS_MAP: Record<string, { label: string; icon: string }> = {
 const cycleStatusLabel = computed(() => {
   if (stopRequestState.value === 'pending') return 'ОСТАНОВКА…';
   if (stopRequestState.value === 'unconfirmed') return 'НЕТ ПОДТВЕРЖДЕНИЯ';
+
+  if (cycleStore.selectedCycle?.isTest && cycleStore.cycleStatus === 'error') {
+    return 'АВАРИЯ · ТЕСТ НЕ ПРОЙДЕН';
+  }
 
   return STATUS_MAP[cycleStore.cycleStatus]?.label || '';
 });
@@ -182,6 +318,26 @@ const STORAGE_KEY = 'am-dashboard-layout-v1';
 const SELECTED_CYCLE_STORAGE_KEY = 'am-selected-cycle-id-v1';
 const isLoadingCycles = ref(false);
 const isCycleCommandPending = ref(false);
+onBeforeRouteLeave(to => {
+  if (to.meta.workMode !== 'manual') return true;
+  if (
+    isCycleCommandPending.value ||
+    isSendingStop.value ||
+    stopRequestState.value ||
+    cycleStore.cycleStatus === 'running' ||
+    cycleStore.cycleStatus === 'paused'
+  ) {
+    showMessage(
+      '',
+      'Перед переходом в ручной режим дождитесь завершения цикла',
+      'w'
+    );
+    return false;
+  }
+
+  return true;
+});
+
 const isStopSelectionMode = ref(false);
 const selectedStopAtCycleActionId = ref<string | undefined>();
 const dashboardLayout = ref<DashboardLayoutItem[]>([]);
@@ -208,9 +364,16 @@ const syncPhysicalBinding = (): void => {
   physicalBindingSync = physicalBindingSync
     .catch((): void => undefined)
     .then(async (): Promise<void> => {
-      if (!cycleSocket.isConnected.value) return;
+      if (disposed || !selectionReady.value || !cycleSocket.isConnected.value)
+        return;
 
-      const cycleId = cycleStore.selectedCycle?.id;
+      const selected = cycleStore.selectedCycle;
+      if (selected?.isTest && cycleStore.cycleStatus === 'idle') return;
+
+      const endedTest =
+        selected?.isTest &&
+        !['running', 'paused'].includes(cycleStore.cycleStatus);
+      const cycleId = endedTest ? null : selected?.id;
       const response = cycleId
         ? await cycleSocket.bindPhysicalControl(
             cycleId,
@@ -218,11 +381,17 @@ const syncPhysicalBinding = (): void => {
           )
         : await cycleSocket.unbindPhysicalControl();
 
-      if (!response.success) {
+      if (!disposed && !response.success) {
+        monitorMessages.record('Физический пульт', response.message);
         console.warn('[PhysicalControl]', response.message);
       }
     })
     .catch((error: unknown): void => {
+      if (!disposed)
+        monitorMessages.record(
+          'Физический пульт',
+          getErrorMessage(error, 'Не удалось подключить пульт')
+        );
       console.warn('[PhysicalControl]', error);
     });
 };
@@ -231,6 +400,8 @@ watch(
   [
     () => cycleStore.selectedCycle?.id ?? null,
     cycleSocket.isConnected,
+    selectionReady,
+    () => cycleStore.selectedCycle?.isTest && cycleStore.cycleStatus,
     () => selectedScheduleIds.value.join(',')
   ],
   syncPhysicalBinding,
@@ -287,9 +458,18 @@ const selectStopAction = (cycleActionId: string | undefined): void => {
   isStopSelectionMode.value = true;
 };
 
-const startCycle = async () => {
+const startCycle = async (): Promise<void> => {
   const cycle = cycleStore.selectedCycle;
-  if (!cycle || isCycleCommandPending.value) return;
+  if (!cycle || !stopButtonReady.value || isCycleCommandPending.value) return;
+
+  if (!isValidCycleIterationCount(iterationCount.value)) {
+    showMessage(
+      '',
+      'Количество повторов должно быть целым числом больше 0',
+      'e'
+    );
+    return;
+  }
 
   const shouldResetProgress =
     cycleStore.cycleStatus === 'completed' ||
@@ -301,6 +481,7 @@ const startCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
+    const sequence = stopSequence;
     if (shouldResetProgress) {
       cycleStore.resetCycleProgress();
       canContinuePausedCycle.value = false;
@@ -315,13 +496,16 @@ const startCycle = async () => {
           };
     const response = shouldContinuePausedCycle
       ? await cycleSocket.continueCycle(cycle.id, commandOptions)
-      : await cycleSocket.startCycle(cycle.id, commandOptions);
+      : await cycleSocket.startCycle(cycle.id, {
+          ...commandOptions,
+          iterationCount: iterationCount.value
+        });
     const fallbackMessage = shouldContinuePausedCycle
       ? 'Не удалось продолжить цикл'
       : 'Не удалось запустить цикл';
 
     ensureCycleCommandSuccess(response, fallbackMessage);
-    cycleStore.startCycle();
+    if (sequence === stopSequence) cycleStore.startCycle();
   } catch (error) {
     showMessage(
       '',
@@ -345,9 +529,12 @@ const pauseCycle = async () => {
   isCycleCommandPending.value = true;
 
   try {
+    const sequence = stopSequence;
     const response = await cycleSocket.pauseCycle(cycle.id);
+    if (sequence !== stopSequence) return;
     ensureCycleCommandSuccess(response, 'Не удалось поставить цикл на паузу');
     canContinuePausedCycle.value = false;
+    flushSteps();
     cycleStore.pauseCycle();
   } catch (error) {
     showMessage(
@@ -360,19 +547,32 @@ const pauseCycle = async () => {
   }
 };
 
-const stopCycle = async () => {
-  const cycle = cycleStore.selectedCycle;
-  if (
-    !cycle ||
-    isCycleCommandPending.value ||
-    !['running', 'paused'].includes(cycleStore.cycleStatus)
-  ) {
-    return;
-  }
+async function pressEmergencyButton(): Promise<void> {
+  if (emergencyButtonPending.value) return;
 
-  isCycleCommandPending.value = true;
+  stopSequence += 1;
+  emergencyButtonPending.value = true;
+  try {
+    const response = await cycleSocket.pressEmergencyButton();
+    if (!response.success) showMessage('Аварийный Стоп', response.message, 'e');
+  } catch {
+    showMessage(
+      'Аварийный Стоп',
+      'Нет подтверждения аварийной остановки. Проверьте оборудование.',
+      'e'
+    );
+  } finally {
+    emergencyButtonPending.value = false;
+  }
+}
+
+const stopCycle = async (): Promise<void> => {
+  const cycle = cycleStore.selectedCycle;
+  if (!cycle || isSendingStop.value) return;
+
+  stopSequence += 1;
+  isSendingStop.value = true;
   stopRequestState.value = 'pending';
-  confirmedStopCycleId = null;
   let hasCommandResponse = false;
 
   try {
@@ -380,20 +580,12 @@ const stopCycle = async () => {
     hasCommandResponse = true;
     ensureCycleCommandSuccess(response, 'Не удалось остановить цикл');
     canContinuePausedCycle.value = false;
+    flushSteps();
     if (cycleStore.selectedCycle?.id === cycle.id) cycleStore.stopCycle();
     stopRequestState.value = null;
   } catch (error) {
-    if (confirmedStopCycleId === cycle.id) {
-      stopRequestState.value = null;
-      return;
-    }
-
-    stopRequestState.value =
-      !hasCommandResponse &&
-      cycleStore.selectedCycle?.id === cycle.id &&
-      cycleStore.cycleStatus === 'running'
-        ? 'unconfirmed'
-        : null;
+    if (cycleStore.selectedCycle?.id === cycle.id)
+      stopRequestState.value = 'unconfirmed';
     showMessage(
       '',
       hasCommandResponse
@@ -402,11 +594,11 @@ const stopCycle = async () => {
       'e'
     );
   } finally {
-    isCycleCommandPending.value = false;
+    isSendingStop.value = false;
   }
 };
 
-const loadAutoModeData = async () => {
+const loadAutoModeData = async (): Promise<void> => {
   if (isLoadingCycles.value) return;
 
   isLoadingCycles.value = true;
@@ -418,13 +610,19 @@ const loadAutoModeData = async () => {
     const operations = await operationsApi.fetchOperations();
     opVarStore.setOperations(operations);
 
-    const cycles = await cyclesApi.fetchCycles(operations);
-    cycleStore.setCycles(cycles);
+    if (keepCurrent) return;
+
+    const cycles = await cyclesApi.fetchCycles(operations, false, testing);
+    if (!disposed) cycleStore.setCycles(cycles);
   } catch (error) {
+    if (disposed) return;
+
     opVarStore.setVariables([]);
     opVarStore.setOperations([]);
-    cycleStore.setCycles([]);
-    cycleStore.selectCycle(null);
+    if (!keepCurrent) {
+      cycleStore.setCycles([]);
+      cycleStore.selectCycle(null);
+    }
     showMessage(
       '',
       getErrorMessage(
@@ -517,6 +715,11 @@ const restoreDashboardLayout = async (): Promise<void> => {
     lastSavedDashboardLayout = JSON.stringify(serverLayout);
     dashboardLayout.value = serverLayout.length ? serverLayout : localLayout;
   } catch (error) {
+    if (!disposed)
+      monitorMessages.record(
+        'Автоматический режим',
+        'Не удалось загрузить расположение графиков'
+      );
     console.error('[AutoMode] Dashboard layout load failed', error);
     dashboardLayout.value = localLayout;
   } finally {
@@ -525,7 +728,23 @@ const restoreDashboardLayout = async (): Promise<void> => {
   }
 };
 
-const restoreSelectedCycle = () => {
+const restoreSelectedCycle = (): void => {
+  if (keepCurrent) {
+    if (testing && cycleStore.selectedCycle?.id !== testId) {
+      showMessage('', 'Сначала завершите текущий цикл', 'w');
+    }
+    return;
+  }
+
+  if (testing) {
+    const selected = cycleStore.activeCycles.find(
+      cycle => cycle.isTest && cycle.id === testId
+    );
+    cycleStore.selectCycle(selected?.id ?? null);
+    if (!selected) showMessage('', 'Тестовый цикл недоступен', 'w');
+    return;
+  }
+
   const savedCycleId = localStorage.getItem(SELECTED_CYCLE_STORAGE_KEY);
   if (!savedCycleId) {
     cycleStore.selectCycle(cycleStore.activeCycles[0]?.id ?? null);
@@ -551,16 +770,29 @@ const restoreSelectedCycle = () => {
   cycleStore.selectCycle(cycleId);
 };
 
-onMounted(async () => {
+onMounted(async (): Promise<void> => {
+  void checkStopButton();
+  window.addEventListener('focus', checkStopButton);
   await Promise.all([loadAutoModeData(), restoreDashboardLayout()]);
+  if (disposed) return;
+
   restoreSelectedCycle();
+  selectionReady.value = true;
 });
 
 watch(dashboardLayout, newVal => persistDashboardLayout(newVal), {
   deep: true
 });
 
+watch(cycleSocket.isConnected, connected => {
+  if (connected) void checkStopButton();
+});
+
 onBeforeUnmount(() => {
+  flushSteps();
+  disposed = true;
+  readinessRequest++;
+  window.removeEventListener('focus', checkStopButton);
   if (dashboardLayoutSaveTimer !== null) {
     clearTimeout(dashboardLayoutSaveTimer);
     dashboardLayoutSaveTimer = null;
@@ -575,26 +807,51 @@ onBeforeUnmount(() => {
   }
 });
 
+// Раскладка может восстановиться раньше подключения. После подключения отправляем
+// только актуальный выбор графиков. Команды управления повторно не отправляем.
 watch(
-  () => selectedScheduleIds.value.join(','),
-  (): void => {
+  [
+    cycleSocket.isConnected,
+    isDashboardLayoutRestored,
+    selectionReady,
+    () => selectedScheduleIds.value.join(',')
+  ],
+  ([connected, restored, ready], _old, onCleanup): void => {
     const cycleId = cycleStore.selectedCycle?.id;
-    if (!cycleId || cycleStore.cycleStatus !== 'running') return;
+    if (
+      !connected ||
+      !restored ||
+      !ready ||
+      !cycleId ||
+      cycleStore.cycleStatus !== 'running'
+    )
+      return;
+
+    let cancelled = false;
+    onCleanup(() => {
+      cancelled = true;
+    });
+
+    const report = (message: string): void => {
+      if (
+        !cancelled &&
+        !disposed &&
+        cycleSocket.isConnected.value &&
+        cycleId === cycleStore.selectedCycle?.id &&
+        cycleStore.cycleStatus === 'running'
+      ) {
+        showMessage('Запись графиков', message, 'e');
+      }
+    };
 
     void cycleSocket
       .updateChartSelection(cycleId, selectedScheduleIds.value)
       .then(response => {
-        if (!response.success) {
-          showMessage('', response.message, 'e');
-        }
+        if (!response.success) report(response.message);
       })
-      .catch(error => {
-        showMessage(
-          '',
-          getErrorMessage(error, 'Не удалось обновить запись графиков'),
-          'e'
-        );
-      });
+      .catch(error =>
+        report(getErrorMessage(error, 'Не удалось обновить запись графиков'))
+      );
   }
 );
 
@@ -604,6 +861,8 @@ watch(
     clearStopSelection();
     canContinuePausedCycle.value = false;
     stopRequestState.value = null;
+    iterationCount.value = 1;
+    if (testing || cycleStore.selectedCycle?.isTest) return;
 
     if (cycleId === null) {
       localStorage.removeItem(SELECTED_CYCLE_STORAGE_KEY);
@@ -632,16 +891,47 @@ watch(
 }
 
 .auto-mode__selector {
+  --cycle-selector-height: 48px;
   display: flex;
-  justify-content: space-between;
-  align-items: stretch;
-  gap: 16px;
   flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px 16px;
   margin-bottom: 12px;
 }
 
+.auto-mode__cycle-controls {
+  display: contents;
+}
+
+.auto-mode__emergency-stop,
+.auto-mode__filter,
+.auto-mode__filter :deep(.filter__header) {
+  align-self: flex-start;
+  box-sizing: border-box;
+  height: var(--cycle-selector-height);
+  min-height: var(--cycle-selector-height);
+}
+
+.auto-mode__emergency-stop {
+  white-space: nowrap;
+  background: #2455a4;
+  color: #fff;
+  border: 0;
+  border-radius: 4px;
+  padding: 8px 14px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auto-mode__emergency-stop:enabled:is(:hover, :active) {
+  background: #173e80;
+}
+
 .auto-mode__filter {
-  width: 220px;
+  flex: 1 1 200px;
+  min-width: 0;
+  max-width: min(360px, 100%);
 }
 
 .auto-mode__status-row {
@@ -774,7 +1064,7 @@ watch(
   }
 
   .auto-mode__filter {
-    width: min(100%, 320px);
+    max-width: min(100%, 320px);
   }
 }
 </style>

@@ -48,7 +48,7 @@
                 <YTableRowNew
                   v-for="(configuration, index) in filteredConfigurations"
                   :key="configuration.id"
-                  class="manual-mode-configurations-page__row"
+                  class="manual-mode-configurations-page__row settings-record-row"
                   :class="{
                     'manual-mode-configurations-page__row_active':
                       selectedConfigurationId === configuration.id
@@ -260,7 +260,6 @@ const selectConfiguration = (id: number): void => {
 const openSelectedConfiguration = async (): Promise<void> => {
   if (selectedConfigurationId.value === null) return;
 
-  blocksStore.selectConfiguration(selectedConfigurationId.value);
   await router.push({
     name: 'manual-mode-editor',
     params: { configurationId: selectedConfigurationId.value }

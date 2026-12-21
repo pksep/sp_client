@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import { ConflictError } from '@pksep/reqi';
 import {
   createRouter,
   createWebHistory,
@@ -7,12 +8,14 @@ import {
 } from 'vue-router';
 import { routes } from '@/router/routes';
 import { isAuth } from '@/router/modules/auth';
+import { isManualEntryRequested } from '@/router/modules/manual-entry';
 import { RouterSseEvents } from '@/router/modules/sse';
 import { useAuthStore } from '@/stores/auth';
 import { isWorkMode } from '@/stores/system-settings';
 import useJournalsApi from '@/api/journals';
 import type { ProductionJournalMode } from '@/api/journals';
 import { showMessage } from '@/utils';
+import { SESSION_EXPIRED_EVENT } from '@/utils/api/server-session';
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -33,56 +36,90 @@ let modeSessionTransition: Promise<void> = Promise.resolve();
 let refreshPending = false;
 let pageUnloading = false;
 
-const syncModeSession = (refresh: boolean): Promise<void> => {
+const syncModeSession = (
+  nextMode: ProductionJournalMode | null,
+  refresh = false,
+  onEntry?: (manualEntryKey?: string) => void
+): Promise<void> => {
   const transition = modeSessionTransition.then(async (): Promise<void> => {
-    if (pageUnloading) return;
+    if (pageUnloading || (refresh && requestedMode !== nextMode)) return;
 
-    const nextMode = requestedMode;
-    const previous = activeWorkModeSession;
-    if (previous && previous.mode !== nextMode) {
+    if (!nextMode) {
+      const previous = activeWorkModeSession;
+      activeWorkModeSession = null;
+      requestedMode = null;
+      if (!previous) return;
+
       try {
         await journalsApi.recordModeExit(previous.mode, previous.id);
-        activeWorkModeSession = null;
       } catch (error) {
         console.error('Не удалось зафиксировать выход из режима', error);
       }
+      return;
     }
 
-    if (!nextMode || pageUnloading || (!refresh && previous?.mode === nextMode))
-      return;
-
-    const session = await journalsApi.recordModeEntry(nextMode);
-    if (!session) return;
+    // Сервер закрывает прежний режим этой вкладки только после подтверждения нового.
+    const session = await journalsApi.recordModeEntry(nextMode, Boolean(onEntry));
+    if (!session?.id) throw new Error('Вход в режим не подтверждён');
 
     if (pageUnloading) {
       journalsApi.recordModeExitOnUnload(nextMode, session.id);
       return;
     }
 
+    requestedMode = nextMode;
     activeWorkModeSession = { id: session.id, mode: nextMode };
+    onEntry?.(session.manualEntryKey);
   });
 
-  modeSessionTransition = transition.catch(error => {
-    console.error('Не удалось подтвердить сеанс рабочего режима', error);
-  });
+  modeSessionTransition = transition.catch((): void => undefined);
 
   return transition;
 };
 
-const transitionWorkMode = async (
-  nextMode: ProductionJournalMode | null
-): Promise<void> => {
-  requestedMode = nextMode;
-
-  try {
-    await syncModeSession(false);
-  } catch {
-    showMessage('', 'Не удалось начать запись работы в режиме', 'e');
-  }
-};
-
 export const closeActiveWorkModeSession = (): Promise<void> =>
-  transitionWorkMode(null);
+  syncModeSession(null);
+
+function notifyModeUnavailable(error?: unknown): void {
+  if (error instanceof ConflictError) {
+    showMessage('', error.message, 'w');
+    return;
+  }
+
+  showMessage(
+    '',
+    'Не удалось проверить доступ к режиму. Повторите попытку.',
+    'e'
+  );
+}
+
+function denyModeEntry(
+  from: RouteLocationNormalized,
+  error?: unknown
+): false | '/' {
+  if (from.matched.length) {
+    notifyModeUnavailable(error);
+    return false;
+  }
+
+  // При прямой ссылке показываем сообщение после очистки уведомлений на главной.
+  void router.isReady().then(() => notifyModeUnavailable(error));
+
+  return '/';
+}
+
+window.addEventListener(SESSION_EXPIRED_EVENT, async (): Promise<void> => {
+  activeWorkModeSession = null;
+  requestedMode = null;
+
+  const route = router.currentRoute.value;
+  if (route.path !== '/') {
+    sessionStorage.setItem('redirectUrl', route.fullPath);
+    await router.replace('/');
+  }
+
+  showMessage('', 'Сеанс завершён. Войдите снова.', 'w');
+});
 
 const refreshWorkMode = async (): Promise<void> => {
   if (
@@ -94,10 +131,21 @@ const refreshWorkMode = async (): Promise<void> => {
 
   refreshPending = true;
 
+  const mode = requestedMode;
+
   try {
-    await syncModeSession(true);
-  } catch {
-    // Соединение с сервером проверяется отдельно, регистрация повторится.
+    await syncModeSession(mode, true);
+  } catch (error) {
+    if (
+      error instanceof ConflictError &&
+      mode === requestedMode &&
+      !pageUnloading
+    ) {
+      activeWorkModeSession = null;
+      requestedMode = null;
+      await router.replace('/');
+      notifyModeUnavailable(error);
+    }
   } finally {
     refreshPending = false;
   }
@@ -138,7 +186,6 @@ router.beforeEach(async (to, from) => {
   }
 
   try {
-    routerSseEvents.setStore();
     routerSseEvents.removeListeners();
 
     const redirect = to.query.redirect as string | undefined;
@@ -151,16 +198,10 @@ router.beforeEach(async (to, from) => {
 
     const authorization = await isAuth(to, from);
 
-    const nextMode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
     if (authorization === 'unavailable') {
-      requestedMode = nextMode;
-      return true;
-    }
+      if (!isWorkMode(to.meta.workMode)) return true;
 
-    if (authorization === true) {
-      await transitionWorkMode(nextMode);
-    } else {
-      await transitionWorkMode(null);
+      return denyModeEntry(from);
     }
 
     return authorization;
@@ -172,6 +213,24 @@ router.beforeEach(async (to, from) => {
       'e'
     );
     return false;
+  }
+});
+
+router.beforeResolve(async (to, from) => {
+  const mode = isWorkMode(to.meta.workMode) ? to.meta.workMode : null;
+
+  try {
+    if (mode === 'manual' && isManualEntryRequested(from)) {
+      await syncModeSession(mode, false, key => {
+        to.meta.manualEntryKey = key ?? null;
+      });
+    } else {
+      await syncModeSession(mode);
+    }
+
+    return true;
+  } catch (error) {
+    return denyModeEntry(from, error);
   }
 });
 

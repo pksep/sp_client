@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<Props>(), {
 const STATUS_MAP: Record<CycleStatus, { label: string; icon: string }> = {
   idle: { label: 'В ожидании', icon: pendingIcon },
   running: { label: 'В работе', icon: processIcon },
+  timeout: { label: 'Время истекло', icon: pendingIcon },
   paused: { label: 'Пауза', icon: pauseIcon },
   error: { label: 'Авария', icon: stopIcon },
   completed: { label: 'Выполнено', icon: completedIcon }

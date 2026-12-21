@@ -36,7 +36,7 @@
                 <YTableRowNew
                   v-for="(schedule, index) in filteredSchedules"
                   :key="schedule.id"
-                  class="schedules-page__row"
+                  class="schedules-page__row settings-record-row"
                   :class="{
                     'schedules-page__row_active':
                       selectedScheduleId === schedule.id

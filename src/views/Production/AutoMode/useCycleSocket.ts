@@ -15,10 +15,12 @@ interface UseCycleSocketOptions {
   onActionProgress: (progress: ActionProgressEvent) => void;
   onError?: (message: string) => void;
   onPhysicalControlAvailable?: () => void;
+  onEmergencyButton: (response: CycleSocketCommandResponse) => void;
 }
 
 interface UseCycleSocketResult {
   isConnected: Ref<boolean>;
+  pressEmergencyButton: () => Promise<CycleSocketCommandResponse>;
   startCycle: (
     cycleId: number,
     options?: CycleSocketStartOptions
@@ -41,6 +43,7 @@ interface UseCycleSocketResult {
 }
 
 type CycleSocketCommand =
+  | { event: 'equipment:emergency-stop'; payload: Record<string, never> }
   | {
       event: 'cycle:start';
       payload: CycleSocketStartPayload;
@@ -81,12 +84,60 @@ export const useCycleSocket = (
 ): UseCycleSocketResult => {
   const isConnected = ref(false);
   let socket: Socket | null = null;
+  let connectionFailed = false;
+
+  function reportDisconnect(message: string): void {
+    isConnected.value = false;
+    if (connectionFailed || !socket) return;
+
+    connectionFailed = true;
+    options.onError?.(message);
+  }
+
+  const lastAction = new Map<number, ActionProgressEvent>();
+
+  function reportAction(progress: ActionProgressEvent): void {
+    if (progress.status === 'error') {
+      console.error('Ошибка действия цикла', {
+        previous: lastAction.get(progress.cycleId),
+        progress
+      });
+    } else {
+      lastAction.set(progress.cycleId, progress);
+    }
+    options.onActionProgress(progress);
+  }
+
+  function reportCycle(progress: CycleProgressEvent): void {
+    if (progress.status === 'emergency' || progress.status === 'error') {
+      console.error('Авария цикла', {
+        previous: lastAction.get(progress.cycleId),
+        progress
+      });
+    }
+    if (['completed', 'error', 'emergency'].includes(progress.status))
+      lastAction.delete(progress.cycleId);
+    options.onCycleProgress(progress);
+  }
+
+  function reportEmergencyButton(response: CycleSocketCommandResponse): void {
+    if (!response.success)
+      console.error('Ошибка аварийного останова', response.message);
+    options.onEmergencyButton(response);
+  }
 
   const emitCommand = (
     command: CycleSocketCommand
   ): Promise<CycleSocketCommandResponse> => {
+    const context = {
+      event: command.event,
+      cycleId:
+        'cycleId' in command.payload ? command.payload.cycleId : undefined
+    };
+    const started = Date.now();
     return new Promise((resolve, reject) => {
       if (!socket?.connected) {
+        console.error('Команда не отправлена, нет соединения', context);
         reject(new Error('Нет соединения с сервером циклов'));
         return;
       }
@@ -98,10 +149,20 @@ export const useCycleSocket = (
           command.payload,
           (error: Error | null, response: CycleSocketCommandResponse) => {
             if (error) {
+              console.error('Подтверждение команды не получено', {
+                ...context,
+                durationMs: Date.now() - started,
+                error
+              });
               reject(error);
               return;
             }
 
+            if (response?.success === false)
+              console.error('Сервер отклонил команду', {
+                ...context,
+                message: response.message
+              });
             resolve(response);
           }
         );
@@ -189,20 +250,22 @@ export const useCycleSocket = (
     socket = createCycleSocket();
 
     socket.on('connect', () => {
+      connectionFailed = false;
       isConnected.value = true;
     });
 
-    socket.on('disconnect', () => {
-      isConnected.value = false;
-    });
+    socket.on('disconnect', () =>
+      reportDisconnect('Потеряно соединение с сервером циклов')
+    );
+    socket.on('connect_error', error =>
+      reportDisconnect(
+        'Не удалось подключиться к серверу циклов. ' + error.message
+      )
+    );
 
-    socket.on('connect_error', error => {
-      isConnected.value = false;
-      options.onError?.(error.message || 'Не удалось подключиться к сокету');
-    });
-
-    socket.on('cycle:progress', options.onCycleProgress);
-    socket.on('action:progress', options.onActionProgress);
+    socket.on('equipment:emergency-stop-result', reportEmergencyButton);
+    socket.on('cycle:progress', reportCycle);
+    socket.on('action:progress', reportAction);
     if (options.onPhysicalControlAvailable) {
       socket.on(
         'physical-control:available',
@@ -213,8 +276,12 @@ export const useCycleSocket = (
   });
 
   onBeforeUnmount(() => {
-    socket?.off('cycle:progress', options.onCycleProgress);
-    socket?.off('action:progress', options.onActionProgress);
+    socket?.off('connect');
+    socket?.off('disconnect');
+    socket?.off('connect_error');
+    socket?.off('equipment:emergency-stop-result', reportEmergencyButton);
+    socket?.off('cycle:progress', reportCycle);
+    socket?.off('action:progress', reportAction);
     if (options.onPhysicalControlAvailable) {
       socket?.off(
         'physical-control:available',
@@ -232,6 +299,8 @@ export const useCycleSocket = (
     continueCycle,
     pauseCycle,
     emergencyStopCycle,
+    pressEmergencyButton: () =>
+      emitCommand({ event: 'equipment:emergency-stop', payload: {} }),
     updateChartSelection,
     bindPhysicalControl,
     unbindPhysicalControl

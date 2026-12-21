@@ -6,19 +6,20 @@
   "build": {
     "beforeDevCommand": "bun run start:dev:tauri",
     "beforeBuildCommand": "bun run build",
-    "devUrl": "http://127.0.0.1:8080",
+    "devUrl": "http://127.0.0.1:1420",
     "frontendDist": "../build"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "Smart Press",
         "width": 1440,
         "height": 900,
-        "minWidth": 1024,
-        "minHeight": 720,
-        "resizable": true,
-        "fullscreen": false
+        "maximized": true,
+        "decorations": false,
+        "backgroundColor": "#ffffff",
+        "devtools": false
       }
     ],
     "security": {
@@ -27,6 +28,14 @@
   },
   "bundle": {
     "active": true,
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "targets": "all"
+  },
+  "plugins": {
+    "updater": {
+      "windows": { "installMode": "quiet" },
+      "endpoints": ["https://github.com/pksep/sp_client/releases/latest/download/latest.json"],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc3QjQ0QzhBNEE3REZDOTYKUldTVy9IMUtpa3kwZDZzK0FLblBJTjdaY1owMFpNbXFFUUxHNEdMcFhNYUcwaXJ3SFdaYnAycGUK"
+    }
   }
 }

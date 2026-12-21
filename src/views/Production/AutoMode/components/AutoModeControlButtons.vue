@@ -6,7 +6,7 @@
       data-testid="AutoModeControlButtons-Start"
       size="small"
       type="primary"
-      :disabled="isCommandPending || cycleStatus === 'running'"
+      :disabled="isStartDisabled || isCommandPending || cycleStatus === 'running'"
       @click="emit('start')"
     >
       <template #left-icon>
@@ -65,10 +65,9 @@
       data-testid="AutoModeControlButtons-Stop"
       size="small"
       :disabled="
-        isCommandPending ||
-        cycleStatus === 'idle' ||
-        cycleStatus === 'completed' ||
-        cycleStatus === 'error'
+        isStopPending ||
+        (!isCommandPending &&
+          (cycleStatus === 'idle' || cycleStatus === 'completed'))
       "
       @click="emit('stop')"
     >
@@ -105,7 +104,9 @@ import type { CycleStatus } from '@/stores/interfaces/cycle';
 
 const props = defineProps<{
   cycleStatus: CycleStatus;
+  isStartDisabled: boolean;
   isCommandPending?: boolean;
+  isStopPending?: boolean;
   canContinuePausedCycle?: boolean;
   hasStopSelection?: boolean;
 }>();

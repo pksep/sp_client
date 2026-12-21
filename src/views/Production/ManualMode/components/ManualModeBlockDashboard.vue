@@ -447,6 +447,7 @@
                   :system-watch-values="getRuntimeSystemWatchValues(item.i)"
                   :toggle-values="getRuntimeToggleValues(item.i)"
                   :variable-units="variableUnits"
+                  :last-watch-values="lastWatchValues[item.i]"
                   :watch-values="getRuntimeWatchValues(item.i)"
                   @delete-control="
                     controlId =>
@@ -571,7 +572,18 @@
         <div class="operations-modal__label">
           {{ controlValueEditModal.label }}
         </div>
+        <OperationValueInput
+          v-if="controlValueEditModal.controlType === 'numberInput' && !controlValueEditModal.systemBinding"
+          v-model="controlValueEditModal.value"
+          class="mm-dashboard__value-field"
+          data-testid="ManualMode-EditNumber"
+          optional
+          :min="controlValueEditModal.min ?? -Infinity"
+          @clear="controlValueEditModal.value = undefined"
+          @keydown.enter="handleNumberInputEnter($event, confirmControlValueEdit)"
+        />
         <YInputNumber
+          v-else
           v-model="controlValueEditModal.value"
           class="minor table-input operations-modal__value-input"
           size="small"
@@ -655,6 +667,7 @@ import {
 import alarmClockSound from '@/assets/audio/alarm-clock.ogg';
 import timerSound from '@/assets/audio/timer.ogg';
 import ModalConfirm from '@/UI/ModalConfirm.vue';
+import OperationValueInput from '@/views/Settings/components/OperationValueInput.vue';
 import OnOffSwitch from '@/UI/OnOffSwitch/OnOffSwitch.vue';
 import MmAirBlock from './blocks/MmAirBlock.vue';
 import MmControlBlock from './blocks/MmControlBlock.vue';
@@ -726,6 +739,7 @@ const props = withDefaults(
     };
     layout: LayoutItem[];
     editable?: boolean;
+    entryError?: string;
     showCanvasBackground?: boolean;
     workspaceColumns?: number;
     saveVisible?: boolean;
@@ -784,6 +798,7 @@ const emit = defineEmits<{
   (e: 'save'): void;
   (e: 'create-configuration'): void;
   (e: 'update:selectedConfigurationId', value: string): void;
+  (e: 'number-written', configurationId: number, value: ManualModeControlValuePayload): void;
   (e: 'stop'): void;
   (e: 'up'): void;
   (e: 'down'): void;
@@ -924,7 +939,7 @@ const widgetResizeObserver = new ResizeObserver(entries => {
       ? entry.borderBoxSize[0]?.blockSize
       : entry.borderBoxSize?.blockSize;
 
-    syncItemHeight(id, getMeasuredWidgetHeight(element, borderBoxHeight));
+    syncItemHeight(id, element, borderBoxHeight);
   }
 });
 
@@ -993,13 +1008,20 @@ const runtimeNumberValues = reactive<Record<string, Record<number, number>>>(
 const runtimeWatchValues = reactive<
   Record<string, Record<number, number | null>>
 >({});
+
+// Последнее число нужно только для отображения. Индикация и управление используют свежие данные.
+const lastWatchValues = reactive<Record<string, Record<number, number>>>({});
+
+const refreshedAt = new Map<string, number>();
+
 const runtimeToggleValues = reactive<Record<string, Record<string, boolean>>>(
   {}
 );
 const pendingRuntimeControls = ref<string[]>([]);
 let runtimeStateRefreshInterval: number | null = null;
 let runtimeStateRefreshInProgress = false;
-const RUNTIME_STATE_REFRESH_INTERVAL_MS = 100;
+let runtimeStateGeneration = 0;
+const RUNTIME_STATE_REFRESH_INTERVAL_MS = 500;
 
 const getRuntimeControlKey = (widgetId: string, controlId: string) =>
   `${widgetId}:${controlId}`;
@@ -1032,7 +1054,7 @@ const getPendingRuntimeControlIds = (widgetId: string) =>
 const getRuntimeNumberValues = (widgetId: string) =>
   runtimeNumberValues[widgetId] ?? {};
 
-const getRuntimeWatchValues = (widgetId: string) =>
+const getRuntimeWatchValues = (widgetId: string): Record<number, number | null> =>
   runtimeWatchValues[widgetId] ?? {};
 
 const getRuntimeToggleValues = (widgetId: string) =>
@@ -1198,9 +1220,10 @@ const ensureRuntimeControlValues = () => {
         control.type === 'numberInput' &&
         !control.systemBinding &&
         control.variableId !== undefined &&
+        control.defaultValue != null &&
         numberValues[control.variableId] === undefined
       ) {
-        numberValues[control.variableId] = control.defaultValue ?? 0;
+        numberValues[control.variableId] = control.defaultValue;
       }
 
       if (
@@ -1302,6 +1325,10 @@ const handleRuntimeButton = async (
 ) => {
   if (props.editable) return;
 
+  if (props.entryError && control.systemBinding !== 'control.stop') {
+    showMessage('', props.entryError, 'e');
+    return;
+  }
   if (handleRuntimeSystemButton(control)) return;
 
   const blockId = getRuntimeBlockId(widgetId);
@@ -1330,31 +1357,27 @@ const handleRuntimeButton = async (
   }
 };
 
-const getRuntimeToggleValue = (
-  widgetId: string,
-  control: ManualModeToggleControl
-) =>
-  control.systemBinding &&
-  getRuntimeSystemToggleValues(widgetId)[control.systemBinding] !== undefined
-    ? getRuntimeSystemToggleValues(widgetId)[control.systemBinding]
-    : getRuntimeToggleValues(widgetId)[control.id] !== undefined
-      ? getRuntimeToggleValues(widgetId)[control.id]
-      : control.defaultValue === true;
-
 const setRuntimeToggleValue = (
   widgetId: string,
   controlId: string,
   enabled: boolean
-) => {
+): void => {
   const toggleValues = ensureRuntimeToggleValues(widgetId);
   toggleValues[controlId] = enabled;
 };
 
+const latestToggle = new Map<string, symbol>();
+
 const handleRuntimeToggle = async (
   widgetId: string,
   payload: { control: ManualModeToggleControl; enabled: boolean }
-) => {
+): Promise<void> => {
   if (props.editable) return;
+
+  if (payload.enabled && props.entryError) {
+    showMessage('', props.entryError, 'e');
+    return;
+  }
 
   if (payload.control.systemBinding === 'support.enabled') {
     emit('update:isSupportEnabled', payload.enabled);
@@ -1392,34 +1415,54 @@ const handleRuntimeToggle = async (
     return;
   }
 
-  const previousValue = getRuntimeToggleValue(widgetId, payload.control);
-  setRuntimeToggleValue(widgetId, payload.control.id, payload.enabled);
-  setRuntimeControlPending(widgetId, payload.control.id, true);
+  const control = payload.control;
+  if (
+    payload.enabled &&
+    getPendingRuntimeControlIds(widgetId).includes(control.id)
+  )
+    return;
+
+  const key = getRuntimeControlKey(widgetId, control.id);
+  const request = Symbol();
+  latestToggle.set(key, request);
+
+  const generation = runtimeStateGeneration;
+  const current = (): boolean =>
+    generation === runtimeStateGeneration && latestToggle.get(key) === request;
+  setRuntimeControlPending(widgetId, control.id, true);
 
   try {
     await manualModeBlocksApi.switchToggle(
       blockId,
-      payload.control.id,
+      control.id,
       payload.enabled,
-      buildRuntimeVariableValues(widgetId, payload.control.variableIds ?? [])
+      buildRuntimeVariableValues(widgetId, control.variableIds ?? [])
     );
-    showMessage('', `Тумблер "${payload.control.label}" переключен`, 's');
+    if (!current()) return;
+
+    setRuntimeToggleValue(widgetId, control.id, payload.enabled);
+    showMessage('', `Тумблер "${control.label}" переключен`, 's');
   } catch (error) {
-    setRuntimeToggleValue(widgetId, payload.control.id, previousValue);
+    if (!current()) return;
+
     showMessage(
       '',
       getRuntimeErrorMessage(
         error,
-        `Не удалось переключить "${payload.control.label}"`
+        `Не удалось переключить "${control.label}"`
       ),
       'e'
     );
   } finally {
-    setRuntimeControlPending(widgetId, payload.control.id, false);
+    if (latestToggle.get(key) === request) latestToggle.delete(key);
+    setRuntimeControlPending(widgetId, control.id, false);
   }
 };
 
-const refreshRuntimeBlockState = async (widgetId: string) => {
+const refreshRuntimeBlockState = async (
+  widgetId: string,
+  generation: number
+): Promise<void> => {
   if (props.editable) return;
 
   const controls = getBlockControls(widgetId);
@@ -1435,42 +1478,73 @@ const refreshRuntimeBlockState = async (widgetId: string) => {
   const blockId = getRuntimeBlockId(widgetId);
   if (!blockId) return;
 
+  const started = performance.now();
   try {
     const state = await manualModeBlocksApi.fetchBlockState(blockId);
-    runtimeWatchValues[widgetId] = state.values.reduce<
-      Record<number, number | null>
-    >((values, item) => {
-      values[item.variableId] = item.value;
-      return values;
-    }, {});
+    if (generation !== runtimeStateGeneration) return;
+
+    const current: Record<number, number> = {};
+    if (state.blockId === blockId && performance.now() - started < 2 * RUNTIME_STATE_REFRESH_INTERVAL_MS) {
+      const last = (lastWatchValues[widgetId] ??= {});
+
+      for (const item of state.values) {
+        if (!Number.isFinite(item.value)) continue;
+        current[item.variableId] = item.value;
+        last[item.variableId] = item.value;
+      }
+    }
+
+    refreshedAt.set(widgetId, started);
+    runtimeWatchValues[widgetId] = current;
   } catch (error) {
+    if (generation !== runtimeStateGeneration) return;
+
+    delete runtimeWatchValues[widgetId];
     console.error('Failed to refresh manual mode block state', error);
   }
 };
 
-const refreshRuntimeState = async () => {
+const refreshRuntimeState = async (): Promise<void> => {
+  // Статус меняется и при зависшем запросе, без дополнительного опроса ПЛК.
+  for (const [id, at] of refreshedAt) {
+    if (performance.now() - at >= 2 * RUNTIME_STATE_REFRESH_INTERVAL_MS) {
+      delete runtimeWatchValues[id];
+      refreshedAt.delete(id);
+    }
+  }
+
   if (props.editable || runtimeStateRefreshInProgress) return;
 
   runtimeStateRefreshInProgress = true;
+  const generation = runtimeStateGeneration;
   try {
     await Promise.all(
       Object.keys(props.blockControls).map(widgetId =>
-        refreshRuntimeBlockState(widgetId)
+        refreshRuntimeBlockState(widgetId, generation)
       )
     );
   } finally {
-    runtimeStateRefreshInProgress = false;
+    if (generation === runtimeStateGeneration)
+      runtimeStateRefreshInProgress = false;
   }
 };
 
-const stopRuntimeStateRefresh = () => {
+const stopRuntimeStateRefresh = (): void => {
+  runtimeStateGeneration++;
+  runtimeStateRefreshInProgress = false;
+  for (const widgetId of Object.keys(runtimeWatchValues))
+    delete runtimeWatchValues[widgetId];
+  for (const widgetId of Object.keys(lastWatchValues))
+    delete lastWatchValues[widgetId];
+  refreshedAt.clear();
+
   if (runtimeStateRefreshInterval === null) return;
 
   window.clearInterval(runtimeStateRefreshInterval);
   runtimeStateRefreshInterval = null;
 };
 
-const restartRuntimeStateRefresh = () => {
+const restartRuntimeStateRefresh = (): void => {
   stopRuntimeStateRefresh();
   ensureRuntimeControlValues();
 
@@ -1801,12 +1875,20 @@ const initGrid = async () => {
   syncGridFromLayout();
 };
 
-const syncItemHeight = (id: string, measuredHeight: number) => {
-  if (!props.editable) return;
+const syncItemHeight = (
+  id: string,
+  widget: HTMLElement,
+  borderBoxHeight?: number
+): void => {
+  if (!props.editable || !grid) return;
+
+  const element = widget.closest<GridItemHTMLElement>('.grid-stack-item');
+  if (element?.gridstackNode?.grid !== grid || !widget.clientWidth) return;
 
   const meta = getWidgetMeta(id);
   if (!meta) return;
 
+  const measuredHeight = getMeasuredWidgetHeight(widget, borderBoxHeight);
   const nextH = Math.max(
     meta.minH,
     Math.ceil((measuredHeight + GRID_GAP_Y * 2 + 2) / ROW_HEIGHT)
@@ -1814,17 +1896,6 @@ const syncItemHeight = (id: string, measuredHeight: number) => {
   const target = props.layout.find(item => item.i === id);
 
   if (!target || target.h >= nextH) return;
-
-  const element = getGridItemElement(id);
-
-  if (!grid || !element) {
-    emitLayoutIfChanged(
-      normalizeLayout(
-        props.layout.map(item => (item.i === id ? { ...item, h: nextH } : item))
-      )
-    );
-    return;
-  }
 
   isSyncingGrid = true;
 
@@ -1846,7 +1917,7 @@ const setWidgetRef = (id: string, el: Element | null) => {
     const element = el as HTMLElement;
     widgetElements.set(id, element);
     widgetResizeObserver.observe(element);
-    syncItemHeight(id, getMeasuredWidgetHeight(element));
+    syncItemHeight(id, element);
   } else if (prev) {
     widgetResizeObserver.unobserve(prev);
     widgetElements.delete(id);
@@ -1972,7 +2043,7 @@ watch(
 );
 
 watch(
-  [() => props.blockControls, () => props.blockIds, () => props.editable],
+  [() => props.blockControls, () => props.blockIds, () => props.editable, () => props.selectedConfigurationId],
   restartRuntimeStateRefresh,
   { deep: true, immediate: true }
 );
@@ -2068,7 +2139,7 @@ const controlValueEditModal = reactive({
   controlType: null as ValueEditControl['type'] | null,
   systemBinding: null as string | null,
   label: '',
-  value: 0,
+  value: undefined as number | undefined,
   min: undefined as number | undefined,
   max: undefined as number | undefined
 });
@@ -2087,7 +2158,7 @@ const getRuntimeNumberControlValue = (
   return control.variableId !== undefined &&
     numberValues[control.variableId] !== undefined
     ? numberValues[control.variableId]
-    : control.defaultValue ?? 0;
+    : control.defaultValue;
 };
 
 const updateControlDefaultValue = (
@@ -2112,8 +2183,12 @@ const updateControlDefaultValue = (
   updateBlockControls(widgetId, controls);
 };
 
-const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
+let editTransition: number | undefined;
+
+const startControlValueEdit = (widgetId: string, control: ValueEditControl): void => {
   if (!props.editable && control.type !== 'numberInput') return;
+
+  window.clearTimeout(editTransition);
 
   controlValueEditModal.widgetId = widgetId;
   controlValueEditModal.controlId = control.id;
@@ -2122,21 +2197,22 @@ const startControlValueEdit = (widgetId: string, control: ValueEditControl) => {
   controlValueEditModal.label = control.label;
   controlValueEditModal.value =
     props.editable || control.type === 'watchValue'
-      ? control.defaultValue ?? 0
+      ? control.defaultValue
       : getRuntimeNumberControlValue(widgetId, control);
   controlValueEditModal.min =
     control.type === 'numberInput' ? control.min : undefined;
   controlValueEditModal.max =
     control.type === 'numberInput' ? control.max : undefined;
   controlValueEditModal.show = true;
-  setTimeout(() => {
+  editTransition = window.setTimeout(() => {
     controlValueEditModal.open = true;
   }, 10);
 };
 
-const cancelControlValueEdit = () => {
+const cancelControlValueEdit = (): void => {
+  window.clearTimeout(editTransition);
   controlValueEditModal.open = false;
-  setTimeout(() => {
+  editTransition = window.setTimeout(() => {
     controlValueEditModal.show = false;
     controlValueEditModal.widgetId = null;
     controlValueEditModal.controlId = null;
@@ -2146,14 +2222,25 @@ const cancelControlValueEdit = () => {
   }, 300);
 };
 
-const confirmControlValueEdit = async () => {
+const confirmControlValueEdit = async (): Promise<void> => {
   const widgetId = controlValueEditModal.widgetId;
   const controlId = controlValueEditModal.controlId;
-  const value = Number(controlValueEditModal.value);
+  const { value, min, max } = controlValueEditModal;
 
   if (!widgetId || !controlId) return;
-  if (!Number.isFinite(value)) {
+  if (value == null || !Number.isFinite(value)) {
     showMessage('', 'Введите числовое значение', 'w');
+    return;
+  }
+
+  if (min != null && value < min) {
+    showMessage('', `Значение ${value} меньше минимума ${min}.`, 'w');
+
+    return;
+  }
+  if (max != null && value > max) {
+    showMessage('', `Значение ${value} больше максимума ${max}.`, 'w');
+
     return;
   }
 
@@ -2181,11 +2268,13 @@ const confirmControlValueEdit = async () => {
       return;
     }
 
+    const configurationId = Number(props.selectedConfigurationId);
     setRuntimeControlPending(widgetId, control.id, true);
 
     try {
       await variablesApi.writeVariableValue(control.variableId, value);
       ensureRuntimeNumberValues(widgetId)[control.variableId] = value;
+      emit('number-written', configurationId, { variableId: control.variableId, value });
       showMessage('', `Значение "${control.label}" записано`, 's');
     } catch (error) {
       showMessage(
@@ -2445,6 +2534,7 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  window.clearTimeout(editTransition);
   stopRuntimeStateRefresh();
   widgetResizeObserver.disconnect();
   window.clearInterval(currentTimeInterval);
@@ -2454,6 +2544,10 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.mm-dashboard__value-field.operation-value-input {
+  width: 100%;
+}
+
 .mm-dashboard {
   --mm-toolbar-control-height: 40px;
   --mm-grid-offset-x: 8px;
@@ -2573,6 +2667,11 @@ onBeforeUnmount(() => {
 
 .mm-dashboard__grid :deep(.grid-stack-item) {
   overflow: hidden;
+}
+
+/* Measure wrapping at the saved width as soon as the grid places the block. */
+.mm-dashboard--editable .grid-stack-animate :deep(.grid-stack-item) {
+  transition-property: left, top, height;
 }
 
 .mm-dashboard__grid :deep(.grid-stack-item-content) {

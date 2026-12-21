@@ -78,6 +78,7 @@ export interface IDiscontinuedState {
 }
 
 export interface IModalConfirm extends IYModal {
+  hideConfirm?: boolean;
   confirmLabel?: string;
   cancelLabel?: string;
 }

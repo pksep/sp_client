@@ -37,6 +37,12 @@ export const useMenuItems: {
     customIcon: 'cycles'
   },
   {
+    name: 'test-cycles',
+    icon: '',
+    label: 'leftMenu.testCycles',
+    customIcon: 'cycles'
+  },
+  {
     name: 'employee',
     icon: '',
     label: 'leftMenu.employees',

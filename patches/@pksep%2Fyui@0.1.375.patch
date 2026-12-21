@@ -1,0 +1,16 @@
+diff --git a/dist/sep-yui.mjs b/dist/sep-yui.mjs
+index 16bba4311c57259d59b0a5a942f74cda6bffa657..c1f50296a0e38638a4260dfaa7e47fe415f19ad4 100644
+--- a/dist/sep-yui.mjs
++++ b/dist/sep-yui.mjs
+@@ -124169,10 +124169,7 @@ const ZuI = ["src"], QU = /* @__PURE__ */ Vg({
+   vuePluginRemoveTestid: LU
+ }, Symbol.toStringTag, { value: "Module" })), lbI = {
+   install(e) {
+-    for (const g in RJ) {
+-      const I = RJ[g];
+-      e.use(I).use(LU, { enabled: !1 });
+-    }
++    e.use(RJ.default);
+   }
+ };
+ export {

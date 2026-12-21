@@ -73,7 +73,7 @@
               class="mm-boolean-indicator"
               :class="{
                 'mm-boolean-indicator--on': getBooleanIndicatorValue(control),
-                'mm-boolean-indicator--off': !getBooleanIndicatorValue(control)
+                'mm-boolean-indicator--off': getBooleanIndicatorValue(control) === false
               }"
             >
               <span class="mm-boolean-indicator__dot" />
@@ -187,7 +187,7 @@
             class="mm-boolean-indicator"
             :class="{
               'mm-boolean-indicator--on': getBooleanIndicatorValue(control),
-              'mm-boolean-indicator--off': !getBooleanIndicatorValue(control)
+              'mm-boolean-indicator--off': getBooleanIndicatorValue(control) === false
             }"
           >
             <span class="mm-boolean-indicator__dot" />
@@ -208,6 +208,7 @@
           :style="getCellStyles(control, 'single')"
         >
           <OnOffSwitch
+            :disable-on="isPending(control.id)"
             :model-value="getToggleControlValue(control)"
             @update:model-value="value => switchControl(control, value)"
           />
@@ -279,6 +280,7 @@ const props = withDefaults(
     variableUnits?: Record<number, string>;
     systemToggleValues?: Record<string, boolean>;
     watchValues?: Record<number, number | null>;
+    lastWatchValues?: Record<number, number>;
     toggleValues?: Record<string, boolean>;
     controlStyleMap?: Record<number, string>;
     pendingControlIds?: string[];
@@ -294,6 +296,7 @@ const props = withDefaults(
     variableUnits: () => ({}),
     systemToggleValues: () => ({}),
     watchValues: () => ({}),
+    lastWatchValues: () => ({}),
     toggleValues: () => ({}),
     controlStyleMap: () => ({}),
     pendingControlIds: () => []
@@ -578,39 +581,34 @@ const getNumberControlValue = (control: ManualModeNumberInputControl) =>
     : control.variableId !== undefined &&
         props.numberValues[control.variableId] !== undefined
       ? props.numberValues[control.variableId]
-      : control.defaultValue ?? 0;
-
-const getWatchControlValue = (control: ManualModeWatchValueControl) =>
-  control.systemBinding &&
-  props.systemWatchValues[control.systemBinding] !== undefined
-    ? props.systemWatchValues[control.systemBinding]
-    : control.variableId !== undefined &&
-        props.watchValues[control.variableId] !== undefined
-      ? props.watchValues[control.variableId]
       : control.defaultValue;
 
-const coerceBooleanValue = (value: unknown) => {
-  if (typeof value === 'boolean') return value;
-  if (typeof value === 'string') {
-    const normalized = value.trim().toLowerCase();
-    if (normalized === 'true' || normalized === '1') return true;
-    if (normalized === 'false' || normalized === '0' || normalized === '') {
-      return false;
-    }
-  }
+function getWatchControlValue(
+  control: ManualModeWatchValueControl
+): number | string | null | undefined {
+  const { systemBinding, variableId } = control;
 
-  if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
+  if (systemBinding && props.systemWatchValues[systemBinding] !== undefined)
+    return props.systemWatchValues[systemBinding];
 
-  return false;
-};
+  const current = variableId === undefined ? undefined : props.watchValues[variableId];
+
+  if (current != null) return current;
+  if (props.editable) return control.defaultValue;
+  if (systemBinding || variableId === undefined) return null;
+
+  return props.lastWatchValues[variableId] ?? null;
+}
 
 const getBooleanIndicatorValue = (
   control: ManualModeBooleanIndicatorControl
-) =>
-  control.variableId !== undefined &&
-  props.watchValues[control.variableId] !== undefined
-    ? coerceBooleanValue(props.watchValues[control.variableId])
-    : control.defaultValue === true;
+): boolean | null => {
+  const value = control.variableId === undefined ? null : props.watchValues[control.variableId];
+
+  if (typeof value === 'number' && Number.isFinite(value)) return value !== 0;
+
+  return props.editable ? control.defaultValue === true : null;
+};
 
 const getBooleanIndicatorText = (control: ManualModeBooleanIndicatorControl) =>
   control.text?.trim() || '';
@@ -881,6 +879,10 @@ const getCellClasses = (control: ManualModeControl, kind: CellKind) => {
   height: 16px;
   border-radius: 50%;
   flex: 0 0 auto;
+  background: #94a3b8;
+}
+
+.mm-boolean-indicator--off .mm-boolean-indicator__dot {
   background: #ef4444;
   box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
 }
