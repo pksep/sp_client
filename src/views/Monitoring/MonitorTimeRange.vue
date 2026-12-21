@@ -46,8 +46,16 @@
         </template>
       </div>
     </div>
+    <output
+      v-if="shown"
+      data-testid="Monitor-SelectionTime"
+      class="time-strip__time"
+      :style="{ left: labelPosition }"
+      aria-live="off"
+      >{{ description }}</output
+    >
     <span
-      v-if="hover != null"
+      v-if="hover != null && (!instant || hover !== shown?.from)"
       class="time-strip__hint"
       :style="{ left: `clamp(54px, ${position(hover)}, 100% - 54px)` }"
     >
@@ -90,6 +98,22 @@ const description = computed(() => {
 
 const hour = 3600000;
 const multiple = computed(() => duration.value > 25 * hour);
+const labelPosition = computed((): string => {
+  const range = shown.value;
+  if (!range) return '50%';
+
+  const center = instant.value ? range.from : (range.from + range.to) / 2;
+  const width = instant.value
+    ? multiple.value
+      ? 60
+      : 39
+    : multiple.value
+      ? 124
+      : 82;
+
+  return `clamp(${width}px, ${position(center)}, 100% - ${width}px)`;
+});
+
 const ticks = computed(() => {
   const values = [];
   const step = multiple.value
@@ -270,7 +294,7 @@ function step(event: KeyboardEvent): void {
 .time-strip {
   position: relative;
   flex: none;
-  height: 40px;
+  height: 60px;
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
@@ -335,6 +359,16 @@ function step(event: KeyboardEvent): void {
 .time-strip__handle--end {
   left: auto;
   right: -4px;
+}
+.time-strip__time {
+  position: absolute;
+  top: 38px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  font-weight: 600;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--link-color);
 }
 .time-strip__hint {
   top: 19px;

@@ -33,10 +33,6 @@
           </div>
         </div>
         <div>
-          <span>Инициалы</span>
-          <strong>{{ employee }}</strong>
-        </div>
-        <div>
           <span>Режим</span>
           <strong>{{ modeLabel }}</strong>
         </div>
@@ -50,9 +46,15 @@
           }}</strong>
         </div>
         <YButton
-          v-if="history ? archive.failed : live.failed"
+          v-if="searchFailed || (history ? archive.failed : live.failed)"
           :size="SizesEnum.small"
-          @click="history ? archive.retry() : live.retry()"
+          @click="
+            searchFailed
+              ? retrySearch()
+              : history
+                ? archive.retry()
+                : live.retry()
+          "
           >Повторить</YButton
         >
         <div
@@ -66,46 +68,60 @@
             :aria-pressed="session.id === panel?.id"
             @click="sessionId = session.id"
           >
-            {{ session.mode && modes[session.mode] }} ·
-            {{ employeeLabel(session.employee) }}
+            {{ session.mode && modes[session.mode] }} №{{ session.id }}
           </button>
         </div>
-        <div class="monitor__seek" role="group" aria-label="Перемотка">
-          <YButton
-            v-for="button in shifts"
-            :key="button.seconds"
-            :type="ButtonTypeEnum.outline"
-            :size="SizesEnum.small"
-            :title="button.title"
-            :aria-label="button.title"
-            @click="archive.shift(button.seconds)"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+        <div class="monitor__tools">
+          <div class="monitor__search">
+            <YSearch
+              v-model="searchText"
+              placeholder="Поиск"
+              data-testid="Monitor-Search"
+            />
+            <YLoader
+              v-if="searching"
+              role="status"
+              aria-label="Поиск в журналах"
+              class="monitor__search-loader"
+            />
+          </div>
+          <div class="monitor__seek" role="group" aria-label="Перемотка">
+            <YButton
+              v-for="button in shifts"
+              :key="button.seconds"
+              :type="ButtonTypeEnum.outline"
+              :size="SizesEnum.small"
+              :title="button.title"
+              :aria-label="button.title"
+              @click="archive.shift(button.seconds)"
             >
-              <g
-                :transform="
-                  button.seconds > 0 ? 'rotate(180 10 10)' : undefined
-                "
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                <path
-                  :d="
-                    button.minute
-                      ? 'M9 5l-5 5 5 5 M16 5l-5 5 5 5'
-                      : 'M13 5l-5 5 5 5'
+                <g
+                  :transform="
+                    button.seconds > 0 ? 'rotate(180 10 10)' : undefined
                   "
-                />
-              </g>
-            </svg>
-          </YButton>
+                >
+                  <path
+                    :d="
+                      button.minute
+                        ? 'M9 5l-5 5 5 5 M16 5l-5 5 5 5'
+                        : 'M13 5l-5 5 5 5'
+                    "
+                  />
+                </g>
+              </svg>
+            </YButton>
+          </div>
         </div>
       </header>
 
@@ -127,9 +143,7 @@
         >
           <div class="monitor__heading">
             <h2>Сообщения</h2>
-            <span v-if="ready" class="monitor__count">{{
-              history ? archive.messageCount : live.count
-            }}</span>
+            <span v-if="ready" class="monitor__count">{{ messageCount }}</span>
           </div>
           <div ref="messageList" class="monitor__wrapper">
             <YTableNew
@@ -148,7 +162,7 @@
               </template>
               <template #body>
                 <YTableRowNew
-                  v-for="row in history ? archive.messages : live.messages"
+                  v-for="row in messages"
                   :key="row.source + row.id"
                   :aria-current="
                     row === archive.highlightedMessage || undefined
@@ -216,9 +230,6 @@
             <template #head>
               <YHeadTableRowNew>
                 <YTableTh scope="col" class="monitor__when">Время</YTableTh>
-                <YTableTh scope="col" class="monitor__initials"
-                  >Инициалы</YTableTh
-                >
                 <YTableTh scope="col">{{
                   list.kind === 'events' ? 'Событие' : 'Действие'
                 }}</YTableTh>
@@ -232,9 +243,6 @@
                     {{ messageTime.format(new Date(row.at)) }}
                   </time>
                 </YTableTd>
-                <YTableTd class="monitor__initials">{{
-                  employeeLabel(row.employee)
-                }}</YTableTd>
                 <YTableTd>
                   <div
                     v-if="row.mode"
@@ -309,7 +317,9 @@
                 class="monitor__variable"
                 @click="openDetails(row)"
               >
-                <YTableTd class="monitor__index">{{ index + 1 }}</YTableTd>
+                <YTableTd class="monitor__index">{{
+                  query ? allReadings.indexOf(row) + 1 : index + 1
+                }}</YTableTd>
                 <YTableTd>
                   <button
                     aria-haspopup="dialog"
@@ -393,6 +403,7 @@ import {
   Loader as YLoader,
   ButtonTypeEnum,
   Calendar as YCalendar,
+  Search as YSearch,
   type IRangeForDatePicker,
   TableNew as YTableNew,
   HeadTableRowNew as YHeadTableRowNew,
@@ -401,20 +412,22 @@ import {
   TableTh as YTableTh,
   TableTd as YTableTd
 } from '@pksep/yui';
-import type { LiveAction, LiveReading, UserEvent } from '@/api/live-monitor';
+import type { LiveMessage, LiveReading } from '@/api/live-monitor';
 import { formatReadingValue } from '@/utils/format-process-value';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
-import {
-  describeJournalError,
-  surnameWithInitials
-} from '@/utils/journal-presentation';
+import { describeJournalError } from '@/utils/journal-presentation';
 import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
 import {
   useMonitorHistory,
   type Journal
 } from './Monitoring/useMonitorHistory';
-import { useAuthStore } from '@/stores/auth';
+import { useMonitorMessages, newestFirst } from '@/stores/monitor-messages';
+import {
+  useMonitorSearch,
+  normalize,
+  type JournalRow
+} from './Monitoring/useMonitorSearch';
 import { useLiveMonitor } from './Monitoring/useLiveMonitor';
 
 const modes = { auto: 'Автоматический', manual: 'Ручной' };
@@ -429,14 +442,6 @@ const shifts = [
 const messageDate = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
 const messageTime = new Intl.DateTimeFormat('ru-RU', { timeStyle: 'medium' });
 
-function employeeLabel(name?: string): string {
-  return (name ?? '')
-    .split(',')
-    .map(surnameWithInitials)
-    .filter(Boolean)
-    .join(', ');
-}
-
 function value(reading: number | null, unit: string): string {
   return formatReadingValue(reading ?? 0, unit);
 }
@@ -444,7 +449,7 @@ function value(reading: number | null, unit: string): string {
 const ReadingDetails = defineAsyncComponent(
   () => import('./Storage/ReadingDetails.vue')
 );
-const auth = useAuthStore();
+const log = useMonitorMessages();
 const live = useLiveMonitor();
 const timeline = useMonitorHistory(() => live.now);
 const history = timeline.pinned;
@@ -465,18 +470,45 @@ const panel = computed(() =>
 );
 
 const ready = computed(() => !history.value || !!archive.panel);
-const periodKey = computed(() =>
-  history.value ? archive.range.from + '/' + archive.range.to + '/' : 'live/'
-);
-const employee = computed(() => {
-  const active = employeeLabel(panel.value?.employee);
-  if (active) return active;
-  if (history.value) return ready.value ? 'Нет сеанса' : '';
+const searchBounds = computed(() => {
+  if (history.value) return archive.range;
+  const to = live.initialEnd;
 
-  return employeeLabel(auth.getAuth?.initial) || auth.getAuth?.login || '';
+  return to == null ? undefined : { from: 0, to };
 });
+const {
+  text: searchText,
+  query,
+  results,
+  busy: searching,
+  failed: searchFailed,
+  retry: retrySearch,
+  loadMore: loadMatches
+} = useMonitorSearch(() => searchBounds.value);
 
-const readings = computed((): LiveReading[] => {
+const periodKey = computed(
+  () =>
+    (history.value
+      ? archive.range.from + '/' + archive.range.to + '/'
+      : 'live/') + query.value
+);
+
+watch(
+  () => log.pendingMessage,
+  target => {
+    if (target) searchText.value = '';
+  },
+  { flush: 'sync' }
+);
+
+function formattedTime(at?: string | number): string {
+  if (!at) return '';
+  const date = new Date(at);
+
+  return messageDate.format(date) + ' ' + messageTime.format(date);
+}
+
+const allReadings = computed((): LiveReading[] => {
   const selectedPanel = panel.value;
   if (history.value) return selectedPanel?.variables ?? [];
   if (live.variables) return live.variables;
@@ -492,7 +524,98 @@ const readings = computed((): LiveReading[] => {
   );
 });
 
-type JournalRow = Partial<LiveAction> & Pick<UserEvent, 'key' | 'name'>;
+const readings = computed((): LiveReading[] => {
+  const term = query.value;
+  if (!term) return allReadings.value;
+  const numeric = term.replace(/(\d)\.(?=\d)/g, '$1,');
+
+  return allReadings.value.filter((row, index) => {
+    const date = history.value
+      ? formattedTime(row.changedAt || row.createdAt)
+      : '';
+    const text = normalize([index + 1, row.name, row.note, date].join(' '));
+    const numbers = normalize(
+      [
+        value(row.previous ?? row.current, row.unit),
+        value(row.current ?? row.previous, row.unit)
+      ].join(' ')
+    );
+
+    return text.includes(term) || numbers.includes(numeric);
+  });
+});
+
+const messages = computed((): LiveMessage[] => {
+  if (!query.value) return history.value ? archive.messages : live.messages;
+  const range = searchBounds.value;
+  const matches = results.value?.messages.rows ?? [];
+  const local = log.rows.filter(row => {
+    const at = Date.parse(row.createdAt);
+    if (history.value && (!range || at < range.from || at >= range.to))
+      return false;
+    if (
+      row.source !== 'client' &&
+      (history.value || at < (range?.to ?? Infinity))
+    )
+      return false;
+    const source =
+      row.source === 'client'
+        ? 'Приложение'
+        : row.source === 'system'
+          ? 'Система'
+          : modes[row.source] + ' режим';
+    const type =
+      row.severity === 'error' ? 'Ошибка' : severityLabels[row.severity];
+
+    return normalize(
+      [
+        formattedTime(row.createdAt),
+        type,
+        source,
+        row.title,
+        row.description
+      ].join(' ')
+    ).includes(query.value);
+  });
+
+  return [...local, ...matches].sort(newestFirst);
+});
+const messageCount = computed(() =>
+  query.value
+    ? messages.value.length +
+      (results.value?.messages.total ?? 0) -
+      (results.value?.messages.rows.length ?? 0)
+    : history.value
+      ? archive.messageCount
+      : live.count
+);
+
+function searchJournal(kind: 'events' | 'actions'): {
+  rows: JournalRow[];
+  count: number;
+} {
+  const page = results.value?.[kind];
+  const end = searchBounds.value?.to ?? Infinity;
+  const recent: readonly JournalRow[] = history.value ? [] : live[kind].all;
+  const incoming = recent.filter(row => {
+    if (!row.at || Date.parse(row.at) < end) return false;
+
+    return normalize(
+      [
+        formattedTime(row.at),
+        row.mode === 'auto' ? 'Авто' : row.mode === 'manual' ? 'Ручной' : '',
+        row.name,
+        row.status === 'error' ? row.note || 'Ошибка выполнения' : '',
+        ...(row.conditions ?? [])
+      ].join(' ')
+    ).includes(query.value);
+  });
+
+  return {
+    rows: [...incoming, ...(page?.rows ?? [])],
+    count: incoming.length + (page?.total ?? page?.rows.length ?? 0)
+  };
+}
 
 function onScroll(part: Journal, event: Event): void {
   const viewport = event.target;
@@ -501,10 +624,20 @@ function onScroll(part: Journal, event: Event): void {
     viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight;
   if (remaining > Math.max(80, viewport.clientHeight * 0.2)) return;
 
-  void (history.value ? archive.loadMore(part) : live.loadMore(part));
+  void (query.value
+    ? loadMatches(part)
+    : history.value
+      ? archive.loadMore(part)
+      : live.loadMore(part));
 }
 
 const lists = computed(() => {
+  if (query.value)
+    return [
+      { kind: 'events', title: 'События', ...searchJournal('events') },
+      { kind: 'actions', title: 'Действия', ...searchJournal('actions') }
+    ] as const;
+
   const actions: readonly JournalRow[] = history.value
     ? panel.value?.actions ?? []
     : live.actions.count
@@ -592,7 +725,7 @@ const points = computed<DisplayReadingPoint[]>(() => {
 });
 
 const selectedValues = computed(() => {
-  const row = readings.value.find(item => item.id === selected.value?.id);
+  const row = allReadings.value.find(item => item.id === selected.value?.id);
   if (!row) return undefined;
 
   return {
@@ -650,7 +783,7 @@ watch(panel, (current, previous) => {
   if (
     current?.id !== previous?.id ||
     !current ||
-    !readings.value.some(
+    !allReadings.value.some(
       item =>
         item.id === row.id && item.name === row.name && item.unit === row.unit
     )
@@ -711,7 +844,7 @@ watch(panel, (current, previous) => {
   flex-wrap: wrap;
   gap: 8px 32px;
 }
-.monitor__summary > div:not(.monitor__sessions, .monitor__seek) {
+.monitor__summary > div:not(.monitor__sessions, .monitor__tools) {
   display: grid;
   gap: 3px;
   overflow-wrap: anywhere;
@@ -747,8 +880,28 @@ watch(panel, (current, previous) => {
   align-items: center;
   gap: 10px;
 }
-.monitor__seek {
+.monitor__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
   margin-left: auto;
+  max-width: 100%;
+}
+.monitor__search {
+  position: relative;
+  width: clamp(180px, 18vw, 310px);
+  max-width: 100%;
+}
+.monitor__search-loader {
+  width: 18px;
+  height: 18px;
+  position: absolute;
+  right: 33px;
+  top: calc(50% - 9px);
+  pointer-events: none;
+}
+.monitor__seek {
   gap: 5px;
 }
 .monitor__seek button {
@@ -853,9 +1006,6 @@ watch(panel, (current, previous) => {
 }
 .monitor__journal :deep(td) {
   hyphens: auto;
-}
-.monitor__initials {
-  width: 28%;
 }
 .monitor__scroll :deep(.monitor__index) {
   min-width: 40px;

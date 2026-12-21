@@ -15,6 +15,7 @@ import { readMonitorPart, type Journal, type Page } from './useMonitorHistory';
 function recentRows<T extends { key: string; at?: string }>(): {
   accept: (rows: T[]) => void;
   visible: readonly T[];
+  all: readonly T[];
   count: number;
   reveal: () => boolean;
   reset: () => void;
@@ -38,6 +39,9 @@ function recentRows<T extends { key: string; at?: string }>(): {
       rows.value = [...incoming, ...rows.value].sort(
         (a, b) => Date.parse(b.at ?? '') - Date.parse(a.at ?? '')
       );
+    },
+    get all() {
+      return rows.value;
     },
     get visible() {
       return visible.value;
@@ -67,6 +71,7 @@ export function useLiveMonitor(): {
   readonly messages: LiveMessage[];
   readonly count: number;
   readonly now: number;
+  readonly initialEnd: number | undefined;
   readonly failed: boolean;
   showLatest: () => void;
   loadMore: (part: Journal) => Promise<void>;
@@ -81,6 +86,7 @@ export function useLiveMonitor(): {
   const log = useMonitorMessages();
   const failed = ref(false);
   const now = ref(Date.now());
+  const initialEnd = ref<number>();
   let clockOrigin = now.value - performance.now();
   let synchronized = false;
   let clockTimer: ReturnType<typeof setTimeout>;
@@ -200,6 +206,7 @@ export function useLiveMonitor(): {
 
       if (variableId === requested) series.value = page.series;
       if (!paging.size) {
+        initialEnd.value = page.now + 1;
         // Зафиксировать верхнюю границу первого ответа. Новые строки не сдвигают страницы архива.
         for (const part of ['messages', 'actions', 'events'] as const) {
           paging.set(part, {
@@ -289,6 +296,9 @@ export function useLiveMonitor(): {
     },
     get failed() {
       return failed.value;
+    },
+    get initialEnd() {
+      return initialEnd.value;
     },
     get now() {
       return now.value;

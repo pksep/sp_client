@@ -182,7 +182,7 @@ async function setup(page, initialTime = undefined, role = 'admin') {
     return state;
   }
   await page.goto('/monitoring');
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Иванов', {
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Прессование', {
     timeout: 20000
   });
 
@@ -844,18 +844,19 @@ test('текущая секунда движется без заливки и н
   });
   const left = await point.evaluate(node => node.style.left);
   state.now = +start + 1000;
-  state.employee = 'Смирнова Анна Олеговна';
+  state.mode = 'manual';
   for (const second of [1, 2, 3]) {
     await page.clock.runFor(1000);
     const time = '12:00:0' + second;
     await expect(strip).toHaveAttribute('aria-valuetext', time);
     await expect(page.getByTestId('Monitor-Time')).toContainText(time);
+    await expect(page.getByTestId('Monitor-SelectionTime')).toHaveText(time);
   }
   expect(await point.evaluate(node => node.style.left)).not.toBe(left);
   await expect.poll(() => pending.length).toBe(1);
   expect(state.cursors).toHaveLength(1);
   await pending[0].fallback();
-  await expect(page.locator('.monitor__summary')).toContainText('Смирнова');
+  await expect(page.locator('.monitor__summary')).toContainText('Ручной');
   await expect(strip).toHaveAttribute('aria-valuetext', '12:00:03');
 });
 
@@ -886,7 +887,7 @@ test('текущая точка следует за сервером до выб
   state.employee = 'Администратор Администратор Администратор';
   await expect(strip).toHaveAttribute('aria-valuetext', '23:59:57');
   await expect(date).toHaveAttribute('data-date','2026-12-14');
-  await expect(summary).toContainText('Администратор А.А.');
+  await expect(summary).not.toContainText('Администратор А.А.');
   await expect(summary).not.toContainText('Администратор Администратор');
   await expect(nowButton).toHaveCount(0);
   await expect(
@@ -1025,13 +1026,13 @@ test('мониторинг выбирает время и обновляет ч�
     });
   });
   state.mode = 'manual';
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Ручной');
   const tables = page.getByTestId('Monitor-Tables');
   const headers = await tables.locator('thead th').allTextContents();
   const instance = await tables.elementHandle();
   const summary = page.locator('.monitor__summary');
   const fields = await summary.locator(':scope > div > span').allTextContents();
-  await expect(summary).toContainText('Смирнова А.О.');
+  await expect(summary).not.toContainText('Смирнова А.О.');
   await expect(page.getByTestId('Monitor-Instant')).toBeVisible();
   const nowButton = page.getByRole('button', { name: 'Сейчас', exact: true });
   await expect(nowButton).toHaveCount(0);
@@ -1051,8 +1052,8 @@ test('мониторинг выбирает время и обновляет ч�
   await expect(messages.locator('.monitor__count')).toHaveText('81');
   for (const name of ['Events', 'Actions']) {
     const journal = page.getByTestId('Monitor-' + name);
-    await expect(journal.locator('th').nth(1)).toHaveText('Инициалы');
-    await expect(journal.locator('tbody td').nth(1)).toHaveText('Петров Н.П.');
+    await expect(journal.locator('th')).toHaveCount(2);
+    await expect(journal).not.toContainText('Инициалы');
     await expect(journal.locator('tbody td').last()).not.toContainText('Петров');
   }
   const variables = page.getByTestId('Monitor-Variables');
@@ -1064,14 +1065,14 @@ test('мониторинг выбирает время и обновляет ч�
     await expect(cell).toHaveCSS('text-align', 'center');
   }
   expect(await summary.locator(':scope > div > span').allTextContents()).toEqual(fields);
-  await expect(summary).toContainText('Петров Н.П.');
+  await expect(summary).not.toContainText('Петров Н.П.');
   await expect(page.getByTestId('TimelineDayChart')).toHaveCount(0);
   await expect(
     page.getByTestId('Monitor-Archive').locator('canvas, input[type=time]')
   ).toHaveCount(0);
   await expect(strip.locator('button, input')).toHaveCount(0);
   const box = await strip.boundingBox();
-  expect(box.height).toBeLessThanOrEqual(44);
+  expect(box.height).toBeLessThanOrEqual(62);
   const inputs = page.getByTestId('Monitor-Variables');
   await expect(inputs).toContainText('-20,537');
   await expect(inputs).toContainText('314,77');
@@ -1169,7 +1170,7 @@ test('мониторинг выбирает время и обновляет ч�
   await failure.getByRole('button', { name: 'Закрыть уведомление' }).click();
   await expect(failure).toBeHidden();
   await nowButton.click();
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Ручной');
   await expect(page.getByTestId('Monitor-Instant')).toHaveAttribute(
     'aria-current',
     'time'
@@ -1187,7 +1188,7 @@ test('параметр demo не подменяет реальные данны�
 }) => {
   await setup(page);
   await page.goto('/monitoring?demo=1');
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Иванов');
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Прессование');
   await expect(page.getByTestId('Monitor-Demo')).toHaveCount(0);
   await expect(
     page.getByTestId('Monitor-Variables').locator('tbody tr')
@@ -1320,7 +1321,7 @@ test('мониторинг получает новые сообщения, со�
   await expect(readings).toHaveCount(3);
   await expect(readings.first()).toContainText('95');
   await page.reload();
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Иванов', {
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Прессование', {
     timeout: 15000
   });
   await expect(rows).toHaveCount(0);
@@ -1343,7 +1344,7 @@ test('смена режима и восстановление связи не т
   state.last = 3;
   state.offline = false;
   await retry.click();
-  await expect(page.getByTestId('LiveMonitor')).toContainText('Смирнова');
+  await expect(page.getByTestId('LiveMonitor')).toContainText('Ручной');
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: 'Не удалось обновить мониторинг' })).toHaveCount(1);
   expect(state.versions[0]).toBe('initial');
@@ -1405,7 +1406,7 @@ test('длинный период сразу показывает журналы
   await page.getByRole('button',{name:'Сохранить',exact:true}).click();
   const actions = page.getByTestId('Monitor-Actions');
   await expect(actions).toContainText('Движение');
-  await expect(page.locator('.monitor__summary')).toContainText('Петров Н.П.');
+  await expect(page.locator('.monitor__summary')).not.toContainText('Петров Н.П.');
   await expect(page.locator('.monitor__summary')).toContainText('Без управления');
   await expect(page.getByLabel('Загрузка значений переменных')).toBeVisible();
   await expect(actions.getByRole('button',{name:/Ранее|Новее/})).toHaveCount(0);
@@ -1440,4 +1441,61 @@ test('календарь выбирает несколько дней, пере�
   await expect.poll(()=>calls.at(-1)).toEqual([from+60000,to+60000]);
   await page.getByTitle('На 1 минуту назад').click();
   await expect.poll(()=>calls.at(-1)).toEqual([from,to]);
+});
+
+
+test('один поиск находит записи за первой страницей, числа и дату без повторной загрузки переменных',async({page})=>{
+  await setup(page);
+  const requests=[];
+  const empty={rows:[],total:0,more:false};
+  const at='2026-12-14T06:30:00Z';
+  await page.route('**/api/system-messages/history?**',async route=>{
+    const params=new URL(route.request().url()).searchParams;
+    const part=params.get('part');
+    const q=params.get('search');
+    requests.push({part,q,page:params.get('page'),from:params.get('from')});
+    if(part==='journals')return route.fulfill({json:{
+      activity:{sessions:[],variables:[{id:9,name:'Напор',unit:'number',firstValue:2,lastValue:1.125,marks:[[Date.parse(at),Date.parse(at)]]}]},
+      events:empty,actions:empty,messages:empty
+    }});
+    if(part==='events')return route.fulfill({json:{rows:[{key:'e51',name:'Давление 51',at}],more:false,total:51}});
+    if(q!=='давление')return route.fulfill({json:{actions:empty,events:empty,messages:empty}});
+    const events=Array.from({length:50},(_,i)=>({key:'e'+i,name:'Давление '+i,at}));
+
+    return route.fulfill({json:{
+      messages:{rows:[{source:'system',severity:'warning',id:'88',createdAt:at,title:'Давление в норме',description:''}],total:1,more:false},
+      events:{rows:events,total:51,more:true},
+      actions:{rows:[{name:'Изменить давление',at,key:'a',mode:'manual'}],more:false,total:1}
+    }});
+  });
+  const search=page.getByPlaceholder('Поиск',{exact:true});
+  const tables=page.getByTestId('Monitor-Tables');
+  const events=page.getByTestId('Monitor-Events');
+  const variables=page.getByTestId('Monitor-Variables');
+  await expect(page.getByTestId('LiveMonitor')).not.toContainText('Инициалы');
+  await expect(tables).not.toContainText('Иванов');
+  await search.fill('ДАвление');
+  await expect(page.getByTestId('Monitor-Messages')).toContainText('Давление в норме');
+  await expect(page.getByTestId('Monitor-Actions')).toContainText('Изменить давление');
+  await expect(variables.locator('tbody tr')).toHaveCount(1);
+  await expect(events.locator('.monitor__count')).toHaveText('51');
+  await events.locator('tbody tr').last().scrollIntoViewIfNeeded();
+  await expect(events).toContainText('Давление 51');
+  expect(requests.map(r=>[r.part,r.q])).toEqual([['search','давление'],['events','давление']]);
+  await search.fill('такой строки нет');
+  await expect(tables.locator('tbody tr')).toHaveCount(0);
+  await expect(tables.locator('thead')).toHaveCount(4);
+  await search.fill('');
+  await expect(variables.locator('tbody tr')).toHaveCount(3);
+  await page.getByTestId('MonitoringHistory').press('ArrowLeft');
+  await expect(variables).toContainText('Напор');
+  await search.fill('1.125');
+  await expect(variables.locator('tbody tr')).toHaveCount(1);
+  await expect.poll(()=>requests.at(-1)?.q).toBe('1.125');
+  expect(requests.at(-1).from).toEqual(requests.find(row=>row.part==='journals').from);
+  await search.fill('09:30');
+  await expect(variables.locator('tbody tr')).toHaveCount(1);
+  await search.fill('09:33');
+  await expect(variables.locator('tbody tr')).toHaveCount(0);
+  expect(requests.filter(row=>row.part==='journals')).toHaveLength(1);
 });

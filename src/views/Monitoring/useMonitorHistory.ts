@@ -70,7 +70,8 @@ export async function readMonitorPart<T>(
   signal: AbortSignal,
   part = 'period',
   page = 1,
-  variableId?: number
+  variableId?: number,
+  search?: string
 ): Promise<T> {
   const params = new URLSearchParams({
     from: new Date(range.from).toISOString(),
@@ -79,6 +80,13 @@ export async function readMonitorPart<T>(
     page: String(page)
   });
   if (variableId != null) params.set('variableId', String(variableId));
+  if (search) {
+    params.set('search', search);
+    params.set(
+      'offsetMinutes',
+      String(-new Date(range.to - 1).getTimezoneOffset())
+    );
+  }
 
   const response = await serverApi.get('/system-messages/history?' + params, {
     request: { signal }
@@ -92,7 +100,7 @@ export async function readMonitorPart<T>(
   return response.json();
 }
 
-function appendRows<T extends LiveMessage | HistoryAction | UserEvent>(
+export function appendRows<T extends { key: string } | LiveMessage>(
   first: Page<T>,
   next: Page<T>
 ): Page<T> {
@@ -238,23 +246,13 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const period = data.value;
     if (!period) return undefined;
 
-    const { sessions } = period.activity;
     const variables = [...period.activity.variables].sort(
       (a, b) => latestChange(b) - latestChange(a)
     );
 
-    const working = sessions.filter(session => session.mode !== 'login');
-    const employees = [
-      ...new Set(
-        (working.length ? working : sessions)
-          .map(session => session.name)
-          .filter(Boolean)
-      )
-    ];
-
     return {
       id: 0,
-      employee: employees.join(', '),
+      employee: '',
       mode: modes.value.length === 1 ? modes.value[0] : null,
       cycle: null,
       actions: [...period.actions.rows]
