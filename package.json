@@ -4,6 +4,7 @@
   "packageManager": "bun@1.2.4",
   "private": true,
   "scripts": {
+    "test:backend-connection": "node --test tests/backend-connection-response.test.cjs",
     "test:support-chat": "playwright test --config tests/support-chat/playwright.config.ts",
     "test:reports": "playwright test --config tests/reports/playwright.config.ts",
     "test:auth-login-config": "bun test tests/auth-login-config.test.mjs",

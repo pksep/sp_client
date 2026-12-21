@@ -104,6 +104,8 @@ export const useBackendConnectionStore = defineStore('backendConnection', {
           signal: controller.signal
         });
 
+        await response.body?.cancel();
+
         if (!response.ok) throw new Error(`Health check: ${response.status}`);
 
         this.handleSuccess();
