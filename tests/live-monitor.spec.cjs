@@ -1382,6 +1382,58 @@ test('перемотка на секунду и минуту перемещае�
   await expect(page.getByTestId('Monitor-Instant')).toHaveAttribute('aria-current','time');
 });
 
+async function expectMonitorLoader(page, label) {
+  const loader = page.getByTestId('Monitor-Loading');
+  await expect(loader).toHaveCount(1);
+  await expect(loader).toHaveAttribute('aria-label', label);
+  await expect(loader).toHaveCSS('pointer-events', 'none');
+  await expect(loader.locator('.loader__area')).toBeVisible();
+  const rect = await loader.locator('.loader-component').boundingBox();
+  const viewport = page.viewportSize();
+  expect(Math.abs(rect.x + rect.width / 2 - viewport.width / 2)).toBeLessThan(1);
+  expect(Math.abs(rect.y + rect.height / 2 - viewport.height / 2)).toBeLessThan(1);
+  await expect(page.getByTestId('Monitor-Tables')).toHaveAttribute('aria-busy','true');
+}
+
+test('общий индикатор по центру не блокирует белое поле поиска и не мигает при обновлении',async({page})=>{
+  await setup(page);
+  const live = Promise.withResolvers();
+  let calls = 0;
+  await page.route('**/api/system-messages/live**',async route=>{
+    if (++calls === 1) await live.promise;
+    await route.fallback();
+  });
+  await page.reload();
+  await expectMonitorLoader(page,'Загрузка мониторинга');
+  live.resolve();
+  const loader=page.getByTestId('Monitor-Loading');
+  await expect(loader).toHaveCount(0);
+  await expect.poll(()=>calls).toBeGreaterThan(1);
+  await expect(loader).toHaveCount(0);
+
+  const search=page.getByPlaceholder('Поиск',{exact:true});
+  await expect(search).toHaveCSS('background-color','rgb(255, 255, 255)');
+  const request=Promise.withResolvers();
+  await page.route('**/api/system-messages/history?**',async route=>{
+    await request.promise;
+    const empty={rows:[],more:false,total:0};
+    await route.fulfill({json:{messages:empty,actions:empty,events:empty}});
+  });
+  await search.fill('Давл');
+  await expectMonitorLoader(page,'Поиск в журналах');
+  await expect(search).toBeFocused();
+  await search.evaluate(async field => {
+    await Promise.all(field.getAnimations().map(animation => animation.finished));
+  });
+  await expect(search).toHaveCSS('background-color','rgb(255, 255, 255)');
+  await search.press('End');
+  await search.pressSequentially('ение');
+  await expect(search).toHaveValue('Давление');
+  request.resolve();
+  await expect(loader).toHaveCount(0);
+  await expect(page.getByTestId('Monitor-Tables')).toHaveAttribute('aria-busy','false');
+});
+
 test('длинный период сразу показывает журналы и сохраняет их при позднем ответе о переменных', async ({page}) => {
   await setup(page,+new Date(2026,11,18,13,0,0));
   let release;
@@ -1408,7 +1460,7 @@ test('длинный период сразу показывает журналы
   await expect(actions).toContainText('Движение');
   await expect(page.locator('.monitor__summary')).not.toContainText('Петров Н.П.');
   await expect(page.locator('.monitor__summary')).toContainText('Без управления');
-  await expect(page.getByLabel('Загрузка значений переменных')).toBeVisible();
+  await expectMonitorLoader(page,'Загрузка значений переменных');
   await expect(actions.getByRole('button',{name:/Ранее|Новее/})).toHaveCount(0);
   await actions.locator('table').evaluate(table=>{const el=table.parentElement;el.scrollTop=el.scrollHeight;});
   await expect(actions).toContainText('Пуск');
@@ -1416,6 +1468,7 @@ test('длинный период сразу показывает журналы
   release();
   const row = page.getByTestId('Monitor-Variables').locator('tbody tr').first();
   await expect(row.locator('time')).toHaveAttribute('datetime',at);
+  await expect(page.getByTestId('Monitor-Loading')).toHaveCount(0);
   await expect(row.locator('.monitor__number')).toHaveText(['0','0']);
   await expect(actions).toContainText('Пуск');
 });

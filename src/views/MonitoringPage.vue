@@ -78,12 +78,6 @@
               placeholder="Поиск"
               data-testid="Monitor-Search"
             />
-            <YLoader
-              v-if="searching"
-              role="status"
-              aria-label="Поиск в журналах"
-              class="monitor__search-loader"
-            />
           </div>
           <div class="monitor__seek" role="group" aria-label="Перемотка">
             <YButton
@@ -135,7 +129,7 @@
       <div
         class="monitor__columns"
         data-testid="Monitor-Tables"
-        :aria-busy="history && (archive.busy || archive.loadingVariables)"
+        :aria-busy="!!loadingLabel"
       >
         <section
           class="monitor__panel monitor__messages"
@@ -270,17 +264,11 @@
         >
           <div class="monitor__heading">
             <h2>Переменные</h2>
-            <YLoader
-              v-if="
-                history &&
-                (archive.loadingVariables || (archive.busy && !ready))
-              "
-              class="monitor__loader"
-              role="status"
-              aria-label="Загрузка значений переменных"
-            />
             <span
-              v-else-if="ready && (!history || !archive.failed)"
+              v-if="
+                ready &&
+                (!history || (!archive.failed && !archive.loadingVariables))
+              "
               class="monitor__count"
               >{{ readings.length }}</span
             >
@@ -379,6 +367,13 @@
         </section>
       </div>
     </div>
+    <ModalLoader
+      v-if="loadingLabel"
+      class="monitor__loading"
+      data-testid="Monitor-Loading"
+      role="status"
+      :aria-label="loadingLabel"
+    />
     <ReadingDetails
       v-if="selected"
       :loading="history && archive.series === undefined"
@@ -400,7 +395,6 @@ import { computed, defineAsyncComponent, ref, watch, reactive } from 'vue';
 import { sampleTime, type DisplayReadingPoint } from '@/utils/report-series';
 import {
   Button as YButton,
-  Loader as YLoader,
   ButtonTypeEnum,
   Calendar as YCalendar,
   Search as YSearch,
@@ -416,6 +410,7 @@ import type { LiveMessage, LiveReading } from '@/api/live-monitor';
 import { formatReadingValue } from '@/utils/format-process-value';
 import { severityLabels } from '@/api/system-messages';
 import BasePage from '@/components/BasePage/BasePage.vue';
+import ModalLoader from '@/UI/ModalLoader.vue';
 import { describeJournalError } from '@/utils/journal-presentation';
 import MonitorTimeRange from './Monitoring/MonitorTimeRange.vue';
 import {
@@ -485,6 +480,15 @@ const {
   retry: retrySearch,
   loadMore: loadMatches
 } = useMonitorSearch(() => searchBounds.value);
+
+const loadingLabel = computed((): string => {
+  if (history.value && (archive.busy || archive.loadingVariables))
+    return 'Загрузка значений переменных';
+  if (!history.value && live.initialEnd == null && !live.failed)
+    return 'Загрузка мониторинга';
+
+  return searching.value ? 'Поиск в журналах' : '';
+});
 
 const periodKey = computed(
   () =>
@@ -893,12 +897,14 @@ watch(panel, (current, previous) => {
   width: clamp(180px, 18vw, 310px);
   max-width: 100%;
 }
-.monitor__search-loader {
-  width: 18px;
-  height: 18px;
-  position: absolute;
-  right: 33px;
-  top: calc(50% - 9px);
+.monitor__search :deep(.search-yui-kit__input) {
+  --surface-input-secondary: var(--white);
+  background-color: var(--white);
+}
+.monitor__loading {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
   pointer-events: none;
 }
 .monitor__seek {
@@ -933,10 +939,6 @@ watch(panel, (current, previous) => {
   overflow-x: auto;
   flex: 1;
   gap: 12px;
-}
-.monitor__loader {
-  width: 22px;
-  height: 22px;
 }
 .monitor__heading {
   min-height: 40px;
