@@ -35,7 +35,9 @@ export interface MonitorRange {
   to: number;
 }
 
-interface Page<T> {
+export type Journal = 'messages' | 'actions' | 'events';
+
+export interface Page<T> {
   rows: T[];
   more: boolean;
   total?: number;
@@ -63,12 +65,13 @@ function localDate(now: number): string {
     .slice(0, 10);
 }
 
-async function read<T>(
+export async function readMonitorPart<T>(
   range: MonitorRange,
   signal: AbortSignal,
   part = 'period',
   page = 1,
-  variableId?: number
+  variableId?: number,
+  search?: string
 ): Promise<T> {
   const params = new URLSearchParams({
     from: new Date(range.from).toISOString(),
@@ -77,21 +80,44 @@ async function read<T>(
     page: String(page)
   });
   if (variableId != null) params.set('variableId', String(variableId));
+  if (search) {
+    params.set('search', search);
+    params.set(
+      'offsetMinutes',
+      String(-new Date(range.to - 1).getTimezoneOffset())
+    );
+  }
 
   const response = await serverApi.get('/system-messages/history?' + params, {
     request: { signal }
   });
   if (part === 'journals' && response.status === 400) {
     // До обновления сервера доступен только общий ответ.
-    return read<T>(range, signal);
+    return readMonitorPart<T>(range, signal);
   }
   if (!response.ok) throw new Error('Не удалось загрузить историю мониторинга');
 
   return response.json();
 }
 
+export function appendRows<T extends { key: string } | LiveMessage>(
+  first: Page<T>,
+  next: Page<T>
+): Page<T> {
+  const key = (row: T): string =>
+    'source' in row ? row.source + ':' + row.id : row.key;
+  const seen = new Set(first.rows.map(key));
+  const added = next.rows.filter(row => !seen.has(key(row)));
+
+  return {
+    total: next.total ?? first.total,
+    rows: first.rows.concat(added),
+    more: next.more && added.length > 0
+  };
+}
+
 function latestChange(track: TimelineTrack): number {
-  return track.marks?.at(-1)?.[1] ?? 0;
+  return track.marks?.at(-1)?.[1] ?? track.previousChangeAt ?? 0;
 }
 
 function reading(track: TimelineTrack): LiveReading {
@@ -101,6 +127,7 @@ function reading(track: TimelineTrack): LiveReading {
     unit: track.unit,
     note: track.note ?? '',
     changedAt: latestChange(track),
+    createdAt: track.createdAt,
     previous: track.firstValue ?? track.lastValue ?? null,
     current: track.lastValue ?? track.firstValue ?? null
   };
@@ -122,28 +149,23 @@ type HistoryState = {
   messages: Readonly<Ref<LiveMessage[]>>;
   highlightedMessage: Readonly<Ref<LiveMessage | undefined>>;
   confirmMessageShown: (message: LiveMessage) => void;
-  messagePage: Ref<number>;
-  actionPage: Ref<number>;
-  eventPage: Ref<number>;
   events: Readonly<Ref<UserEvent[]>>;
   messageCount: Readonly<Ref<number>>;
   eventCount: Readonly<Ref<number>>;
   actionCount: Readonly<Ref<number>>;
-  moreEvents: Readonly<Ref<boolean>>;
-  moreMessages: Readonly<Ref<boolean>>;
-  moreActions: Readonly<Ref<boolean>>;
   failed: Ref<boolean>;
   busy: Ref<boolean>;
   loadingVariables: Ref<boolean>;
   series: Ref<DisplayReadingPoint[] | undefined>;
   retry: () => void;
   selectVariable: (row?: LiveReading) => void;
-  changePage: (part: 'messages' | 'actions' | 'events', page: number) => void;
+  loadMore: (part: Journal) => Promise<void>;
 };
 
 export function useMonitorHistory(now: () => number): HistoryState {
   const log = useMonitorMessages();
-  const messageCeilings = new Map<number, number>();
+  const pendingPages = new Map<Journal, AbortController>();
+  const pages = { messages: 1, actions: 1, events: 1 };
   const pinnedDate = ref<string>();
   const endDate = ref<string>();
   const pinned = computed(() => pinnedDate.value !== undefined);
@@ -197,9 +219,6 @@ export function useMonitorHistory(now: () => number): HistoryState {
   const data = shallowRef<HistoryData>();
   const overview = shallowRef<HistoryData>();
   const series = shallowRef<DisplayReadingPoint[]>();
-  const messagePage = ref(1);
-  const actionPage = ref(1);
-  const eventPage = ref(1);
   const failed = ref(false);
   const busy = ref(false);
   const loadingVariables = ref(false);
@@ -227,23 +246,13 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const period = data.value;
     if (!period) return undefined;
 
-    const { sessions } = period.activity;
     const variables = [...period.activity.variables].sort(
       (a, b) => latestChange(b) - latestChange(a)
     );
 
-    const working = sessions.filter(session => session.mode !== 'login');
-    const employees = [
-      ...new Set(
-        (working.length ? working : sessions)
-          .map(session => session.name)
-          .filter(Boolean)
-      )
-    ];
-
     return {
       id: 0,
-      employee: employees.join(', '),
+      employee: '',
       mode: modes.value.length === 1 ? modes.value[0] : null,
       cycle: null,
       actions: [...period.actions.rows]
@@ -279,17 +288,19 @@ export function useMonitorHistory(now: () => number): HistoryState {
       ) {
         const slice = { from, to: Math.min(from + dayMs, bounds.to) };
         for (let page = 1; !signal.aborted; page++) {
-          const batch = await read<Page<TimelinePoint>>(
-            slice,
-            signal,
-            'points',
-            page,
-            row.id
-          );
+          const batch = await readMonitorPart<
+            Page<TimelinePoint> & { nextFrom?: number }
+          >(slice, signal, 'points', page, row.id);
           if (signal.aborted) return;
 
           points.push(...batch.rows);
           if (!batch.more) break;
+          if (batch.nextFrom != null) {
+            if (batch.nextFrom <= slice.from || batch.nextFrom >= slice.to)
+              throw new Error('Некорректная граница показаний');
+            slice.from = batch.nextFrom;
+            page = 0;
+          }
         }
       }
       if (signal.aborted) return;
@@ -319,8 +330,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
       }
       series.value = rows;
     } catch {
-      if (!signal.aborted)
+      if (!signal.aborted) {
+        series.value = [];
         showMessage('', 'Не удалось загрузить показания переменной', 'e');
+      }
     }
   }
 
@@ -348,7 +361,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
     while (!signal.aborted) {
       if (batch.rows.some(isTarget)) {
-        messagePage.value = page;
+        pages.messages = page;
         return batch;
       }
 
@@ -361,8 +374,13 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
       lastKey = key;
       page += 1;
-      messageCeilings.set(page, Date.parse(last.createdAt));
-      batch = await read<Page<LiveMessage>>(bounds, signal, 'messages', page);
+      const next = await readMonitorPart<Page<LiveMessage>>(
+        bounds,
+        signal,
+        'messages',
+        page
+      );
+      batch = appendRows(batch, next);
     }
 
     if (!signal.aborted) {
@@ -380,12 +398,15 @@ export function useMonitorHistory(now: () => number): HistoryState {
     variablesRequest = current;
     loadingVariables.value = true;
     try {
-      const activity = await read<TimelineActivity>(
-        bounds,
-        current.signal,
-        'variables'
-      );
-      if (current.signal.aborted || !data.value) return;
+      let activity: TimelineActivity | { pending: true };
+      do {
+        activity = await readMonitorPart<TimelineActivity | { pending: true }>(
+          bounds,
+          current.signal,
+          'variables'
+        );
+        if (current.signal.aborted || !data.value) return;
+      } while ('pending' in activity);
 
       const updated = {
         ...data.value.activity,
@@ -411,11 +432,10 @@ export function useMonitorHistory(now: () => number): HistoryState {
     const bounds = range.value;
     busy.value = true;
     try {
-      const split = bounds.to - bounds.from > 25 * 3600000;
-      const response = await read<HistoryData>(
+      const response = await readMonitorPart<HistoryData>(
         bounds,
         current.signal,
-        split ? 'journals' : 'period'
+        'journals'
       );
       if (current.signal.aborted) return;
       if (messageTarget.value) {
@@ -443,43 +463,37 @@ export function useMonitorHistory(now: () => number): HistoryState {
     }
   }
 
-  async function changePage(
-    part: 'messages' | 'actions' | 'events',
-    page: number
-  ): Promise<void> {
-    if (busy.value || !data.value || page < 1) return;
+  async function loadMore(part: Journal): Promise<void> {
+    const first = data.value?.[part];
+    if (!first?.more || pendingPages.has(part)) return;
 
     const current = new AbortController();
-    request = current;
-    busy.value = true;
+    pendingPages.set(part, current);
+    const page = pages[part] + 1;
     try {
-      const result = await read<Page<LiveMessage> | Page<HistoryAction>>(
-        range.value,
-        current.signal,
-        part,
-        page
-      );
-      if (current.signal.aborted) return;
+      const next = await readMonitorPart<
+        Page<LiveMessage | HistoryAction | UserEvent>
+      >(range.value, current.signal, part, page);
+      if (current.signal.aborted || !data.value) return;
 
-      if (part === 'messages' && page > messagePage.value) {
-        const last = data.value.messages.rows.at(-1);
-        if (last) messageCeilings.set(page, Date.parse(last.createdAt));
-      }
-      data.value = { ...data.value, [part]: result };
-      if (part === 'actions') actionPage.value = page;
-      else if (part === 'events') eventPage.value = page;
-      else messagePage.value = page;
+      data.value = {
+        ...data.value,
+        [part]: appendRows<LiveMessage | HistoryAction | UserEvent>(first, next)
+      };
+      pages[part] = page;
     } catch {
       if (!current.signal.aborted)
         showMessage('', 'Не удалось загрузить страницу истории', 'e');
     } finally {
-      if (!current.signal.aborted) busy.value = false;
+      if (pendingPages.get(part) === current) pendingPages.delete(part);
     }
   }
 
   function cancel(): void {
     clearTimeout(timer);
     request?.abort();
+    for (const pending of pendingPages.values()) pending.abort();
+    pendingPages.clear();
     variablesRequest?.abort();
     loadingVariables.value = false;
     selectVariable();
@@ -488,10 +502,7 @@ export function useMonitorHistory(now: () => number): HistoryState {
 
   function refresh(): void {
     cancel();
-    messageCeilings.clear();
-    messagePage.value = 1;
-    actionPage.value = 1;
-    eventPage.value = 1;
+    pages.messages = pages.actions = pages.events = 1;
     data.value = undefined;
     failed.value = false;
     if (!pinned.value) return;
@@ -547,9 +558,6 @@ export function useMonitorHistory(now: () => number): HistoryState {
     modes,
     cycles,
     panel,
-    messagePage,
-    actionPage,
-    eventPage,
     events: computed(() => data.value?.events?.rows ?? []),
     messageCount: computed(() => {
       const messages = data.value?.messages;
@@ -565,7 +573,6 @@ export function useMonitorHistory(now: () => number): HistoryState {
     eventCount: computed(
       () => data.value?.events?.total ?? data.value?.events?.rows.length ?? 0
     ),
-    moreEvents: computed(() => data.value?.events?.more ?? false),
     busy,
     loadingVariables,
     failed,
@@ -582,21 +589,18 @@ export function useMonitorHistory(now: () => number): HistoryState {
       const last = rows.at(-1);
       const lower =
         current.more && last ? Date.parse(last.createdAt) : range.value.from;
-      const upper = messageCeilings.get(messagePage.value) ?? range.value.to;
 
       // Локальные ошибки относятся только к этому окну и не смещают страницы сервера.
       const local = localMessages.value.filter(row => {
         const at = Date.parse(row.createdAt);
 
-        return at >= lower && at < upper;
+        return at >= lower;
       });
 
       return [...local, ...rows].sort(newestFirst);
     }),
-    moreMessages: computed(() => data.value?.messages.more ?? false),
-    moreActions: computed(() => data.value?.actions.more ?? false),
     retry: refresh,
     selectVariable,
-    changePage
+    loadMore
   };
 }

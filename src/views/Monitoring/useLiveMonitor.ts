@@ -10,22 +10,20 @@ import {
 } from '@/api/live-monitor';
 import { useMonitorMessages } from '@/stores/monitor-messages';
 import { showMessage } from '@/utils';
+import { readMonitorPart, type Journal, type Page } from './useMonitorHistory';
 
 function recentRows<T extends { key: string; at?: string }>(): {
   accept: (rows: T[]) => void;
   visible: readonly T[];
+  all: readonly T[];
   count: number;
-  more: boolean;
-  page: number;
-  change: (delta: number) => void;
+  reveal: () => boolean;
+  reset: () => void;
 } {
   const rows = shallowRef<T[]>([]);
-  const offset = ref(0);
+  const limit = ref(50);
   const seen = new Set<string>();
-  const size = 50;
-  const visible = computed(() =>
-    rows.value.slice(offset.value, offset.value + size)
-  );
+  const visible = computed(() => rows.value.slice(0, limit.value));
 
   return {
     accept(batch): void {
@@ -37,21 +35,13 @@ function recentRows<T extends { key: string; at?: string }>(): {
       });
       if (!incoming.length) return;
 
-      const anchor = offset.value && rows.value[offset.value];
-      const prior = rows.value;
-      const latest = [...incoming, ...prior];
-      if (
-        prior.length &&
-        Date.parse(incoming.at(-1)?.at ?? '') < Date.parse(prior[0].at ?? '')
-      ) {
-        latest.sort((a, b) => Date.parse(b.at ?? '') - Date.parse(a.at ?? ''));
-      }
-      rows.value = latest;
-      if (anchor)
-        offset.value = Math.max(
-          0,
-          rows.value.findIndex(item => item.key === anchor.key)
-        );
+      if (limit.value > 50) limit.value += incoming.length;
+      rows.value = [...incoming, ...rows.value].sort(
+        (a, b) => Date.parse(b.at ?? '') - Date.parse(a.at ?? '')
+      );
+    },
+    get all() {
+      return rows.value;
     },
     get visible() {
       return visible.value;
@@ -59,17 +49,14 @@ function recentRows<T extends { key: string; at?: string }>(): {
     get count() {
       return rows.value.length;
     },
-    get more() {
-      return offset.value + size < rows.value.length;
+    reveal(): boolean {
+      if (limit.value >= rows.value.length) return false;
+      limit.value += 50;
+
+      return true;
     },
-    get page() {
-      return Math.floor(offset.value / size) + 1;
-    },
-    change(delta): void {
-      offset.value =
-        delta < 0 && offset.value < 2 * size
-          ? 0
-          : Math.max(0, offset.value + delta * size);
+    reset(): void {
+      limit.value = 50;
     }
   };
 }
@@ -83,13 +70,11 @@ export function useLiveMonitor(): {
   readonly panels: readonly LivePanel[];
   readonly messages: LiveMessage[];
   readonly count: number;
-  readonly offset: number;
   readonly now: number;
+  readonly initialEnd: number | undefined;
   readonly failed: boolean;
-  readonly canGoBack: boolean;
   showLatest: () => void;
-  earlier: () => void;
-  newer: () => void;
+  loadMore: (part: Journal) => Promise<void>;
   retry: () => void;
 } {
   let variableId: number | undefined;
@@ -101,11 +86,15 @@ export function useLiveMonitor(): {
   const log = useMonitorMessages();
   const failed = ref(false);
   const now = ref(Date.now());
+  const initialEnd = ref<number>();
   let clockOrigin = now.value - performance.now();
   let synchronized = false;
   let clockTimer: ReturnType<typeof setTimeout>;
-  const offset = ref(0);
-  const size = 50;
+  const limit = ref(50);
+  const paging = new Map<
+    Journal,
+    { to: number; page: number; more: boolean; pending: boolean }
+  >();
   let cursor = log.readCursor();
   let eventsVersion: string | undefined;
   let timer: ReturnType<typeof setTimeout>;
@@ -145,12 +134,57 @@ export function useLiveMonitor(): {
   watch(
     () => log.rows,
     (rows, previous) => {
-      if (!offset.value) return;
-
-      const first = previous[offset.value];
-      offset.value = first ? Math.max(0, rows.indexOf(first)) : 0;
+      if (limit.value > 50)
+        limit.value += Math.max(0, rows.length - previous.length);
     }
   );
+
+  async function loadMore(part: Journal): Promise<void> {
+    const feed = part === 'events' ? events : actions;
+    if (part === 'messages') {
+      if (limit.value < log.rows.length) {
+        limit.value += 50;
+        return;
+      }
+    } else if (feed.reveal()) return;
+
+    const state = paging.get(part);
+    if (!state || state.pending || !state.more) return;
+    state.pending = true;
+    try {
+      const bounds = { from: 0, to: state.to };
+      const loadPage = <T>(): Promise<Page<T>> =>
+        readMonitorPart<Page<T>>(bounds, abort.signal, part, state.page + 1);
+      let more: boolean;
+
+      if (part === 'messages') {
+        const page = await loadPage<LiveMessage>();
+        if (abort.signal.aborted) return;
+        log.append(page.rows);
+        limit.value = Math.max(limit.value, log.rows.length);
+        more = page.more;
+      } else if (part === 'actions') {
+        const page = await loadPage<LiveAction>();
+        if (abort.signal.aborted) return;
+        actions.accept(page.rows);
+        actions.reveal();
+        more = page.more;
+      } else {
+        const page = await loadPage<UserEvent>();
+        if (abort.signal.aborted) return;
+        events.accept(page.rows);
+        events.reveal();
+        more = page.more;
+      }
+      state.page++;
+      state.more = more;
+    } catch {
+      if (!abort.signal.aborted)
+        showMessage('', 'Не удалось загрузить страницу истории', 'e');
+    } finally {
+      state.pending = false;
+    }
+  }
 
   async function load(): Promise<void> {
     if (pending || abort.signal.aborted) return;
@@ -171,6 +205,18 @@ export function useLiveMonitor(): {
       if (abort.signal.aborted) return;
 
       if (variableId === requested) series.value = page.series;
+      if (!paging.size) {
+        initialEnd.value = page.now + 1;
+        // Зафиксировать верхнюю границу первого ответа. Новые строки не сдвигают страницы архива.
+        for (const part of ['messages', 'actions', 'events'] as const) {
+          paging.set(part, {
+            to: page.now + 1,
+            page: 1,
+            more: (page[part]?.length ?? 0) >= 50,
+            pending: false
+          });
+        }
+      }
       log.accept(page.messages, page.cursor);
       synchronizeClock(page.now, requestedAt);
       panels.value = page.panels;
@@ -221,9 +267,7 @@ export function useLiveMonitor(): {
     abort.abort();
   });
 
-  const visible = computed(() =>
-    log.rows.slice(offset.value, offset.value + size)
-  );
+  const visible = computed(() => log.rows.slice(0, limit.value));
 
   return {
     events,
@@ -250,29 +294,21 @@ export function useLiveMonitor(): {
     get count() {
       return log.rows.length;
     },
-    get offset() {
-      return offset.value;
-    },
     get failed() {
       return failed.value;
+    },
+    get initialEnd() {
+      return initialEnd.value;
     },
     get now() {
       return now.value;
     },
-    get canGoBack() {
-      return offset.value + size < log.rows.length;
-    },
     showLatest(): void {
-      offset.value = 0;
-      events.change(-events.page);
-      actions.change(-actions.page);
+      limit.value = 50;
+      events.reset();
+      actions.reset();
     },
-    earlier(): void {
-      offset.value += size;
-    },
-    newer(): void {
-      offset.value = Math.max(0, offset.value - size);
-    },
+    loadMore,
     retry
   };
 }

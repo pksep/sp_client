@@ -20,6 +20,9 @@ for (const role of ['admin', 'operator']) {
       user => localStorage.setItem('auth', JSON.stringify(user)),
       auth
     );
+    await page.route('**/api/health*', route =>
+      route.fulfill({ json: { status: 'ok' } })
+    );
     await page.route('**/api/auth/check', route =>
       route.fulfill({ json: { ok: true, user: auth } })
     );

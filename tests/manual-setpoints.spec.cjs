@@ -6,7 +6,7 @@ test.use({
   viewport: { width: 1366, height: 768 }
 });
 
-async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate, startId = 3, readings } = {}) {
+async function motorFixture(page, { fromAuto = true, reject = false, occupied = false, gate, verifyGate, startId = 3, readings, missingKey = false } = {}) {
   const auth = { id: 1, role: 'operator', login: 'Fixture', token: 'fixture' };
   const writes = [];
   const plc = { actual: 0 };
@@ -61,13 +61,20 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
       if (occupied) return route.fulfill({ status: 409, json: { message: 'Режим занят' } });
       const { applyManualDefaults } = req.postDataJSON();
       entries.push(applyManualDefaults);
-      const manualEntryKey = applyManualDefaults === true ? 'key' : undefined;
+      const manualEntryKey = applyManualDefaults === true && !missingKey ? 'key' : undefined;
 
       return route.fulfill({ json: { id: 42, manualEntryKey } });
     }
     if (path.endsWith('/verify-entry')) {
       verifications.push([path, req.postDataJSON()]);
-      if (plc.actual !== 31) return route.fulfill({ status: 409, json: { message: 'Нет актуального показания' } });
+      const expected = req.postDataJSON().corrections[0]?.value ?? 25;
+      const sampled = plc.actual;
+      if (verifyGate) await verifyGate.promise;
+      if (sampled === 30) return route.fulfill({ status: 503, json: { message: 'Нет актуального показания' } });
+      if (sampled !== expected) return route.fulfill({
+        status: 409,
+        json: { message: `Блок «Двигатель», поле «Hz». Задано ${expected}, в контроллере ${sampled}.` }
+      });
 
       return route.fulfill({ json: { verified: true } });
     }
@@ -76,7 +83,7 @@ async function motorFixture(page, { fromAuto = true, reject = false, occupied = 
     }
     if (path.endsWith('/apply-entry')) {
       entryRequests.push([req.method(), path, req.postDataJSON()]);
-      if (gate) await gate.promise;
+      if (gate && await gate.promise === false) return route.abort();
       if (reject && (startId !== 1 || path.includes('/1/'))) return route.fulfill({ status: 400, json: { message: 'Блок «Двигатель», поле «Частота». Запись отклонена' } });
       plc.actual = 25;
       return route.fulfill({ json: [block] });
@@ -323,4 +330,127 @@ test('после ручной записи включение доступно �
   expect(verifications.at(-1)).toEqual(['/api/manual-mode/configurations/3/verify-entry', {
     corrections: [{ variableId: 8, value: 31 }]
   }]);
+});
+
+
+async function setManualVisibility(page, hidden) {
+  await page.evaluate(value => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value });
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true, value: value ? 'hidden' : 'visible'
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+}
+
+test('скрытие во время входа отменяет применение, возврат сверяет один раз без повтора Вкл', async ({ page }) => {
+  const gate = Promise.withResolvers();
+  const verifyGate = Promise.withResolvers();
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/apply-entry'));
+  const { writes, on, off, entryRequests, verifications, plc } = await motorFixture(page, { gate, verifyGate });
+  await expect.poll(() => entryRequests.length).toBe(1);
+  await setManualVisibility(page, true);
+  await cancelled;
+  gate.resolve(false);
+  await expect(on.first()).toBeVisible();
+  expect(verifications).toEqual([]);
+
+  plc.actual = 25;
+  await setManualVisibility(page, false);
+  await expect.poll(() => verifications.length).toBe(1);
+  await on.first().click();
+  await expect(page.getByText('Дождитесь проверки параметров ручного режима.').first()).toBeVisible();
+  await off.first().click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes).toEqual([['allow', false]]);
+  const response = page.waitForResponse(r => r.url().endsWith('/verify-entry'));
+  verifyGate.resolve();
+  await response;
+  await expect(page.getByText('Переход прерван')).toHaveCount(0);
+  expect(writes).toEqual([['allow', false]]);
+  await on.first().click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes).toEqual([['allow', false], ['allow', true]]);
+  expect(verifications).toEqual([['/api/manual-mode/configurations/3/verify-entry', { corrections: [] }]]);
+  expect(entryRequests).toHaveLength(1);
+});
+
+test('прерванный вход с расхождением остаётся заблокирован после обновления и очищается после сверки', async ({ page }) => {
+  const gate = Promise.withResolvers();
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/apply-entry'));
+  const { writes, on, off, entryRequests, verifications, plc } = await motorFixture(page, { gate });
+  await expect.poll(() => entryRequests.length).toBe(1);
+  await setManualVisibility(page, true);
+  await setManualVisibility(page, false);
+  await cancelled;
+  gate.resolve(false);
+  const mismatch = page.getByRole('status').filter({ hasText: /test.*Двигатель.*Hz.*Задано 25, в контроллере 0/ });
+  await expect(mismatch.first()).toBeVisible();
+  await on.first().click();
+  expect(verifications).toHaveLength(1);
+  await page.reload();
+  await expect(mismatch.first()).toBeVisible();
+  await on.last().click();
+  await off.first().click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes).toEqual([['allow', false]]);
+  expect(verifications).toHaveLength(2);
+  await setManualVisibility(page, true);
+  plc.actual = 25;
+  await setManualVisibility(page, false);
+  await expect(page.getByText('Параметры ручного режима подтверждены').first()).toBeVisible();
+  await on.last().click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(writes).toEqual([['allow', false], ['mode', true]]);
+  expect(verifications).toHaveLength(3);
+  expect(entryRequests).toHaveLength(1);
+});
+
+test('неподтверждённое разрешение на вход нельзя заменить сверкой при возврате', async ({ page }) => {
+  const { on, plc, writes, entryRequests, verifications } = await motorFixture(page, { missingKey: true });
+  await expect(on.first()).toBeVisible();
+  plc.actual = 25;
+  await setManualVisibility(page, true);
+  await setManualVisibility(page, false);
+  await on.first().click();
+  await expect(page.getByText('Сервер не подтвердил применение значений при входе').first()).toBeVisible();
+  expect(verifications).toEqual([]);
+  expect(writes).toEqual([]);
+  expect(entryRequests).toEqual([]);
+});
+
+test('смена конфигурации отменяет старую сверку и применяет только выбранную конфигурацию', async ({ page }) => {
+  const verifyGate = Promise.withResolvers();
+  const { on, writes, entryRequests, verifications } = await motorFixture(page, { fromAuto: false, startId: 1, verifyGate });
+  await expect.poll(() => verifications.length).toBe(1);
+  const cancelled = page.waitForEvent('requestfailed', req => req.url().endsWith('/1/verify-entry'));
+  await page.getByTestId('ManualMode-ConfigurationFilter').click();
+  await page.getByText('test', { exact: true }).last().click();
+  await cancelled;
+  verifyGate.resolve();
+  await expect(on.first()).toBeVisible();
+  await on.first().click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes).toEqual([['allow', true]]);
+  expect(verifications).toHaveLength(1);
+  expect(entryRequests).toEqual([['POST', '/api/manual-mode/configurations/3/apply-entry', { key: 'selection-3' }]]);
+});
+
+test('после возврата учитывается подтверждённое рабочее значение, повторной записи нет', async ({ page }) => {
+  const { on, panel, entryRequests, verifications, writes } = await motorFixture(page);
+  await panel.getByRole('button', { name: '25', exact: true }).click();
+  await page.locator('.operations-modal__value-input input:visible').first().fill('31');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await expect(panel.getByRole('button', { name: '31', exact: true })).toBeVisible();
+  await setManualVisibility(page, true);
+  const response = page.waitForResponse(r => r.url().endsWith('/verify-entry'));
+  await setManualVisibility(page, false);
+  expect((await response).ok()).toBeTruthy();
+  expect(verifications).toEqual([['/api/manual-mode/configurations/3/verify-entry', {
+    corrections: [{ variableId: 8, value: 31 }]
+  }]]);
+  await on.first().click();
+  await expect.poll(() => writes.length).toBe(2);
+  expect(entryRequests).toHaveLength(1);
+  expect(writes).toEqual([['Hz', 31], ['allow', true]]);
 });

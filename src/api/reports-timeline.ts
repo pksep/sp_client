@@ -72,6 +72,8 @@ export interface TimelineTrack extends TimelineVariable {
   firstValue?: number | null;
   lastValue?: number | null;
   lastValueAt?: number | null;
+  previousChangeAt?: number | null;
+  createdAt?: string;
   changes?: number;
 }
 
